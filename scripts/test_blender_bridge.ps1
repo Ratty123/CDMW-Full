@@ -32,6 +32,7 @@ $suites = @(
     "tests/test_blender_bridge_blender.py",
     "tests/test_blender_bridge_sets_blender.py",
     "tests/test_blender_bridge_scene_blender.py",
+    "tests/test_blender_bridge_recovery_blender.py",
     "tests/test_blender_bridge_e2e.py",
     "tests/test_blender_bridge_textures.py",
     "tests/test_blender_mesh_interchange.py::test_bridge_blender_io_no_edit_round_trip_is_byte_identical"

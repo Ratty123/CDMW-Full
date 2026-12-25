@@ -160,7 +160,7 @@ def tool_log_adapter_for(owner: object, tool_key: str) -> ToolLogAdapter:
     if key == "archive_browser":
         return ToolLogAdapter(
             key,
-            "Archive Browser",
+            "Browse Archives",
             _document_from_widget(owner.archive, ("archive_log_view",)),
             getattr(owner.shell, "clear_archive_scan_log", None),
         )

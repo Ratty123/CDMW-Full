@@ -430,7 +430,7 @@ def test_a_chart_changed_outside_speed_and_prefabs_is_left_as_it_is(stored, tmp_
     edited = plan_speed_edits(data, PATH, SpeedFactors(3.0)).edited  # stands in for an Action Chart Editor edit
     write_action_chart_mod(entries[0], data, edited, parent=mods, title="Mixed")
     result = export_speed_profile(index, _read, [PATH, BASIC], FAST_ATTACKS, parent=mods, title="Mixed")
-    assert [path for path, _reason in result.left_out] == [PATH] and "outside Speed & Prefabs" in result.left_out[0][1]
+    assert [path for path, _reason in result.left_out] == [PATH] and "outside Set Speed" in result.left_out[0][1]
     mod = read_chart_mod(result.folder)
     assert mod.charts[PATH] == edited and _rates(mod.charts[BASIC], BASIC) == [2.0]
 

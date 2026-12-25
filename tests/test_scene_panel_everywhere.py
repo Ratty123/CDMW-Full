@@ -108,6 +108,21 @@ def test_ticks_carry_over_when_the_same_files_load_again(tmp_path) -> None:
     window.close()
 
 
+def test_parts_hidden_in_one_model_are_not_hidden_in_the_next(tmp_path) -> None:
+    """The host hides places in a package: a sword's scabbard was where the next one had the character's hands."""
+
+    window, _stack, host, _other, binding = _window()
+    host.controller.package_applied.emit(_package(tmp_path, [_batch(0, SWORD, 0), _batch(1, SHEATH, 0)]), 1)
+    binding.panel.set_hidden_indices((1,))
+    assert host.hidden == [[1]]
+    for name, batches in (("next", [_batch(0, SWORD, 0), _batch(1, SWORD, 1)]), ("single", [_batch(0, SWORD, 0)])):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "manifest.json").write_text(json.dumps({"batches": batches}), encoding="utf-8")
+        host.controller.package_applied.emit(str(tmp_path / name), 2)
+    assert host.hidden == [[1], []], "told once that nothing is hidden"
+    window.close()
+
+
 def test_a_host_outside_a_box_layout_simply_has_no_panel(caplog) -> None:
     QApplication.instance() or QApplication([])
     host = _Host()  # no parent, no layout
@@ -147,6 +162,39 @@ def test_a_set_shown_from_the_preview_cache_lists_its_files_and_parts(tmp_path) 
     # A source with another part count is not trusted: its indices would not match.
     other = _resident_package(tmp_path / "other", canonical, 2)
     assert "batches" not in read_part_manifest(__import__("pathlib").Path(other))
+
+
+def test_the_part_list_outlives_the_package_it_was_read_from(tmp_path) -> None:
+    """Create New Item's previews push Browse's canonical package out of its cache; the
+    model Browse still shows then came back without its part list (2026-12-24)."""
+    import shutil
+    from pathlib import Path
+
+    from cdmw.services.mesh_rust_preview_cache import _PreviewCorePackageRequest
+    from cdmw.ui.preview import part_manifest
+
+    batches = [_batch(0, SWORD, 0), _batch(1, SHEATH, 0)]
+    canonical = _package(tmp_path, batches)
+    resident = Path(_resident_package(tmp_path, canonical, 2))
+    names = [batch["editor_identity"]["source_model_path"] for batch in batches]
+
+    def listed() -> list[str]:
+        found = part_manifest.read_part_manifest(resident).get("batches") or []
+        return [batch["editor_identity"]["source_model_path"] for batch in found]
+
+    assert listed() == names
+    source = json.loads((Path(canonical) / "manifest.json").read_text(encoding="utf-8"))
+    shutil.rmtree(canonical)
+    assert listed() == names  # an entry of an earlier version: what this run has read
+    part_manifest._READ_LISTS.clear()
+    assert listed() == []
+
+    request = _PreviewCorePackageRequest(
+        source_package=Path(canonical), source_manifest=source, cache_root=tmp_path, archive_identity="",
+        sidecar_generation=0, cache_mode="balanced", max_bytes=1, target_bytes=1, cancelled=None, metadata=None)
+    (resident.parent / "cache_entry.json").write_text(
+        json.dumps(request.cache_metadata("full")), encoding="utf-8")
+    assert listed() == names  # the entry holds the list itself
 
 
 def test_attaching_to_an_already_visible_box_layout_keeps_the_host_visible(tmp_path) -> None:

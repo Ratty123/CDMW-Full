@@ -54,6 +54,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.textures.editor_presets import texture_editor_dds_presets
 from cdmw.services.texture_editor_service import native_texture_editor_backend_status_text
+from cdmw.ui.page_header import PANEL_GAP, NoteLabel, panel
 from cdmw.ui.texture_workflow.editor_action_state import (
     texture_editor_guide_action_state,
     texture_editor_history_action_state,
@@ -78,7 +79,6 @@ from cdmw.ui.texture_workflow.editor_file_io_ui import TextureEditorFileIoUiMixi
 from cdmw.ui.texture_workflow.editor_history_ui import TextureEditorHistoryUiMixin
 from cdmw.ui.texture_workflow.editor_floating_ui import TextureEditorFloatingUiMixin
 from cdmw.ui.texture_workflow.editor_images import (
-    _create_tool_icon,
     _rgba_array_to_qimage,
     texture_editor_layer_thumbnail_preview_pixels,
     texture_editor_quick_mask_overlay_image,
@@ -99,6 +99,7 @@ from cdmw.ui.texture_workflow.editor_session import (
 )
 from cdmw.ui.texture_workflow.job import TextureJob
 from cdmw.ui.texture_workflow.editor_shortcuts_ui import TextureEditorShortcutsUiMixin
+from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon, texture_tool_icon_size
 from cdmw.ui.texture_workflow.editor_selection_ui import TextureEditorSelectionUiMixin
 from cdmw.ui.texture_workflow.editor_session_ui import TextureEditorSessionUiMixin
 from cdmw.ui.texture_workflow.editor_refresh_ui import TextureEditorRefreshUiMixin
@@ -140,6 +141,7 @@ from cdmw.ui.texture_workflow.editor_view_state import (
 )
 from cdmw.ui.texture_workflow.editor_view_coordination import TextureEditorViewCoordinationMixin
 from cdmw.ui.texture_workflow.editor_widgets import CollapsibleSection, TextureEditorNavigator, TextureEditorRuler
+from cdmw.ui.wrapping_layout import WholeItemsLayout, WrappingLayout
 from cdmw.ui.texture_workflow.editor_workers import TextureEditorUIConstraintWorker
 from cdmw.ui.texture_workflow.editor_worker_lifecycle import TextureEditorWorkerLifecycleMixin
 from cdmw.models import (
@@ -307,6 +309,7 @@ class TextureEditorTab(
         self.channel_clipboard: Optional[Tuple[np.ndarray, str]] = None
         self.job = workspace_job if workspace_job is not None else TextureJob()
         self.workspace_embedded = workspace_job is not None
+        self.new_documents_open_fitted = self.workspace_embedded
         self._sessions = self.job.sessions
         self._active_session_index = -1
         self._switching_session = False
@@ -404,8 +407,9 @@ class TextureEditorTab(
         )
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(0)
+        edge = 0 if self.workspace_embedded else 8
+        root_layout.setContentsMargins(edge, edge, edge, edge)
+        root_layout.setSpacing(PANEL_GAP if self.workspace_embedded else 0)
 
         self.document_tab_bar = QTabBar()
         self.document_tab_bar.setDocumentMode(True)
@@ -425,7 +429,7 @@ class TextureEditorTab(
         self.preview_compressed_button = QPushButton("Preview Compressed")
         self.send_replace_button = QPushButton("To Replace")
         self.send_workflow_button = QPushButton("To Workflow")
-        self.send_item_icons_button = QPushButton("To Icon Creator")
+        self.send_item_icons_button = QPushButton("To Item Icons")
         self.undo_button = QPushButton("Undo")
         self.redo_button = QPushButton("Redo")
         self.shortcuts_button = QPushButton("Shortcuts")
@@ -446,9 +450,8 @@ class TextureEditorTab(
         self.warning_label.setWordWrap(True)
         self.warning_label.setVisible(False)
 
-        self.status_label = QLabel("Open a PNG, DDS, or project to start editing.")
+        self.status_label = NoteLabel()
         self.status_label.setObjectName("StatusLabel")
-        self.status_label.setWordWrap(True)
         self.status_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         self.status_label.setMinimumHeight(36)
         self.native_dds_preset_combo = QComboBox()
@@ -477,7 +480,7 @@ class TextureEditorTab(
         if self.workspace_embedded:
             tool_layout.setContentsMargins(0, 4, 4, 4)
         else:
-            tool_layout.setContentsMargins(10, 10, 10, 10)
+            tool_layout.setContentsMargins(8, 8, 8, 8)
         tool_layout.setSpacing(6)
         left_actions_body = QFrame()
         left_actions_body.setObjectName("EditorActionPane")
@@ -495,9 +498,9 @@ class TextureEditorTab(
         self.action_export_png = QAction("Export PNG", self)
         self.action_export_dds = QAction("Export DDS...", self)
         self.action_preview_compressed = QAction("Preview Compressed", self)
-        self.action_send_replace = QAction("Send To Texture Replacer", self)
-        self.action_send_workflow = QAction("Send To Texture Workflow", self)
-        self.action_send_item_icons = QAction("Send To Icon Creator", self)
+        self.action_send_replace = QAction("Send to Replace", self)
+        self.action_send_workflow = QAction("Send to Upscale", self)
+        self.action_send_item_icons = QAction("Send to Item Icons", self)
         for action in (
             self.action_open_file,
             self.action_open_archive,
@@ -516,17 +519,21 @@ class TextureEditorTab(
         ):
             self.actions_menu.addAction(action)
         self.actions_menu_button.setMenu(self.actions_menu)
-        left_actions_layout.addWidget(self.actions_menu_button)
+        if not self.workspace_embedded:
+            left_actions_layout.addWidget(self.actions_menu_button)
+        if self.workspace_embedded:
+            self._build_edit_bar()
         edit_actions = QGridLayout()
-        edit_actions.setHorizontalSpacing(8)
+        edit_actions.setHorizontalSpacing(6)
         edit_actions.setVerticalSpacing(6)
         edit_label = QLabel("Edit")
         edit_label.setObjectName("HintLabel")
         self.shortcuts_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        edit_actions.addWidget(edit_label, 0, 0, 1, 2)
-        edit_actions.addWidget(self.undo_button, 1, 0)
-        edit_actions.addWidget(self.redo_button, 1, 1)
-        edit_actions.addWidget(self.shortcuts_button, 2, 0, 1, 2)
+        if not self.workspace_embedded:
+            edit_actions.addWidget(edit_label, 0, 0, 1, 2)
+            edit_actions.addWidget(self.undo_button, 1, 0)
+            edit_actions.addWidget(self.redo_button, 1, 1)
+            edit_actions.addWidget(self.shortcuts_button, 2, 0, 1, 2)
         left_actions_layout.addLayout(edit_actions)
         self.native_export_controls = QWidget(self)
         native_export_layout = QGridLayout(self.native_export_controls)
@@ -543,19 +550,33 @@ class TextureEditorTab(
         native_export_layout.addWidget(self.native_dds_status_label, 6, 0, 1, 2)
         if not self.workspace_embedded:
             left_actions_layout.addWidget(self.native_export_controls)
-        left_actions_layout.addWidget(self.warning_label)
-        left_actions_layout.addWidget(self.status_label)
-        tool_layout.addWidget(left_actions_body)
+            left_actions_layout.addWidget(self.warning_label)
+            left_actions_layout.addWidget(self.status_label)
+            tool_layout.addWidget(left_actions_body)
         self._build_tool_buttons()
-        tool_group = QGroupBox("Tools")
-        tool_group.setObjectName("EditorToolGroup")
-        tool_group_layout = QGridLayout(tool_group)
-        tool_group_layout.setContentsMargins(4, 8, 4, 6)
-        tool_group_layout.setSpacing(2)
-        for index, button in enumerate(self.tool_buttons.values()):
-            tool_group_layout.addWidget(button, index // 2, index % 2)
-        tool_group_layout.setRowStretch((len(self.tool_buttons) + 1) // 2, 1)
-        tool_layout.addWidget(tool_group)
+        if self.workspace_embedded:
+            # One column: painting, then retouching, then selecting and moving.
+            tool_layout.setContentsMargins(4, 4, 4, 4)
+            tool_layout.setSpacing(2)
+            for tool_key, button in self.tool_buttons.items():
+                if tool_key in ("sharpen", "select_rect"):
+                    line = QFrame()
+                    line.setObjectName("EditorToolGroupLine")
+                    line.setFixedHeight(1)
+                    tool_layout.addSpacing(3)
+                    tool_layout.addWidget(line)
+                    tool_layout.addSpacing(3)
+                tool_layout.addWidget(button)
+        else:
+            tool_group = QGroupBox("Tools")
+            tool_group.setObjectName("EditorToolGroup")
+            tool_group_layout = QGridLayout(tool_group)
+            tool_group_layout.setContentsMargins(4, 8, 4, 6)
+            tool_group_layout.setSpacing(2)
+            for index, button in enumerate(self.tool_buttons.values()):
+                tool_group_layout.addWidget(button, index // 2, index % 2)
+            tool_group_layout.setRowStretch((len(self.tool_buttons) + 1) // 2, 1)
+            tool_layout.addWidget(tool_group)
         tool_layout.addStretch(1)
         self.left_scroll = QScrollArea(self)
         self.left_scroll.setObjectName("EditorSidebarScroll")
@@ -574,26 +595,25 @@ class TextureEditorTab(
         self.canvas_panel.setObjectName("EditorCanvasPane")
         self.canvas_panel.setMinimumWidth(480)
         canvas_layout = QVBoxLayout(self.canvas_panel)
-        canvas_layout.setContentsMargins(12, 12, 12, 12)
-        canvas_layout.setSpacing(10)
+        canvas_layout.setContentsMargins(8, 8, 8, 8)
+        canvas_layout.setSpacing(6)
         if not self.workspace_embedded:
             canvas_layout.addWidget(self.document_tab_bar)
         self.canvas_toolbar = QFrame()
         self.canvas_toolbar.setObjectName("EditorActionPane")
         toolbar_layout = QVBoxLayout(self.canvas_toolbar)
         toolbar_layout.setContentsMargins(8, 6, 8, 4)
+        if self.workspace_embedded:
+            panel(self.canvas_panel)
+            canvas_layout.setSpacing(4)
+            toolbar_layout.setContentsMargins(0, 0, 0, 0)
         toolbar_layout.setSpacing(4)
-        zoom_row = QHBoxLayout()
-        toolbar_layout.addLayout(zoom_row)
-        grid_row = QHBoxLayout()
-        toolbar_layout.addLayout(grid_row)
-        zoom_row.setContentsMargins(0, 0, 0, 0)
-        zoom_row.setSpacing(6)
         self.live_link_pick_button = None
         self.live_link_preview_button = None
-        self.zoom_out_button = QPushButton("-")
+        self.zoom_out_button = QPushButton("\u2212")
         self.zoom_fit_button = QPushButton("Fit")
-        self.zoom_100_button = QPushButton("100%")
+        self.zoom_100_button = QPushButton("1:1")
+        self.zoom_100_button.setToolTip("Actual size: one texture pixel for each pixel on the screen.")
         self.zoom_in_button = QPushButton("+")
         self.zoom_label = QLabel("Fit")
         self.zoom_label.setObjectName("HintLabel")
@@ -621,7 +641,9 @@ class TextureEditorTab(
         self.grid_size_spin.setRange(4, 1024)
         self.grid_size_spin.setSingleStep(4)
         self.grid_size_spin.setValue(64)
-        self.grid_size_spin.setMinimumWidth(60)
+        self.grid_size_spin.setPrefix("Size ")
+        self.grid_size_spin.setSuffix(" px")
+        self.grid_size_spin.setToolTip("How far apart the grid lines are.")
         self.grid_size_spin.setMinimumWidth(90)
         self.grid_color_button = QToolButton()
         self.grid_color_button.setFixedSize(24, 24)
@@ -629,40 +651,58 @@ class TextureEditorTab(
         self.grid_color_button.setAutoRaise(False)
         self.grid_opacity_spin = QSpinBox()
         self.grid_opacity_spin.setRange(5, 100)
+        self.grid_opacity_spin.setPrefix("Opacity ")
         self.grid_opacity_spin.setSuffix("%")
         self.grid_opacity_spin.setValue(42)
         self.grid_opacity_spin.setToolTip("Grid opacity")
-        self.grid_opacity_spin.setMinimumWidth(64)
         self.grid_opacity_spin.setMinimumWidth(90)
-        self.zoom_out_button.setMinimumSize(32, 28)
-        self.zoom_fit_button.setMinimumSize(42, 28)
-        self.zoom_100_button.setMinimumSize(52, 28)
-        self.zoom_in_button.setMinimumSize(32, 28)
-        zoom_row.addWidget(self.zoom_out_button)
-        zoom_row.addWidget(self.zoom_fit_button)
-        zoom_row.addWidget(self.zoom_100_button)
-        zoom_row.addWidget(self.zoom_in_button)
-        zoom_row.addWidget(self.zoom_label)
-        zoom_row.addSpacing(8)
-        zoom_row.addWidget(self.view_mode_label)
-        zoom_row.addWidget(self.view_mode_combo)
-        zoom_row.addWidget(self.compare_split_slider)
-        zoom_row.addSpacing(6)
-        grid_row.addWidget(self.grid_checkbox)
-        grid_row.addWidget(self.grid_size_spin)
-        grid_row.addWidget(self.grid_color_button)
-        grid_row.addWidget(self.grid_opacity_spin)
-        grid_row.addStretch(1)
-        zoom_row.addStretch(1)
-        canvas_layout.addWidget(self.canvas_toolbar)
+        self.zoom_out_button.setMinimumWidth(32)
+        self.zoom_fit_button.setMinimumWidth(42)
+        self.zoom_100_button.setMinimumWidth(52)
+        self.zoom_in_button.setMinimumWidth(32)
+        zoom_controls = (self.zoom_out_button, self.zoom_fit_button, self.zoom_100_button, self.zoom_in_button,
+                         self.zoom_label)
+        view_controls = (self.view_mode_label, self.view_mode_combo, self.compare_split_slider)
+        grid_controls = (self.grid_checkbox, self.grid_size_spin, self.grid_color_button, self.grid_opacity_spin)
+        if not self.workspace_embedded:
+            for groups in ((zoom_controls, view_controls), (grid_controls,)):
+                row = QHBoxLayout()
+                row.setContentsMargins(0, 0, 0, 0)
+                row.setSpacing(6)
+                for controls in groups:
+                    for control in controls:
+                        row.addWidget(control)
+                    row.addSpacing(8)
+                row.addStretch(1)
+                toolbar_layout.addLayout(row)
+            canvas_layout.addWidget(self.canvas_toolbar)
+        else:
+            # One bar whose groups wrap whole, so no control is cut in a narrow view.
+            bar = WrappingLayout()
+            bar.setSpacing(6)
+            bar.addWidget(self.edit_bar)
+            for controls in (zoom_controls, view_controls, grid_controls):
+                group = QWidget()
+                group_row = QHBoxLayout(group)
+                group_row.setContentsMargins(0, 0, 0, 0)
+                group_row.setSpacing(6)
+                for control in controls:
+                    group_row.addWidget(control)
+                bar.addWidget(group)
+            toolbar_layout.addLayout(bar)
+            self.grid_checkbox.toggled.connect(self._sync_grid_options)
+            self._sync_grid_options()
+            canvas_layout.addWidget(self.canvas_toolbar)
+            # The tool's settings run over the picture and its layers, where there is room for them.
+            root_layout.insertWidget(0, panel(self.tool_option_strip))
+            canvas_layout.addWidget(self.warning_label)
         self.canvas = TextureEditorCanvas()
         self.canvas_scroll = QScrollArea()
         self.canvas_scroll.setWidgetResizable(False)
         self.canvas_scroll.setAlignment(Qt.AlignCenter)
         self.canvas_scroll.setWidget(self.canvas)
         self.canvas.attach_scroll_area(self.canvas_scroll)
-        self.ruler_corner = QFrame()
-        self.ruler_corner.setFixedSize(22, 22)
+        self.ruler_corner = QFrame()  # as wide and high as the two rulers it sits between
         self.ruler_corner.setObjectName("EditorRulerCorner")
         self.top_ruler = TextureEditorRuler(Qt.Horizontal)
         self.left_ruler = TextureEditorRuler(Qt.Vertical)
@@ -679,31 +719,34 @@ class TextureEditorTab(
         canvas_layout.addLayout(canvas_view_grid, stretch=1)
         self.canvas_status_strip = QFrame()
         self.canvas_status_strip.setObjectName("EditorActionPane")
-        canvas_status_layout = QHBoxLayout(self.canvas_status_strip)
-        canvas_status_layout.setContentsMargins(8, 4, 8, 4)
-        canvas_status_layout.setSpacing(10)
+        canvas_status_layout = WholeItemsLayout(self.canvas_status_strip)
+        edge = 0 if self.workspace_embedded else 8
+        canvas_status_layout.setContentsMargins(edge, 4, edge, 4)
         self.canvas_status_zoom_label = QLabel("100%")
         self.canvas_status_tool_label = QLabel("Paint")
         self.canvas_status_layer_label = QLabel("Layer")
         self.canvas_status_selection_label = QLabel("No selection")
         self.canvas_status_state_label = QLabel("Ready")
         self.canvas_status_document_label = QLabel("No document")
-        self.canvas_status_pixel_label = QLabel("XY -, -  RGBA -")
+        self.canvas_status_pixel_label = QLabel("")
         self.canvas_status_source_label = QLabel("")
-        self.canvas_status_source_label.setObjectName("HintLabel")
-        for label_widget in (
-            self.canvas_status_zoom_label,
-            self.canvas_status_tool_label,
-            self.canvas_status_layer_label,
-            self.canvas_status_selection_label,
-            self.canvas_status_state_label,
-            self.canvas_status_document_label,
-            self.canvas_status_pixel_label,
+        # In a narrow view the size, the pixel under the pointer and the selection stay longest.
+        for label_widget, rank in (
+            (self.canvas_status_document_label, 0),
+            (self.canvas_status_layer_label, 3),
+            (self.canvas_status_selection_label, 2),
+            (self.canvas_status_state_label, 4),
+            (self.canvas_status_tool_label, 5),
+            (self.canvas_status_zoom_label, 7),  # also beside the zoom buttons
+            (self.canvas_status_source_label, 6),
+            (self.canvas_status_pixel_label, 1),
         ):
             label_widget.setObjectName("HintLabel")
-            canvas_status_layout.addWidget(label_widget)
-        canvas_status_layout.addWidget(self.canvas_status_source_label, stretch=1)
+            canvas_status_layout.add(label_widget, rank=rank)
         canvas_layout.addWidget(self.canvas_status_strip)
+        if self.workspace_embedded:
+            self.status_label.setMinimumHeight(0)
+            canvas_layout.addWidget(self.status_label)
         self.main_splitter.addWidget(self.canvas_panel)
 
         yield  # one construction step ends here (build_in_steps)
@@ -721,11 +764,15 @@ class TextureEditorTab(
         self.right_scroll.setWidget(self.right_panel)
         self.main_splitter.addWidget(self.right_scroll)
         right_layout = QVBoxLayout(self.right_panel)
-        right_layout.setContentsMargins(12, 12, 12, 12)
-        right_layout.setSpacing(10)
-        settings_title = QLabel("Settings")
-        settings_title.setObjectName("SectionTitle")
-        right_layout.addWidget(settings_title)
+        right_layout.setContentsMargins(8, 8, 8, 8)
+        right_layout.setSpacing(6)
+        if self.workspace_embedded:
+            panel(self.right_scroll, padding=None)
+            self.right_panel.installEventFilter(self)  # its width follows its texts, see _fit_inspector
+        else:
+            settings_title = QLabel("Settings")
+            settings_title.setObjectName("SectionTitle")
+            right_layout.addWidget(settings_title)
         self.metadata_browser = QTextBrowser()
         self.metadata_browser.setOpenExternalLinks(False)
         self.metadata_browser.setMinimumHeight(120)
@@ -735,7 +782,7 @@ class TextureEditorTab(
         metadata_body = QFrame()
         metadata_body.setObjectName("EditorSectionBody")
         metadata_layout = QVBoxLayout(metadata_body)
-        metadata_layout.setContentsMargins(10, 10, 10, 10)
+        metadata_layout.setContentsMargins(8, 8, 8, 8)
         metadata_layout.addWidget(self.metadata_browser)
         self.metadata_section = CollapsibleSection("Document", metadata_body, expanded=False)
         right_layout.addWidget(self.metadata_section)
@@ -743,8 +790,8 @@ class TextureEditorTab(
         navigator_body = QFrame()
         navigator_body.setObjectName("EditorSectionBody")
         navigator_layout = QVBoxLayout(navigator_body)
-        navigator_layout.setContentsMargins(10, 10, 10, 10)
-        navigator_layout.setSpacing(8)
+        navigator_layout.setContentsMargins(8, 8, 8, 8)
+        navigator_layout.setSpacing(6)
         self.navigator_widget = TextureEditorNavigator()
         navigator_layout.addWidget(self.navigator_widget)
         self.show_rulers_checkbox = QCheckBox("Show rulers")
@@ -769,19 +816,23 @@ class TextureEditorTab(
         guide_actions.addWidget(self.apply_guides_button)
         guide_actions.addWidget(self.clear_guides_button)
         navigator_layout.addLayout(guide_actions)
-        self.navigator_section = CollapsibleSection("Navigator", navigator_body, expanded=True)
+        # In Textures the panel opens on the layers; the overview and its guides are folded.
+        self.navigator_section = CollapsibleSection(
+            "Navigator && Guides" if self.workspace_embedded else "Navigator",
+            navigator_body, expanded=not self.workspace_embedded)
         right_layout.addWidget(self.navigator_section)
 
         yield  # one construction step ends here (build_in_steps)
         self.tool_settings_section = self._build_tool_settings_section()
-        right_layout.addWidget(self.tool_settings_section)
+        if not self.workspace_embedded:
+            right_layout.addWidget(self.tool_settings_section)
 
         yield  # one construction step ends here (build_in_steps)
         selection_body = QFrame()
         selection_body.setObjectName("EditorSectionBody")
         selection_layout = QVBoxLayout(selection_body)
-        selection_layout.setContentsMargins(10, 10, 10, 10)
-        selection_layout.setSpacing(8)
+        selection_layout.setContentsMargins(8, 8, 8, 8)
+        selection_layout.setSpacing(6)
         self.selection_help_label = QLabel(
             "Selections limit paint, erase, fill, clone, heal, sharpen, soften, and recolor to the selected area. Quick Mask now lets Paint, Erase, and Fill edit the selection directly."
         )
@@ -789,8 +840,8 @@ class TextureEditorTab(
         selection_layout.addWidget(self.selection_help_label)
         selection_form = QFormLayout()
         selection_form.setContentsMargins(0, 0, 0, 0)
-        selection_form.setHorizontalSpacing(10)
-        selection_form.setVerticalSpacing(8)
+        selection_form.setHorizontalSpacing(6)
+        selection_form.setVerticalSpacing(6)
         self.selection_mode_combo = QComboBox()
         self.selection_mode_combo.addItem("Replace", "replace")
         self.selection_mode_combo.addItem("Add", "add")
@@ -811,8 +862,8 @@ class TextureEditorTab(
         selection_layout.addWidget(self.selection_invert_checkbox)
         selection_layout.addWidget(self.selection_quick_mask_checkbox)
         selection_actions = QGridLayout()
-        selection_actions.setHorizontalSpacing(8)
-        selection_actions.setVerticalSpacing(8)
+        selection_actions.setHorizontalSpacing(6)
+        selection_actions.setVerticalSpacing(6)
         self.selection_copy_layer_button = QPushButton("Copy To New Layer")
         self.selection_select_all_button = QPushButton("Select All")
         self.selection_clear_button = QPushButton("Clear Selection")
@@ -847,13 +898,13 @@ class TextureEditorTab(
         channels_body = QFrame()
         channels_body.setObjectName("EditorSectionBody")
         channels_layout = QVBoxLayout(channels_body)
-        channels_layout.setContentsMargins(10, 10, 10, 10)
-        channels_layout.setSpacing(8)
+        channels_layout.setContentsMargins(8, 8, 8, 8)
+        channels_layout.setSpacing(6)
         self.channel_help_label = QLabel("Choose which channels paint, fill, gradient, recolor, and retouch tools are allowed to modify.")
         self.channel_help_label.setWordWrap(True)
         channels_layout.addWidget(self.channel_help_label)
         channel_grid = QGridLayout()
-        channel_grid.setHorizontalSpacing(8)
+        channel_grid.setHorizontalSpacing(6)
         channel_grid.setVerticalSpacing(6)
         self.channel_red_checkbox = QCheckBox("R")
         self.channel_green_checkbox = QCheckBox("G")
@@ -869,8 +920,8 @@ class TextureEditorTab(
         channel_grid.addWidget(self.channel_alpha_checkbox, 0, 3)
         channels_layout.addLayout(channel_grid)
         channel_actions = QGridLayout()
-        channel_actions.setHorizontalSpacing(8)
-        channel_actions.setVerticalSpacing(8)
+        channel_actions.setHorizontalSpacing(6)
+        channel_actions.setVerticalSpacing(6)
         self.channel_all_button = QPushButton("All")
         self.channel_rgb_button = QPushButton("RGB")
         self.channel_alpha_only_button = QPushButton("Alpha Only")
@@ -886,51 +937,26 @@ class TextureEditorTab(
         channel_actions.addWidget(self.channel_alpha_only_button, 0, 2)
         channels_layout.addLayout(channel_actions)
         packed_actions = QGridLayout()
-        packed_actions.setHorizontalSpacing(8)
-        packed_actions.setVerticalSpacing(8)
-        self.channel_extract_combo = QComboBox()
-        self.channel_extract_combo.addItem("Extract Red", "red")
-        self.channel_extract_combo.addItem("Extract Green", "green")
-        self.channel_extract_combo.addItem("Extract Blue", "blue")
-        self.channel_extract_combo.addItem("Extract Alpha", "alpha")
+        packed_actions.setHorizontalSpacing(6)
+        packed_actions.setVerticalSpacing(6)
+        # One line for one action: the channel, then what is done with it.
+        self.channel_extract_combo = self._channel_choice()
         self.channel_extract_button = QPushButton("Extract To Layer")
-        self.channel_pack_combo = QComboBox()
-        self.channel_pack_combo.addItem("Pack Luma To Red", "red")
-        self.channel_pack_combo.addItem("Pack Luma To Green", "green")
-        self.channel_pack_combo.addItem("Pack Luma To Blue", "blue")
-        self.channel_pack_combo.addItem("Pack Luma To Alpha", "alpha")
-        self.channel_pack_button = QPushButton("Apply")
-        self.channel_selection_combo = QComboBox()
-        self.channel_selection_combo.addItem("Load Red As Selection", "red")
-        self.channel_selection_combo.addItem("Load Green As Selection", "green")
-        self.channel_selection_combo.addItem("Load Blue As Selection", "blue")
-        self.channel_selection_combo.addItem("Load Alpha As Selection", "alpha")
-        self.channel_selection_from_button = QPushButton("From Channel")
-        self.channel_selection_to_combo = QComboBox()
-        self.channel_selection_to_combo.addItem("Write Selection To Red", "red")
-        self.channel_selection_to_combo.addItem("Write Selection To Green", "green")
-        self.channel_selection_to_combo.addItem("Write Selection To Blue", "blue")
-        self.channel_selection_to_combo.addItem("Write Selection To Alpha", "alpha")
-        self.channel_selection_to_button = QPushButton("To Channel")
-        self.channel_copy_combo = QComboBox()
-        self.channel_copy_combo.addItem("Copy Red", "red")
-        self.channel_copy_combo.addItem("Copy Green", "green")
-        self.channel_copy_combo.addItem("Copy Blue", "blue")
-        self.channel_copy_combo.addItem("Copy Alpha", "alpha")
+        self.channel_pack_combo = self._channel_choice()
+        self.channel_pack_button = QPushButton("Pack Luma")
+        self.channel_pack_button.setToolTip("Write the active layer's brightness into this channel.")
+        self.channel_selection_combo = self._channel_choice()
+        self.channel_selection_from_button = QPushButton("To Selection")
+        self.channel_selection_from_button.setToolTip("Load this channel as the selection.")
+        self.channel_selection_to_combo = self._channel_choice()
+        self.channel_selection_to_button = QPushButton("From Selection")
+        self.channel_selection_to_button.setToolTip("Write the selection into this channel.")
+        self.channel_copy_combo = self._channel_choice()
         self.channel_copy_button = QPushButton("Copy")
-        self.channel_paste_combo = QComboBox()
-        self.channel_paste_combo.addItem("Paste To Red", "red")
-        self.channel_paste_combo.addItem("Paste To Green", "green")
-        self.channel_paste_combo.addItem("Paste To Blue", "blue")
-        self.channel_paste_combo.addItem("Paste To Alpha", "alpha")
+        self.channel_paste_combo = self._channel_choice()
         self.channel_paste_button = QPushButton("Paste")
-        self.channel_swap_a_combo = QComboBox()
-        self.channel_swap_b_combo = QComboBox()
-        for combo in (self.channel_swap_a_combo, self.channel_swap_b_combo):
-            combo.addItem("Red", "red")
-            combo.addItem("Green", "green")
-            combo.addItem("Blue", "blue")
-            combo.addItem("Alpha", "alpha")
+        self.channel_swap_a_combo = self._channel_choice()
+        self.channel_swap_b_combo = self._channel_choice()
         self.channel_swap_b_combo.setCurrentIndex(2)
         self.channel_swap_button = QPushButton("Swap")
         for button in (
@@ -962,10 +988,10 @@ class TextureEditorTab(
         swap_row_layout.setContentsMargins(0, 0, 0, 0)
         swap_row_layout.setSpacing(6)
         swap_row_layout.addWidget(self.channel_swap_a_combo, stretch=1)
-        swap_row_layout.addWidget(QLabel("â†”"))
+        swap_row_layout.addWidget(QLabel("↔"))
         swap_row_layout.addWidget(self.channel_swap_b_combo, stretch=1)
-        packed_actions.addWidget(swap_row, 6, 0)
-        packed_actions.addWidget(self.channel_swap_button, 6, 1)
+        swap_row_layout.addWidget(self.channel_swap_button)
+        packed_actions.addWidget(swap_row, 6, 0, 1, 2)
         channels_layout.addLayout(packed_actions)
         self.channels_section = CollapsibleSection("Channels", channels_body, expanded=False)
         right_layout.addWidget(self.channels_section)
@@ -974,14 +1000,14 @@ class TextureEditorTab(
         transform_body = QFrame()
         transform_body.setObjectName("EditorSectionBody")
         transform_layout = QVBoxLayout(transform_body)
-        transform_layout.setContentsMargins(10, 10, 10, 10)
-        transform_layout.setSpacing(8)
+        transform_layout.setContentsMargins(8, 8, 8, 8)
+        transform_layout.setSpacing(6)
         self.transform_help_label = QLabel("Float the active layer or a copied selection, then move, scale, rotate, flip, and commit it as an isolated layer.")
         self.transform_help_label.setWordWrap(True)
         transform_layout.addWidget(self.transform_help_label)
         transform_grid = QGridLayout()
-        transform_grid.setHorizontalSpacing(8)
-        transform_grid.setVerticalSpacing(8)
+        transform_grid.setHorizontalSpacing(6)
+        transform_grid.setVerticalSpacing(6)
         self.transform_scale_spin = QSpinBox()
         self.transform_scale_spin.setRange(10, 400)
         self.transform_scale_spin.setValue(100)
@@ -1015,14 +1041,14 @@ class TextureEditorTab(
         image_body = QFrame()
         image_body.setObjectName("EditorSectionBody")
         image_layout = QVBoxLayout(image_body)
-        image_layout.setContentsMargins(10, 10, 10, 10)
-        image_layout.setSpacing(8)
+        image_layout.setContentsMargins(8, 8, 8, 8)
+        image_layout.setSpacing(6)
         self.image_help_label = QLabel("Crop, resize, trim, flip, or rotate the current document while keeping layer positions aligned.")
         self.image_help_label.setWordWrap(True)
         image_layout.addWidget(self.image_help_label)
         image_actions = QVBoxLayout()
         image_actions.setContentsMargins(0, 0, 0, 0)
-        image_actions.setSpacing(8)
+        image_actions.setSpacing(6)
         self.image_crop_selection_button = QPushButton("Crop To Selection")
         self.image_trim_button = QPushButton("Trim Transparent")
         self.image_resize_button = QPushButton("Image Size...")
@@ -1048,8 +1074,8 @@ class TextureEditorTab(
         image_actions.addWidget(self.image_trim_button)
         image_grid = QGridLayout()
         image_grid.setContentsMargins(0, 0, 0, 0)
-        image_grid.setHorizontalSpacing(8)
-        image_grid.setVerticalSpacing(8)
+        image_grid.setHorizontalSpacing(6)
+        image_grid.setVerticalSpacing(6)
         image_grid.addWidget(self.image_resize_button, 0, 0)
         image_grid.addWidget(self.canvas_resize_button, 0, 1)
         image_grid.addWidget(self.image_flip_h_button, 1, 0)
@@ -1064,8 +1090,8 @@ class TextureEditorTab(
         atlas_body = QFrame()
         atlas_body.setObjectName("EditorSectionBody")
         atlas_layout = QVBoxLayout(atlas_body)
-        atlas_layout.setContentsMargins(10, 10, 10, 10)
-        atlas_layout.setSpacing(8)
+        atlas_layout.setContentsMargins(8, 8, 8, 8)
+        atlas_layout.setSpacing(6)
         self.atlas_help_label = QLabel("Use the current grid size for atlas slicing, or export the current selection as a padded region.")
         self.atlas_help_label.setWordWrap(True)
         self.atlas_help_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
@@ -1073,8 +1099,8 @@ class TextureEditorTab(
         atlas_layout.addWidget(self.atlas_help_label)
         atlas_form = QFormLayout()
         atlas_form.setContentsMargins(0, 0, 0, 0)
-        atlas_form.setHorizontalSpacing(10)
-        atlas_form.setVerticalSpacing(8)
+        atlas_form.setHorizontalSpacing(6)
+        atlas_form.setVerticalSpacing(6)
         self.atlas_padding_spin = QSpinBox()
         self.atlas_padding_spin.setRange(0, 256)
         self.atlas_padding_spin.setValue(0)
@@ -1087,7 +1113,7 @@ class TextureEditorTab(
         atlas_layout.addWidget(self.atlas_skip_empty_checkbox)
         atlas_actions = QVBoxLayout()
         atlas_actions.setContentsMargins(0, 0, 0, 0)
-        atlas_actions.setSpacing(8)
+        atlas_actions.setSpacing(6)
         self.atlas_export_selection_button = QPushButton("Export Selection...")
         self.atlas_export_grid_button = QPushButton("Export Grid Slices...")
         for button in (self.atlas_export_selection_button, self.atlas_export_grid_button):
@@ -1109,6 +1135,14 @@ class TextureEditorTab(
 
         self.history_section = self._build_history_section()
         right_layout.addWidget(self.history_section)
+        if self.workspace_embedded:
+            self.layers_section.set_expanded(True)
+            for section in (self.layers_section, self.adjustments_section, self.selection_section,
+                            self.transform_section, self.image_section, self.channels_section,
+                            self.atlas_section, self.history_section, self.navigator_section,
+                            self.metadata_section):
+                right_layout.removeWidget(section)
+                right_layout.addWidget(section)
 
         right_layout.addStretch(1)
         yield  # one construction step ends here (build_in_steps)
@@ -1123,30 +1157,59 @@ class TextureEditorTab(
             int(resolved.color(QPalette.PlaceholderText).rgba()),
         )
 
+    def _build_edit_bar(self) -> None:
+        """Textures > Edit: the document's own buttons and the tool's options, over the canvas."""
+
+        from cdmw.ui.texture_workflow.editor_option_strip import ToolOptionStrip
+
+        self.edit_bar = QFrame()
+        self.edit_bar.setObjectName("EditorActionPane")
+        row = QHBoxLayout(self.edit_bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        for button in (self.actions_menu_button, self.undo_button, self.redo_button):
+            button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            row.addWidget(button)
+        self.actions_menu.addSeparator()
+        self.action_shortcuts = QAction("Shortcuts...", self)
+        self.action_shortcuts.triggered.connect(lambda _checked=False: self.shortcuts_button.click())
+        self.actions_menu.addAction(self.action_shortcuts)
+        self.shortcuts_button.setParent(self)
+        self.shortcuts_button.hide()
+        self.tool_option_strip = ToolOptionStrip()
+
+    def _sync_grid_options(self, *_args: object) -> None:
+        """The grid's size, colour and opacity are there while the grid is shown."""
+
+        if self.workspace_embedded:
+            for widget in (self.grid_size_spin, self.grid_color_button, self.grid_opacity_spin):
+                widget.setVisible(self.grid_checkbox.isChecked())
+
     def _build_tool_buttons(self, *, parent: Optional[QWidget] = None) -> None:
         self.tool_buttons: Dict[str, QToolButton] = {}
         palette = QApplication.palette()
         self._tool_icon_palette_key = self._tool_icon_palette_signature(palette)
-        for tool_key, label in (
-            ("paint", "Paint"),
-            ("erase", "Erase"),
-            ("fill", "Fill"),
-            ("gradient", "Gradient"),
-            ("sharpen", "Sharpen"),
-            ("soften", "Soften"),
-            ("smudge", "Smudge"),
-            ("dodge_burn", "Dodge/Burn"),
-            ("clone", "Clone"),
-            ("heal", "Heal"),
-            ("patch", "Patch"),
-            ("move", "Move"),
-            ("select_rect", "Rect Select"),
-            ("lasso", "Lasso"),
-            ("recolor", "Recolor"),
+        for tool_key, label, tooltip in (
+            ("paint", "Paint", "Paint with the brush."),
+            ("erase", "Erase", "Rub out the active layer with the brush."),
+            ("fill", "Fill", "Click to fill an area of similar color."),
+            ("gradient", "Gradient", "Drag to blend from the first color to the second."),
+            ("recolor", "Recolor", "Change one color into another on the active layer."),
+            ("sharpen", "Sharpen", "Make details crisper with the brush."),
+            ("soften", "Soften", "Blur details with the brush."),
+            ("smudge", "Smudge", "Drag colors along, like a finger through wet paint."),
+            ("dodge_burn", "Dodge/Burn", "Lighten or darken with the brush."),
+            ("clone", "Clone", "Copy from another spot with the brush. Ctrl+right-click sets the spot."),
+            ("heal", "Heal", "Cover a flaw with detail from another spot, matched to its surroundings. "
+                             "Ctrl+right-click sets the spot."),
+            ("patch", "Patch", "Repair the selected area: drag to the spot that should cover it."),
+            ("select_rect", "Rect Select", "Drag a rectangle to select it."),
+            ("lasso", "Lasso", "Draw around an area to select it."),
+            ("move", "Move", "Drag to move the active layer or the cut-out selection."),
         ):
             button = QToolButton(parent)
             button.setText(label)
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
             button.setCheckable(True)
             button.setObjectName("EditorToolButton")
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -1154,19 +1217,29 @@ class TextureEditorTab(
             button.setMinimumHeight(22)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             button.setAutoRaise(False)
-            button.setToolTip(label)
+            button.setToolTip(tooltip)
             self.tool_buttons[tool_key] = button
 
-    def _build_tool_settings_section(self) -> CollapsibleSection:
+    def _build_tool_settings_section(self) -> QWidget:
+        strip = getattr(self, "tool_option_strip", None)
+        if strip is not None:
+            self._build_tool_setting_controls()
+            return strip
         tool_settings_body = QFrame()
         tool_settings_body.setObjectName("EditorSectionBody")
         self.tool_settings_layout = QFormLayout(tool_settings_body)
-        self.tool_settings_layout.setContentsMargins(10, 10, 10, 10)
+        self.tool_settings_layout.setContentsMargins(8, 8, 8, 8)
         self.tool_settings_layout.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
         self.tool_settings_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.tool_settings_layout.setHorizontalSpacing(12)
-        self.tool_settings_layout.setVerticalSpacing(8)
+        self.tool_settings_layout.setVerticalSpacing(6)
         self.tool_settings_layout.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self._build_tool_setting_controls()
+        return CollapsibleSection("Tool Settings", tool_settings_body, expanded=True)
+
+    def _build_tool_setting_controls(self) -> None:
+        """Every tool's options, each into its row of the form or its cell of the strip."""
+
         self.paint_color_edit = QLineEdit("#C85A30")
         self.paint_color_button = QPushButton("Pick")
         self.paint_color_sample_button = QPushButton("Sample")
@@ -1387,13 +1460,19 @@ class TextureEditorTab(
         self._add_tool_setting_row("recolor_strength", "Recolor strength", self.recolor_strength_slider)
         self._add_tool_setting_row("recolor_preserve_luma", "", self.recolor_preserve_luma_checkbox)
         self._add_tool_setting_row("recolor_apply", "", self.apply_recolor_button)
-        return CollapsibleSection("Tool Settings", tool_settings_body, expanded=True)
+
+    @staticmethod
+    def _channel_choice() -> QComboBox:
+        choice = QComboBox()
+        for title, key in (("Red", "red"), ("Green", "green"), ("Blue", "blue"), ("Alpha", "alpha")):
+            choice.addItem(title, key)
+        return choice
 
     def _build_layers_section(self) -> CollapsibleSection:
         layers_body = QFrame()
         layers_body.setObjectName("EditorSectionBody")
         layers_layout = QVBoxLayout(layers_body)
-        layers_layout.setContentsMargins(10, 10, 10, 10)
+        layers_layout.setContentsMargins(8, 8, 8, 8)
         self.layers_list = QListWidget()
         self.layers_list.setMinimumHeight(140)
         self.layers_list.setFrameShape(QFrame.NoFrame)
@@ -1406,8 +1485,8 @@ class TextureEditorTab(
         self.layers_list.setDropIndicatorShown(True)
         layers_layout.addWidget(self.layers_list)
         layer_actions = QGridLayout()
-        layer_actions.setHorizontalSpacing(8)
-        layer_actions.setVerticalSpacing(8)
+        layer_actions.setHorizontalSpacing(6)
+        layer_actions.setVerticalSpacing(6)
         self.add_layer_button = QPushButton("Add")
         self.duplicate_layer_button = QPushButton("Duplicate")
         self.remove_layer_button = QPushButton("Remove")
@@ -1457,8 +1536,8 @@ class TextureEditorTab(
         layers_layout.addWidget(self.layer_mask_enabled_checkbox)
         layers_layout.addWidget(self.layer_edit_mask_checkbox)
         mask_actions = QGridLayout()
-        mask_actions.setHorizontalSpacing(8)
-        mask_actions.setVerticalSpacing(8)
+        mask_actions.setHorizontalSpacing(6)
+        mask_actions.setVerticalSpacing(6)
         self.layer_add_mask_button = QPushButton("Add Mask")
         self.layer_invert_mask_button = QPushButton("Invert Mask")
         self.layer_delete_mask_button = QPushButton("Delete Mask")
@@ -1474,15 +1553,15 @@ class TextureEditorTab(
         adjustments_body = QFrame()
         adjustments_body.setObjectName("EditorSectionBody")
         adjustments_layout = QVBoxLayout(adjustments_body)
-        adjustments_layout.setContentsMargins(10, 10, 10, 10)
-        adjustments_layout.setSpacing(8)
+        adjustments_layout.setContentsMargins(8, 8, 8, 8)
+        adjustments_layout.setSpacing(6)
         self.adjustments_list = QListWidget()
         self.adjustments_list.setMinimumHeight(100)
         self.adjustments_list.setFrameShape(QFrame.NoFrame)
         adjustments_layout.addWidget(self.adjustments_list)
         adjustments_actions = QGridLayout()
-        adjustments_actions.setHorizontalSpacing(8)
-        adjustments_actions.setVerticalSpacing(8)
+        adjustments_actions.setHorizontalSpacing(6)
+        adjustments_actions.setVerticalSpacing(6)
         self.adjustment_add_combo = QComboBox()
         self.adjustment_add_combo.addItem("Hue / Saturation", "hue_saturation")
         self.adjustment_add_combo.addItem("Brightness / Contrast", "brightness_contrast")
@@ -1556,8 +1635,8 @@ class TextureEditorTab(
         adjustments_layout.addWidget(self.adjustment_param_c_label)
         adjustments_layout.addWidget(self.adjustment_param_c_slider)
         adjustment_mask_actions = QGridLayout()
-        adjustment_mask_actions.setHorizontalSpacing(8)
-        adjustment_mask_actions.setVerticalSpacing(8)
+        adjustment_mask_actions.setHorizontalSpacing(6)
+        adjustment_mask_actions.setVerticalSpacing(6)
         self.adjustment_use_active_mask_button = QPushButton("Mask Active Layer")
         self.adjustment_clear_mask_button = QPushButton("Clear Mask")
         for button in (
@@ -1576,7 +1655,7 @@ class TextureEditorTab(
         history_body = QFrame()
         history_body.setObjectName("EditorSectionBody")
         history_layout = QVBoxLayout(history_body)
-        history_layout.setContentsMargins(10, 10, 10, 10)
+        history_layout.setContentsMargins(8, 8, 8, 8)
         self.history_list = QListWidget()
         self.history_list.setMinimumHeight(120)
         self.history_list.setFrameShape(QFrame.NoFrame)
@@ -1641,7 +1720,7 @@ class TextureEditorTab(
             return
         self._tool_icon_palette_key = palette_key
         for tool_key, button in self.tool_buttons.items():
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
 
     def _apply_font_sensitive_metrics(self, font: QFont) -> None:
         if not self._embedded_tools_only:
@@ -1649,14 +1728,14 @@ class TextureEditorTab(
             return
         metrics = QFontMetrics(font)
         compact_button_height = max(22, metrics.height() + 6)
-        tool_button_height = max(22, metrics.height() + 6)
-        tool_icon_size = max(14, min(18, metrics.height() + 2))
+        tool_button_height = max(22, metrics.height() + 6, texture_tool_icon_size(metrics) + 4)
+        tool_icon_size = texture_tool_icon_size(metrics)
         for button in (self.history_restore_button, self.history_clear_button):
             button.setMinimumHeight(compact_button_height)
         self._refresh_tool_button_icons()
         for button in self.tool_buttons.values():
             button.setMinimumHeight(tool_button_height)
-            button.setIconSize(QSize(tool_icon_size, tool_icon_size))
+            button.setIconSize(QSize(tool_icon_size + 4, tool_icon_size))
 
     def sync_ui_font(self, font: QFont) -> None:
         if not self._embedded_tools_only:

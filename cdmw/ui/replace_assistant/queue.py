@@ -109,7 +109,7 @@ class ReplaceAssistantQueueMixin:
         self.progress_bar.setFormat("Importing...")
         self.status_label.setText("Importing edited files...")
         self.queue_stack.setCurrentWidget(self.queue_tree)
-        self.append_log("Importing edited files into Texture Replacer queue...")
+        self.append_log("Importing edited files into Textures > Replace queue...")
         worker = ReplaceAssistantImportWorker(
             paths,
             archive_entries=active_entries,
@@ -215,10 +215,10 @@ class ReplaceAssistantQueueMixin:
         self.progress_bar.setValue(1)
         self.progress_bar.setFormat("Ready")
         self.status_label.setText(
-            f"Imported {added_count:,} edited file(s) into Texture Replacer. Use Auto-Match when you want to search originals."
+            f"Imported {added_count:,} edited file(s) into Textures > Replace. Use Auto-Match when you want to search originals."
         )
         self.append_log(
-            f"Imported {added_count:,} edited file(s) into Texture Replacer without auto-matching."
+            f"Imported {added_count:,} edited file(s) into Textures > Replace without auto-matching."
         )
 
     def _handle_import_error(self, message: str) -> None:
@@ -281,10 +281,11 @@ class ReplaceAssistantQueueMixin:
                     original_text = item.matched_original.archive_relative_path
                 elif item.matched_original.original_dds_path is not None:
                     original_text = item.matched_original.original_dds_path.name
+            # File names only, so long folders cannot hide which row is which; the tooltips have the paths.
             row = QTreeWidgetItem(
                 [
-                    item.detected_relative_path or item.source_path.name,
-                    original_text or "Unmatched",
+                    item.source_path.name,
+                    PurePosixPath(original_text.replace("\\", "/")).name or "Unmatched",
                     item.detected_package_root or (item.matched_original.package_root if item.matched_original else ""),
                     item.source_kind,
                     item.status_detail or item.status,
@@ -436,7 +437,7 @@ class ReplaceAssistantQueueMixin:
             loose_relative_path=Path(loose_relative),
             original_dds_path=original_dds_path,
             archive_entry=None,
-            match_reason="preserved from Texture Editor binding",
+            match_reason="preserved from Textures binding",
         )
 
     def open_current_item_in_texture_editor(self) -> None:
@@ -473,7 +474,7 @@ class ReplaceAssistantQueueMixin:
                     matched_original=matched,
                     warning=item.warning,
                     status="matched" if matched is not None else item.status,
-                    status_detail="edited in Texture Editor",
+                    status_detail="edited in Textures",
                 )
                 updated_existing = True
                 break
@@ -486,12 +487,12 @@ class ReplaceAssistantQueueMixin:
                     detected_package_root=binding.package_root,
                     matched_original=matched,
                     status="matched" if matched is not None else "pending",
-                    status_detail="edited in Texture Editor",
+                    status_detail="edited in Textures",
                 )
             )
             self._refresh_queue_tree()
-            self.status_label.setText(f"Added Texture Editor export: {resolved_output.name}")
-            self.append_log(f"Texture Editor export added to Texture Replacer: {resolved_output}")
+            self.status_label.setText(f"Added Textures export: {resolved_output.name}")
+            self.append_log(f"Textures export added to Textures > Replace: {resolved_output}")
             return
         self._refresh_queue_tree()
         for row_index, item in enumerate(self.items):
@@ -501,8 +502,8 @@ class ReplaceAssistantQueueMixin:
             if row is not None:
                 self.queue_tree.setCurrentItem(row)
             break
-        self.status_label.setText(f"Updated Texture Replacer item from Texture Editor: {resolved_output.name}")
-        self.append_log(f"Texture Editor export applied to Texture Replacer: {resolved_output}")
+        self.status_label.setText(f"Updated Textures > Replace item from Textures: {resolved_output.name}")
+        self.append_log(f"Textures export applied to Textures > Replace: {resolved_output}")
 
     def accept_editor_export_prepared(
         self,
@@ -512,14 +513,14 @@ class ReplaceAssistantQueueMixin:
     ) -> None:
         resolved_output = exported_png_path.expanduser().resolve()
         if not resolved_output.exists():
-            self.status_label.setText(f"Texture Editor export not found: {resolved_output}")
+            self.status_label.setText(f"Textures export not found: {resolved_output}")
             return
         self._apply_editor_export(resolved_output, binding, matched_original)
 
     def accept_editor_export(self, exported_png_path: Path, binding: TextureEditorSourceBinding) -> None:
         resolved_output = exported_png_path.expanduser().resolve()
         if not resolved_output.exists():
-            self.status_label.setText(f"Texture Editor export not found: {resolved_output}")
+            self.status_label.setText(f"Textures export not found: {resolved_output}")
             return
         matched_original = self._matched_original_from_binding(binding)
         self._apply_editor_export(resolved_output, binding, matched_original)
@@ -759,7 +760,7 @@ class ReplaceAssistantQueueMixin:
         for index in indices:
             self.items.pop(index)
         self._refresh_queue_tree()
-        self.append_log(f"Removed {len(indices):,} item(s) from Texture Replacer.")
+        self.append_log(f"Removed {len(indices):,} item(s) from Textures > Replace.")
 
     def clear_all_items(self) -> None:
         if self.workspace is not None:
@@ -792,8 +793,8 @@ class ReplaceAssistantQueueMixin:
         dialog.setWindowTitle("Choose archive original DDS")
         dialog.resize(900, 620)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         hint_label = QLabel(
             "Filter the loaded archive DDS entries, then choose the original that matches the edited texture."

@@ -651,14 +651,18 @@ def test_archive_controls_wire_finder_in_classic_and_compact_layouts(monkeypatch
     assert gc.isenabled() == automatic_gc
     gc.collect()
     strip = root._cdmw_compact_archive_command_strip
-    assert strip.layout().indexOf(button) == strip.layout().indexOf(window.archive_asset_catalog_button) + 1
-    button.click()
+    find_menu = root._cdmw_compact_archive_find_button.menu()
+    find_menu.aboutToShow.emit()
+    entries = {action.text(): action for action in find_menu.actions()}
+    assert list(entries)[:3] == ["Item...", "Body && Face...", "NPC..."]
+    assert not entries["Item..."].isEnabled() and entries["Body && Face..."].isEnabled()
+    entries["Body && Face..."].trigger()
     assert len(messages) == 2
     npc_button = window.archive_npc_finder_button
     assert npc_button.text() == "NPC Finder" and npc_button.parentWidget() is button.parentWidget()
-    assert strip.layout().indexOf(npc_button) == strip.layout().indexOf(button) + 1
     npc_button.setEnabled(True)
-    npc_button.click()
+    find_menu.aboutToShow.emit()
+    entries["NPC..."].trigger()
     assert len(messages) == 3 and "NPC Finder requires an updated archive helper" in messages[2]
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QWindow
@@ -729,10 +733,6 @@ def test_archive_command_strip_invalidates_reparented_layout_items():
 
     moved_widgets = (
         window.archive_scan_button,
-        window.archive_refresh_scan_button,
-        window.archive_asset_catalog_button,
-        window.archive_character_finder_button,
-        window.archive_npc_finder_button,
         window.archive_dmm_mods_button,
         window.archive_filter_edit,
         window.archive_path_search_button,

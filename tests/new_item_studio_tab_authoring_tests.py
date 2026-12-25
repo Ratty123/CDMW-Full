@@ -390,9 +390,11 @@ class _TabAuthoringMixin:
             self.assertEqual((counts["summary"], counts["validate"]), (1, 1))
             self.assertIn("1 stat cell(s)", tab.summary.plain_text(), "the rail read the draft after the edit")
             self.assertTrue(stats.table.item(0, 0).font().bold(), "an edited cell is emphasised at once")
-            self.assertIsNone(stats.table.item(0, 0).data(Qt.ForegroundRole))
+            self.assertIsNotNone(stats.table.item(0, 0).data(Qt.ForegroundRole), "and has the colour of a change")
+            self.assertIsNone(stats.table.item(1, 0).data(Qt.ForegroundRole), "a template value has none")
             stats.table.item(0, 0).setText("12000")
             self.assertIsNone(stats.table.item(0, 0).data(Qt.FontRole), "back on the template: the default look")
+            self.assertIsNone(stats.table.item(0, 0).data(Qt.ForegroundRole))
             counts.update(summary=0, validate=0)
             stats.advanced_toggle.setChecked(True)
             stats.add_level_button.click()
@@ -684,6 +686,7 @@ class _TabAuthoringMixin:
         perks.chosen.setCurrentRow(perks.chosen.count() - 1)
         perks.remove_button.click()
         self.assertEqual(tuple(tab.controller.draft.socket_items or ()), before)
+        self.assertEqual(perks.chosen.currentRow(), len(before) - 1)
         tab.close()
         tab.deleteLater()
         self.app.processEvents()
@@ -820,9 +823,8 @@ class _TabAuthoringMixin:
                     placement.scale_button,
                     *placement.view_buttons[:3],
                     placement.frame_button,
-                    placement.pause_button,
                 )
-                for button in toolbar_buttons:
+                for button in (*toolbar_buttons, placement.pause_button):
                     required = button.fontMetrics().horizontalAdvance(button.text()) + button.iconSize().width() + 6
                     self.assertGreaterEqual(button.width(), required, button.text())
                     self.assertLessEqual(button.height(), 36, button.text())
@@ -886,10 +888,9 @@ class _TabAuthoringMixin:
         panel.model_status.set_note("Full import notes and material warnings stay available.")
         panel.keep_physics.show()
         panel.flip_texture_v.show()
-        # Components left of the viewport, the selected component's inspector on the right.
-        self.assertIs(panel.model_outer_splitter.widget(0), panel.components_column)
-        self.assertIs(panel.model_outer_splitter.widget(1), panel.workspace_splitter)
-        self.assertTrue(panel.components_column.isAncestorOf(panel.variants))
+        # The components stand over the selected component's settings; the viewport gets the rest.
+        self.assertTrue(panel.model_icon_column.isAncestorOf(panel.variants))
+        self.assertFalse(panel.preview_column.isAncestorOf(panel.variants))
         self.assertEqual(panel.workspace_splitter.count(), 2)
         self.assertIs(panel.workspace_splitter.widget(0), panel.preview_column)
         self.assertIs(panel.workspace_splitter.widget(1), panel.model_icon_column)
@@ -901,10 +902,11 @@ class _TabAuthoringMixin:
             self.assertTrue(panel.model_icon_column.isAncestorOf(control))
             self.assertFalse(panel.preview_column.isAncestorOf(control))
         # View options change only the picture, so they sit under it.
-        for control in (panel.show_character, panel.view_toolbar, panel.capture_inline_button,
-                        panel.preview_status, panel.reference_group):
+        for control in (panel.show_character, panel.view_toolbar, panel.preview_status, panel.reference_group):
             self.assertTrue(panel.preview_column.isAncestorOf(control))
             self.assertFalse(panel.model_icon_column.isAncestorOf(control))
+        # Taking the icon belongs with the icon's other choices.
+        self.assertTrue(panel.icon_group.isAncestorOf(panel.capture_inline_button))
         order = panel.model_icon_content.layout()
         self.assertLess(order.indexOf(panel.model_group), order.indexOf(panel.inspector_tabs))
         self.assertLess(order.indexOf(panel.inspector_tabs), order.indexOf(panel.body_details))

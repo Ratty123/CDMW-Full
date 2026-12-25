@@ -23,13 +23,13 @@ def weapon_collision_layout(data):
             or volumes.bone_palette[0] != volumes.model_bones[0].name_hash
             or not volumes.model_bones[0].name.startswith("B_Weapon_")
             or volumes.model_bones[0].parent_index != -1):
-        raise ValueError("Weapon colliders need a decoded single weapon root and matching palette.")
+        raise ValueError("Weapon colliders can only be made for a weapon that moves with one weapon bone.")
     bone = volumes.model_bones[0]
     for matrix in (bone.bind_matrix, bone.inv_bind_matrix):
         if (any(abs(matrix[i]) > 1e-5 for i in (3, 7, 11)) or abs(matrix[15] - 1) > 1e-5
                 or any(abs(sum(matrix[4*i+k] * matrix[4*j+k] for k in range(3)) - (i == j)) > 1e-5
                        for i in range(3) for j in range(3))):
-            raise ValueError("Weapon colliders need rigid embedded bone transforms.")
+            raise ValueError("Weapon colliders cannot be made for this weapon: its weapon bone is scaled or skewed.")
     if any(abs(sum(bone.bind_matrix[4*i+k] * bone.inv_bind_matrix[4*k+j] for k in range(4))
                - (i == j)) > 1e-4 for i in range(4) for j in range(4)):
         raise ValueError("Weapon collider bone transforms must be mutual inverses.")
@@ -49,7 +49,7 @@ def _dot(a, b):
 def _unit(value):
     size = math.hypot(*value)
     if size <= 1e-10:
-        raise ValueError("Weapon collider geometry is degenerate.")
+        raise ValueError("A part of this weapon is too small or too flat for a weapon collider.")
     return tuple(v / size for v in value)
 
 
@@ -110,7 +110,7 @@ def weapon_capsules(data, *, parts=None, included=None, check_cancelled=lambda: 
                        "bone_index": 0, "source_ordinal": index, "matrix": matrix,
                        "height": high-low, "bone_key": bone.name_hash})
     if not 1 <= len(result) <= 64:
-        raise ValueError("Weapon collider fitting needs between 1 and 64 wholly rigid parts.")
+        raise ValueError("Weapon colliders need 1 to 64 parts in the mod that move as one piece with the weapon.")
     return result
 
 

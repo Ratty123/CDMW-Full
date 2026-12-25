@@ -9,7 +9,7 @@ use super::menu_layout::*;
 use super::tool_icons::CdmwIcon;
 use super::*;
 use crate::shortcuts::ShortcutAction as Shortcut;
-use egui::{Button, ComboBox, ScrollArea};
+use egui::{Button, ScrollArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CdmwTopMenu {
@@ -153,6 +153,9 @@ pub(crate) fn close_cdmw_top_menu(context: &egui::Context) {
 pub(super) const CDMW_ONE_SET_FILE: &str =
     "Select parts from one .pac file. In a set, these commands change one file at a time.";
 
+/// The output of an import names every part of the file once, so there is no room for another.
+pub(super) const CDMW_FILE_PARTS_ONLY: &str = "Create Part is not possible here. After an import, or after you leave out or set up a part, every part has to stay one of the game file's own. Use Split to detach the faces inside their part.";
+
 /// What the Mesh menu's commands act on, read once each time the menu is drawn.
 #[derive(Clone, Copy)]
 struct CdmwMeshTargets {
@@ -256,13 +259,13 @@ impl LabApplication {
             .len()
     }
 
-    /// Why the output cannot save added or removed geometry. Free Edit can, and so
-    /// can an opened set while the selection stays inside one of its files.
+    /// Why the output cannot save added or removed geometry. Free Edit and a single game
+    /// file can, and so can an opened set while the selection stays inside one file.
     pub(super) fn cdmw_topology_output_refusal(
         &self,
         needs_free_edit: &'static str,
     ) -> Option<&'static str> {
-        if self.cdmw_free_edit() {
+        if self.cdmw_free_edit() || self.cdmw_rebuilt_file_parts().is_some() {
             None
         } else if !self.cdmw_has_item_set() {
             Some(needs_free_edit)
@@ -591,9 +594,9 @@ impl LabApplication {
         } else {
             &["Selection", "From the selection"]
         };
-        let output_refusal = self.cdmw_topology_output_refusal(
-            "Create Part requires selected faces and Free Edit output",
-        );
+        let output_refusal = self
+            .cdmw_topology_output_refusal("Create Part requires selected faces and Free Edit output")
+            .or(self.cdmw_file_parts_only().then_some(CDMW_FILE_PARTS_ONLY));
         CdmwMenuColumns::new(ui, CdmwTopMenu::Select, titles.len(), available).show(
             ui,
             titles,
@@ -724,41 +727,59 @@ impl LabApplication {
                 _ => self.draw_cdmw_normals_commands(ui, column, actions),
             },
         );
-        if self.cdmw_has_item_set() {
+        if self.cdmw_has_item_set() || self.cdmw_rebuilt_file_parts().is_some() {
             let (icon, text) = match targets.output_refusal {
                 Some(reason) => (CdmwIcon::Warning, reason),
                 None => (
                     CdmwIcon::Info,
-                    "Changes are saved in the part's own .pac file. A rebuilt part uses the edited mesh at every detail level.",
+                    if self.cdmw_file_parts_only() {
+                        "Changes are saved in the mod. A part with added geometry uses the edited mesh at every distance."
+                    } else if self.cdmw_static_model() {
+                        "Changes are saved in the opened file. The simpler models shown at a distance stay as they are."
+                    } else {
+                        "Changes are saved in the part's own .pac file. A part with added geometry uses the edited mesh at every distance."
+                    },
                 ),
             };
             cdmw_menu_note(ui, Some(icon), |ui| {
                 ui.label(crate::localization::tr(text));
             });
         } else if !self.cdmw_free_edit() {
-            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
-                ui.label(crate::localization::tr(
-                    "Greyed commands change the vertex count, so they need Free Edit output.",
-                ));
-                let refusal = self.free_edit_refusal();
-                if ui
-                    .add_enabled(
-                        refusal.is_none() && !self.cdmw_show_busy_controls(),
-                        Button::new(crate::localization::tr("Switch to Free Edit")),
-                    )
-                    .on_hover_text(crate::localization::tr(
-                        "Allows adding and removing geometry. Choose a folder for a new OBJ package.",
-                    ))
-                    .on_disabled_hover_text(crate::localization::tr(
-                        refusal.unwrap_or("Wait for the edit to finish."),
-                    ))
-                    .clicked()
-                {
-                    actions.push(UiAction::ChooseCdmwFreeEdit);
-                }
-            });
+            self.draw_cdmw_free_edit_note(
+                ui,
+                actions,
+                "Greyed commands change the vertex count, so they need Free Edit output.",
+            );
         }
         actions.len() > before
+    }
+
+    /// Under a menu whose greyed commands need Free Edit output: why, and the switch.
+    fn draw_cdmw_free_edit_note(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        reason: &'static str,
+    ) {
+        cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
+            ui.label(crate::localization::tr(reason));
+            let refusal = self.free_edit_refusal();
+            if ui
+                .add_enabled(
+                    refusal.is_none() && !self.cdmw_show_busy_controls(),
+                    Button::new(crate::localization::tr("Switch to Free Edit")),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Allows adding and removing geometry. Choose a folder for a new OBJ package.",
+                ))
+                .on_disabled_hover_text(crate::localization::tr(
+                    refusal.unwrap_or("Wait for the edit to finish."),
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::ChooseCdmwFreeEdit);
+            }
+        });
     }
 
     /// One topology command. `ready` says whether the selection has what it needs.
@@ -775,16 +796,19 @@ impl LabApplication {
         numbers: Option<&mut dyn FnMut(&mut egui::Ui)>,
     ) {
         let refusal = self.rail_page_refusal(CdmwRailPage::Topology);
-        // The PAM and PAMLOD exact writers keep the source face list, so an
-        // exact Delete Selection there would only be refused at Finish.
+        // Where CDMW cannot rebuild a PAM or PAMLOD, the exact writer keeps the source
+        // face list, so an exact Delete Selection there would only be refused at Finish.
         let static_exact_delete = action == "delete"
             && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
             && !self.cdmw_has_item_set()
+            && self.cdmw_rebuilt_file_parts().is_none()
             && self.cdmw_static_model();
         // Exact PAC output can store a deletion.
         let output_refusal = targets
             .output_refusal
-            .filter(|_| action != "delete" || self.cdmw_has_item_set());
+            .filter(|_| action != "delete" || self.cdmw_has_item_set())
+            .or((action == "separate" && self.cdmw_file_parts_only())
+                .then_some(CDMW_FILE_PARTS_ONLY));
         let enabled =
             refusal.is_none() && ready && !static_exact_delete && output_refusal.is_none();
         let row = if action == "delete" {
@@ -871,7 +895,7 @@ impl LabApplication {
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Extrude distance"));
-                ComboBox::from_id_salt("cdmw_extrude_axis")
+                crate::look::DropDown::new("cdmw_extrude_axis")
                     .width(44.0)
                     .selected_text(crate::localization::tr(axis.to_ascii_uppercase()))
                     .show_ui(ui, |ui| {
@@ -1186,11 +1210,15 @@ impl LabApplication {
             }
             // Create New Item's build keeps the template's tangent lanes, so a
             // generated tangent would be silently lost on the way back.
+            // Flipped faces are stored, unlike the normals themselves.
+            let static_exact = static_exact
+                && !(action == "flip_normals" && self.cdmw_rebuilt_file_parts().is_some());
             let tangents_dropped = action == "generate_tangents" && self.cdmw_returns_to_new_item();
-            // Flip reverses face winding, which no exact writer can store. A set
-            // rebuilds the Part instead.
+            // Flip reverses face winding, which no exact writer can store. A set and a
+            // single game file rebuild the Part instead.
             let flip_blocked = action == "flip_normals"
                 && !self.cdmw_has_item_set()
+                && self.cdmw_rebuilt_file_parts().is_none()
                 && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset");
             let enabled = refusal.is_none()
                 && selected
@@ -1432,6 +1460,19 @@ impl LabApplication {
                 }
             },
         );
+        if refusal.is_none() && !selected {
+            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
+                ui.label(crate::localization::tr(
+                    "Greyed commands need a selection: pick mesh elements or Parts first.",
+                ));
+            });
+        } else if refusal.is_none() && !self.cdmw_free_edit() && !self.cdmw_has_item_set() {
+            self.draw_cdmw_free_edit_note(
+                ui,
+                actions,
+                "Auto Unwrap may split vertices and requires Free Edit output",
+            );
+        }
         if let Some(feedback) = &self.cdmw_uv_feedback {
             cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
                 ui.label(crate::localization::tr(format!("Result: {feedback}")));

@@ -34,7 +34,7 @@ def island_ui_state(authoring, replacement):
     rows, fit_rows, color_faces = [], [], []
     reason = replacement['reason']
     if session.mesh_format != 'pac':
-        reason = 'Include requires an original PAC; island selection and viewport controls remain available.'
+        reason = "Include works on .pac models opened from the game. You can still select and view islands."
     elif session.hair_state is not None:
         reason = 'Finish the hair workflow before changing island output.'
     elif replacement.get('blocked_by') == 'morph_refit':
@@ -107,7 +107,7 @@ def set_island_inclusion(authoring, snapshot, args, *, entry=None, dependencies=
         raise ValueError('Invalid island inclusion request.')
     session = authoring.shadow_service._session(snapshot.session_id)
     if snapshot.mesh.format.lower() != 'pac' or session.lod_index != 0:
-        raise ValueError('Reversible island inclusion requires an original PAC at LOD0.')
+        raise ValueError("Islands can only be left out of .pac models opened from the game, at LOD0.")
     if snapshot.hair_state is not None:
         raise ValueError('Finish the hair workflow before changing island output.')
     state = snapshot.replacement_state or initial_replacement_state(snapshot, entry, dependencies)

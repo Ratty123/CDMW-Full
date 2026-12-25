@@ -30,7 +30,7 @@ import re
 import shutil
 import tempfile
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from stat import S_ISREG
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Iterable, Mapping
@@ -756,6 +756,23 @@ def _note_swaps_in_manifest(manifest: Path, swaps: list[DmmExportSwap], root: Pa
 
 MAX_ADDED_DEPENDENCIES = 256
 _MAX_SCANNED_BYTES = 64 * 1024 * 1024
+
+
+def entry_as_served(game_root: Path | str, entry, *, overlay: DmmMountOverlay | None = None):
+    """``entry`` with the bytes a DMM mod serves for it, or ``entry`` itself when none does."""
+    overlay = overlay if overlay is not None else current_overlay()
+    if not str(game_root or "") or getattr(entry, "prepared_path", None) is not None or not overlay.enabled:
+        return entry
+    if overlay.served_file(game_root, entry.path) is None:
+        return entry
+    try:
+        prepared = overlay.prepare(game_root, entry.path)
+    except OSError:
+        return entry
+    if prepared is None:
+        return entry
+    return replace(entry, prepared_path=prepared.path, prepared_size=prepared.size, prepared_sha256=prepared.sha256,
+                   prepared_note=f"{DMM_NOTE_PREFIX} {prepared.mod}")
 
 
 def added_entry(mount: DmmRuntimeMount, served: DmmServedFile, prepared: PreparedDmmFile):

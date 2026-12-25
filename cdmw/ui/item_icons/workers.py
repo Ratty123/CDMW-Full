@@ -410,16 +410,16 @@ class ItemIconWorkerMixin:
         if payload.action == "delete":
             was_selected = self._remove_loaded_record(payload.stored_path)
             if was_selected:
-                self.source_preview_label.clear_preview("Select an icon source.")
-                self.final_preview_label.clear_preview("Select a source and target icon.")
-            message = f"Deleted icon source: {payload.stored_path.name}"
+                self.source_preview_label.clear_preview("Select a picture in the list.")
+                self.final_preview_label.clear_preview("Choose a picture and a game icon.")
+            message = f"Deleted picture: {payload.stored_path.name}"
         else:
             if payload.record is None:
                 return
             self._upsert_loaded_record(payload.record, select=request.select)
             verb = "Imported" if payload.action == "import" else "Registered"
-            message = f"{verb} icon source: {payload.stored_path.name}"
-        self.library_status_label.setText(f"{len(self.records):,} icon source(s) loaded.")
+            message = f"{verb} picture: {payload.stored_path.name}"
+        self.library_status_label.setText(f"{len(self.records):,} picture(s)")
         self._emit_status(message)
 
     def _handle_library_mutation_error(self, request_id: int, message: str) -> None:
@@ -432,7 +432,7 @@ class ItemIconWorkerMixin:
         self._reserved_edited_paths.discard(key)
         text = f"Item icon {request.action} failed: {message}"
         self._emit_status(text, True)
-        QMessageBox.warning(self, "Icon Creator", text)
+        QMessageBox.warning(self, "Item Icons", text)
 
     def _handle_metadata_saved(self, request_id: int, payload: object) -> None:
         if not isinstance(payload, ItemIconMetadataSaveRequest):
@@ -482,7 +482,7 @@ class ItemIconWorkerMixin:
         if self._source_preview_worker is not None:
             self._source_preview_worker.stop()
         if path is None or record is None or self._item_icon_shutdown_requested:
-            self.source_preview_label.clear_preview("Select an icon source.")
+            self.source_preview_label.clear_preview("Select a picture in the list.")
             self.source_meta_label.setText("")
             return
         warning = f" Warning: {record.warning}" if record.warning else ""
@@ -543,7 +543,7 @@ class ItemIconWorkerMixin:
         if self._final_preview_worker is not None:
             self._final_preview_worker.stop()
         if source_path is None or self._item_icon_shutdown_requested:
-            self.final_preview_label.clear_preview("Select an icon source.")
+            self.final_preview_label.clear_preview("Select a picture in the list.")
             self.target_meta_label.setText("")
             return
         if target_entry is None or not target_path:
@@ -612,7 +612,7 @@ class ItemIconWorkerMixin:
         self.final_preview_label.clear_preview(message)
         self.target_meta_label.setText(message)
         if request is not None and request.request_id == request_id and request.show_errors:
-            QMessageBox.warning(self, "Icon Creator", message)
+            QMessageBox.warning(self, "Item Icons", message)
 
     def _cleanup_final_preview_worker(self) -> None:
         self._final_preview_thread = None
@@ -674,7 +674,7 @@ class ItemIconWorkerMixin:
         if payload.action == "export":
             self._emit_status(f"Exported generated item icon: {payload.destination}")
             self._show_item_icon_output_notice(lambda: QMessageBox.information(
-                self, "Icon Creator", f"Generated icon written to:\n{payload.destination}",
+                self, "Item Icons", f"Generated icon written to:\n{payload.destination}",
             ))
             return
         result = payload.patch_result
@@ -688,7 +688,7 @@ class ItemIconWorkerMixin:
         if payload.payload.warnings:
             details.append("Warnings:\n" + "\n".join(payload.payload.warnings))
         self._emit_status(f"Added generated item icon to patched loose mod copy: {result.output_root}")
-        QMessageBox.information(self, "Icon Creator", "\n\n".join(details))
+        QMessageBox.information(self, "Item Icons", "\n\n".join(details))
 
     def _handle_item_icon_output_error(self, request_id: int, message: str) -> None:
         if request_id != self._output_request_id:
@@ -697,7 +697,7 @@ class ItemIconWorkerMixin:
         if request is None or request.request_id != request_id:
             return
         prefix = "Item icon export failed" if request.action == "export" else "Existing loose mod icon patch failed"
-        self._show_item_icon_output_notice(lambda: QMessageBox.warning(self, "Icon Creator", message))
+        self._show_item_icon_output_notice(lambda: QMessageBox.warning(self, "Item Icons", message))
         self._emit_status(f"{prefix}: {message}", True)
 
     def _show_item_icon_output_notice(self, dialog) -> None:

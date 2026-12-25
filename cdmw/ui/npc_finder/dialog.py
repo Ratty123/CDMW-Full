@@ -114,10 +114,10 @@ class NpcFinderDialog(QDialog):
     # UI ---------------------------------------------------------------
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(6)
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(6)
         self._search_edit = QLineEdit()
         self._search_edit.setObjectName("NpcFinderSearch")
         self._search_edit.setPlaceholderText("Search by name, ID, file or piece")
@@ -138,7 +138,7 @@ class NpcFinderDialog(QDialog):
         self._banner.setObjectName("NpcFinderWearersBanner")
         self._banner.setToolTip("Show every NPC again.")
         self._banner.setVisible(False)
-        self._banner.clicked.connect(self._clear_wearers)
+        self._banner.clicked.connect(self._banner_clicked)
         layout.addWidget(self._banner, 0, Qt.AlignmentFlag.AlignLeft)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -185,9 +185,7 @@ class NpcFinderDialog(QDialog):
         heading.setSpacing(2)
         self._title = QLabel("Select an NPC.")
         self._title.setObjectName("NpcFinderTitle")
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self._title, delta=2, bold=True)
+        self._title.setProperty("pageTitle", True)
         self._title.setWordWrap(True)
         self._title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self._title)
@@ -283,7 +281,7 @@ class NpcFinderDialog(QDialog):
         self._splitter.setSizes([380, 780])
         layout.addWidget(self._splitter, 1)
         status_row = QHBoxLayout()
-        status_row.setSpacing(8)
+        status_row.setSpacing(6)
         self._busy = QProgressBar()
         self._busy.setObjectName("NpcFinderBusy")
         self._busy.setRange(0, 0)
@@ -355,9 +353,9 @@ class NpcFinderDialog(QDialog):
 
     def _query_changed(self, *_args) -> None:
         self._page_start = 0
-        if self._wearers_of:
-            self._wearers_of = ""
-            self._banner.setVisible(False)
+        self._wearers_of = ""
+        self._banner.setVisible(False)
+        self._cancel("elsewhere")
         self._search_timer.start()
 
     def _search(self) -> None:
@@ -367,6 +365,15 @@ class NpcFinderDialog(QDialog):
             self._session_id, query=self._search_edit.text().strip(), kind=self._kind.currentData() or None,
             has_armor=self._armor_only.isChecked(), page_start=self._page_start, page_size=PAGE_SIZE)
         self._submit("search", lambda: self._service.search_npc_catalog(request, ui_generation=self._generation()))
+
+    def _look_elsewhere(self) -> None:
+        """Nothing found: ask whether the type or armour filter is what hides it (Kliff is no NPC)."""
+
+        query = self._search_edit.text().strip()
+        if not query or (self._kind.currentData() == "all" and not self._armor_only.isChecked()):
+            return
+        request = NpcCatalogSearchRequest(self._session_id, query=query, kind="all", page_size=1)
+        self._submit("elsewhere", lambda: self._service.search_npc_catalog(request, ui_generation=self._generation()))
 
     def _page(self, direction: int) -> None:
         self._page_start = max(0, self._page_start + direction * PAGE_SIZE)
@@ -388,11 +395,19 @@ class NpcFinderDialog(QDialog):
             self._search()
         elif kind == "search" and isinstance(result, NpcCatalogSearchResult):
             self._populate(result.rows, result.total_matches)
+            if not result.rows:
+                self._look_elsewhere()
+        elif kind == "elsewhere" and isinstance(result, NpcCatalogSearchResult):
+            if result.total_matches and not self._rows:
+                self._banner.setText(f"{result.total_matches:,} hidden by the filters · Show them")
+                self._banner.setToolTip("Show all types, with and without armour.")
+                self._banner.setVisible(True)
         elif kind == "wearers" and isinstance(result, NpcWearersResult):
             rows = list({wearer.row.key: wearer.row for wearer in result.wearers}.values())
             self._populate(rows, len(rows))
             more = f" (first {len(result.wearers):,} of {result.total_count:,})" if result.truncated else ""
             self._banner.setText(f"Worn by: {self._wearers_of}{more} · Show all results")
+            self._banner.setToolTip("Show every NPC again.")
             self._banner.setVisible(True)
         elif kind == "outfit" and isinstance(result, NpcOutfitResult):
             if result.row.key == self._selected_key():
@@ -699,6 +714,14 @@ class NpcFinderDialog(QDialog):
         self._armor_only.setChecked(False)
         self._kind.setCurrentIndex(max(0, self._kind.findData("all")))
         self._query_changed()
+
+    def _banner_clicked(self) -> None:
+        if self._wearers_of:
+            self._clear_wearers()
+            return
+        self._banner.setVisible(False)
+        self._armor_only.setChecked(False)
+        self._kind.setCurrentIndex(max(0, self._kind.findData("all")))
 
     def _clear_wearers(self) -> None:
         self._wearers_of = ""

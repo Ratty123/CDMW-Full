@@ -1,4 +1,5 @@
-"""Audio & Voiceover (`audio_studio`): HIRC & Events, Bus Mixer, Voiceover & Script, Batch & Configs.
+"""Audio & Voiceover (`audio_studio`): Voice Lines, Sounds and Volume, with Sound Banks and Sound Configs
+behind Advanced, and one strip under the tabs for everything that waits to be exported.
 
 The workspace owns one `AudioStudioTaskRunner`; every archive read, decode and index build
 runs on its lanes and comes back here, where stale results were already dropped by the runner.
@@ -11,15 +12,30 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
+from cdmw.ui.advanced_tabs import AdvancedTabs
+from cdmw.ui.audio_studio.config_page import SoundConfigPage
 from cdmw.ui.audio_studio.hirc_page import HircEventsPage
 from cdmw.ui.audio_studio.mixer_page import BusMixerPage
+from cdmw.ui.audio_studio.replacements import ReplacementTray
+from cdmw.ui.audio_studio.sounds_page import SoundsPage
+from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import PANEL_GAP, page_layout, use_page_tabs
 from cdmw.workers.audio_studio_workers import AudioStudioTaskRunner
 
-class _CurrentPageTabWidget(QTabWidget):
+if TYPE_CHECKING:
+    from cdmw.services.audio_studio_service import AudioArchiveFiles
+
+
+AUDIO_NOT_SCANNED_TEXT = "Scan the game archives in Browse Archives, then play and replace their voice lines and sounds here."
+
+
+class _CurrentPageTabWidget(AdvancedTabs):
     """Prevent inactive tabs from inflating the workspace height and causing outer page scroll."""
 
     def minimumSizeHint(self) -> QSize:  # type: ignore[override]
@@ -30,18 +46,22 @@ class _CurrentPageTabWidget(QTabWidget):
         bar_h = self.tabBar().sizeHint().height() if not self.tabBar().isHidden() else 0
         bar_w = self.tabBar().sizeHint().width() if not self.tabBar().isHidden() else 0
         return QSize(max(320, bar_w, hint.width() + 8), max(220, hint.height() + bar_h + 12))
+
+
 TOOL_KEY = "audio_studio"
 LANE_SCAN = "scan"
 LANE_NAMES = "names"
 LANE_BANK = "bank"
+LANE_SOUND = "sound"
 LANE_MIXER = "mixer"
 LANE_CONFIGS = "configs"
 LANE_AUDITION = "audition"
 
-TAB_HIRC = 0
-TAB_MIXER = 1
-TAB_VOICEOVER = 2
-TAB_BATCH = 3
+TAB_VOICEOVER = 0
+TAB_SOUNDS = 1
+TAB_MIXER = 2
+TAB_HIRC = 3
+TAB_CONFIGS = 4
 
 
 def default_audition_cache() -> Path:
@@ -64,6 +84,9 @@ class AudioStudioHost:
     status: Callable[[str, bool], None] | None = None
     cache_dir: Path | None = None
     dmm_selected_language: Callable[[], str] | None = None
+    ui_language: Callable[[], str] | None = None
+    """The language CDMW itself is shown in, for the voice language to start with."""
+
     wwise_console_path: Callable[[], str] | None = None
     write_loose_files: Callable[..., None] | None = None
     """`write_loose_files(build, label_path=...)`: runs `build(log, stop_event, notes)` on the export worker and
@@ -75,6 +98,9 @@ class AudioStudioHost:
     save_wwise_console_path: Callable[[str], None] | None = None
     game_root: Callable[[], str] | None = None
     """Optional getter for the configured Crimson Desert game folder when Browse runs standalone."""
+
+    archive_files: Callable[[], AudioArchiveFiles] | None = None
+    """The loaded archives, whose sound files the studio lists on its worker."""
 
 
 class AudioStudioWorkspace(QWidget):
@@ -91,41 +117,50 @@ class AudioStudioWorkspace(QWidget):
         self._audition_page = None
         self._scanned_mapping: dict[str, tuple[object, ...]] = {}
         self._scanned_entries: tuple[object, ...] = ()
+        self._listed_files: AudioArchiveFiles | None = None
         self._loaded_once = False
         self._names_done = False
+        self._scan_found_nothing = False
         self._mixer_loaded = False
         self._configs_loaded = False
         self._pending_open = ""
 
-        layout = QVBoxLayout(self)
-        header = QHBoxLayout()
-        self.status_label = QLabel("Reading Wwise names from the archives starts when this tool is opened.")
+        layout = page_layout(self)
+        self.status_label = ElidedLabel(max_chars=40)
         self.status_label.setObjectName("audioStudioStatus")
-        self.status_label.setWordWrap(True)
         self.reload_button = QPushButton("Reload Archives")
         self.reload_button.setObjectName("audioStudioReloadButton")
-        self.reload_button.setToolTip("Scan audio, soundbanks, and dialogue subtitles from the game folder")
+        self.reload_button.setToolTip("Read the sounds, voice lines and subtitles from the game folder again")
         self.reload_button.clicked.connect(lambda: self.refresh(force_rescan=True))
-        header.addWidget(self.status_label, 1)
-        header.addWidget(self.reload_button)
-        layout.addLayout(header)
-        self.experimental_label = QLabel(
-            "Experimental: Audio & Voiceover edits are checked offline only; test exported mods in game."
-        )
-        self.experimental_label.setObjectName("HintLabel")
-        self.experimental_label.setWordWrap(True)
-        layout.addWidget(self.experimental_label)
-        self.tabs = _CurrentPageTabWidget(self)
+        self.experimental_label = QLabel("Experimental")
+        self.experimental_label.setObjectName("WarningBadge")
+        self.experimental_label.setToolTip("Edits made here are checked offline only. Test exported mods in game.")
+        self.tabs = _CurrentPageTabWidget(
+            self, tooltip="The game's Wwise sound banks (HIRC objects) and its sound config files")
         self.tabs.setObjectName("audioStudioTabs")
         self.hirc_page = HircEventsPage(self)
         self.mixer_page = BusMixerPage(self)
         self.voiceover_page = self._make_voiceover_page()
-        self.batch_page = self._make_batch_page()
-        self.tabs.addTab(self.hirc_page, "HIRC && Events")
-        self.tabs.addTab(self.mixer_page, "Bus Mixer")
-        self.tabs.addTab(self.voiceover_page, "Voiceover && Script")
-        self.tabs.addTab(self.batch_page, "Batch && Configs")
-        layout.addWidget(self.tabs, 1)
+        self.sounds_page = SoundsPage(self)
+        self.config_page = SoundConfigPage(self)
+        self.tabs.addTab(self.voiceover_page, "Voice Lines")
+        self.tabs.addTab(self.sounds_page, "Sounds")
+        self.tabs.addTab(self.mixer_page, "Volume")
+        self.tabs.add_advanced_tab(self.hirc_page, "Sound Banks")
+        self.tabs.add_advanced_tab(self.config_page, "Sound Configs")
+        work_area = QWidget(self)
+        work_layout = QVBoxLayout(work_area)
+        work_layout.setContentsMargins(0, 0, 0, 0)
+        work_layout.setSpacing(PANEL_GAP)
+        work_layout.addWidget(self.tabs, 1)
+        self.empty_state = ActionEmptyState(AUDIO_NOT_SCANNED_TEXT, "", "shell.open.archive_browser", icon="audio")
+        self.work_switch = EmptyStateSwitch(work_area, self.empty_state, self)
+        layout.addWidget(self.work_switch, 1)
+        self.replacements = ReplacementTray(self)
+        use_page_tabs(self.tabs, (self.tabs.advanced_button, self.status_label, self.experimental_label,
+                                  self.reload_button, self.replacements.write_button))
+        self.mixer_page.changes_changed.connect(self.replacements.refresh)
+        work_layout.addWidget(self.replacements)
         self.tabs.currentChanged.connect(lambda _idx: self.tabs.updateGeometry())
         self.tabs.currentChanged.connect(self._tab_changed)
 
@@ -136,24 +171,32 @@ class AudioStudioWorkspace(QWidget):
 
         return VoiceoverPage(self)
 
-    def _make_batch_page(self) -> QWidget:
-        from cdmw.ui.audio_studio.batch_page import BatchAndConfigsPage
-
-        page = BatchAndConfigsPage(self)
-        self.config_page = page.config_page
-        return page
-
     # ------------------------------------------------------------------ lifecycle
 
     def showEvent(self, event) -> None:  # type: ignore[override]
         super().showEvent(event)
         if not self._loaded_once:
             self.refresh()
+        elif self._archives_changed():
+            self._status("The game's archives changed since they were read here. Press Reload Archives.", True)
+
+    def _capture_files(self) -> AudioArchiveFiles:
+        from cdmw.services.audio_studio_service import AudioArchiveFiles
+
+        if self.host.archive_files is not None:
+            return self.host.archive_files()
+        return AudioArchiveFiles(None, self._game_root())
+
+    def _archives_changed(self) -> bool:
+        if self._listed_files is None:
+            return False
+        now, then = self._capture_files(), self._listed_files
+        if now.game_root != then.game_root:
+            return True
+        return now.source is not None and then.source is not None and now.source.fingerprint != then.source.fingerprint
 
     def refresh(self, *, force_rescan: bool = False) -> None:
         """Rebuilds the name index and bank list for the archives as scanned now."""
-
-        from cdmw.services.audio_studio_service import scan_audio_archive_entries
 
         if force_rescan:
             self._scanned_mapping = {}
@@ -162,24 +205,22 @@ class AudioStudioWorkspace(QWidget):
             reset_vo = getattr(self.voiceover_page, "reset_catalog", None)
             if callable(reset_vo):
                 reset_vo()
-        self._mixer_loaded = self._configs_loaded = self._names_done = False
+        self._mixer_loaded = self._configs_loaded = self._names_done = self._scan_found_nothing = False
         mapping = self._mapping()
+        self.work_switch.set_empty(False)
+        self._listed_files = None
         if not mapping:
             game_root = self._game_root()
             if game_root and Path(game_root).is_dir():
                 self._loaded_once = True
                 self._status("Scanning audio, soundbanks, and dialogue tables from the game folder...")
-                self.runner.submit(
-                    LANE_SCAN,
-                    lambda stop_event: scan_audio_archive_entries(game_root, stop_event=stop_event),
-                )
+                self._listed_files = files = self._capture_files()
+                self.runner.submit(LANE_SCAN, files.listing)
                 return
             # Not latched: the next time the tool is shown it tries again.
             self._loaded_once = False
-            self._status(
-                "Scan the game's archives in Browse Archives or set your game folder in Settings, then click Reload Archives.",
-                True,
-            )
+            self._status("Scan the game in Browse Archives first", True)
+            self.work_switch.set_empty(True)
             return
         self._start_names_load(mapping)
 
@@ -205,7 +246,7 @@ class AudioStudioWorkspace(QWidget):
                 return None
             return names, bank_choices(names, lookup) if names is not None else (), SHARED_WWISE_NAME_INDEX.error
 
-        self._status("Reading Wwise names (.pasound) from the archives...")
+        self._status("Reading the sound names from the archives...")
         self.runner.submit(LANE_NAMES, task)
 
     def shutdown(self) -> None:
@@ -214,7 +255,7 @@ class AudioStudioWorkspace(QWidget):
         from cdmw.services.audio_studio_service import clear_audition_cache
 
         self.runner.shutdown()
-        for page in (self.hirc_page, self.voiceover_page):
+        for page in (self.hirc_page, self.sounds_page, self.voiceover_page):
             audition = getattr(page, "audition", None)
             if audition is not None:
                 audition.release_media()
@@ -222,10 +263,7 @@ class AudioStudioWorkspace(QWidget):
         if callable(shutdown_pages):
             shutdown_pages()
         clear_audition_cache(self.cache_dir)
-        for action in (getattr(self.mixer_page, "project_action", None),
-                       getattr(getattr(self.batch_page, "replacer", None), "project_action", None)):
-            if action is not None:
-                action.request_shutdown()
+        self.replacements.project_action.request_shutdown()
 
     def request_shutdown(self) -> None:
         """The shell's close hook (through the lazy tab)."""
@@ -238,8 +276,8 @@ class AudioStudioWorkspace(QWidget):
     # ------------------------------------------------------------------ public entry points
 
     def open_path(self, path: str) -> None:
-        """Shows an archive path here: a bank in HIRC & Events (the init bank in Bus Mixer), a `.wem` in
-        Voiceover & Script, a `.pasound` as the name summary."""
+        """Shows an archive path here: a bank in Sound Banks (the init bank in Volume), a `.wem` in
+        Voice Lines, a `.pasound` as the name summary."""
 
         from cdmw.domain.audio.bus_mixer import INIT_BANK_ID
 
@@ -269,6 +307,17 @@ class AudioStudioWorkspace(QWidget):
         names = self.names
         self.hirc_page.show_loading(path)
         self.runner.submit(LANE_BANK, lambda stop_event: load_bank_view(lookup, path, names, stop_event=stop_event))
+
+    def load_sound(self, path: str) -> None:
+        """Reads the bank of a sound chosen in Sounds."""
+
+        from cdmw.services.audio_studio_service import (
+            load_bank_view,
+            lookup_from_browser_mapping,
+        )
+
+        lookup, names = lookup_from_browser_mapping(self._mapping()), self.names
+        self.runner.submit(LANE_SOUND, lambda stop_event: load_bank_view(lookup, path, names, stop_event=stop_event))
 
     def load_mixer(self) -> None:
         from cdmw.services.audio_studio_service import (
@@ -336,8 +385,7 @@ class AudioStudioWorkspace(QWidget):
             self._scanned_mapping = dict(mapping or {})
             self._scanned_entries = tuple(entries or ())
             if not self._scanned_mapping:
-                self._loaded_once = False
-                self._status("No audio files were found in the configured game folder.", True)
+                self._scan_gave_nothing("No audio files were found in the configured game folder.")
                 return
             self._start_names_load(self._mapping())
             return
@@ -348,19 +396,21 @@ class AudioStudioWorkspace(QWidget):
             self.names, self.bank_choices = names, tuple(choices)
             self._names_done = True
             if names is None:
-                self._status("The archives hold no .pasound that decodes; ids are shown without names."
+                self._status("The archives hold no sound names (.pasound) that decode; ids are shown instead."
                              + (f" ({error})" if error else ""), True)
             else:
                 counts = names.counts().get("sound", {})
-                self._status(f"Wwise names loaded: {counts.get('events', 0):,} events and "
-                             f"{counts.get('banks', 0):,} banks (from .pasound).")
+                self._status(f"{counts.get('events', 0):,} sounds in {counts.get('banks', 0):,} banks.")
             self.hirc_page.set_bank_choices(self.bank_choices)
+            self.sounds_page.set_sounds(names, self.bank_choices)
             names_ready = getattr(self.voiceover_page, "names_ready", None)
             if callable(names_ready):
                 names_ready(names)
             self._tab_changed(self.tabs.currentIndex())
         elif lane == LANE_BANK:
             self.hirc_page.show_bank(result)
+        elif lane == LANE_SOUND:
+            self.sounds_page.show_bank(result)
         elif lane == LANE_MIXER:
             self.mixer_page.show_mixer(result)
         elif lane == LANE_CONFIGS:
@@ -371,21 +421,28 @@ class AudioStudioWorkspace(QWidget):
             handler = getattr(self.voiceover_page, "lane_succeeded", None)
             if callable(handler) and handler(lane, result):
                 return
-            handler = getattr(self.batch_page, "lane_succeeded", None)
-            if callable(handler):
-                handler(lane, result)
+            self.replacements.lane_succeeded(lane, result)
+
+    def _scan_gave_nothing(self, message: str) -> None:
+        self._loaded_once = False
+        self._scan_found_nothing = True
+        self._status(message, True)
+        load = getattr(self.voiceover_page, "load_catalog", None)
+        if callable(load):
+            load()  # it was waiting for this scan
 
     def _failed(self, lane: str, message: str) -> None:
         if lane == LANE_SCAN:
-            self._loaded_once = False
-            self._status(message, True)
+            self._scan_gave_nothing(message)
             return
         if lane == LANE_NAMES:
             self._names_done = True
-            self._status(f"Wwise names could not be read: {message}", True)
+            self._status(f"The sound names could not be read: {message}", True)
             self._tab_changed(self.tabs.currentIndex())
         elif lane == LANE_BANK:
             self.hirc_page.show_error(message)
+        elif lane == LANE_SOUND:
+            self.sounds_page.show_error(message)
         elif lane == LANE_MIXER:
             self.mixer_page.show_error(message)
         elif lane == LANE_CONFIGS:
@@ -393,7 +450,7 @@ class AudioStudioWorkspace(QWidget):
         elif lane == LANE_AUDITION and self._audition_page is not None:
             self._audition_page.audition.show_error(f"Could not decode: {message}")
         else:
-            for page in (self.voiceover_page, self.batch_page):
+            for page in (self.voiceover_page, self.replacements):
                 handler = getattr(page, "lane_failed", None)
                 if callable(handler) and handler(lane, message):
                     return
@@ -406,11 +463,7 @@ class AudioStudioWorkspace(QWidget):
             return
         if index == TAB_MIXER and not self._mixer_loaded and self._names_done:
             self.load_mixer()
-        elif index == TAB_BATCH and self.batch_page.inner_tabs.currentWidget() is self.config_page:
-            self.ensure_configs()
-
-    def ensure_configs(self) -> None:
-        if self._loaded_once and not self._configs_loaded and self._names_done:
+        elif index == TAB_CONFIGS and not self._configs_loaded and self._names_done:
             self.load_configs()
 
     def _show_name_summary(self) -> None:
@@ -428,6 +481,12 @@ class AudioStudioWorkspace(QWidget):
             return str(self.host.game_root() or "").strip()
         except Exception:  # noqa: BLE001
             return ""
+
+    def game_folder_scan_expected(self) -> bool:
+        """True while the sounds are still to be read from a game folder that is set."""
+
+        root = self._game_root()
+        return bool(root) and Path(root).is_dir() and not self._scan_found_nothing
 
     def current_entries_mapping(self) -> Mapping:
         return self._mapping()

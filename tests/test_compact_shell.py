@@ -66,7 +66,7 @@ from cdmw.ui.shell.theme_controller import (
     ThemeControllerMixin,
     apply_window_data_fonts,
 )
-from cdmw.ui.themes import UI_THEME_SCHEMES
+from cdmw.ui.themes import UI_THEME_SCHEMES, build_app_stylesheet
 from cdmw.ui.texture_workflow.job import TextureJob
 
 
@@ -182,20 +182,20 @@ def test_compact_registry_has_one_textures_workspace() -> None:
     assert len(COMPACT_TOOL_SPECS) == 14
     assert len({spec.key for spec in COMPACT_TOOL_SPECS}) == len(COMPACT_TOOL_SPECS)
     assert [(spec.category, spec.label) for spec in COMPACT_TOOL_SPECS] == [
-        ("Assets", "Browse Archives"),
-        ("Assets", "Create New Item"),
-        ("Assets", "Model Library"),
-        ("Assets", "Item Icons"),
-        ("Authoring", "Mesh Editor"),
-        ("Authoring", "Drafts & Mods"),
-        ("Authoring", "Motion & Combat"),
-        ("Authoring", "Audio & Voiceover"),
-        ("Authoring", "Textures"),
-        ("Utilities", "Mod Management"),
-        ("Utilities", "Inspect File Formats"),
-        ("Utilities", "Edit Translations"),
-        ("Utilities", "Asset Research"),
-        ("Utilities", "Search File Text"),
+        ("Find", "Browse Archives"),
+        ("Find", "Model Library"),
+        ("Make", "Create New Item"),
+        ("Make", "Mesh Editor"),
+        ("Make", "Textures"),
+        ("Make", "Item Icons"),
+        ("Make", "Motion & Combat"),
+        ("Make", "Audio & Voiceover"),
+        ("Make", "Edit Translations"),
+        ("My mods", "Drafts & Mods"),
+        ("My mods", "Mod Management"),
+        ("Look things up", "Asset Research"),
+        ("Look things up", "Search File Text"),
+        ("Look things up", "Inspect File Formats"),
     ]
 
 
@@ -211,7 +211,7 @@ def test_compact_model_library_uses_a_scroll_safe_control_lane_and_adjacent_deta
         controls = tab.findChild(QScrollArea, "ModelLibraryControlsScroll")
         assert controls is not None
         assert controls.minimumWidth() == 256
-        assert tab.selection_group.parentWidget() is tab._model_library_preview_panel
+        assert tab._model_library_preview_panel.isAncestorOf(tab.selection_group)
 
         for width, height in ((1432, 881), (1120, 780), (880, 660)):
             tab.resize(width, height)
@@ -221,9 +221,11 @@ def test_compact_model_library_uses_a_scroll_safe_control_lane_and_adjacent_deta
             app.processEvents()
             app.processEvents()
 
+            tab._set_active_results_view("local", persist=False)
+            app.processEvents()
             assert controls.horizontalScrollBar().maximum() == 0
             assert 256 <= tab._model_library_splitter.sizes()[0] <= 300
-            assert tab.selection_group.parentWidget() is tab._model_library_preview_panel
+            assert tab._model_library_preview_panel.isAncestorOf(tab.selection_group)
             tab._update_selection_state()
             assert tab.download_button.text() == "Download Checked"
             tab._set_active_results_view("mirror", persist=False)
@@ -422,7 +424,7 @@ def test_compact_status_snapshots_render_representative_existing_facts() -> None
         "2 selected",
         "4/10 files",
     )
-    assert compact_status_snapshot_for(owner, "textures").facts == ("Edit", "0 assets", "0 selected")
+    assert compact_status_snapshot_for(owner, "textures").facts == ("Edit", "0 textures", "0 selected")
     assert compact_status_snapshot_for(owner, "new_item_studio").facts == (
         "Step 4/7",
         "Working",
@@ -433,6 +435,17 @@ def test_compact_status_snapshots_render_representative_existing_facts() -> None
         "Brush selection",
         "Selection active",
     )
+    owner.deleteLater()
+    _app().processEvents()
+
+
+def test_browse_archives_counts_the_files_the_archive_index_holds() -> None:
+    _app()
+    owner = _bind_feature_test_owner(QWidget())
+    owner._tool_widgets_by_key = {}
+    owner.archive_entries = owner.archive_filtered_entries = ()
+    owner.archive_remote_total_matches = 1_204_511
+    assert compact_status_snapshot_for(owner, "archive_browser").facts == ("1,204,511 files",)
     owner.deleteLater()
     _app().processEvents()
 
@@ -493,6 +506,7 @@ def test_compact_workspace_executes_rail_footer_status_and_drawer_contracts(tmp_
 
     app = _app()
     settings = create_settings(settings_file_path=tmp_path / "rail-settings.cfg")
+    settings.setValue("preferences/show_asset_research", True)
     owner = _CompactOwner(settings)
     main_tabs = QTabWidget()
     main_tabs.addTab(QLabel("Tool"), "Tool")
@@ -516,21 +530,23 @@ def test_compact_workspace_executes_rail_footer_status_and_drawer_contracts(tmp_
         QTest.mouseClick(workspace.rail.tool_buttons[spec.key], Qt.LeftButton)
     assert owner.requested_keys[2:] == [spec.key for spec in COMPACT_TOOL_SPECS[1:]]
 
-    assets_header = workspace.rail.category_headers["Assets"]
-    assets_header.setFocus()
-    QTest.keyClick(assets_header, Qt.Key_Space)
+    find_header = workspace.rail.category_headers["Find"]
+    find_header.setFocus()
+    QTest.keyClick(find_header, Qt.Key_Space)
     app.processEvents()
-    assert not assets_header.isChecked()
-    assert str(settings.value("ui/compact_rail/categories/assets/expanded")).lower() in {
+    assert not find_header.isChecked()
+    assert str(settings.value("ui/compact_rail/categories/find/expanded")).lower() in {
         "false",
         "0",
     }
     reloaded_settings = create_settings(settings_file_path=tmp_path / "rail-settings.cfg")
     assert str(
-        reloaded_settings.value("ui/compact_rail/categories/assets/expanded")
+        reloaded_settings.value("ui/compact_rail/categories/find/expanded")
     ).lower() in {"false", "0"}
+    # The rows take their look from the application's one style sheet, not from a sheet of their own.
+    assert workspace.rail.styleSheet() == ""
     assert all(
-        state in workspace.rail.styleSheet()
+        f'QToolButton[compactToolRow="true"]{state}' in build_app_stylesheet("graphite")
         for state in (":hover", ":pressed", ":disabled", ":checked", ":focus")
     )
     disabled_tool = QLabel("Disabled")

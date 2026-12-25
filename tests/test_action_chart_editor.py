@@ -410,6 +410,25 @@ def test_dialog_applies_every_kind_of_edit_and_shows_the_reread_chart(qt_app, mo
     assert chart.clip_name(chart.animations[1]) == CLIPS[0]
 
 
+def test_a_typed_time_says_what_to_do_next_and_replaces_an_old_refusal(qt_app):
+    dialog = _editor()
+    cell = dialog.value_table.item(_value_row(dialog, "animation.end_time"), 2)
+    cell.setText("abc")
+    assert dialog.status_label.text() == "abc is not a number."
+    dialog.value_table.item(_value_row(dialog, "animation.end_time"), 2).setText("2.5")
+    assert dialog.status_label.text() == "1 pending edit(s). Apply them to re-read the chart."
+    dialog.value_table.item(_value_row(dialog, "animation.end_time"), 2).setText("")
+    assert dialog.status_label.isHidden() and not dialog.apply_button.isEnabled()
+
+
+def test_number_columns_are_wide_enough_for_their_numbers(qt_app):
+    dialog = _editor()
+    table = dialog.animation_table
+    for column in (0, 3, 4, 5):
+        assert table.columnWidth(column) >= table.sizeHintForColumn(column)
+        assert table.columnWidth(column) >= table.horizontalHeader().sectionSizeHint(column)
+
+
 def test_cancelling_the_export_keeps_the_editor_and_its_edits(qt_app):
     asked: list = []
     dialog = _editor(export_details=lambda payload: asked.append(payload) or None)

@@ -87,7 +87,7 @@ def prepare_replacement_event(tab, session, event):
             from .blender_bridge_flow import _texture_context
             args["_texture_context"] = _texture_context(tab)
         return {**event, "arguments": args}
-    if command in {"replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
+    if command in {"replacement_combine", "replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
         # Drafts retain the original target and exact profile dependencies. They
         # remain editable with no mounted archive or live Archive Browser.
         if tab.standalone_rust_authoring_session is not session or tab.standalone_rust_closing:

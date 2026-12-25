@@ -15,8 +15,6 @@ from cdmw.models import ArchivePerformanceSettings, clamp_archive_performance_se
 class _SettingsSource(Protocol):
     def value(self, key: str, default: object = None) -> object: ...
 
-    def contains(self, key: str) -> bool: ...
-
 
 def _read_bool(settings: _SettingsSource, key: str, default: bool) -> bool:
     value = settings.value(key, default)
@@ -37,40 +35,8 @@ def read_archive_performance_settings(
     settings: _SettingsSource,
 ) -> ArchivePerformanceSettings:
     defaults = clamp_archive_performance_settings()
-    sidecar_worker_count = _read_int(
-        settings,
-        "archive/sidecar_worker_count",
-        defaults.sidecar_worker_count,
-    )
-    if not settings.contains("archive/sidecar_worker_count"):
-        # Pre-split installs stored one shared worker limit.
-        sidecar_worker_count = _read_int(
-            settings,
-            "performance/background_worker_limit",
-            defaults.sidecar_worker_count,
-        )
     return clamp_archive_performance_settings(
         ArchivePerformanceSettings(
-            resource_profile=str(
-                settings.value("performance/resource_profile", defaults.resource_profile)
-                or defaults.resource_profile
-            ),
-            archive_fetch_batch_size=_read_int(
-                settings,
-                "performance/archive_fetch_batch_size",
-                defaults.archive_fetch_batch_size,
-            ),
-            native_archive_acceleration=_read_bool(
-                settings,
-                "performance/native_archive_acceleration",
-                defaults.native_archive_acceleration,
-            ),
-            enable_sidecar_indexing=_read_bool(
-                settings,
-                "archive/enable_sidecar_indexing",
-                defaults.enable_sidecar_indexing,
-            ),
-            sidecar_worker_count=sidecar_worker_count,
             preview_cache_limit=_read_int(
                 settings,
                 "archive/preview_cache_limit",
@@ -84,11 +50,6 @@ def read_archive_performance_settings(
                 settings,
                 "archive/quick_then_full_preview",
                 defaults.quick_then_full_preview,
-            ),
-            maximum_indexing_priority=_read_bool(
-                settings,
-                "archive/maximum_indexing_priority",
-                defaults.maximum_indexing_priority,
             ),
             durable_exports=_read_bool(
                 settings,

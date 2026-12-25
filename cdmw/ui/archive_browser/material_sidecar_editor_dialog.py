@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from shiboken6 import isValid
+
 from cdmw.core.material_sidecar_editor import apply_material_sidecar_edits
 from cdmw.services.archive_read_service import read_archive_entry_data
 from cdmw.services.archive_workflow_service import set_model_texture_display_preview_max_dimension
@@ -96,12 +98,12 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
             return
         is_pac_xml = str(getattr(entry, "extension", "") or "").strip().casefold() == ".pac_xml" or entry.basename.casefold().endswith((".pac_xml", ".pac.xml"))
         dialog = PacXmlEditorDialog(self)
-        dialog.setWindowTitle(f"PAC XML Editor - {entry.basename}" if is_pac_xml else material_sidecar_text.material_sidecar_editor_window_title(entry.basename))
+        dialog.setWindowTitle(material_sidecar_text.material_sidecar_editor_window_title(entry.basename))
         dialog.setModal(True)
         dialog.resize(*material_sidecar_text.material_sidecar_dialog_size())
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         intro = QLabel(material_sidecar_text.material_sidecar_editor_intro_text())
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
@@ -114,11 +116,11 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
         editor_panel = QWidget()
         editor_layout = QVBoxLayout(editor_panel)
         editor_layout.setContentsMargins(0, 0, 0, 0)
-        editor_layout.setSpacing(8)
+        editor_layout.setSpacing(6)
         preview_panel = QWidget()
         preview_layout = QVBoxLayout(preview_panel)
         preview_layout.setContentsMargins(8, 0, 0, 0)
-        preview_layout.setSpacing(8)
+        preview_layout.setSpacing(6)
         structured_views = build_pac_xml_editor_views(rows, original_text, is_pac_xml=is_pac_xml)
         editor_tabs = structured_views.tabs
         parameter_panel = structured_views.parameters
@@ -452,7 +454,7 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
             live_preview_timer.stop()
             preview_generation["value"] += 1
             worker = preview_generation.pop("worker", None)
-            if worker is getattr(self.shell, "utility_worker", None):
+            if worker is not None and worker is getattr(self.shell, "utility_worker", None):
                 worker.stop()
             material_preview_host.controller.shutdown()
             QTimer.singleShot(
@@ -460,9 +462,12 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
                 _clear_material_preview_packages,
             )
 
-        material_preview_host.controller.state_changed.connect(
-            lambda _state, message: preview_status_label.setText(str(message or "Preview"))
-        )
+        def _show_material_preview_state(_state: object, message: object) -> None:
+            # The preview process can report once more while CDMW is closing.
+            if isValid(preview_status_label):
+                preview_status_label.setText(str(message or "Preview"))
+
+        material_preview_host.controller.state_changed.connect(_show_material_preview_state)
 
         def _launch_material_preview_package(
             package_dir: Path,

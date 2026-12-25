@@ -50,6 +50,42 @@ _MAX_ACTIVE_SOUND_EFFECTS = 16
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 7
 
 
+class ViewBesideGraph(QSplitter):
+    """The 3D view and the Combo Graph: beside each other where both have room, else one above the other.
+
+    Each way starts with equal halves and keeps the sizes dragged for it.
+    """
+
+    BESIDE = 1090  # Half of it holds the three columns of the graph at their least width.
+
+    def __init__(self) -> None:
+        super().__init__(Qt.Horizontal)
+        self.setObjectName("motionCombatViewAndGraph")
+        self.setChildrenCollapsible(False)
+
+    def _room_beside(self) -> bool:
+        """Equal halves cut nothing in either of the two, whatever the text size."""
+
+        widest = max((max(child.minimumSizeHint().width(), child.minimumWidth())
+                      for child in map(self.widget, range(self.count()))), default=0)
+        return self.width() >= max(self.BESIDE, 2 * widest + self.handleWidth())
+
+    def share_out(self) -> None:
+        from cdmw.ui.layout_persistence import restore_splitter_layout
+
+        orientation = Qt.Horizontal if self._room_beside() else Qt.Vertical
+        if orientation != self.orientation():
+            self.setOrientation(orientation)
+        if not restore_splitter_layout(self):
+            length = self.width() if orientation == Qt.Horizontal else self.height()
+            self.setSizes([max(1, length // 2)] * self.count())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if (self.orientation() == Qt.Horizontal) != self._room_beside():
+            self.share_out()
+
+
 class MotionCombatMixin:
     """Mixed into `PlacementStudioWindow`."""
 
@@ -95,7 +131,7 @@ class MotionCombatMixin:
         col.setSpacing(2)
 
         toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(2, 0, 2, 0)
+        toolbar.setContentsMargins(0, 0, 0, 0)
         toolbar.setSpacing(6)
 
         self._combat_add_button = QToolButton()
@@ -292,10 +328,11 @@ class MotionCombatMixin:
         self._combo_graph.node_selected.connect(self._on_combo_node)
         self._combo_graph.wire_selected.connect(self._on_combo_wire_selected)
         self._combo_graph.branch_retarget_requested.connect(self._on_branch_retarget_requested)
-        self._centre_splitter = QSplitter(Qt.Horizontal)
+        self._centre_splitter = ViewBesideGraph()
         self._centre_splitter.addWidget(viewport)
         self._centre_splitter.addWidget(self._combo_graph_panel)
-        self._centre_splitter.setChildrenCollapsible(False)
+        for index in range(2):
+            self._centre_splitter.setStretchFactor(index, 1)
         self._combo_graph_panel.setVisible(False)
         return self._centre_splitter
 
@@ -318,6 +355,9 @@ class MotionCombatMixin:
         self._playback_paint_pending = False
         self._viewport.setVisible(mode in ("viewport", "split"))
         panel.setVisible(mode in ("graph", "split"))
+        splitter = self.__dict__.get("_centre_splitter")
+        if mode == "split" and splitter is not None:
+            splitter.share_out()
         switch = getattr(self, "_centre_switch", None)
         if switch is not None and switch.value() != mode:
             switch.set_value(mode)
@@ -500,7 +540,9 @@ class MotionCombatMixin:
         self._update_combat_overlay()
         update_header = getattr(self, "_update_active_move_header", None)
         if callable(update_header):
-            badge = f"anim {animation} · {tracks.length:.2f}s"
+            info = chart.animations[animation]
+            seconds = float(info.end_time) - float(info.start_time)
+            badge = f"anim {animation} · {seconds if seconds > 0 else tracks.length:.2f}s"
             if getattr(self, "_foreign_rig", ""):
                 badge += " · Boss/NPC rig"
             update_header(f"{self._combat_label} · {clip_name}", badge)
@@ -856,6 +898,7 @@ class MotionCombatMixin:
             return False
         self._combat_redo.pop(key, None)
         self._record_undo_context("combat")
+        self._combat_timeline.follow(edits)
         self._rebuild_combat(self._combat_current_animation())
         self._combat_say("Added to Your mod. Save it there with your other changes.")
         return True
@@ -1146,10 +1189,7 @@ class MotionCombatMixin:
         def work(cancelled, _p):
             if cancelled():
                 return None
-            try:
-                return job(cancelled)
-            except TypeError:
-                return job()
+            return job(cancelled)
 
         self._run_combat_job("_catalog_task", "chart_catalog", work, self._catalog_ready)
 
@@ -1346,7 +1386,7 @@ class MotionCombatMixin:
         menu.exec(QCursor.pos())
 
     def show_all_charts(self, path: str = "") -> None:
-        """Moves & Animation > Moves > All 558 charts, on ``path`` once the catalogue is read."""
+        """Moves & Animation > Moves > All charts, on ``path`` once the catalogue is read."""
 
         self._ensure_tab("animations")
         page = self._tab_page("animations")

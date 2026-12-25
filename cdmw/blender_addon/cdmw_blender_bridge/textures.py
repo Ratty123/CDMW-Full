@@ -202,6 +202,11 @@ def has_changed_textures(objects: Iterable, *, hash_cache: dict[int, str] | None
     return False
 
 
+#: Travels to CDMW with the edit, which translates it there.
+PAINTED_OVER_LAYERS = ("{name}: you painted on a picture CDMW made from several game layers ({role}). Applying it "
+                       "replaces those layers with one flat texture, and the part may no longer take dye.")
+
+
 def modified_baked_preview_warnings(
     objects: Iterable,
     *,
@@ -243,7 +248,7 @@ def modified_baked_preview_warnings(
             seen_warnings.add(key)
             modified_keys.append(key)
             warnings.append(
-                f"{obj.name}: painted over a baked layered preview ({baked_role}); importing this flattens the game's layered dyeable shader."
+                PAINTED_OVER_LAYERS.format(name=obj.name, role=baked_role)
             )
     return warnings, modified_keys
 
@@ -461,15 +466,11 @@ def export_role_textures(
             if image.get("cdmw_baked_preview"):
                 orig_baked_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash")
                 if orig_baked_hash == current_hash and not factor_change:
-                    if warnings_out is not None:
-                        warnings_out.append(
-                            f"{obj.name}: skipped unmodified baked preview ({role}) to preserve native layered shader and dye masks."
-                        )
-                    continue
+                    continue  # nobody painted on it, so the game's own layers stay
                 baked_modified = True
                 if warnings_out is not None:
                     warnings_out.append(
-                        f"{obj.name}: painted over a baked layered preview ({role}); importing this overwrites the game's layered dyeable shader with a flat texture."
+                        PAINTED_OVER_LAYERS.format(name=obj.name, role=role)
                     )
             data, width, height = _rgba8(image, role=role)
             if role == material_factors.ROLE:

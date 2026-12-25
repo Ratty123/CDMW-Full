@@ -326,11 +326,41 @@ def test_export_writes_glb_paa_and_edited_files_without_a_mod(client, window, tm
     assert paa["saved"] == str(out / "clip.paa") and (out / "clip.paa").stat().st_size > 0
     with pytest.raises(ToolError, match=r"\.paa"):
         client("export", kind="animation", save_file=str(out / "clip.glb"))
+    pack = client("export", kind="motion_pack", save_file=str(out / "clip.fapspack"))
+    assert pack["saved"] == str(out / "clip.fapspack") and (out / "clip.fapspack").read_bytes()[:2] == b"PK"
+    with pytest.raises(ToolError, match=r"\.fapspack or \.motion"):
+        client("export", kind="motion_pack", save_file=str(out / "clip.paa"))
     client("animation", action="retime_event", chart=CHART, animation=0, event=0, seconds=0.45)
     files = out / "files"
     files.mkdir()
     client("export", kind="edited_files", folder=str(files))
     assert (files / CHART).read_bytes() == window._edits.chart_bytes(CHART)
+
+
+def test_import_fits_an_animation_made_for_another_skeleton(client, window, monkeypatch, tmp_path):
+    from tests.test_paa_motion_fit_and_cross_rig import _scaled_longer_skeleton
+    from tests.test_paa_motion_rig_slots_and_retarget import _target_bip01_skeleton
+    from tools.paa_motion.encode import encode_paa
+    from tools.paa_motion.format import BoneTrack, MotionClip
+    from tools.paa_motion.pose import IDENTITY_QUAT
+
+    tall, shown = _scaled_longer_skeleton(), _target_bip01_skeleton()
+    arm = next(bone.name_hash for bone in tall.bones if bone.name == "Bip01 L UpperArm")
+    clip = MotionClip((2, 3), 0, "tall", 0.0, "tall.pab", 1.0, 0, 1, 0, (
+        BoneTrack(arm, rotation=((0, IDENTITY_QUAT), (30, (0.0, 0.0, 0.5, 0.8660254)))),))
+    paa, pab = tmp_path / "tall_swing.paa", tmp_path / "tall.pab"
+    paa.write_bytes(encode_paa(clip))
+    pab.write_bytes(b"tall")
+    monkeypatch.setattr(window, "_editor_skeleton", lambda: shown)
+    monkeypatch.setattr(window, "_archive_bytes", lambda path: b"")
+    monkeypatch.setattr("cdmw.modding.skeleton_parser.parse_pab", lambda data, name="": tall)
+    with pytest.raises(ToolError, match="skeleton_file"):
+        client("animation", action="import", file=str(paa))
+    before = window._clip_edit
+    result = client("animation", action="import", file=str(paa), skeleton_file=str(pab))
+    assert window._clip_edit is not None and window._clip_edit is not before, result
+    shown_arm = next(bone.name_hash for bone in shown.bones if bone.name == "Bip01 L UpperArm")
+    assert any(track.name_hash == shown_arm and len(track.rotation) > 1 for track in window._clip_edit.base.tracks)
 
 
 def test_view_sets_the_show_menu_and_resets_the_view(client, window):

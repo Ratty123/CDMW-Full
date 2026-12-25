@@ -42,10 +42,10 @@ def initial_replacement_state(snapshot, entry=None, dependencies=()):
     if snapshot.archive_refit_context is not None:
         raise ValueError("Finish Morph & Refit, then choose Start next edit pass before changing part inclusion or importing replacements.")
     if not snapshot.original_data or snapshot.mesh.format.lower() not in {"pac", "pam", "pamlod"}:
-        raise ValueError("Replacement requires an eligible original PAC, PAM or PAMLOD archive mesh.")
+        raise ValueError("Import Replacement works on .pac, .pam and .pamlod models opened from the game.")
     original = parse_mesh(snapshot.original_data, snapshot.mesh.path)
     if len(original.submeshes) != len(snapshot.mesh.submeshes):
-        raise ValueError("Replacement requires the original target part layout. Undo added or deleted parts first.")
+        raise ValueError("Parts were added or removed. Undo that first, because Import Replacement needs the game file's own parts.")
     digest = hashlib.sha256(snapshot.original_data).hexdigest()
     parts = tuple(ReplacementPart(f"{digest[:16]}:{index}", index) for index in range(len(original.submeshes)))
     return MeshReplacementState(
@@ -109,6 +109,8 @@ class PendingMeshReplacement:
     has_foreign_provenance: bool = False
     has_baked_preview: bool = False
     default_material_mode: str = "original"
+    #: Why the import cannot be added as parts of its own, or "".
+    new_part_reason: str = ""
 
     @property
     def label(self):
@@ -331,6 +333,7 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
     cloth_targets = frozenset(part.part_id for part in state.parts
                               if part.cloth_guides is None and part.target_index in cloth_indices)
     raise_if_cancelled(stop_event, "Replacement import cancelled.")
+    from cdmw.services.mesh_new_parts import new_parts_refusal
     token = uuid4().hex
     pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, suggested, token,
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
@@ -344,7 +347,8 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
                                     has_provenance=bool(provenance_info["has_provenance"]),
                                     has_foreign_provenance=bool(provenance_info["has_foreign_provenance"]),
                                     has_baked_preview=bool(provenance_info["has_baked_preview"]),
-                                    default_material_mode=str(provenance_info["default_mode"]))
+                                    default_material_mode=str(provenance_info["default_mode"]),
+                                    new_part_reason=new_parts_refusal(snapshot, state, len(source.mesh.submeshes)))
     verify_import_sources(pending)
     return pending
 
@@ -435,8 +439,11 @@ def _pac_parts_with_cloth_bindings(data: bytes, *, strict=False) -> frozenset[in
 
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
                    skin_policy=None, skin_notes=None, part_material_choices=None,
-                   existing_materials=None, preserve_cloth=False):
+                   existing_materials=None, preserve_cloth=False, add_to_part=False):
     """Compose a full editable candidate without collapsing any excluded part.
+
+    ``add_to_part`` keeps what the target parts hold, with their material and cloth,
+    and puts the imported geometry behind it; the other parts stay as they are.
 
     ``skin_policy`` is ``preserve``, ``reduce``, ``fold``, ``extend`` or
     ``transfer`` for a rigged import (``None`` keeps a matching rig). What it did, and every weight
@@ -461,6 +468,16 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         raise ValueError("Choose a target part for every imported part before applying replacement.")
     candidate = mesh_with_part_ids(pending.snapshot, base_state)
     indices = bound_part_indices(candidate, base_state)
+    if add_to_part:
+        from cdmw.services.mesh_part_joining import join_onto, join_refusal
+        refusal = join_refusal(candidate.format, pending.snapshot.hair_state)
+        if refusal:
+            raise ValueError(refusal)
+        for part in base_state.parts:
+            if part.part_id in targets and not part.included:
+                name = candidate.submeshes[indices[part.part_id]].name or part.part_id
+                raise ValueError(f"{name} is left out of the mod, so there is nothing to add to. "
+                                 "Replace it instead, or tick Include first.")
     mappings = [StaticSubmeshMapping(
         indices[key], candidate.submeshes[indices[key]].name,
         [index for index, target in enumerate(targets) if target == key], indices[key],
@@ -500,13 +517,13 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         index = indices[binding.part_id]
         source_indices = [i for i, target in enumerate(targets) if target == binding.part_id]
         if not source_indices:
-            parts.append(replace(binding, included=False))
+            parts.append(binding if add_to_part else replace(binding, included=False))
             continue
         donor = candidate.submeshes[index]
         imported = preview.submeshes[index]
         part_choice = per_target_choices.get(binding.part_id, material_choice)
-        if part_choice == "imported" and len(source_indices) != 1:
-            raise ValueError("Imported materials require one source material part per target part. Split the mapping before applying.")
+        if part_choice == "imported" and not add_to_part and len(source_indices) != 1:
+            raise ValueError("With Imported Materials, each game part takes one imported part. Choose another target for the others, or use Original Materials.")
         # Keep target ownership and original preview metadata. Imported material
         # presentation comes from the prepared sidecar/DDS bundle, not source paths.
         imported.name, imported.material, imported.texture = donor.name, donor.material, donor.texture
@@ -544,6 +561,12 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         ensure_final_target_skin_weights(imported, skin_donor,
                                          target_index=binding.target_index,
                                          summary=None if has_authored_weights else skin_notes)
+        if add_to_part:
+            candidate.submeshes[index], joined = join_onto(
+                binding, donor, [imported], original=target_skin_ref, cloth_target_ids=pending.cloth_target_ids,
+                source_part_ids=[f"{pending.source_sha256}:{i}" for i in source_indices])
+            parts.append(replace(joined, source_label=pending.label))
+            continue
         setattr(imported, PART_ID_ATTRIBUTE, binding.part_id)
         candidate.submeshes[index] = imported
         existing_ref = None
@@ -577,9 +600,11 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),
             import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals),
-            existing_material=existing_ref))
+            existing_material=existing_ref, kept_vertices=0))
     refresh_mesh_totals(candidate)
-    if companion_files is None:
+    if add_to_part:
+        companion_files = base_state.companion_files
+    elif companion_files is None:
         from cdmw.services.mesh_replacement_materials import restore_original_materials
         companion_files = restore_original_materials(pending, targets)
     state = replace(base_state, parts=tuple(parts), revision=base_state.revision + 1,
@@ -588,26 +613,31 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
 
 
 def commit_replacement(service, snapshot, candidate, state, *, label, stop_event=None, hair_state=None,
-                       texture_batch=()):
+                       texture_batch=(), selection=None):
+    from cdmw.services.mesh_replacement_added_parts import layers_for_parts
+
     raise_if_cancelled(stop_event, "Replacement cancelled.")
     session = service._session(snapshot.session_id)
     with session.export_lock:
         if session.revision != snapshot.mesh_revision or session.closed:
-            raise ValueError("Replacement is stale because the mesh changed. Import again.")
+            raise ValueError("The mesh changed since this import. Import again.")
     prepared = service.prepare_working_mesh_replacement(snapshot.session_id, candidate,
         replacement_state=state, validation_output_policy=REPLACEMENT_POLICY,
         hair_state=hair_state, replace_hair_state=hair_state is not None)
     if texture_batch:
         prepared = replace(prepared, blender_texture_batch=texture_batch)
+    if selection is not None:
+        prepared = replace(prepared, selection=selection)
     if prepared.expected_revision != snapshot.mesh_revision:
-        raise ValueError("Replacement is stale because the mesh changed. Import again.")
+        raise ValueError("The mesh changed since this import. Import again.")
     # Prove the final writer before touching live geometry, materials or history.
     output = prepare_replacement_output(replace(snapshot, mesh=candidate, replacement_state=state,
                                                 hair_state=hair_state if hair_state is not None else snapshot.hair_state))
     raise_if_cancelled(stop_event, "Replacement cancelled.")
     view = service.commit_prepared_working_mesh_replacement(prepared,
         history_action="mesh_replacement", history_label=label,
-        output_policy=REPLACEMENT_POLICY, require_reversible_history=True)
+        output_policy=REPLACEMENT_POLICY, require_reversible_history=True,
+        **layers_for_parts(session, len(candidate.submeshes)))
     with session.export_lock:
         if session.revision == view.revision:
             report = replace(output.report, export_snapshot={
@@ -635,7 +665,10 @@ def reset_or_fit_import(service, snapshot, *, fit=False, stop_event=None):
         raise ValueError("Import a replacement before adjusting its placement.")
     candidate = mesh_with_part_ids(snapshot, state)
     indices = bound_part_indices(candidate, state)
-    affected = [part for part in state.parts if part.import_positions]
+    # A joined part holds more than the game's own, so its bounds are no size to fit it to.
+    affected = [part for part in state.parts if part.import_positions and not (fit and part.kept_vertices)]
+    if not affected:
+        raise ValueError("Fit to Original works on parts that an import replaced. Move a joined part by hand.")
     points = [point for part in affected for point in part.import_positions]
     source_min = tuple(min(point[axis] for point in points) for axis in range(3))
     source_max = tuple(max(point[axis] for point in points) for axis in range(3))
@@ -652,12 +685,12 @@ def reset_or_fit_import(service, snapshot, *, fit=False, stop_event=None):
                   if length > 1e-12 and high[axis] - low[axis] > 1e-12]
         scale = min(ratios) if ratios else 0.0
         if scale <= 0:
-            raise ValueError("The original mesh bounds cannot provide a usable uniform fit.")
+            raise ValueError("Fit to Original cannot tell the size of the original here. Move and scale the import by hand.")
         offset = tuple((low[axis] + high[axis] - scale * (source_min[axis] + source_max[axis])) / 2 for axis in range(3))
     for binding in affected:
         part = candidate.submeshes[indices[binding.part_id]]
         if len(part.vertices) != len(binding.import_positions):
-            raise ValueError("Import topology changed; undo topology edits before resetting placement.")
+            raise ValueError("Vertices were added or removed after the import. Undo that before you reset the placement.")
         if binding.import_normals is None:
             raise ValueError("This older replacement draft has no saved import normals. Import the model again before using Reset Placement or Fit to Original.")
         if len(binding.import_normals) not in {0, len(binding.import_positions)}:

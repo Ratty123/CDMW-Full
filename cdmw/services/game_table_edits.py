@@ -226,10 +226,12 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
                      stop_event: Optional[threading.Event] = None,
                      experimental: bool = False,
                      display_names: Optional[Mapping[int, str]] = None,
-                     include_readonly: bool = False) -> TableEditIndex:
+                     include_readonly: bool = False,
+                     decoded_layers: Optional[Mapping[str, object]] = None) -> TableEditIndex:
     """Every row of `table` with its editable values, taken from the copy the game reads.
 
     With `experimental`, every proven fixed-width scalar is offered (`proven_scalar_rules`).
+    `decoded_layers` are the copies `load_table_display_names` already read with the same choice.
     """
 
     if table not in editable_kinds() and not experimental:
@@ -241,8 +243,8 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
     skip_readonly = {"_key", "_stringKey", "_staticInfoIndex"}
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Table loading cancelled.")
-        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules,
-                                      stop_event=stop_event)
+        decoded = (decoded_layers or {}).get(layer.stem) or decode_static_table(
+            table, layer.header, layer.body, member_rules=member_rules, stop_event=stop_event)
         # A newer copy supersedes the older row even when it cannot be decoded.
         for key, _reason in decoded.refused:
             refused.add(key)
@@ -384,7 +386,7 @@ def archive_table_layers(
 
     text = str(game_root or "").strip()
     if not text or not Path(text).is_dir():
-        raise TableEditError("Set the game folder in Archive Browser before editing game tables.")
+        raise TableEditError("Set the game folder in Browse Archives before editing game tables.")
     if scan is None:
         from cdmw.core.archive_scan_cache import scan_archive_entries as scan
     if read is None:
@@ -616,8 +618,14 @@ def load_table_display_names(
     read: Optional[Callable[[object], bytes]] = None,
     language: str = "eng",
     stop_event: Optional[threading.Event] = None,
+    decoded_layers: Optional[dict[str, object]] = None,
+    experimental: bool = False,
 ) -> dict[int, str]:
-    """Localized `.paloc` display names (`{row_key: display_name}`) for `table`, or `{}` when absent."""
+    """Localized `.paloc` display names (`{row_key: display_name}`) for `table`, or `{}` when absent.
+
+    `decoded_layers` keeps the rows read here, by layer stem, for `load_table_index` with the same
+    `experimental` choice: the Items table holds thousands of rows, so reading it twice shows.
+    """
 
     from cdmw.core.archive_resident_index import archive_table_files
     from cdmw.core.paloc_format import PalocFormatError, parse_paloc
@@ -685,10 +693,14 @@ def load_table_display_names(
         return {}
 
     rank = {name: idx for idx, name in enumerate(name_fields)}
+    member_rules = table_rules(table, experimental=experimental)[1] if decoded_layers is not None else {}
     resolved: dict[int, str] = {}
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Reading localized table names was cancelled.")
-        decoded = decode_static_table(table, layer.header, layer.body, member_rules={}, stop_event=stop_event)
+        decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules,
+                                      stop_event=stop_event)
+        if decoded_layers is not None:
+            decoded_layers[layer.stem] = decoded
         for record in decoded.records:
             string_keys: list[tuple[int, int]] = []
             for field in record.fields:

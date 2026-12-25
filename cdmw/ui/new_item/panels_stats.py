@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -31,17 +32,18 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from cdmw.domain.new_item.stat_curves import CURVE_MODES, apply_curve
+from cdmw.ui.advanced_tabs import AdvancedTabs
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.ui.new_item.state import BUY_PRICE_KIND, STAT_KIND, StatGrid, scaled_grid_values, stats_summary
-from cdmw.ui.new_item.ui_kit import EDIT, WARN, NoteLabel, elided, intro_label, note
+from cdmw.ui.new_item.collapsible_card import wrap_in_cards
+from cdmw.ui.new_item.ui_kit import EDIT, WARN, NoteLabel, elided, intro_label, note, tone_color
 
 _MAX_EXTRA_LEVELS = 8
 #: how far outside the shipped range a value may sit before the note turns amber
@@ -52,11 +54,16 @@ _BUTTON_LABEL_CHARS = 40
 _COPPER_ITEM_KEY = 1
 
 
-class Step4Tabs(QTabWidget):
+#: What the perks page needs to stand beside the stats.
+_PERKS_WIDTH = 740
+
+
+class Step4Tabs(AdvancedTabs):
     """Step 4's tab bar. Selecting the settings editor selects the tab that holds it."""
 
     def __init__(self, panel: "StatsPanel") -> None:
         super().__init__()
+        self.advanced_button.setToolTip("Repairs and extraction, item rules, other game tables and .cdpatch recipes.")
         self._panel = panel
 
     def setCurrentWidget(self, widget) -> None:  # noqa: N802 - Qt API name
@@ -93,15 +100,17 @@ class StatsPanel(QGroupBox):
         #: ladder's stats alone does not refill the whole list
         self._status_choice_keys: Optional[tuple] = None
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6,9,6,9)
+        layout.setContentsMargins(6, 8, 6, 8)
         self.experimental = NoteLabel("Experimental", WARN)
         self.experimental.setToolTip(
             "Attack, defence and similar fields are raw game values, not the damage number shown to the player. "
             "Start from the template and compare changes rather than guessing a display value."
         )
-        layout.addWidget(self.experimental)
         self.carries = intro_label("")
-        layout.addWidget(self.carries)
+        about = QHBoxLayout()
+        about.addWidget(self.experimental)
+        about.addWidget(self.carries, 1)
+        layout.addLayout(about)
         tables = self.tables_splitter = QSplitter(Qt.Horizontal)
         tables.setChildrenCollapsible(False)
         self.ladder_group = self._build_ladder_group()
@@ -111,11 +120,15 @@ class StatsPanel(QGroupBox):
         tables.setStretchFactor(0, 3)
         tables.setStretchFactor(1, 1)
         tables.setSizes([900, 350])
+        self.base_group.setProperty("paneWidth", 340)
         stats_page = QWidget()
         stats_layout = QVBoxLayout(stats_page)
-        stats_layout.setContentsMargins(0,0,0,0)
+        stats_layout.setContentsMargins(0, 0, 0, 0)
         stats_layout.addWidget(tables, 1)
-        table_row = QHBoxLayout()
+        # Shown while the draft changes other game tables; the page itself is under Advanced.
+        self.game_tables_row = QWidget()
+        table_row = QHBoxLayout(self.game_tables_row)
+        table_row.setContentsMargins(0, 0, 0, 0)
         self.game_tables_summary = QLabel("No other game table values are changed.")
         self.game_tables_summary.setWordWrap(True)
         table_row.addWidget(self.game_tables_summary, 1)
@@ -123,12 +136,13 @@ class StatsPanel(QGroupBox):
         self.open_game_tables.setToolTip("Also change values in other game tables, such as bag sizes, drop chances "
                                          "or skill levels. They travel with DMM mod folders.")
         table_row.addWidget(self.open_game_tables)
-        stats_layout.addLayout(table_row)
+        stats_layout.addWidget(self.game_tables_row)
+        self.game_tables_row.hide()
         self._stats_page = stats_page
         self.views = Step4Tabs(self)
         self.views.setObjectName("new_item_step4_tabs")
         # "&&" shows one "&"; a single "&" is a Qt mnemonic.
-        self.views.addTab(stats_page, "Combat Stats && Prices")
+        self.views.addTab(stats_page, "Stats && Prices")
         from cdmw.ui.new_item.recipe_editor import RecipeEditor
         self.recipes = RecipeEditor(controller)
         from cdmw.ui.new_item.item_settings_editor import ItemSettingsEditor
@@ -154,19 +168,9 @@ class StatsPanel(QGroupBox):
         self.crafting_page.setObjectName("new_item_step4_crafting")
         crafting_layout = QVBoxLayout(self.crafting_page)
         crafting_layout.setContentsMargins(0, 0, 0, 0)
-        recipes_row = QHBoxLayout()
-        recipes_note = QLabel("Enhancement and crafting recipes are edited with the item's distribution.")
-        recipes_note.setWordWrap(True)
-        recipes_note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        recipes_row.addWidget(recipes_note, 1)
-        self.open_recipes = QPushButton("Open enhancement and crafting recipes…")
-        self.open_recipes.setObjectName("new_item_step4_open_recipes")
-        recipes_row.addWidget(self.open_recipes)
-        recipes_row.addStretch(1)
-        crafting_layout.addLayout(recipes_row)
         self.crafting_host = QVBoxLayout()
         crafting_layout.addLayout(self.crafting_host, 1)
-        self.views.addTab(self.crafting_page, "Crafting, Repairs && Extraction")
+        self.views.add_advanced_tab(self.crafting_page, "Repairs && Extraction")
         self.rules_page = QWidget()
         self.rules_page.setObjectName("new_item_step4_rules")
         rules_layout = QVBoxLayout(self.rules_page)
@@ -176,31 +180,25 @@ class StatsPanel(QGroupBox):
         rules_layout.addWidget(self.rules_badge)
         self.rules_host = QVBoxLayout()
         rules_layout.addLayout(self.rules_host, 1)
-        self.views.addTab(self.rules_page, "Item Rules && Advanced")
+        self.views.add_advanced_tab(self.rules_page, "Item Rules")
         self._settings_group = ""
         self._settings_syncing = False
         self.item_settings.pages.currentChanged.connect(self._settings_page_changed)
         self._show_settings_group("rules")
         from cdmw.ui.new_item.game_tables_editor import GameTablesEditor
-        self.game_tables = GameTablesEditor()
+        self.game_tables = GameTablesEditor(side_by_side=True, table_choice_with_rows=True)
         self.game_tables.setToolTip("Values changed in other game tables travel with DMM mod folders; "
                                     "item packages do not carry them.")
         tables_page = QWidget()
         tables_layout = QVBoxLayout(tables_page)
         tables_layout.setContentsMargins(0, 0, 0, 0)
-        back = QHBoxLayout()
-        self.back_to_stats = QPushButton("Back to stats and prices")
-        back.addWidget(self.back_to_stats)
-        back.addStretch(1)
-        tables_layout.addLayout(back)
         tables_layout.addWidget(self.game_tables, 1)
         self._game_tables_page = tables_page
         tables_layout.addWidget(self._build_companions_group())
-        self.views.addTab(tables_page, "Game Tables / .cdpatch")
+        self.companions_card, = wrap_in_cards(tables_layout, [self.companions_group], expanded=False)
+        self.views.add_advanced_tab(tables_page, "Game Tables / .cdpatch")
         self.views.currentChanged.connect(self._step4_tab_changed)
-        # The step hides this tab bar, so the pages switch with these buttons.
         self.open_game_tables.clicked.connect(lambda: self.views.setCurrentWidget(self._game_tables_page))
-        self.back_to_stats.clicked.connect(lambda: self.views.setCurrentWidget(self._stats_page))
         self.game_tables.load_requested.connect(self._load_game_table)
         self.game_tables.edits_changed.connect(self._game_table_edits_changed)
         controller.authoring_index_ready.connect(self._game_table_ready)
@@ -215,6 +213,7 @@ class StatsPanel(QGroupBox):
         self.step4_splitter.addWidget(self.summary_card)
         self.step4_splitter.setStretchFactor(0, 5)
         self.step4_splitter.setStretchFactor(1, 1)
+        self.summary_card.setProperty("paneWidth", 300)
         layout.addWidget(self.step4_splitter, 1)
         self._summary_timer = QTimer(self)
         self._summary_timer.setSingleShot(True)
@@ -244,11 +243,24 @@ class StatsPanel(QGroupBox):
 
     def _game_table_edits_changed(self, edits) -> None:
         self._controller.draft.table_edits = tuple(edits)
-        count = len(edits)
+        self._show_game_table_count()
+        self._controller.invalidate_plan()
+
+    def _show_game_table_count(self) -> None:
+        count = len(tuple(self._controller.draft.table_edits or ()))
         self.game_tables_summary.setText(
             f"{count:,} other game table value(s) are changed in this mod." if count
             else "No other game table values are changed.")
-        self._controller.invalidate_plan()
+        self.game_tables_row.setVisible(bool(count))
+
+    def _show_advanced_pages_in_use(self) -> None:
+        """A draft that already changes something on an advanced page shows those pages."""
+
+        draft = self._controller.draft
+        settings = (draft.item_settings, draft.stat_settings, draft.inventory_settings,
+                    draft.definition_settings, draft.behavior_settings)
+        if draft.table_edits or draft.cdpatch_companions or any(value is not None for value in settings):
+            self.views.set_advanced_shown(True)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -259,8 +271,33 @@ class StatsPanel(QGroupBox):
         # than stacking all supported laptop widths below a fixed 1400 px threshold.
         needed = max(500, self.ladder_group.minimumSizeHint().width(), self.table.columnCount() * 100) + self.base_group.minimumSizeHint().width() + 48
         available = min(self.width(), self.parentWidget().width()) if self.parentWidget() else self.width()
+        # Create New Item draws the page itself: there each column is about this wide.
+        self.tables_splitter.setProperty("besideWidth", max(500, (self.table.columnCount() + 1) * 130) + 400)
         orientation = Qt.Vertical if available < needed else Qt.Horizontal
         self.tables_splitter.setOrientation(orientation)
+        self._share_pages(available)
+
+    def _share_pages(self, available: int) -> None:
+        """A wide window shows the perks beside the stats instead of behind a second tab."""
+
+        header = self.table.horizontalHeader()
+        labels = [str(self.table.model().headerData(column, Qt.Horizontal) or "") for column in range(header.count())]
+        # The ladder with whole headings, its level names and the price form beside it.
+        ladder = 80 + sum(max(110, header.fontMetrics().horizontalAdvance(label) + 28) for label in labels)
+        stats = max(int(self.tables_splitter.property("besideWidth")), ladder + int(self.base_group.property("paneWidth")) + 24)
+        summary = int(self.summary_card.property("paneWidth"))
+        beside = available >= stats + _PERKS_WIDTH + summary + 24
+        changed = bool(self.views.property("pagesBeside")) != beside
+        self.views.setProperty("pagesBeside", [stats + 8, _PERKS_WIDTH] if beside else [])
+        if changed:
+            self._step4_tab_changed(self.views.currentIndex())
+
+    def _open_role(self, index: int) -> str:
+        """What the open tab needs; the stats need what the perks do where those stand beside them."""
+
+        if self.views.property("pagesBeside") and self.views.widget(index) is self._stats_page:
+            return "gameplay"
+        return self._tab_role(index)
 
     # ------------------------------------------------------------------ construction
 
@@ -270,6 +307,7 @@ class StatsPanel(QGroupBox):
         ladder_layout = QVBoxLayout(ladder)
         self.table = QTableWidget(0, 0)
         self.table.setAlternatingRowColors(True)
+        self.table.setProperty("fitRows", True)
         self.table.setShowGrid(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setDefaultSectionSize(max(24, self.table.fontMetrics().height() + 8))
@@ -291,12 +329,15 @@ class StatsPanel(QGroupBox):
         quick.addWidget(self.one_copper_button)
         self.reset_button = QPushButton("Restore this step")
         self.reset_button.setToolTip(
-            "Return stats, prices, added levels, stack size and enhancement-row ownership to the template."
+            "Return everything on this step to the template: stats, prices, added levels, stack size, item settings, definition, behavior and inventory settings."
         )
         self.reset_button.clicked.connect(self._reset)
         quick.addWidget(self.reset_button)
         self.advanced_toggle = QToolButton()
-        self.advanced_toggle.setText("Advanced / experimental")
+        self.advanced_toggle.setText("Column and level tools")
+        self.advanced_toggle.setToolTip(
+            "Scale or set a whole stat column, shape how a stat grows, and add stats or levels (experimental)."
+        )
         self.advanced_toggle.setCheckable(True)
         self.advanced_toggle.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.advanced_toggle.setArrowType(Qt.RightArrow)
@@ -439,6 +480,7 @@ class StatsPanel(QGroupBox):
         base_layout = QVBoxLayout(base)
         self.price_table = QTableWidget(0, 2)
         self.price_table.setAlternatingRowColors(True)
+        self.price_table.setProperty("fitRows", True)
         self.price_table.setShowGrid(False)
         self.price_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.price_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -508,12 +550,8 @@ class StatsPanel(QGroupBox):
         editor = getattr(self, "game_tables", None)
         if editor is not None and editor.edits() != tuple(self._controller.draft.table_edits or ()):
             editor.set_edits(self._controller.draft.table_edits)
-        table_count = len(tuple(self._controller.draft.table_edits or ()))
-        self.game_tables_summary.setText(
-            f"{table_count:,} other game table value(s) are changed in this mod."
-            if table_count
-            else "No other game table values are changed."
-        )
+        self._show_game_table_count()
+        self._show_advanced_pages_in_use()
         if hasattr(self, "companions"):
             self.refresh_companions()
         self._grid = self._controller.stat_grid()
@@ -568,7 +606,7 @@ class StatsPanel(QGroupBox):
                 self.rules_page: "rules"}.get(widget, "")
 
     def _step4_tab_changed(self, index: int) -> None:
-        role = self._tab_role(index)
+        role = self._open_role(index)
         if role in self.SETTINGS_GROUPS:
             self._show_settings_group(role)
         if role == "gameplay":
@@ -630,7 +668,7 @@ class StatsPanel(QGroupBox):
     # ------------------------------------------------------------------ companions
 
     def _build_companions_group(self) -> QGroupBox:
-        group = QGroupBox(".cdpatch companion rules")
+        group = self.companions_group = QGroupBox(".cdpatch companion rules")
         group.setObjectName("new_item_cdpatch_companions")
         group_layout = QVBoxLayout(group)
         group_layout.addWidget(intro_label(
@@ -640,6 +678,7 @@ class StatsPanel(QGroupBox):
         self.companions = QListWidget()
         self.companions.setObjectName("new_item_cdpatch_companion_list")
         self.companions.setMaximumHeight(110)
+        self.companions.setProperty("fitRows", True)
         group_layout.addWidget(self.companions)
         buttons = QHBoxLayout()
         self.add_companion = QPushButton("Attach .cdpatch recipe…")
@@ -696,6 +735,8 @@ class StatsPanel(QGroupBox):
             self.companions.addItem(f"{recipe.title or recipe.id} · {len(recipe.rules)} rule(s) · {tables}")
         self.companion_state.setText(
             f"{len(recipes)} companion recipe(s) attached." if recipes else "No companion recipes attached.")
+        if recipes:
+            self.companions_card.set_expanded(True)
         self._summary_timer.start()
 
     # ------------------------------------------------------------------ summary
@@ -748,8 +789,33 @@ class StatsPanel(QGroupBox):
             price=price,
             price_currency=price_currency,
             companions=len(draft.cdpatch_companions),
+            changed=self._changed_facts(),
         )
         self.summary_card.set_summary(summary)
+
+    def _changed_facts(self) -> frozenset:
+        """The summary's headings whose value is this item's own rather than the template's."""
+
+        draft, grid = self._controller.draft, self._grid
+        changed = set()
+        if draft.item_tier is not None:
+            changed.add("Tier")
+        if draft.required_level is not None:
+            changed.add("Required level")
+        if draft.extra_levels:
+            changed.add("Enhancement levels")
+        if draft.socket_slots is not None:
+            changed.add("Sockets")
+        if draft.socket_items is not None:
+            changed.add("Preinstalled perks")
+        if draft.equipment_bonuses is not None:
+            changed.add("Inherent bonuses")
+        if draft.price_values:
+            changed.add("Base price")
+        for (level, column), value in draft.grid_values.items():
+            if grid is not None and column < len(grid.columns) and value != self._template_value(level, column):
+                changed.add(str(grid.columns[column].label))
+        return frozenset(changed)
 
     def _resize_tables(self) -> None:
         """Run Qt's layout-heavy content sizing only while this step is visible."""
@@ -782,7 +848,7 @@ class StatsPanel(QGroupBox):
         template_stats = [column.label for column in grid.columns if column.kind == STAT_KIND and column.key not in draft.extra_stat_keys]
         added_stats = [column.label for column in grid.columns if column.kind == STAT_KIND and column.key in draft.extra_stat_keys]
         sentences = [f"Template stats: {', '.join(template_stats) or 'none'}."]
-        self.carries.setToolTip("Blue cells differ from the template; select a cell to see the exact change and shipped range.")
+        self.carries.setToolTip("Coloured cells differ from the template; select a cell to see the exact change and shipped range.")
         if added_stats:
             sentences.append(f"Added: {', '.join(added_stats)}.")
         self.carries.setText(" ".join(sentences))
@@ -876,7 +942,7 @@ class StatsPanel(QGroupBox):
 
     @staticmethod
     def _style_cell(item: QTableWidgetItem, value: Optional[int], template: Optional[int]) -> None:
-        """Bold text where the cell differs from the template, with its prior value on hover."""
+        """The accent where the cell differs from the template, with its prior value on hover."""
 
         changed = value is not None and value != template
         if template is None:
@@ -889,8 +955,10 @@ class StatsPanel(QGroupBox):
             changed_font = item.font()
             changed_font.setBold(True)
             item.setFont(changed_font)
+            item.setForeground(QBrush(QColor(tone_color(EDIT))))
         else:
             item.setData(Qt.FontRole, None)
+            item.setData(Qt.ForegroundRole, None)
 
     def _restyle_cell(self, table: QTableWidget, row: int, column: int, value: Optional[int], template: Optional[int]) -> None:
         """Restyle one cell in place; a rebuild for one edit re-laid the whole step."""
@@ -941,7 +1009,9 @@ class StatsPanel(QGroupBox):
         draft = self._controller.draft
         template = self._template_value(level, column_index)
         if not text:
+            # An emptied cell goes back to the template, so show what it now holds.
             draft.grid_values.pop((level, column_index), None)
+            self._restore_cell(self.table, level, column_index, template)
         else:
             try:
                 draft.grid_values[(level, column_index)] = int(text)
@@ -968,8 +1038,12 @@ class StatsPanel(QGroupBox):
         column = grid.columns[column_index]
         template = self._template_value(level, column_index)
         item = self.table.item(level, column_index)
+        text = (item.text() if item is not None else "").strip()
+        if not text and template is None:
+            self.selection_note.set_note("The template has no value here; typing one adds it.", None)
+            return
         try:
-            value = int((item.text() if item is not None else "").strip())
+            value = int(text)
         except ValueError:
             self.selection_note.set_note("This cell is not a whole number; it went back to its last valid value.", WARN)
             return

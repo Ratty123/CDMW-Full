@@ -7,7 +7,6 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -53,6 +52,7 @@ from cdmw.ui.archive_browser.source_mix_task_controller import (
     source_mix_task_controller_for_guard,
 )
 from cdmw.workers.source_mix_workers import SourceMixScanRequest, SourceMixScanResult, run_source_mix_scan
+from cdmw.ui.page_header import cell_tint
 
 
 class ArchiveSourceMixActionsMixin:
@@ -224,8 +224,8 @@ class ArchiveSourceMixActionsMixin:
         dialog.resize(980, 520)
         source_task_controller = source_mix_task_controller_for_guard(self.shell, dialog)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Add a loose mod folder or .pamt/.paz source, then choose replacement payloads by virtual path. "
             "No binary merge is performed; selected source bytes replace the matching archive target in a loose package."
@@ -321,7 +321,7 @@ class ArchiveSourceMixActionsMixin:
             existing_keys.add(candidate_key)
             combo.addItem(_candidate_label(candidate), candidate)
             item.setText(4, f"{combo.count() - 1:,} candidate(s)")
-            item.setBackground(4, QBrush(QColor("#4886efac")))
+            item.setBackground(4, cell_tint("ready"))
             _refresh_source_mix_status()
 
         def _add_candidates(candidates: Sequence[SourceMixCandidate]) -> None:
@@ -430,8 +430,8 @@ class ArchiveSourceMixActionsMixin:
         cancel_button = QPushButton("Cancel")
         write_button = QPushButton("Write Loose Package")
         write_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(write_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         cancel_button.clicked.connect(dialog.reject)
 

@@ -115,12 +115,14 @@ def test_bus_mixer_adds_its_plan_with_the_init_banks_digest(app, audio_studio, d
     audio_studio.tabs.setCurrentIndex(TAB_MIXER)
     page = audio_studio.mixer_page
     assert pump(app, lambda: page.view is not None)
-    statuses = _wire(page.project_action, drafts)
-    page.project_action.button.click()
-    assert "Nothing has been changed" in page.status_label.text() and not named
+    tray = audio_studio.replacements
+    statuses = _wire(tray.project_action, drafts)
+    assert tray.project_action.button.isHidden()
+    tray.project_action.trigger()
+    assert "Nothing has been changed" in tray.status_label.text() and not named
     row = next(index for index, bus in enumerate(page.view.rows) if bus.object_id == SFX)
     page.table.item(row, 4).setText("-12")
-    page.project_action.button.click()
+    tray.project_action.button.click()
     assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added")), statuses
     (component,) = _components(project)
     audio = component_from_document(component.document)
@@ -128,7 +130,7 @@ def test_bus_mixer_adds_its_plan_with_the_init_banks_digest(app, audio_studio, d
     assert bank.path == INIT_BANK_PATH and bank.base_sha256 == hashlib.sha256(init_bank()).hexdigest()
     assert [(edit.object_id, edit.value) for edit in bank.plan.values] == [(SFX, -12.0)]
     assert not audio_studio.writes, "adding to the project writes no loose mod"
-    page.project_action.wait(5.0)
+    tray.project_action.wait(5.0)
 
 
 def test_with_no_active_project_the_studio_asks_for_a_project_folder(app, tmp_path, project, named, monkeypatch):
@@ -212,12 +214,14 @@ def test_batch_replace_adds_the_checked_batch_as_finished_media(app, tmp_path, d
     workspace = AudioStudioWorkspace(AudioStudioHost(entries_by_normalized_path=lambda: mapping,
                                                      archive_entries=lambda: (entry,), cache_dir=tmp_path / "cache"))
     try:
-        page = workspace.batch_page.replacer
+        page = workspace.replacements
         statuses = _wire(page.project_action, drafts)
+        page.add_targets([NAMED])
         page.project_action.button.click()
-        assert "Check the batch first" in page.status_label.text() and not named
+        assert "needs a file" in page.status_label.text() and not named
         user_wem = tmp_path / "mine.wem"
         user_wem.write_bytes(vorbis(4, 16))
+        page.set_source(NAMED, str(user_wem))
         page.plan = plan_batch([ReplacementInput(NAMED, str(user_wem), TARGET_NAMED_VOICE)], wwise_available=False)
         page.project_action.button.click()
         assert pump(app, lambda: statuses and statuses[-1][0].startswith("Added")), statuses
@@ -227,7 +231,7 @@ def test_batch_replace_adds_the_checked_batch_as_finished_media(app, tmp_path, d
         assert (project / media.asset).read_bytes() == user_wem.read_bytes()
     finally:
         workspace.shutdown()
-        workspace.batch_page.replacer.project_action.wait(5.0)
+        workspace.replacements.project_action.wait(5.0)
         workspace.runner.wait_for_done(5000)
         workspace.deleteLater()
         app.processEvents()

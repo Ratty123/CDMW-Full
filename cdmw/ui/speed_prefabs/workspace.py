@@ -1,4 +1,4 @@
-"""Speed & Prefabs (experimental): the Authoring tab for how fast things play.
+"""The pages behind Motion & Combat's Set Speed and the Prefab Speeds window (experimental).
 
 Animation speed works on action charts: pick a character and a set (one chart), set a
 factor for the whole set, per kind of move or per move, review what changes and export.
@@ -10,7 +10,7 @@ the two speed tables.
 The tab does no archive work itself: the Archive Browser passes the calls in, so it can
 be tested with fakes.
 
-Since Motion & Combat (2026-11) the three pages live in three Authoring tabs: Animation
+Since Motion & Combat (2026-11) the three pages live in three tabs: Animation
 speed in Motion & Combat > Moves & Speed, Prefabs in Prefabs & World, Game tables in Game
 Tables. One workspace still owns all three (the AI tools and Live Link address it as
 `speed_prefabs`); `detach_page` hands a page to its host, and `show_page` asks the
@@ -71,13 +71,14 @@ from cdmw.services.animation_speed_service import (
     speed_preset,
 )
 from cdmw.services.prefab_speed_service import MAX_SCALE, MIN_SCALE
+from cdmw.ui.page_header import set_tone
 from cdmw.ui.table_coherence import fit_resizable_columns
 from cdmw.ui.wrapping_layout import WrappingLayout
 
 if TYPE_CHECKING:
     from cdmw.services.motion_mod_draft import SpeedDraftEntry
 
-TOOL_TITLE = "Speed & Prefabs"
+TOOL_TITLE = "Prefab Speeds"
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 _SCALABLE_ROLE = Qt.ItemDataRole.UserRole + 2
 _EDGE = 4
@@ -202,6 +203,31 @@ def plan_summary(plans: Sequence[SpeedPlan]) -> str:
     return "\n".join(lines)
 
 
+class _MoveTable(QTableWidget):
+    """The moves of a set. In a narrow side panel the side columns give way to the moves' names."""
+
+    #: The first to go first.
+    SIDE_COLUMNS = (3, 2, 1)
+    NAME_WIDTH = 170
+
+    def __init__(self) -> None:
+        super().__init__(0, len(_MOVE_COLUMNS))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self.fit_columns()
+
+    def fit_columns(self) -> None:
+        header = self.horizontalHeader()
+        widths = {column: max(self.sizeHintForColumn(column), header.sectionSizeHint(column))
+                  for column in self.SIDE_COLUMNS}
+        room = self.viewport().width() - header.sectionSize(len(_MOVE_COLUMNS) - 1) - self.NAME_WIDTH
+        for column in self.SIDE_COLUMNS:
+            self.setColumnHidden(column, sum(widths.values()) > room)
+            if self.isColumnHidden(column):
+                widths.pop(column)
+
+
 class SpeedPrefabsWorkspace(QWidget):
     """Speed factors for one set at a time, prefab speed values and speed tables, in one tab."""
 
@@ -281,9 +307,13 @@ class SpeedPrefabsWorkspace(QWidget):
         self._confirm_discard = confirm_discard or self._ask_discard
         self._load_failed = False
         self._pending_set = ""
+        self._offered_set = ""
         self._chart: Optional[SpeedChart] = None
         self._linked: tuple[tuple[str, bool], ...] = ()
         self._move_factors: dict[str, float] = {}
+        #: Set key -> factors typed there and not added to the mod yet, so another set can be looked at.
+        self._typed_factors: dict[str, tuple[SpeedFactors, bool]] = {}
+        self._typed_for_list = False  # the shown values were typed for every listed set, not for the open one
         self._filling = False
         self._prefab_path = ""
         self._prefab_searching = False
@@ -298,8 +328,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self._review_timer.timeout.connect(self.refresh_review)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("speedPrefabsTabs")
@@ -450,6 +480,15 @@ class SpeedPrefabsWorkspace(QWidget):
             if cols != getattr(self, "_kinds_columns", 2):
                 self._kinds_columns = cols
                 self._apply_scope()
+        elif watched is getattr(self, "_anim_page", None) and event.type() == QEvent.Type.Resize:
+            # Beside each other the sets and the sliders need this much; in a narrow side panel
+            # the sets go above, so no slider lies over its label.
+            needed = 160 + int(getattr(self, "_wide_factor_label_width", 148)) + 300
+            wanted = Qt.Orientation.Vertical if watched.width() < needed else Qt.Orientation.Horizontal
+            splitter = self._anim_splitter
+            if splitter.orientation() != wanted:
+                splitter.setOrientation(wanted)
+                splitter.setSizes([200, 680])
         return super().eventFilter(watched, event)
 
     # --- loading ------------------------------------------------------------------------
@@ -527,9 +566,12 @@ class SpeedPrefabsWorkspace(QWidget):
         self.stack.setCurrentIndex(1)
         self._sync_buttons()
         pending, self._pending_set = self._pending_set, ""
+        offered, self._offered_set = self._offered_set, ""
         if pending:
             if not self.select_set(pending):
                 self._show_unlisted_set(pending)
+            return
+        if offered and self.has_set(offered) and self.select_set(offered):
             return
         if self.set_list.currentItem() is None:
             visible = [row for row in range(self.set_list.count()) if not self.set_list.item(row).isHidden()]
@@ -590,6 +632,14 @@ class SpeedPrefabsWorkspace(QWidget):
             self.set_list.setCurrentRow(-1)
         return self.select_set(path)
 
+    def offer_set(self, path: str) -> None:
+        """Open ``path`` when the page lists it and works on one set; otherwise leave the page as it is."""
+
+        if self.loading:
+            self._offered_set = path
+        elif self.scope() == "set" and self.has_set(path):
+            self.select_set(path)
+
     def _show_unlisted_set(self, path: str) -> None:
         self._set_notice.setText(unlisted_set_message(path))
         self._set_notice.show()
@@ -598,6 +648,8 @@ class SpeedPrefabsWorkspace(QWidget):
         """Forget the sets, the open set and the prefab results; the owner reads another game folder."""
 
         self._batch = False
+        self._chart = None
+        self._typed_factors.clear()
         self.scope_combo.setCurrentIndex(0)
         self.set_mod("", {}, reload=False)
         self.set_filter_edit.clear()
@@ -626,7 +678,7 @@ class SpeedPrefabsWorkspace(QWidget):
         cmd_bar.setProperty("commandBar", True)
         cmd_layout = WrappingLayout(cmd_bar)
         cmd_layout.setSpacing(4)
-        cmd_layout.setContentsMargins(6, 3, 6, 3)
+        cmd_layout.setContentsMargins(6, 4, 6, 4)
         self.start_combo = QComboBox()
         self.start_combo.setObjectName("speedStartCombo")
         self.start_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -707,7 +759,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._kinds_columns = 2
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(6, 0, 0, 0)
-        right_layout.setSpacing(8)
+        right_layout.setSpacing(6)
 
         heading_box = QWidget()
         heading = QVBoxLayout(heading_box)
@@ -720,9 +772,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_title_label = QLabel("Choose a set.")
         self.set_title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.set_title_label.setObjectName("speedSetTitleLabel")
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.set_title_label, delta=2, bold=True)
+        self.set_title_label.setProperty("pageTitle", True)
         self.set_title_label.setWordWrap(True)
         self.set_title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.set_title_label)
@@ -733,7 +783,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
         self.served_label = QLabel()
         self.served_label.setObjectName("speedServedByLabel")
-        self.served_label.setStyleSheet("color: #d9822b;")
+        set_tone(self.served_label, "warning")
         self.served_label.setWordWrap(True)
         self.served_label.setContentsMargins(2, 0, 2, 0)
         self.served_label.setVisible(False)
@@ -759,10 +809,10 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_col.setSpacing(2)
         whole_row = QHBoxLayout()
         whole_row.setContentsMargins(0, 0, 0, 0)
-        whole_row.setSpacing(8)
+        whole_row.setSpacing(6)
         whole = QLabel("Whole set:")
         whole.setToolTip("ActionSpeedRate: scales every move in this set.")
-        whole.setStyleSheet("font-weight: 600;")
+        whole.setProperty("pageTitle", True)
         whole_row.addWidget(whole)
         self.set_factor_spin = _spin("speedSetFactorSpin")
         self.set_factor_spin.setToolTip("ActionSpeedRate: scales every move in this set.")
@@ -771,7 +821,7 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_row.addWidget(self.set_factor_slider, 1)
         whole_row.addWidget(self.set_factor_spin)
         whole_col.addLayout(whole_row)
-        self.whole_note_label = _hint("Applies on top of every kind and move below.")
+        self.whole_note_label = _hint("Speeds up or slows down every move of this set.")
         self.whole_note_label.setWordWrap(True)
         whole_col.addWidget(self.whole_note_label)
         factors_layout.addWidget(whole_row_frame)
@@ -779,7 +829,7 @@ class SpeedPrefabsWorkspace(QWidget):
         # Category subheader + Show unused toggle
         kind_bar = QHBoxLayout()
         kind_bar.setContentsMargins(2, 0, 2, 0)
-        kind_header = _hint("Move categories")
+        kind_header = _hint("Each kind of move")
         kind_header.setWordWrap(False)
         kind_bar.addWidget(kind_header)
         kind_bar.addStretch(1)
@@ -798,7 +848,7 @@ class SpeedPrefabsWorkspace(QWidget):
         kinds_grid = QGridLayout(self._kinds_container)
         kinds_grid.setContentsMargins(0, 0, 0, 0)
         kinds_grid.setHorizontalSpacing(18)
-        kinds_grid.setVerticalSpacing(8)
+        kinds_grid.setVerticalSpacing(6)
         self._kinds_grid = kinds_grid
         self.kind_spins: dict[str, QDoubleSpinBox] = {}
         self.kind_labels: dict[str, QLabel] = {}
@@ -810,7 +860,7 @@ class SpeedPrefabsWorkspace(QWidget):
             row_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             row_layout = QHBoxLayout(row_widget)
             row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(8)
+            row_layout.setSpacing(6)
             text = QLabel(label + ":", row_widget)
             text.setMinimumWidth(148)
             spin = _spin(f"speedKindFactor_{kind}")
@@ -856,7 +906,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._named_left = named_left
         named_left_layout = QHBoxLayout(named_left)
         named_left_layout.setContentsMargins(0, 0, 0, 0)
-        named_left_layout.setSpacing(8)
+        named_left_layout.setSpacing(6)
         self.named_label = QLabel(NAMED_LABEL + ":", named_left)
         self.named_label.setObjectName("speedNamedLabel")
         self.named_label.setToolTip(named_tip)
@@ -879,7 +929,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._named_right = named_right
         named_right_layout = QHBoxLayout(named_right)
         named_right_layout.setContentsMargins(0, 0, 0, 0)
-        named_right_layout.setSpacing(8)
+        named_right_layout.setSpacing(6)
         self.named_factor_label = QLabel("Factor for these moves:", named_right)
         self.named_factor_label.setObjectName("speedNamedFactorLabel")
         self.named_factor_label.setMinimumWidth(148)
@@ -925,7 +975,7 @@ class SpeedPrefabsWorkspace(QWidget):
             self.move_filter_edit, self._filter_moves
         )
         moves_layout.addWidget(self.move_filter_edit)
-        self.move_table = QTableWidget(0, len(_MOVE_COLUMNS))
+        self.move_table = _MoveTable()
         self.move_table.setObjectName("speedMoveTable")
         self.move_table.setProperty("_cdmwKeepFixedColumns", True)
         self.move_table.setHorizontalHeaderLabels(list(_MOVE_COLUMNS))
@@ -952,11 +1002,11 @@ class SpeedPrefabsWorkspace(QWidget):
         footer.setObjectName("speedExportFooter")
         footer.setProperty("footerBar", True)
         footer_layout = QVBoxLayout(footer)
-        footer_layout.setContentsMargins(10, 8, 10, 8)
+        footer_layout.setContentsMargins(8, 8, 8, 8)
         footer_layout.setSpacing(6)
 
         footer_link_row = QHBoxLayout()
-        footer_link_row.setSpacing(8)
+        footer_link_row.setSpacing(6)
         self.linked_checkbox = QCheckBox("Also change linked charts")
         self.linked_checkbox.setObjectName("speedLinkedCheckbox")
         self.linked_checkbox.setToolTip("Also change these moves in the charts that include this set's clips.")
@@ -969,7 +1019,7 @@ class SpeedPrefabsWorkspace(QWidget):
         footer_layout.addLayout(footer_link_row)
 
         footer_row = QHBoxLayout()
-        footer_row.setSpacing(8)
+        footer_row.setSpacing(6)
         self.impact_summary_label = _hint("No speed values changed")
         self.impact_summary_label.setObjectName("speedImpactSummaryLabel")
         self.impact_summary_label.setWordWrap(True)
@@ -1003,7 +1053,10 @@ class SpeedPrefabsWorkspace(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([200, 680])
+        self._anim_splitter = splitter
+        self._anim_page = page
         right.installEventFilter(self)
+        page.installEventFilter(self)
         return page
 
     def _build_prefab_page(self, categories: Sequence[tuple[str, str]]) -> QWidget:
@@ -1011,15 +1064,15 @@ class SpeedPrefabsWorkspace(QWidget):
         page.setObjectName("speedPrefabPage")
         outer = QVBoxLayout(page)
         outer.setContentsMargins(0, 8, 0, 0)
-        outer.setSpacing(8)
+        outer.setSpacing(6)
 
         # Top Command Bar
         cmd = QFrame()
         cmd.setObjectName("speedPrefabCommandBar")
         cmd.setProperty("commandBar", True)
         cmd_row = QHBoxLayout(cmd)
-        cmd_row.setContentsMargins(10, 6, 10, 6)
-        cmd_row.setSpacing(8)
+        cmd_row.setContentsMargins(8, 6, 8, 6)
+        cmd_row.setSpacing(6)
         self.prefab_category_combo = QComboBox()
         self.prefab_category_combo.setObjectName("speedPrefabCategoryCombo")
         self.prefab_category_combo.setToolTip("Category")
@@ -1057,7 +1110,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
         status_row = QHBoxLayout()
         status_row.setContentsMargins(2, 0, 2, 0)
-        status_row.setSpacing(10)
+        status_row.setSpacing(6)
         self.prefab_status_label = _hint("Choose a category and search.")
         self.prefab_status_label.setObjectName("speedPrefabStatusLabel")
         status_row.addWidget(self.prefab_status_label, 1)
@@ -1142,13 +1195,13 @@ class SpeedPrefabsWorkspace(QWidget):
         page.setObjectName("speedTablePage")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 8, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         choose_bar = QFrame()
         choose_bar.setObjectName("speedTableCommandBar")
         choose_bar.setProperty("commandBar", True)
         choose = QHBoxLayout(choose_bar)
-        choose.setContentsMargins(10, 6, 10, 6)
+        choose.setContentsMargins(8, 6, 8, 6)
         choose.setSpacing(6)
         self.table_buttons: dict[str, QPushButton] = {}
         for table, label, detail in (
@@ -1264,6 +1317,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
     def _scope_changed(self) -> None:
         listed = self.scope() == "listed"
+        self._typed_for_list = True
         self._filling = True
         try:
             if listed:
@@ -1288,10 +1342,10 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_factor_spin.setEnabled(not listed)
         self.set_factor_slider.setEnabled(not listed)
         self.whole_note_label.setText("Works on one set at a time." if listed
-                                      else "Applies on top of every kind and move below.")
+                                      else "Speeds up or slows down every move of this set.")
         kinds = {kind for kind, _label, _count in self._chart.kinds()} if self._chart is not None else set()
         cols = 1 if getattr(self, "_kinds_columns", 2) == 1 else 2
-        label_w = 112 if cols == 1 else int(getattr(self, "_wide_factor_label_width", 148))
+        label_w = int(getattr(self, "_wide_factor_label_width", 148))
         for label in (*self.kind_labels.values(), self.named_label, self.named_factor_label):
             label.setMinimumWidth(label_w)
         while self._kinds_grid.count():
@@ -1398,7 +1452,20 @@ class SpeedPrefabsWorkspace(QWidget):
         self.refresh_review()
         self._sync_buttons()
 
-    def _open_selected_set(self) -> None:
+    def _keep_typed_factors(self) -> None:
+        """Remember what was typed for the open set and not added yet, before another set replaces it."""
+
+        chart = self._chart
+        if chart is None or self._typed_for_list:
+            return
+        queued = self._queued_set(chart.path) if self._queued_set and not chart.mod else None
+        factors = self.factors()
+        if factors != (queued.factors if queued else chart.factors):
+            self._typed_factors[_set_key(chart.path)] = (factors, self.linked_checkbox.isChecked())
+
+    def _open_selected_set(self, *, keep_typed: bool = True) -> None:
+        if keep_typed:
+            self._keep_typed_factors()
         item = self.set_list.currentItem()
         if item is None:
             self._clear_chart()
@@ -1416,6 +1483,9 @@ class SpeedPrefabsWorkspace(QWidget):
             except Exception:  # noqa: BLE001 - linked charts are a hint, never a blocker
                 linked = ()
         self.show_chart(chart, linked)
+        typed = self._typed_factors.pop(_set_key(chart.path), None) if self.scope() == "set" else None
+        if typed is not None:
+            self.apply_factors(*typed)
 
     def show_chart(self, chart: SpeedChart, linked: Sequence[tuple[str, bool]] = ()) -> None:
         self._set_notice.hide()
@@ -1424,6 +1494,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._filling = True
         try:
             listed = self.scope() == "listed"
+            self._typed_for_list = listed
             queued = self._queued_set(chart.path) if self._queued_set and not listed and not chart.mod else None
             factors = queued.factors if queued else chart.factors
             self.set_title_label.setText(chart.label)
@@ -1506,6 +1577,7 @@ class SpeedPrefabsWorkspace(QWidget):
             self._filter_moves()
         finally:
             self.move_table.setUpdatesEnabled(True)
+            self.move_table.fit_columns()
 
     def _named(self) -> tuple[str, ...]:
         return named_texts(self.named_edit.text().split(","))
@@ -1748,7 +1820,9 @@ class SpeedPrefabsWorkspace(QWidget):
         # Whether all listed sets can go back to 1x depends on the sets this mod holds.
         self._sync_buttons()
         if reload and self.set_list.currentItem() is not None:
-            self._open_selected_set()
+            # The mod's own factors are what the page shows now.
+            self._typed_factors.clear()
+            self._open_selected_set(keep_typed=False)
 
     def move_clips(self) -> tuple[str, ...]:
         return tuple(move.clip for move in (self._chart.moves if self._chart else ()))

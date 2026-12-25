@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMenu, QPushButton, QTreeWidget, QT
 from cdmw.mcp.errors import ToolError
 from cdmw.mcp.names import DESTRUCTIVE, EDIT, OUTPUT, READ
 from cdmw.mcp.ui_tree import act, effect_of_action
+from cdmw.ui.list_columns import ListColumns
 
 
 @pytest.fixture(scope="module")
@@ -29,11 +30,12 @@ class _Page(QWidget):
         self.seen: list[tuple] = []
         layout = QVBoxLayout(self)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["File"])
+        self.tree.setHeaderLabels(["File", "Folder"])
         for name in ("sword.pac", "castle.prefab", "voice.wem"):
             QTreeWidgetItem(self.tree, [name])
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._row_menu)
+        self.columns = ListColumns(self.tree, "mcp_test_files", (0, 1))
         self.charts = QPushButton("Action Charts")
         menu = QMenu(self.charts)
         menu.addAction("Find Action Chart by Character...", lambda: self.seen.append(("find",)))
@@ -116,6 +118,17 @@ def test_an_entry_that_does_not_exist_names_the_ones_that_do(page):
     assert page.seen == []
 
 
+def test_the_headings_menu_shows_and_hides_columns(page):
+    page.columns.set_needed((60, 60))
+    listed = act(page.tree, "menu", row="headings")
+    assert [entry["text"] for entry in listed["entries"]] == ["Columns That Fit", "File", "Folder"]
+    act(page.tree, "menu", row="headings", menu="Folder")
+    assert page.tree.isColumnHidden(1) and not page.tree.isColumnHidden(0)
+    act(page.tree, "menu", row="headings", menu="Columns That Fit")
+    assert not page.tree.isColumnHidden(1)
+    assert page.seen == []
+
+
 def test_no_menu_is_left_open(page):
     act(page.tree, "menu", row=0)
     act(page.tree, "menu", row=0, menu="Export > Export File")
@@ -188,9 +201,28 @@ def test_browse_archives_right_click_menu_of_a_prefab_lists_the_prefab_inspector
         app.processEvents()
         listed = act(archive.archive_tree, "menu", row="castle_gate.prefab", window=window)
         texts = [row["text"] for row in listed["entries"]]
-        assert "Open Prefab Inspector" in texts, texts
+        assert "Open Prefab Inspector (Quick Dialog)" in texts, texts
         assert QApplication.activePopupWidget() is None
     finally:
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+@pytest.mark.parametrize("wanted", ["Body & Face", "body & face...", "Body && Face...", "Body Face"])
+def test_an_entry_with_an_ampersand_is_found_as_it_is_read(app, wanted):
+    seen: list[str] = []
+    menu = QMenu()
+    menu.addAction("Item...", lambda: seen.append("item"))
+    menu.addAction("Body && Face...", lambda: seen.append("face"))
+    button = QPushButton("Find by...")
+    button.setMenu(menu)
+    button.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    button.show()
+    try:
+        assert "Body & Face" in [entry["text"] for entry in act(button, "menu")["entries"]]
+        act(button, "menu", menu=wanted)
+        assert seen == ["face"]
+    finally:
+        button.deleteLater()
+        menu.deleteLater()

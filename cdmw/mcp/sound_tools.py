@@ -13,7 +13,8 @@ archives Browse Archives scanned, on a worker: ``audio.names`` resolves Wwise id
 through the shared ``WwiseNameIndex`` (``.pasound``), ``audio.events`` and ``audio.banks``
 list what it names, ``audio.buses`` reads the runtime init bank's buses, ``audio.voice_lines``
 searches voice lines by speaker, language, base/DLC and subtitle text, and ``audio.state``
-reports what the Audio & Voiceover tool shows. None of them writes anything.
+reports what the Audio & Voiceover tool shows. None of them writes anything; reading one
+sound's versions and replacing sounds are in ``audio_sound_tools``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import threading
 from pathlib import Path
 
 from cdmw.mcp import mod_ready_prompt
+from cdmw.mcp.audio_sound_tools import audio_sound_tools
 from cdmw.mcp.errors import (
     CANCELLED,
     INVALID_ARGUMENTS,
@@ -193,29 +195,22 @@ _CATALOG: dict[str, object] = {}
 
 
 def _archives(call):
-    """Browse Archives' scanned listing (or Audio Studio / game-root targeted audio scan):
+    """The loaded archives' sound files, kept until the archives change:
     (path mapping, flat entries, name lookup)."""
 
     from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
-    from cdmw.services.audio_studio_service import scan_audio_archive_entries
+    from cdmw.services.audio_studio_service import AudioArchiveFiles
 
     def snapshot():
         archive = getattr(window(call), "archive", None)
         mapping = getattr(archive, "archive_entries_by_normalized_path", None) or {}
         entries = getattr(archive, "archive_entries", None) or ()
-        if not mapping:
-            workspace = getattr(archive, "_audio_studio_workspace", None)
-            if workspace is not None and hasattr(workspace, "current_entries_mapping"):
-                mapping = workspace.current_entries_mapping() or {}
-                entries = workspace.current_archive_entries() or ()
-        edit = getattr(archive, "archive_package_root_edit", None)
-        game_root = str(edit.text() or "").strip() if edit is not None and hasattr(edit, "text") else ""
-        return mapping, entries, game_root
+        return mapping, entries, AudioArchiveFiles.capture(archive)
 
-    mapping, entries, game_root = call.context.ui_call(snapshot)
-    if not mapping and game_root:
+    mapping, entries, files = call.context.ui_call(snapshot)
+    if not mapping and files.game_root:
         call.check_cancelled()
-        mapping, entries = scan_audio_archive_entries(game_root)
+        mapping, entries = files.listing(call.cancel_event)
     if not mapping:
         raise ToolError(UNAVAILABLE, "Set the Crimson Desert game folder in Browse Archives first; the audio tools read it.")
     return mapping, entries, entry_lookup_from_mapping(mapping)
@@ -458,7 +453,7 @@ def _audio_state(call):
             return {"built": False, "note": "Audio & Voiceover has not been opened; open true opens it."}
         names = studio.names
         hirc, mixer, voice = studio.hirc_page, studio.mixer_page, studio.voiceover_page
-        replacer = getattr(getattr(studio, "batch_page", None), "replacer", None)
+        tray = getattr(studio, "replacements", None)
         bank_view = getattr(hirc, "view", None)
         mixer_view = getattr(mixer, "view", None)
         catalog = getattr(voice, "catalog", None)
@@ -483,8 +478,10 @@ def _audio_state(call):
                                                         "named_only": current.named_only},
                 "matching": len(getattr(voice, "matching", ()) or ()),
             },
-            "batch": {"targets": list(getattr(replacer, "targets", ()) or ()),
-                      "with_replacement": len(getattr(replacer, "sources", {}) or {})},
+            "batch": {"targets": list(getattr(tray, "targets", ()) or ()),
+                      "with_replacement": len(getattr(tray, "sources", {}) or {}),
+                      "volume_changes": mixer.change_count() if hasattr(mixer, "change_count") else 0,
+                      "status": tray.status_label.text() if tray is not None else ""},
         }
 
     return call.context.ui_call(read)
@@ -526,6 +523,7 @@ def sound_tools():
              "ui:archive.import_wav_loose_mod", _import,
              {"source": PATH, **_PACKAGE}, ("source", "folder"), output_folders=("folder",), runs_on=ON_WORKER),
         *audio_tools(),
+        *audio_sound_tools(),
     ]
 
 
@@ -563,12 +561,12 @@ def audio_tools():
              {"query": TEXT, "root": root, "in_archives_only": {"type": "boolean", "default": False}},
              runs_on=ON_WORKER, paged="banks", keywords=keywords),
         tool("audio.buses", READ,
-             "Read the runtime init bank's (sound/windows) audio and auxiliary buses as Bus Mixer shows them: id, "
+             "Read the runtime init bank's (sound/windows) audio and auxiliary buses as the Volume tab shows them: id, "
              "name and where it came from (pasound, or hash_matched for a guess), parent, stored BusVolume/Volume "
              "values and what each can add; plus the auxiliary buses and audio devices .pasound names.",
              "service:audio_studio_service.load_mixer_view", _audio_buses, runs_on=ON_WORKER, keywords=keywords),
         tool("audio.voice_lines", READ,
-             "Search voice lines (named and localized numeric .wem) as Voiceover & Script does: by speaker, voice "
+             "Search voice lines (named and localized numeric .wem) as the Voice Lines tab does: by speaker, voice "
              "language, source (base or dlc_01), text (in the subtitle, string key or file name), string_key and "
              "named_only, with subtitles from subtitle_language (eng, kor, jpn, ...). Each line gives its path, "
              f"speaker, string key and subtitle. At most {_MAX_ROWS:,} rows; the first call lists voice lines "
@@ -580,9 +578,9 @@ def audio_tools():
               "subtitle_language": {"type": "string", "maxLength": 16, "default": "eng"}},
              runs_on=ON_WORKER, paged="lines", keywords=keywords),
         tool("audio.state", READ,
-             "What the Audio & Voiceover tool (Authoring) shows: its page, status, the Wwise names it loaded, the "
-             "bank open in HIRC & Events, the Bus Mixer, the Voiceover & Script filter and matches, and the Batch "
-             "Replace targets. open true opens the tool first.",
+             "What the Audio & Voiceover tool shows: its tab, status, the Wwise names it loaded, the bank open in "
+             "Sound Banks, the Volume tab, the Voice Lines filter and matches, and what waits to be exported "
+             "(replacements and volume changes). open true opens the tool first.",
              "ui:AudioStudioWorkspace", _audio_state, {"open": {"type": "boolean", "default": False}},
              keywords=keywords),
     ]

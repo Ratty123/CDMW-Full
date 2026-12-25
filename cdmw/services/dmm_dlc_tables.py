@@ -59,8 +59,8 @@ def _store_additions(name, original, changed):
         removed = [entry for entry in original.entries if not changed.entries_for(entry.item_key)]
         if removed and added:
             raise DmmTableError(
-                f"Shop {changed.name!r} replaces an existing stock line (a Swap placement). DMM can only add stock "
-                "lines to a shop, so choose Add to shop for an item that goes to DMM.")
+                f"Shop {changed.name!r} replaces an existing shop entry. DMM can only add shop entries, so choose "
+                "Add a new shop entry for an item that goes to DMM.")
         raise DmmTableError(
             f"Shop {changed.name!r} differs from the game's copy in more than added stock lines, for example by "
             "another mounted mod's edits. DMM can only add stock lines; build the item without the other mod's tables.")

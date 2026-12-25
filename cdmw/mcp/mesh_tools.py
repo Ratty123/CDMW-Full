@@ -868,7 +868,11 @@ def _discard(call) -> dict[str, object]:
         tab = shown_document(context)
         if tab is None or getattr(tab, "standalone_rust_authoring_session", None) is None:
             raise ToolError(UNAVAILABLE, NO_EDITOR)
-        return {"discarded": bool(tab.close_standalone_session())}
+        closed = bool(tab.close_standalone_session())
+        show_empty = getattr(tab, "show_empty_state", None)
+        if closed and callable(show_empty):
+            show_empty()  # the page offers to open a mesh again, instead of the closed one's empty view
+        return {"discarded": closed}
 
     return _act(call, close)
 
@@ -920,6 +924,15 @@ def _build_mod(call) -> dict[str, object]:
                 offers_repair = not self.repair_lods.isHidden()
                 if offers_repair:
                     self.repair_lods.setChecked(bool(a.get("repair_lods", True)))
+                offers_trim = not self.trim_lods.isHidden()
+                if offers_trim:
+                    self.trim_lods.setChecked(bool(a.get("trim_lods", True)))
+                offers_shape = not self.transfer_pac_shape.isHidden()
+                if a.get("shape_lods") and not offers_shape:
+                    shown["refused"] = ("'shape_lods' needs a PAC with more than one LOD whose vertices moved and "
+                                        "whose triangles are unchanged.")
+                    return int(self.DialogCode.Rejected)
+                self.transfer_pac_shape.setChecked(bool(offers_shape and a.get("shape_lods")))
                 hair = bool(getattr(self, "_hair_mode", False))
                 if not hair:
                     for name in ("hair_stem", "custom_icon_path", "send_to_dmm"):
@@ -979,6 +992,8 @@ def _build_mod(call) -> dict[str, object]:
                              manager=str(self.manager.currentData()[0]), kept_layers=list(self.kept_layers()),
                              include_body=bool(offers_body and self.include_body.isChecked()),
                              rebuilds_broken_lods=bool(offers_repair and self.repair_lods.isChecked()),
+                             deletes_faces_from_lods=bool(offers_trim and self.trim_lods.isChecked()),
+                             shapes_lods=bool(offers_shape and self.transfer_pac_shape.isChecked()),
                              destination=str(self.output_path()))
                 if hair:
                     shown.update(hair_stem=self.target_stem(), send_to_dmm=bool(self.send_to_dmm_enabled()),
@@ -1535,6 +1550,14 @@ def mesh_tools() -> list[Tool]:
                                                          "description": "Experimental: rebuild lower LODs that an "
                                                                         "older CDMW version broke (mesh_lods lists "
                                                                         "them) from the full model."},
+                                         "trim_lods": {"type": "boolean", "default": True,
+                                                       "description": "Experimental: delete the same faces from "
+                                                                      "all LODs, so faces deleted in Mesh Editor "
+                                                                      "do not come back at a distance."},
+                                         "shape_lods": {"type": "boolean", "default": False,
+                                                        "description": "Experimental: apply shape edits to all "
+                                                                       "LODs. Only for a mesh whose vertices "
+                                                                       "moved and whose triangles are unchanged."},
                                          "hair_stem": {"type": "string", "maxLength": 64,
                                                        "description": "Hairstyle only: the new hairstyle's ID "
                                                                       "(Hairstyle ID), for hair_add and "
@@ -1570,7 +1593,8 @@ def mesh_tools() -> list[Tool]:
         Tool(name="mesh.replacement_state", family="mesh", title="Import Replacement state",
              description="Import Replacement in the shown document: whether it is offered and why not, the "
                          "parts, and the imported model waiting in the mapping step with its parts, the "
-                         "suggested targets, Existing Game Materials bindings, and the weights choices.",
+                         "suggested targets, Existing Game Materials bindings, the weights choices, and why it "
+                         "cannot be added as new parts (new_part_reason, empty when it can).",
              input_schema=object_schema(), effect=READ, route="service:mesh_rust_replacement.replacement_ui_state",
              handler=_replacement("replacement_state"), runs_on=ON_UI),
         Tool(name="mesh.replacement_import", family="mesh", title="Import Replacement",
@@ -1621,7 +1645,12 @@ def mesh_tools() -> list[Tool]:
              description="Apply Replacement on the model in the mapping step: 'targets' gives each imported "
                          "part's target part id (by default the suggested ones), 'materials' is original, "
                          "existing, or imported, optional 'part_materials' sets per-part choices, 'weights' "
-                         "the choice for a rigged model (preserve, reduce, fold, extend or transfer). One "
+                         "the choice for a rigged model (preserve, reduce, fold, extend or transfer). With "
+                         "'add_to_part' (experimental, .pac only) the target parts keep what they have, with their "
+                         "material and cloth, and the model joins them. With 'new_parts' (experimental, .pac "
+                         "only) every game part stays and each imported part becomes a part of its own, with its "
+                         "own material; its target is the game part it starts as a copy of, and several can name "
+                         "the same one. One "
                          "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},
@@ -1634,6 +1663,12 @@ def mesh_tools() -> list[Tool]:
                                              "description": "Optional per-part material choices ('original', "
                                                             "'existing', or 'imported') aligned to 'targets' or "
                                                             "keyed by source index / target part id."},
+                                         "add_to_part": {"type": "boolean", "default": False,
+                                                         "description": "Join the target parts instead of "
+                                                                        "replacing them; takes no materials."},
+                                         "new_parts": {"type": "boolean", "default": False,
+                                                       "description": "Add the model as new parts beside the "
+                                                                      "game's own; not with add_to_part."},
                                          "weights": {"type": "string", "enum": ["preserve", "reduce", "fold",
                                                                                 "extend", "transfer"]}}),
              effect=EDIT, route="helper:cdmw_command replacement_apply",

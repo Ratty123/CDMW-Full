@@ -144,7 +144,6 @@ class CloseControllerMixin:
     def _tracked_worker_threads(self) -> list[tuple[str, QThread | None, object | None]]:
         tracked: list[tuple[str, QThread | None, object | None]] = [
             ("worker_thread", self.worker_thread, self.textures.scan_worker or self.textures.build_worker or self.textures.dds_to_png_worker or self.utility_worker),
-            ("archive_sidecar_thread", self.archive.archive_sidecar_thread, self.archive.archive_sidecar_worker),
             ("archive_item_icon_warmup_thread", self.archive.archive_item_icon_warmup_thread, self.archive.archive_item_icon_warmup_worker),
             ("archive_item_icon_priority_thread", self.archive.archive_item_icon_priority_thread, self.archive.archive_item_icon_priority_worker),
             ("archive_preview_thread", self.archive.archive_preview_thread, self.archive.archive_preview_worker),
@@ -686,6 +685,9 @@ class CloseControllerMixin:
         # either can be the source of a stalled close. Archive transactions
         # retain their own safe completion barrier through the final deadline.
         begin_application_shutdown()
+        write_heartbeat = getattr(self, "_write_heartbeat", None)
+        if callable(write_heartbeat):
+            write_heartbeat("closing")
         self._begin_deferred_close_for_workers(event, self._running_worker_thread_entries())
 
 

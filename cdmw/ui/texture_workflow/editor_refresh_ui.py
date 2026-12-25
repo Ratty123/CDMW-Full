@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Canvas, metadata, layer-list, and action refresh coordination for Texture Editor UI."""
+"""Canvas, metadata, layer-list, and action refresh coordination for Textures UI."""
 
 from typing import Optional
 
@@ -253,13 +253,20 @@ class TextureEditorRefreshUiMixin:
             self.canvas_status_zoom_label.setText("No zoom")
         else:
             self._refresh_zoom_indicators()
-        self.canvas_status_tool_label.setText(status.tool_text)
-        self.canvas_status_layer_label.setText(status.layer_text)
-        self.canvas_status_selection_label.setText(status.selection_text)
-        self.canvas_status_state_label.setText(status.state_text)
+        # A page that only shows the texture has no use for the painting facts.
+        painting = not self._view_only
+        self.canvas_status_tool_label.setText(status.tool_text if painting else "")
+        self.canvas_status_layer_label.setText(status.layer_text if painting else "")
+        self.canvas_status_selection_label.setText(status.selection_text if painting else "")
+        self.canvas_status_state_label.setText(status.state_text if painting else "")
         self.canvas_status_document_label.setText(status.document_text)
+        self.canvas_status_pixel_label.setMinimumWidth(
+            self.canvas_status_pixel_label.fontMetrics().horizontalAdvance("XY 8888, 8888  RGBA 255, 255, 255, 255 "))
         self.canvas_status_pixel_label.setText(status.pixel_text)
         self.canvas_status_source_label.setText(status.source_text)
+        self.canvas_status_strip.setToolTip("\n".join(text for text in (
+            status.document_text, status.layer_text, status.selection_text, status.state_text, status.tool_text,
+            self.canvas_status_zoom_label.text(), status.source_text) if text))
 
     def _refresh_editor_views(
         self,
@@ -418,6 +425,7 @@ class TextureEditorRefreshUiMixin:
         self.view_mode_combo.setEnabled(main_actions.document_action_enabled)
         self.compare_split_slider.setEnabled(view_controls.compare_split_enabled)
         self.grid_checkbox.setEnabled(main_actions.document_action_enabled)
+        self._sync_grid_options()
         self.grid_size_spin.setEnabled(view_controls.grid_size_enabled)
         self.grid_color_button.setEnabled(view_controls.grid_color_enabled)
         self.grid_opacity_spin.setEnabled(view_controls.grid_opacity_enabled)

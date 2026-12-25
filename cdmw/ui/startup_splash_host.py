@@ -91,7 +91,7 @@ def run_startup_splash_host(command_file: Path, *, parent_pid: int = 0) -> int:
     try:
         from cdmw.constants import APP_NAME, APP_ORGANIZATION, DEFAULT_UI_THEME
         from cdmw.ui.app_icon import resolve_app_icon_path
-        from cdmw.ui.themes import UI_THEME_SCHEMES
+        from cdmw.ui.themes import UI_THEME_SCHEMES, get_theme
     except Exception:
         APP_NAME = "CrimsonDesertModWorkbench"
         APP_ORGANIZATION = "Ratrider"
@@ -107,6 +107,7 @@ def run_startup_splash_host(command_file: Path, *, parent_pid: int = 0) -> int:
                 "accent": "#007acc",
             }
         }
+        get_theme = UI_THEME_SCHEMES.get
         resolve_app_icon_path = None  # type: ignore[assignment]
 
     def _command_payload() -> dict:
@@ -123,7 +124,7 @@ def run_startup_splash_host(command_file: Path, *, parent_pid: int = 0) -> int:
         return key if key in UI_THEME_SCHEMES else DEFAULT_UI_THEME
 
     def _theme_value(theme_key: str, role: str, fallback: str) -> str:
-        theme = UI_THEME_SCHEMES.get(_resolved_theme_key(theme_key), UI_THEME_SCHEMES.get(DEFAULT_UI_THEME, {}))
+        theme = get_theme(_resolved_theme_key(theme_key))
         return str(theme.get(role, fallback) or fallback)
 
     def _theme_color(theme_key: str, role: str, fallback: str) -> QColor:

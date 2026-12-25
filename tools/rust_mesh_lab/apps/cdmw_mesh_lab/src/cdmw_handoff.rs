@@ -30,7 +30,7 @@ impl LabApplication {
             return;
         }
         let mut open = None;
-        egui::Panel::top("cdmw-new-item-handoff").show(root_ui, |ui| {
+        crate::look::banner(root_ui, "cdmw-new-item-handoff").show(root_ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(crate::localization::tr("Editing a model for Create New Item")).strong());
                 ui.separator();
@@ -73,7 +73,7 @@ impl LabApplication {
         if error.is_empty() {
             return;
         }
-        egui::Panel::top("cdmw-save-failed").show(root_ui, |ui| {
+        crate::look::banner(root_ui, "cdmw-save-failed").show(root_ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(
                     ui.visuals().error_fg_color,

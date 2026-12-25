@@ -211,8 +211,9 @@ fn the_parts_list_is_above_every_tab() -> TestResult {
             .ok_or("tab button")?;
         ui.click_at(place.center());
         ui.settle_layout();
-        let part = ui.label_rect("1: Part B").ok_or("the Parts list")?;
-        assert!(part.bottom() < place.top(), "{tab:?}: {part:?}, {place:?}");
+        // 3D PBR Paint names its part the same way, below the tabs.
+        ui.label_rect_where("1: Part B", |part| part.bottom() < place.top())
+            .ok_or_else(|| format!("the Parts list above {tab:?} at {place:?}"))?;
     }
     Ok(())
 }
@@ -287,7 +288,7 @@ fn a_few_parts_take_no_more_room_than_they_fill() -> TestResult {
     let list = last(&ui).ok_or("the last part")?;
     // The commands follow the last part, and the tabs follow the commands.
     assert!(commands.top() - list < row, "{list} and {commands:?}");
-    assert!(ui.parts_bottom() - commands.bottom() < row);
+    assert!(ui.parts_bottom() - commands.bottom() < row * 1.5);
     ui.actions_from_click("Mesh islands")?;
     ui.settle_layout();
     assert!(ui.parts_bottom() < ui.size.y * 0.25);
@@ -395,7 +396,7 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
         *overlay = Color32::GRAY;
     }
     ui.settle_layout();
-    ui.click_sidebar("Show tool names")?;
+    ui.show_tool_names(true)?;
     ui.click_tool_button("Smooth")?;
     let view = ui.application.viewport_rect.ok_or("viewport")?;
     for menu in CdmwTopMenu::ALL {

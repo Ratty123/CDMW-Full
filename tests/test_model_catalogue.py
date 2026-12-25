@@ -51,7 +51,7 @@ class ModelCatalogueTests(unittest.TestCase):
         )
 
     def test_normalize_mirror_base_url_requires_user_url(self) -> None:
-        with self.assertRaisesRegex(ValueError, "mirror URL"):
+        with self.assertRaisesRegex(ValueError, "web address"):
             normalize_mirror_base_url("")
 
     def test_catalogue_stats_returns_zero_when_existing_db_cannot_open(self) -> None:

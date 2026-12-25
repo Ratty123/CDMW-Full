@@ -522,6 +522,20 @@ def test_every_panel_command_has_its_own_typed_shape_matching_the_hosts_tables()
     assert "definition" in PANELS["morph"]["capture_authored"]["required"]
 
 
+def test_adding_to_a_part_and_combining_parts_are_offered_as_experimental() -> None:
+    from cdmw.mcp.mesh_edit_tools import mesh_edit_tools
+    from cdmw.mcp.mesh_tools import mesh_tools
+
+    tools = {tool.name: tool for tool in (*mesh_tools(), *mesh_edit_tools())}
+    apply = tools["mesh.replacement_apply"]
+    assert apply.input_schema["properties"]["add_to_part"]["default"] is False
+    assert "'add_to_part' (experimental" in apply.description
+    assert apply.input_schema["properties"]["new_parts"]["default"] is False
+    assert "'new_parts' (experimental" in apply.description
+    combine = tools["mesh.part_options"]
+    assert "combine (experimental" in combine.description and "combine {keep, part_ids" in combine.description
+
+
 def test_the_tool_list_shows_each_actions_fields_and_a_wrong_field_is_refused_before_sending(answered) -> None:
     editor, mcp = answered, answered.mcp
     listed = {tool["name"]: tool for tool in mcp.request("tools/list")["result"]["tools"]}

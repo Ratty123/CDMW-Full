@@ -88,11 +88,36 @@ class ModelLibraryCatalogueMixin:
     def catalogue_db_path(self) -> Path:
         return self.catalogue_dir() / "mirror_catalogue.sqlite"
 
+    def open_online_catalogue_setup(self) -> None:
+        self._show_online_catalogue_problem("")
+        self._update_catalogue_status()
+        dialog = self.online_catalogue_dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _show_online_catalogue_problem(self, text: str) -> None:
+        label = getattr(self, "online_catalogue_problem_label", None)
+        if label is not None:
+            label.setText(text)
+            label.setVisible(bool(text))
+
+    def _build_index_from_setup(self) -> None:
+        """Build Search Index: say what is missing here, or hand over to the page's progress."""
+
+        try:
+            self.mirror_url()
+        except ValueError as exc:
+            self._show_online_catalogue_problem(str(exc))
+        self.build_mirror_index()
+        if self._task_thread is not None:
+            self.online_catalogue_dialog.close()
+
     def _update_catalogue_status(self) -> None:
         stats = self.model_library_service.catalogue_status(self.catalogue_db_path())
         self._catalogue_index_available = int(stats.get("models", 0) or 0) > 0
         self.catalogue_status_label.setText(
-            f"Indexed metadata: {stats['models']:,} model(s), {stats['shards']:,} catalogue page(s). Downloads are stored under {self.catalogue_dir() / 'downloads'} after you enter the mirror URL."
+            f"Search index: {stats['models']:,} model(s) from {stats['shards']:,} catalogue page(s). Downloads go to {self.catalogue_dir() / 'downloads'}."
         )
 
     def _mirror_size_summary(self, payload: dict[str, object]) -> str:

@@ -105,7 +105,7 @@ def ui_constraint_refresh_preserved_status_text() -> str:
 
 
 def ui_constraint_refresh_stale_status_text() -> str:
-    return "Not scanned for the current archive set yet. Run 'Scan UI Rect References' when you need UI/XML rect evidence."
+    return "Find Fixed Sizes reads the game's UI files, so it runs only when you ask."
 
 
 def ui_constraint_scan_start_state() -> UIConstraintScanStartState:
@@ -178,7 +178,7 @@ def reference_review_missing_status_text() -> str:
 
 
 def reference_review_incomplete_status_text() -> str:
-    return "The selected reference row does not include enough information for Text Search review."
+    return "The selected reference row does not include enough information for Search File Text review."
 
 
 def reference_target_load_state(target_path: str) -> ReferenceTargetLoadState:
@@ -188,7 +188,7 @@ def reference_target_load_state(target_path: str) -> ReferenceTargetLoadState:
             normalized_target="",
             status_text=(
                 "No archive file is currently selected. Use the Archive Files panel in Research, "
-                "or go to Archive Browser and select a file first."
+                "or go to Browse Archives and select a file first."
             ),
             is_error=True,
             should_focus_archive_browser=True,
@@ -206,7 +206,7 @@ def resolved_extract_request_state(reference_payload: Mapping[str, object]) -> R
     if not extract_paths:
         return ResolvedExtractRequestState(
             extract_paths=[],
-            status_text="Resolve a reference target first.",
+            status_text="Find references for a file first.",
             is_error=True,
         )
     return ResolvedExtractRequestState(

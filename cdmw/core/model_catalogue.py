@@ -1007,7 +1007,7 @@ def build_mirror_catalogue_index(
     readme_url = urljoin(base_url, "+README/")
     catalogue_url = urljoin(base_url, "+catalogue/")
     if on_progress:
-        on_progress(0, 1, "Reading mirror catalogue listing...")
+        on_progress(0, 1, "Reading the online catalogue...")
     readme_html = _fetch_text(readme_url, timeout=timeout)
     (root / "README.mirror.html").write_text(readme_html, encoding="utf-8")
     listing_html = _fetch_text(catalogue_url, timeout=timeout)

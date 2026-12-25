@@ -69,6 +69,17 @@ def test_a_painted_texture_is_unsaved_until_it_is_saved_or_undone(editor, tmp_pa
     assert len(editor.unsaved_sessions()) == 1
 
 
+def test_an_archive_texture_opened_twice_stays_one_document(editor, tmp_path: Path, monkeypatch) -> None:
+    """The preview cache names its files with the long path prefix, the open document does not."""
+
+    from cdmw.ui.texture_workflow import editor_file_io_ui
+
+    monkeypatch.setattr(editor_file_io_ui, "logical_path", lambda path: Path(str(path).removeprefix("//?")))
+    picture = tmp_path / "coat.png"
+    assert editor._find_existing_source_session_fast(f"//?{picture}") == 0
+    assert editor._find_existing_source_session_fast(f"//?{picture}2") == -1
+
+
 def test_opening_a_project_that_is_open_shows_it_instead_of_a_second_copy(editor, tmp_path: Path) -> None:
     project = tmp_path / "coat.ctfedit.json"
     editor.save_project_to(project)

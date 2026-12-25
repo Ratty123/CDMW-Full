@@ -140,7 +140,7 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
         raise ValueError("The edited result belongs to a different archive source.")
     sources = dict(dependency_sources)
     if any(asset.identity not in sources for asset, _component in components):
-        raise ValueError("Reopen every Refit source from Archive Browser to retain its dependencies.")
+        raise ValueError("Reopen every Refit source from Browse Archives to retain its dependencies.")
     entries = {}
     for source_entries in sources.values():
         for candidate in source_entries:

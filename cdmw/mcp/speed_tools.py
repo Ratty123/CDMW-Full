@@ -71,7 +71,7 @@ def _index(context):
     if not root:
         raise ToolError(UNAVAILABLE, "No game folder is set: the user sets it in Settings > Paths.")
     try:
-        return chart_archive_index(root)
+        return chart_archive_index(root, resident_source=context.archive_source(root))
     except ActionChartError as exc:
         raise ToolError(UNAVAILABLE, str(exc)) from None
 
@@ -112,11 +112,11 @@ def _linked(index, path, wanted):
 
 @_service_errors
 def _sets(call):
-    from cdmw.services.action_chart_edit_service import chart_scan
+    from cdmw.services.chart_scan_cache import cached_chart_scan
     from cdmw.services.animation_speed_service import list_characters
 
     index = _index(call.context)
-    includes = dict(chart_scan(index, _read).includes)
+    includes = dict(cached_chart_scan(index, _read).includes)
     wanted = str(call.arguments.get("character") or "").lower()
     rows = [{"character": character.name, "path": item.path, "label": item.label,
              "body": "lower" if item.legs else "upper"}
@@ -186,14 +186,14 @@ def _plan_data(plan) -> dict:
 def _set_paths(index, arguments):
     """The sets a many-set tool works on (paths, or every set of a character) and the include map."""
 
-    from cdmw.services.action_chart_edit_service import chart_scan
+    from cdmw.services.chart_scan_cache import cached_chart_scan
     from cdmw.services.animation_speed_service import list_characters
 
     paths = [str(path) for path in arguments.get("paths") or ()]
     character = str(arguments.get("character") or "")
     includes = None
     if character or arguments.get("included"):
-        includes = dict(chart_scan(index, _read).includes)
+        includes = dict(cached_chart_scan(index, _read).includes)
     if character:
         if paths:
             raise ToolError(INVALID_ARGUMENTS, "Give paths or character, not both.")
@@ -433,12 +433,26 @@ def _prefabs_export(call):
 # --- game table speed ------------------------------------------------------------------
 
 
+def _loaded_tables(call):
+    """The data tables of the loaded archives; None when none are, so the service lists the game folder."""
+
+    from cdmw.core.archive_resident_index import archive_table_files
+
+    source = call.context.archive_source(call.context.game_folder())
+    if source is None:
+        return None
+    return lambda _root: archive_table_files(source.open(call.cancel_event), stop_event=call.cancel_event)
+
+
 @_service_errors
 def _table_rows(call):
     from cdmw.services.game_table_speed import speed_table_rows
 
+    def progress(done, total, table):
+        call.progress(done, total, f"Reading {table}")
+
     rows = speed_table_rows(call.context.game_folder(), table=str(call.arguments.get("table") or ""),
-                            stop_event=call.cancel_event)
+                            scan=_loaded_tables(call), stop_event=call.cancel_event, on_progress=progress)
     return {"rows": rows, "note": "Experimental: edit these with Edit Game Table Values (the tables. tools). "
                                   "Game table speed edits have not been tested in game."}
 
@@ -461,7 +475,7 @@ def _table_export(call):
     for item in args.get("scale") or ():
         result = scaled_speed_table_edits(call.context.game_folder(), choice=item["choice"],
                                           factor=float(item["factor"]), query=str(item.get("query") or ""),
-                                          stop_event=call.cancel_event)
+                                          scan=_loaded_tables(call), stop_event=call.cancel_event)
         edits += result.edits
         scaled.append({"choice": item["choice"], "factor": float(item["factor"]), "edits": len(result.edits),
                        "rows": result.rows, "dlc_only": result.dlc_only, "outside_range": result.outside_range,
@@ -612,7 +626,7 @@ def speed_tools() -> list[Tool]:
 
     return [
         tool("speed.workspace", READ, EXPERIMENTAL + "The speed workspace hosted across Motion & Combat (animation), "
-             "Prefabs & World (prefabs) and Game Tables (tables) via the legacy speed_prefabs route (Authoring): "
+             "Prefabs & World (prefabs) and Game Tables (tables) via the legacy speed_prefabs route: "
              "show it, optionally on a "
              "page, a set (chart path), a prefab (opened in its Prefab Inspector beside the search results) or a "
              "speed table (loaded in place), and return what it shows: the set and its factors, the review, the "

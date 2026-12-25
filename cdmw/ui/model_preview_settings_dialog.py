@@ -81,7 +81,7 @@ class _PreviewSliderControl(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, self._slider_steps)
@@ -167,10 +167,10 @@ class ModelPreviewSettingsDialog(QDialog):
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(12, 12, 12, 12)
-        root_layout.setSpacing(10)
+        root_layout.setSpacing(6)
 
         self.intro_label = QLabel(
-            "Realtime model-preview controls for the Archive Browser. Adjust these while the preview is visible to see the result immediately."
+            "Realtime model-preview controls for Browse Archives. Adjust these while the preview is visible to see the result immediately."
         )
         self.intro_label.setObjectName("HintLabel")
         self.intro_label.setWordWrap(True)
@@ -207,11 +207,11 @@ class ModelPreviewSettingsDialog(QDialog):
         general_form = QFormLayout()
         general_form.setContentsMargins(0, 0, 0, 0)
         general_form.setHorizontalSpacing(12)
-        general_form.setVerticalSpacing(10)
+        general_form.setVerticalSpacing(6)
         self.archive_renderer_backend_combo = QComboBox()
         self.archive_renderer_backend_combo.addItem("Preview", self.ARCHIVE_RENDERER_D3D11)
         self.archive_renderer_backend_combo.setToolTip(
-            "Preview is the only Archive Browser model-preview path."
+            "Preview is the only Browse Archives model-preview path."
         )
         self.archive_renderer_backend_combo.setVisible(False)
         self.use_textures_checkbox = QCheckBox("Load textures automatically after geometry")
@@ -322,7 +322,7 @@ class ModelPreviewSettingsDialog(QDialog):
         quality_form = QFormLayout()
         quality_form.setContentsMargins(0, 0, 0, 0)
         quality_form.setHorizontalSpacing(12)
-        quality_form.setVerticalSpacing(10)
+        quality_form.setVerticalSpacing(6)
         quality_form.addRow("Display", self.d3d11_view_mode_combo)
         self.preview_lighting_preset_combo = QComboBox()
         self.preview_lighting_preset_combo.addItem("Neutral studio", userData="neutral_studio")
@@ -493,7 +493,7 @@ class ModelPreviewSettingsDialog(QDialog):
         diagnostics_form = QFormLayout()
         diagnostics_form.setContentsMargins(0, 0, 0, 0)
         diagnostics_form.setHorizontalSpacing(12)
-        diagnostics_form.setVerticalSpacing(10)
+        diagnostics_form.setVerticalSpacing(6)
         self.alpha_handling_combo = QComboBox()
         for mode in MODEL_PREVIEW_ALPHA_HANDLING_MODES:
             self.alpha_handling_combo.addItem(MODEL_PREVIEW_ALPHA_HANDLING_LABELS.get(mode, mode), mode)
@@ -560,7 +560,7 @@ class ModelPreviewSettingsDialog(QDialog):
         controls_form = QFormLayout()
         controls_form.setContentsMargins(0, 0, 0, 0)
         controls_form.setHorizontalSpacing(12)
-        controls_form.setVerticalSpacing(10)
+        controls_form.setVerticalSpacing(6)
         self.controls_usage_hint_label = QLabel(
             "Preview controls: left-drag orbits around the model; middle-drag, right-drag, or Shift+left-drag pans; mouse wheel zooms; Fit resets the view framing. These controls only move the preview camera/view."
         )
@@ -603,13 +603,13 @@ class ModelPreviewSettingsDialog(QDialog):
         )
         invert_row_one = QHBoxLayout()
         invert_row_one.setContentsMargins(0, 0, 0, 0)
-        invert_row_one.setSpacing(10)
+        invert_row_one.setSpacing(6)
         invert_row_one.addWidget(self.invert_orbit_x_checkbox)
         invert_row_one.addWidget(self.invert_orbit_y_checkbox)
         invert_row_one.addStretch(1)
         invert_row_two = QHBoxLayout()
         invert_row_two.setContentsMargins(0, 0, 0, 0)
-        invert_row_two.setSpacing(10)
+        invert_row_two.setSpacing(6)
         invert_row_two.addWidget(self.invert_pan_x_checkbox)
         invert_row_two.addWidget(self.invert_pan_y_checkbox)
         invert_row_two.addStretch(1)
@@ -668,54 +668,16 @@ class ModelPreviewSettingsDialog(QDialog):
         controls_layout.addWidget(self.controls_hint_label)
         controls_layout.addStretch(1)
 
-        related_index_group = QGroupBox("Related-File Indexing")
-        related_index_layout = QFormLayout(related_index_group)
-        related_index_layout.setContentsMargins(12, 14, 12, 12)
-        related_index_layout.setHorizontalSpacing(12)
-        related_index_layout.setVerticalSpacing(10)
-        self.sidecar_indexing_enabled_checkbox = QCheckBox("Index texture sidecars for DDS related-file discovery")
-        self.sidecar_indexing_enabled_checkbox.setToolTip(
-            "Builds a whole-archive .pami/.pac_xml lookup for DDS reverse references and richer related-file lists. Selected .pam/.pac previews still parse their direct sidecar lazily when this is off."
-        )
-        self.sidecar_worker_mode_combo = QComboBox()
-        self.sidecar_worker_mode_combo.addItem("Auto from preset", 0)
-        self.sidecar_worker_mode_combo.addItem("Manual", 1)
-        self.sidecar_worker_spin = QSpinBox()
-        self.sidecar_worker_spin.setRange(1, 16)
-        self.sidecar_worker_spin.setSingleStep(1)
-        self.sidecar_worker_spin.setToolTip("Manual worker count for whole-archive .pami/.pac_xml indexing only.")
-        worker_row = QWidget()
-        worker_layout = QHBoxLayout(worker_row)
-        worker_layout.setContentsMargins(0, 0, 0, 0)
-        worker_layout.setSpacing(8)
-        worker_layout.addWidget(self.sidecar_worker_mode_combo)
-        worker_layout.addWidget(self.sidecar_worker_spin)
-        worker_layout.addStretch(1)
-        self.maximum_indexing_priority_checkbox = QCheckBox("Prioritize indexing over UI responsiveness")
-        self.maximum_indexing_priority_checkbox.setToolTip(
-            "Prewarms archive lookup and item-name search caches and runs indexing at normal priority. This can finish indexing sooner but may make browsing less responsive until it finishes."
-        )
-        related_index_layout.addRow("", self.sidecar_indexing_enabled_checkbox)
-        related_index_layout.addRow("Sidecar index workers", worker_row)
-        related_index_layout.addRow("", self.maximum_indexing_priority_checkbox)
-        related_index_hint = QLabel(
-            "This is for cross-archive related-file discovery, not normal preview loading. Leave it off unless DDS reverse references matter for the current workflow."
-        )
-        related_index_hint.setObjectName("HintLabel")
-        related_index_hint.setWordWrap(True)
-        related_index_layout.addRow("", related_index_hint)
-        performance_layout.addWidget(related_index_group)
-
         preview_cache_group = QGroupBox("Preview Cache")
         preview_cache_layout = QFormLayout(preview_cache_group)
-        preview_cache_layout.setContentsMargins(12, 14, 12, 12)
+        preview_cache_layout.setContentsMargins(12, 12, 12, 12)
         preview_cache_layout.setHorizontalSpacing(12)
-        preview_cache_layout.setVerticalSpacing(10)
+        preview_cache_layout.setVerticalSpacing(6)
         self.preview_cache_limit_spin = QSpinBox()
         self.preview_cache_limit_spin.setRange(12, 256)
         self.preview_cache_limit_spin.setSingleStep(4)
         self.preview_cache_limit_spin.setToolTip(
-            "How many recently previewed entries the Archive Browser remembers, so revisiting one skips the rebuild. Each remembered entry is a small reference to its durable package, so this needs the Preview package cache below; with that set to Off, nothing can be remembered."
+            "How many recently previewed entries Browse Archives remembers, so revisiting one skips the rebuild. Each remembered entry is a small reference to its durable package, so this needs the Preview package cache below; with that set to Off, nothing can be remembered."
         )
         self.native_preview_cache_mode_combo = QComboBox()
         self.native_preview_cache_mode_combo.addItem("Off", "off")
@@ -729,7 +691,7 @@ class ModelPreviewSettingsDialog(QDialog):
             "Shows archive metadata and likely same-stem sidecars immediately, then replaces it with the full 3D preview when ready. This changes feedback, not final preview quality."
         )
         self.clear_preview_cache_button = QPushButton("Clear Preview Cache")
-        self.clear_preview_cache_button.setToolTip("Clears in-memory Archive Browser preview results, durable Preview packages, and the PAC XML profile index. Sidecar scan caches on disk are not removed.")
+        self.clear_preview_cache_button.setToolTip("Clears in-memory Browse Archives preview results, durable Preview packages, and the PAC XML profile index. Sidecar scan caches on disk are not removed.")
         preview_cache_layout.addRow("Remembered previews", self.preview_cache_limit_spin)
         preview_cache_layout.addRow("Preview package cache", self.native_preview_cache_mode_combo)
         preview_cache_layout.addRow("", self.quick_then_full_checkbox)
@@ -744,7 +706,7 @@ class ModelPreviewSettingsDialog(QDialog):
         performance_layout.addStretch(1)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         self.reset_button = QPushButton("Reset to Defaults")
         self.close_button = QPushButton("Close")
         button_row.addWidget(self.reset_button)
@@ -810,13 +772,9 @@ class ModelPreviewSettingsDialog(QDialog):
             control.valueChanged.connect(self._emit_settings_changed)
         self.gizmo_settings_panel = gizmo_tab
         self.gizmo_settings_panel.settings_changed.connect(self._emit_settings_changed)
-        self.sidecar_worker_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.sidecar_indexing_enabled_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.sidecar_worker_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.preview_cache_limit_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.native_preview_cache_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.quick_then_full_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.maximum_indexing_priority_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.clear_preview_cache_button.clicked.connect(self.clear_preview_cache_requested.emit)
         self.reset_tool_pbd_cloth_button.clicked.connect(self.cloth_preview_reset_requested.emit)
         self.reset_button.clicked.connect(self._reset_defaults)
@@ -833,7 +791,7 @@ class ModelPreviewSettingsDialog(QDialog):
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
         scroll_area.setWidget(content)
         return scroll_area, layout
 
@@ -962,19 +920,12 @@ class ModelPreviewSettingsDialog(QDialog):
         return clamp_model_preview_render_settings(current)
 
     def current_archive_performance_settings(self) -> ArchivePerformanceSettings:
-        worker_count = self.sidecar_worker_spin.value() if int(self.sidecar_worker_mode_combo.currentData() or 0) else 0
         base = clamp_archive_performance_settings(self._archive_performance_settings)
         return clamp_archive_performance_settings(
             ArchivePerformanceSettings(
-                resource_profile=base.resource_profile,
-                archive_fetch_batch_size=base.archive_fetch_batch_size,
-                native_archive_acceleration=base.native_archive_acceleration,
-                enable_sidecar_indexing=self.sidecar_indexing_enabled_checkbox.isChecked(),
-                sidecar_worker_count=worker_count,
                 preview_cache_limit=self.preview_cache_limit_spin.value(),
                 native_preview_cache_mode=str(self.native_preview_cache_mode_combo.currentData() or "balanced"),
                 quick_then_full_preview=self.quick_then_full_checkbox.isChecked(),
-                maximum_indexing_priority=self.maximum_indexing_priority_checkbox.isChecked(),
                 durable_exports=base.durable_exports,
             )
         )
@@ -1064,19 +1015,11 @@ class ModelPreviewSettingsDialog(QDialog):
         self._archive_performance_settings = clamped
         self._applying_settings = True
         try:
-            self.sidecar_indexing_enabled_checkbox.setChecked(clamped.enable_sidecar_indexing)
-            self.sidecar_worker_mode_combo.setCurrentIndex(1 if clamped.sidecar_worker_count > 0 else 0)
-            self.sidecar_worker_spin.setValue(max(1, clamped.sidecar_worker_count or 4))
-            worker_controls_enabled = clamped.enable_sidecar_indexing
-            self.sidecar_worker_mode_combo.setEnabled(worker_controls_enabled)
-            self.sidecar_worker_spin.setEnabled(worker_controls_enabled and clamped.sidecar_worker_count > 0)
-            self.maximum_indexing_priority_checkbox.setEnabled(True)
             self.preview_cache_limit_spin.setValue(clamped.preview_cache_limit)
             native_cache_index = self.native_preview_cache_mode_combo.findData(clamped.native_preview_cache_mode)
             self.native_preview_cache_mode_combo.setCurrentIndex(max(0, native_cache_index))
             self.preview_cache_limit_spin.setEnabled(str(self.native_preview_cache_mode_combo.currentData() or "balanced") != "off")
             self.quick_then_full_checkbox.setChecked(clamped.quick_then_full_preview)
-            self.maximum_indexing_priority_checkbox.setChecked(clamped.maximum_indexing_priority)
         finally:
             self._applying_settings = False
 
@@ -1260,11 +1203,6 @@ class ModelPreviewSettingsDialog(QDialog):
                 control.setEnabled(cloth_enabled)
 
     def _handle_archive_performance_changed(self, *_args) -> None:
-        manual = int(self.sidecar_worker_mode_combo.currentData() or 0) == 1
-        enabled = self.sidecar_indexing_enabled_checkbox.isChecked()
-        self.sidecar_worker_mode_combo.setEnabled(enabled)
-        self.sidecar_worker_spin.setEnabled(enabled and manual)
-        self.maximum_indexing_priority_checkbox.setEnabled(True)
         self.preview_cache_limit_spin.setEnabled(str(self.native_preview_cache_mode_combo.currentData() or "balanced") != "off")
         if self._applying_settings:
             return

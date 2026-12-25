@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -42,7 +41,6 @@ from cdmw.constants import (
     UPSCALE_TEXTURE_PRESET_COLOR_UI,
     UPSCALE_TEXTURE_PRESET_COLOR_UI_EMISSIVE,
 )
-from cdmw.ui.themes import build_app_stylesheet, get_theme
 
 DIRECT_BACKEND_VALUES = {
     UPSCALE_BACKEND_REALESRGAN_NCNN,
@@ -88,15 +86,11 @@ class SafeUpscaleWizard(QDialog):
 
     def _build_ui(self) -> None:
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 14, 14, 14)
-        root_layout.setSpacing(10)
+        root_layout.setContentsMargins(12, 12, 12, 12)
+        root_layout.setSpacing(6)
 
         title = QLabel("Run Summary")
         title.setObjectName("WizardTitle")
-        title_font = title.font()
-        title_font.setPointSize(title_font.pointSize() + 4)
-        title_font.setWeight(QFont.DemiBold)
-        title.setFont(title_font)
         root_layout.addWidget(title)
 
         subtitle = QLabel(
@@ -115,13 +109,13 @@ class SafeUpscaleWizard(QDialog):
         scroll.setWidget(content)
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(2, 2, 2, 2)
-        content_layout.setSpacing(10)
+        content_layout.setSpacing(6)
 
         self.source_group = QGroupBox("1. Source Summary")
         source_layout = QFormLayout(self.source_group)
-        source_layout.setContentsMargins(12, 14, 12, 12)
+        source_layout.setContentsMargins(12, 12, 12, 12)
         source_layout.setHorizontalSpacing(12)
-        source_layout.setVerticalSpacing(8)
+        source_layout.setVerticalSpacing(6)
         self.source_summary_labels: dict[str, QLabel] = {}
         for key, label_text in (
             ("source_root", "Source root"),
@@ -144,12 +138,12 @@ class SafeUpscaleWizard(QDialog):
 
         self.backend_group = QGroupBox("2. Backend Summary")
         backend_layout = QVBoxLayout(self.backend_group)
-        backend_layout.setContentsMargins(12, 14, 12, 12)
-        backend_layout.setSpacing(8)
+        backend_layout.setContentsMargins(12, 12, 12, 12)
+        backend_layout.setSpacing(6)
         backend_row = QHBoxLayout()
-        backend_row.setSpacing(10)
+        backend_row.setSpacing(6)
         self.backend_combo = QComboBox()
-        self.backend_combo.addItem("Disabled", UPSCALE_BACKEND_NONE)
+        self.backend_combo.addItem("No upscaling", UPSCALE_BACKEND_NONE)
         self.backend_combo.addItem("chaiNNer", UPSCALE_BACKEND_CHAINNER)
         self.backend_combo.addItem("Real-ESRGAN NCNN (direct)", UPSCALE_BACKEND_REALESRGAN_NCNN)
         backend_row.addWidget(QLabel("Backend"))
@@ -163,10 +157,10 @@ class SafeUpscaleWizard(QDialog):
 
         self.preset_group = QGroupBox("3. Texture Policy Summary")
         preset_layout = QVBoxLayout(self.preset_group)
-        preset_layout.setContentsMargins(12, 14, 12, 12)
-        preset_layout.setSpacing(8)
+        preset_layout.setContentsMargins(12, 12, 12, 12)
+        preset_layout.setSpacing(6)
         preset_row = QHBoxLayout()
-        preset_row.setSpacing(10)
+        preset_row.setSpacing(6)
         self.preset_combo = QComboBox()
         self.preset_combo.addItem("Balanced mixed textures (recommended)", UPSCALE_TEXTURE_PRESET_BALANCED)
         self.preset_combo.addItem("Color + UI only (safer)", UPSCALE_TEXTURE_PRESET_COLOR_UI)
@@ -190,9 +184,9 @@ class SafeUpscaleWizard(QDialog):
 
         self.backend_controls_group = QGroupBox("4. Direct Backend Summary (NCNN only)")
         backend_controls_layout = QFormLayout(self.backend_controls_group)
-        backend_controls_layout.setContentsMargins(12, 14, 12, 12)
+        backend_controls_layout.setContentsMargins(12, 12, 12, 12)
         backend_controls_layout.setHorizontalSpacing(12)
-        backend_controls_layout.setVerticalSpacing(8)
+        backend_controls_layout.setVerticalSpacing(6)
         self.scale_spin = QDoubleSpinBox()
         self.scale_spin.setRange(1.0, 16.0)
         self.scale_spin.setSingleStep(0.5)
@@ -247,8 +241,8 @@ class SafeUpscaleWizard(QDialog):
 
         self.safety_group = QGroupBox("5. Safety And Export Summary")
         safety_layout = QVBoxLayout(self.safety_group)
-        safety_layout.setContentsMargins(12, 14, 12, 12)
-        safety_layout.setSpacing(8)
+        safety_layout.setContentsMargins(12, 12, 12, 12)
+        safety_layout.setSpacing(6)
         self.automatic_rules_checkbox = QCheckBox("Use automatic texture safety rules")
         self.automatic_rules_checkbox.setToolTip(
             "Applies safer DDS rebuild recommendations for format flags, alpha handling, and technical-map preservation. "
@@ -275,8 +269,8 @@ class SafeUpscaleWizard(QDialog):
 
         self.export_group = QGroupBox("6. Export Summary")
         export_layout = QVBoxLayout(self.export_group)
-        export_layout.setContentsMargins(12, 14, 12, 12)
-        export_layout.setSpacing(8)
+        export_layout.setContentsMargins(12, 12, 12, 12)
+        export_layout.setSpacing(6)
         self.loose_export_checkbox = QCheckBox("Create ready mod package output")
         self.loose_export_checkbox.setChecked(True)
         export_layout.addWidget(self.loose_export_checkbox)
@@ -309,35 +303,7 @@ class SafeUpscaleWizard(QDialog):
         root_layout.addWidget(buttons)
 
     def set_theme(self, theme_key: str) -> None:
-        resolved = theme_key or DEFAULT_UI_THEME
-        self._theme_key = resolved
-        theme = get_theme(resolved)
-        extra_styles = f"""
-        QDialog#RunSummaryDialog {{
-            background: {theme["window"]};
-        }}
-        QLabel#WizardTitle {{
-            color: {theme["text_strong"]};
-        }}
-        QGroupBox {{
-            border: 1px solid {theme["border"]};
-            border-radius: 6px;
-            margin-top: 10px;
-            padding-top: 6px;
-            background: {theme["surface"]};
-        }}
-        QGroupBox::title {{
-            subcontrol-origin: margin;
-            subcontrol-position: top left;
-            left: 10px;
-            padding: 0 6px;
-            color: {theme["text_strong"]};
-        }}
-        QLabel#HintLabel {{
-            color: {theme["text_muted"]};
-        }}
-        """
-        self.setStyleSheet(build_app_stylesheet(resolved) + extra_styles)
+        self._theme_key = theme_key or DEFAULT_UI_THEME
 
     def populate_from_config(self, config: Mapping[str, Any]) -> None:
         self.set_source_summary(config)

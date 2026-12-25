@@ -11,16 +11,12 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHeaderView,
-    QHBoxLayout,
-    QLabel,
     QLineEdit,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
-    QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -114,9 +110,6 @@ from cdmw.ui.research.display_preferences_state import (
     normalize_research_theme_key,
 )
 from cdmw.ui.research.layout_state import (
-    research_analysis_splitter_default_sizes,
-    research_analysis_splitter_responsive_sizes,
-    research_analysis_splitter_saved_sizes,
     research_archive_picker_splitter_default_sizes,
     research_groups_splitter_default_sizes,
     research_groups_splitter_responsive_sizes,
@@ -193,6 +186,9 @@ from cdmw.ui.research.preview_state import (
     unknown_clear_preview_state,
     unknown_loading_preview_state,
 )
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import header_bar
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.research.progress_helpers import (
     set_progress_error,
     set_progress_idle,
@@ -208,6 +204,7 @@ from cdmw.ui.research.tab_builders import (
     build_texture_tab,
     build_ui_constraints_page,
 )
+from cdmw.ui.research.page_groups import GroupedTabs
 from cdmw.ui.research.tab_side_panel_builders import (
     build_analysis_detail_group,
     build_archive_picker_group,
@@ -249,9 +246,7 @@ from cdmw.ui.research.texture_group_state import (
     texture_group_population_selected_status_text,
     texture_group_selected_status_text,
 )
-from cdmw.ui.research.tree_column_specs import research_tree_column_specs
 from cdmw.ui.research.tree_helpers import (
-    auto_fit_persisted_research_tree_columns,
     make_research_tree_columns_persistent,
 )
 from cdmw.ui.research.help_widgets import (
@@ -355,6 +350,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _refresh_texture_analysis_roots = _research_analysis_controller._refresh_texture_analysis_roots
     _handle_mip_selection_changed = _research_analysis_controller._handle_mip_selection_changed
     _handle_normal_selection_changed = _research_analysis_controller._handle_normal_selection_changed
+    _show_shown_analysis_row = _research_analysis_controller._show_shown_analysis_row
     _show_mip_row_details = _research_analysis_controller._show_mip_row_details
     _show_normal_row_details = _research_analysis_controller._show_normal_row_details
     _apply_analysis_detail_result = _research_analysis_controller._apply_analysis_detail_result
@@ -367,6 +363,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _handle_analysis_export_idle = _research_analysis_controller._handle_analysis_export_idle
     refresh_research = _research_refresh_controller.refresh_research
     refresh_research_from_button = _research_refresh_controller.refresh_research_from_button
+    _refresh_research_on_open = _research_refresh_controller._refresh_research_on_open
     refresh_ui_constraints = _research_refresh_controller.refresh_ui_constraints
     focus_texture_analysis_for_compare_path = _research_refresh_controller.focus_texture_analysis_for_compare_path
     _handle_refresh_progress = _research_refresh_controller._handle_refresh_progress
@@ -450,15 +447,11 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _cleanup_unknown_preview_refs = _research_preview_controller._cleanup_unknown_preview_refs
     _apply_unknown_preview_result = _research_preview_controller._apply_unknown_preview_result
 
-    def resizeEvent(self, event: object) -> None:
-        super().resizeEvent(event)  # type: ignore[arg-type]
-        if hasattr(self, "_column_autofit_timer"):
-            self._column_autofit_timer.start()
-
     def showEvent(self, event: object) -> None:
         # The older archive path pushes nothing here; it is read when the page is shown.
         self._sync_research_empty_state()
         super().showEvent(event)  # type: ignore[arg-type]
+        QTimer.singleShot(0, self, self._refresh_research_on_open)
 
     def __init__(
         self,
@@ -531,10 +524,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_archive_picker_flat_index = 0
         self.archive_picker_refresh_pending = False
         self.defer_archive_picker_refresh = True
-        self._column_autofit_timer = QTimer(self)
-        self._column_autofit_timer.setSingleShot(True)
-        self._column_autofit_timer.setInterval(80)
-        self._column_autofit_timer.timeout.connect(self.auto_fit_columns)
         self.classification_registry_path = texture_classification_registry_path()
         self.pending_classification_review_focus_keys: set[str] = set()
         self._classification_review_focus_uses_full_archive = False
@@ -544,6 +533,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_refresh_full_archive_key = ""
         self._populating_unknown_resolver_controls = False
         self._research_refresh_queued = False
+        self._opened_research_view: object = None
         self._refresh_population_timer = QTimer(self)
         self._refresh_population_timer.setSingleShot(True)
         self._refresh_population_timer.setInterval(self.POPULATION_TIMER_INTERVAL_MS)
@@ -571,7 +561,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_research_uses_full_archive_view = False
 
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(10, 10, 10, 10)
+        outer_layout.setContentsMargins(8, 8, 8, 8)
         # P11 step 6: nothing here works before the archives are scanned, so until then the
         # whole page gives its place to an empty state that opens Browse Archives.
         from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
@@ -579,55 +569,60 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         research_area = QWidget()
         root_layout = QVBoxLayout(research_area)
         root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(8)
-        self.research_empty_state = ActionEmptyState(RESEARCH_NOT_SCANNED_TEXT, "", "shell.open.archive_browser")
+        root_layout.setSpacing(6)
+        self.research_empty_state = ActionEmptyState(RESEARCH_NOT_SCANNED_TEXT, "", "shell.open.archive_browser", icon="book")
         self.research_switch = EmptyStateSwitch(research_area, self.research_empty_state)
         outer_layout.addWidget(self.research_switch, 1)
 
-        top_row = QHBoxLayout()
-        top_row.setSpacing(8)
-        self.refresh_button = QPushButton("Refresh Research")
-        self.refresh_button.setProperty("primaryAction", True)
+        header, top_row = header_bar("ResearchHeader", self)
+        self.refresh_button = QPushButton("Refresh")
         self.refresh_button.setToolTip(
-            "Refresh Research from the current Archive Browser view. DDS semantics also use loaded .pac.xml / .pami sidecars when available."
+            "Read the current Browse Archives view again. Asset Research reads it by itself when you open it. "
+            "DDS semantics also use loaded .pac.xml / .pami sidecars when available."
         )
-        self.refresh_status_label = QLabel("Ready.")
-        self.refresh_status_label.setWordWrap(True)
+        self.notes_button = QPushButton("Notes")
+        self.notes_button.setCheckable(True)
+        self.notes_button.setToolTip("Show your notes beside any page.")
+        self.refresh_status_label = ElidedLabel()
+        self.refresh_status_label.setText("Ready.")
         self.refresh_status_label.setObjectName("HintLabel")
-        self.refresh_progress = QProgressBar()
-        self.refresh_progress.setRange(0, 1)
-        self.refresh_progress.setValue(0)
-        self.refresh_progress.setFormat("Idle")
-        self.refresh_progress.setMaximumWidth(180)
-        self.refresh_progress.setMaximumHeight(18)
-        top_row.addWidget(self.refresh_button)
+        self.refresh_progress = WorkProgressBar()
+        self.tab_widget = GroupedTabs()
+        top_row.addWidget(self.tab_widget.group_bar)
         top_row.addWidget(self.refresh_status_label, stretch=1)
         top_row.addWidget(self.refresh_progress)
-        root_layout.addLayout(top_row)
+        top_row.addWidget(self.refresh_button)
+        top_row.addWidget(self.notes_button)
+        root_layout.addWidget(header)
 
         self.main_splitter = QSplitter(Qt.Horizontal)
         self.main_splitter.setChildrenCollapsible(False)
         root_layout.addWidget(self.main_splitter, stretch=1)
 
-        self.tab_widget = QTabWidget()
         self.main_splitter.addWidget(self.tab_widget)
 
         self.tab_widget.setDocumentMode(True)
         self.tab_widget.setUsesScrollButtons(True)
-        self.tab_widget.addTab(build_texture_sets_page(self), "Texture Sets")
-        self.tab_widget.addTab(build_classification_review_page(self), "Classification Review")
-        self.tab_widget.addTab(build_references_page(self), "References")
-        self.tab_widget.addTab(build_ui_constraints_page(self), "UI Constraints")
-        self.tab_widget.addTab(build_heatmap_page(self), "Heatmap")
+        self.tab_widget.add_group("Textures", "How textures belong together, and what each one is.", (
+            (build_texture_sets_page(self), "Texture Sets"),
+            (build_classification_review_page(self), "Review Texture Types"),
+        ))
+        self.tab_widget.add_group("References", "What uses a file, and UI textures with a fixed size.", (
+            (build_references_page(self), "Find References"),
+            (build_ui_constraints_page(self), "Fixed UI Sizes"),
+        ))
         self.texture_tab = build_texture_tab(self)
+        self.tab_widget.add_group("Reports", "Where textures are used most, and how your rebuilt ones compare.", (
+            (build_heatmap_page(self), "Most Used"),
+            (self.texture_tab, "Rebuilt Textures"),
+        ))
         self.notes_tab = build_notes_tab(self)
-        self.tab_widget.addTab(self.texture_tab, "Texture Analysis")
-        self.tab_widget.addTab(self.notes_tab, "Notes")
         self.right_panel_stack = QStackedWidget()
         self.archive_picker_group = build_archive_picker_group(self)
         self.analysis_detail_group = build_analysis_detail_group(self)
         self.right_panel_stack.addWidget(self.archive_picker_group)
         self.right_panel_stack.addWidget(self.analysis_detail_group)
+        self.right_panel_stack.addWidget(self.notes_tab)
         self.main_splitter.addWidget(self.right_panel_stack)
         details_min, _details_pref, _details_max = responsive_sidebar_bounds(self, role="wide")
         self.tab_widget.setMinimumWidth(420)
@@ -674,6 +669,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.export_report_csv_button.clicked.connect(lambda: self._export_analysis_report(".csv"))
         self.export_report_json_button.clicked.connect(lambda: self._export_analysis_report(".json"))
         self.tab_widget.currentChanged.connect(self._handle_research_subtab_changed)
+        self.notes_button.toggled.connect(lambda _shown: self._update_research_side_panel())
         self.notes_use_archive_button.clicked.connect(
             self.use_selected_archive_picker_for_note
         )
@@ -765,10 +761,9 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
             self.unknown_splitter.setSizes(research_unknown_splitter_responsive_sizes(total_width))
         if hasattr(self, "reference_splitter"):
             self.reference_splitter.setSizes(research_reference_splitter_responsive_sizes(total_width))
-        if hasattr(self, "analysis_splitter"):
-            self.analysis_splitter.setSizes(research_analysis_splitter_responsive_sizes(total_width))
         if hasattr(self, "notes_splitter"):
-            self.notes_splitter.setSizes(research_notes_splitter_responsive_sizes(total_width))
+            # The notes stand in the side panel, one above the other.
+            self.notes_splitter.setSizes(research_notes_splitter_responsive_sizes(max(1, self.height() - 80)))
         if hasattr(self, "archive_picker_splitter"):
             picker = self.archive_picker_splitter
             orientation = Qt.Vertical if picker.width() < 640 else Qt.Horizontal
@@ -783,17 +778,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
                 total_w = max(640, picker.width())
                 left_w = int(total_w * 0.52)
                 picker.setSizes([left_w, max(260, total_w - left_w)])
-        QTimer.singleShot(0, self.auto_fit_columns)
-
-    def auto_fit_columns(self) -> None:
-        for spec in research_tree_column_specs():
-            auto_fit_persisted_research_tree_columns(
-                getattr(self, spec.tree_attr),
-                self.settings,
-                spec.storage_name,
-                stretch_column=spec.stretch_column,
-                min_widths=spec.min_widths,
-            )
 
     def _apply_responsive_splitter_defaults(self) -> None:
         self.apply_responsive_splitter_sizes()
@@ -817,13 +801,9 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         available_width = total_width or max(1, self.width() - 32)
         self.reference_splitter.setSizes(research_reference_splitter_saved_sizes(available_width, sizes))
 
-    def set_analysis_splitter_sizes(self, sizes: Sequence[int], *, total_width: Optional[int] = None) -> None:
-        available_width = total_width or max(1, self.width() - 32)
-        self.analysis_splitter.setSizes(research_analysis_splitter_saved_sizes(available_width, sizes))
-
     def set_notes_splitter_sizes(self, sizes: Sequence[int], *, total_width: Optional[int] = None) -> None:
-        available_width = total_width or max(1, self.width() - 32)
-        self.notes_splitter.setSizes(research_notes_splitter_saved_sizes(available_width, sizes))
+        del total_width
+        self.notes_splitter.setSizes(research_notes_splitter_saved_sizes(max(1, self.height() - 80), sizes))
 
     def main_splitter_sizes(self) -> List[int]:
         return self.main_splitter.sizes()
@@ -836,9 +816,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
 
     def reference_splitter_sizes(self) -> List[int]:
         return self.reference_splitter.sizes()
-
-    def analysis_splitter_sizes(self) -> List[int]:
-        return self.analysis_splitter.sizes()
 
     def notes_splitter_sizes(self) -> List[int]:
         return self.notes_splitter.sizes()
@@ -857,8 +834,18 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         del index
         self._update_research_side_panel()
 
+    def show_research_notes(self) -> None:
+        """Open the notes in the side panel, beside the page in view."""
+        self.notes_button.setChecked(True)
+
     def _update_research_side_panel(self) -> None:
         widget = self.tab_widget.currentWidget()
+        if self.notes_button.isChecked():
+            if widget is self.texture_tab:
+                self._refresh_texture_analysis_roots()
+            self.right_panel_stack.setVisible(True)
+            self.right_panel_stack.setCurrentWidget(self.notes_tab)
+            return
         if widget is self.texture_tab:
             self._refresh_texture_analysis_roots()
             self.right_panel_stack.setVisible(True)

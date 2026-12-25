@@ -104,7 +104,6 @@ impl LabApplication {
             }
             ui.spacing_mut().item_spacing.x = spacing;
         });
-        ui.separator();
         if let Some(failure) = state_str(&state, "failure").filter(|value| !value.trim().is_empty())
         {
             ui.colored_label(
@@ -156,7 +155,6 @@ impl LabApplication {
         match workflow.tab {
             MorphTab::Setup => {
                 self.draw_cdmw_morph_meshes(ui, actions, &state);
-                ui.separator();
                 ui.add_enabled_ui(!pending, |ui| {
                     if self.draw_cdmw_refit_setup(ui, actions, &state) {
                         workflow.tab = MorphTab::Fit;
@@ -200,27 +198,30 @@ impl LabApplication {
                         workflow.shape = ShapeTab::Sliders;
                     }
                     ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(
+                        look::choice(
+                            ui,
                             &mut workflow.sculpted,
                             false,
                             crate::localization::tr("Procedural"),
                         );
-                        ui.selectable_value(
+                        look::choice(
+                            ui,
                             &mut workflow.sculpted,
                             true,
                             crate::localization::tr("Sculpted"),
                         );
                     });
-                    ui.separator();
-                    if workflow.sculpted {
-                        ui.add_enabled_ui(!self.cdmw_morph_comparison_active(), |ui| {
-                            self.draw_cdmw_authored_morph(ui, actions, &state);
-                        });
-                    } else {
-                        ui.add_enabled_ui(!pending, |ui| {
-                            self.draw_cdmw_procedural_slider(ui, actions, &state, &mut workflow);
-                        });
-                    }
+                    look::card(ui, |ui| {
+                        if workflow.sculpted {
+                            ui.add_enabled_ui(!self.cdmw_morph_comparison_active(), |ui| {
+                                self.draw_cdmw_authored_morph(ui, actions, &state);
+                            });
+                        } else {
+                            ui.add_enabled_ui(!pending, |ui| {
+                                self.draw_cdmw_procedural_slider(ui, actions, &state, &mut workflow);
+                            });
+                        }
+                    });
                 } else {
                     ui.horizontal_wrapped(|ui| {
                         for (tab, label) in [
@@ -228,14 +229,15 @@ impl LabApplication {
                             (ShapeTab::Sides, "Sides"),
                             (ShapeTab::Sliders, "Sliders"),
                         ] {
-                            ui.selectable_value(
+                            look::choice(
+                            ui,
                                 &mut workflow.shape,
                                 tab,
                                 crate::localization::tr(label),
                             );
                         }
                     });
-                    ui.separator();
+                    look::card(ui, |ui| {
                     if workflow.shape == ShapeTab::Sliders
                         && ui.button(crate::localization::tr("+ Create")).clicked()
                     {
@@ -258,6 +260,7 @@ impl LabApplication {
                             }
                         }
                     });
+                    });
                 }
             }
             MorphTab::Saved => {
@@ -267,25 +270,27 @@ impl LabApplication {
                         (SavedTab::Presets, "Presets"),
                         (SavedTab::FittingSetups, "Fitting setups"),
                     ] {
-                        ui.selectable_value(
+                        look::choice(
+                            ui,
                             &mut workflow.saved,
                             tab,
                             crate::localization::tr(label),
                         );
                     }
                 });
-                ui.separator();
+                look::card(ui, |ui| {
                 ui.add_enabled_ui(!pending, |ui| match workflow.saved {
                     SavedTab::Profiles => self.draw_cdmw_saved_profiles(ui, actions, &state),
                     SavedTab::Presets => self.draw_cdmw_saved_presets(ui, actions, &state),
                     SavedTab::FittingSetups => {
                         ui.label(crate::localization::tr("Setup name"));
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.cdmw_morph_preset_name)
+                            crate::look::text_field(&mut self.cdmw_morph_preset_name)
                                 .desired_width(ui.available_width()),
                         );
                         self.draw_cdmw_refit_recipe(ui, actions, &state);
                     }
+                });
                 });
             }
         }
@@ -313,8 +318,9 @@ impl LabApplication {
         let enabled = authoring && available && !self.cdmw_show_busy_controls();
         let previous_height = self.cdmw_morph_footer_height(ui);
         let footer = ui.push_id("cdmw-morph-footer", |ui| {
-            ui.separator();
-            ui.add_enabled_ui(enabled, |ui| {
+            // As wide as the cards above it, which leave room for the scroll bar.
+            ui.set_max_width(ui.available_width() - 6.0);
+            ui.add_enabled_ui(enabled, |ui| look::card(ui, |ui| {
                 self.draw_cdmw_correction_comparison(ui, actions, &state);
                 ui.add_enabled_ui(!self.cdmw_morph_comparison_active(), |ui| {
                     if state_str(&state, "shape_restore_source").is_some_and(|name| !name.is_empty()) {
@@ -372,7 +378,7 @@ impl LabApplication {
                         }
                     }
                 });
-            });
+            }));
         });
         let height = footer.response.rect.height() + ui.spacing().item_spacing.y;
         ui.data_mut(|data| data.insert_temp(ui.id().with("morph-footer-height"), height));
@@ -390,7 +396,7 @@ impl LabApplication {
         let profile_id = state_str(state, "profile_id").unwrap_or("");
         let profiles = pair_list(state, "available_profiles");
         let profile_label = ui.label(crate::localization::tr("Profile"));
-        ComboBox::from_id_salt("Profile")
+        crate::look::DropDown::new("Profile")
             .width(ui.available_width())
             .truncate()
             .selected_text(
@@ -456,7 +462,7 @@ impl LabApplication {
         let presets = pair_list(state, "available_presets");
         ui.add_enabled_ui(!profile_id.is_empty(), |ui| {
             let preset_label = ui.label(crate::localization::tr("Saved preset"));
-            ComboBox::from_id_salt("Saved preset")
+            crate::look::DropDown::new("Saved preset")
                 .width(ui.available_width())
                 .truncate()
                 .selected_text(
@@ -483,7 +489,7 @@ impl LabApplication {
         ui.label(crate::localization::tr("Preset name"));
         ui.horizontal_wrapped(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.cdmw_morph_preset_name)
+                crate::look::text_field(&mut self.cdmw_morph_preset_name)
                     .desired_width(ui.available_width()),
             );
             if ui
@@ -739,12 +745,12 @@ impl LabApplication {
         }
         ui.label(crate::localization::tr("Profile name"));
         ui.add(
-            egui::TextEdit::singleline(&mut self.cdmw_morph_profile_name)
+            crate::look::text_field(&mut self.cdmw_morph_profile_name)
                 .desired_width(ui.available_width()),
         );
         ui.label(crate::localization::tr("Slider label"));
         ui.add(
-            egui::TextEdit::singleline(&mut self.cdmw_morph_definition_label)
+            crate::look::text_field(&mut self.cdmw_morph_definition_label)
                 .desired_width(ui.available_width()),
         );
         let editing_definition = !self.cdmw_morph_definition_edit_id.is_empty();
@@ -759,7 +765,7 @@ impl LabApplication {
                 );
                 ui.add_enabled(
                     has_mesh_selection,
-                    egui::Checkbox::new(
+                    crate::look::tick(
                         &mut self.cdmw_morph_replace_selection_on_edit,
                         crate::localization::tr("Replace scope with current selection"),
                     ),
@@ -786,7 +792,7 @@ impl LabApplication {
         };
         ui.push_id("morph-definition", |ui| {
             ui.label(crate::localization::tr("Rule"));
-            ComboBox::from_id_salt("morph-rule")
+            crate::look::DropDown::new("morph-rule")
                 .width(ui.available_width())
                 .selected_text(shown(&MORPH_RULES, &self.cdmw_morph_rule))
                 .show_ui(ui, |ui| {
@@ -799,7 +805,7 @@ impl LabApplication {
                     }
                 });
             ui.label(crate::localization::tr("Axis"));
-            ComboBox::from_id_salt("morph-axis")
+            crate::look::DropDown::new("morph-axis")
                 .width(ui.available_width())
                 .selected_text(crate::localization::tr(self.cdmw_morph_axis.to_ascii_uppercase()))
                 .show_ui(ui, |ui| {
@@ -832,7 +838,7 @@ impl LabApplication {
                     );
                 });
                 ui.label(crate::localization::tr("Falloff"));
-                ComboBox::from_id_salt("morph-falloff")
+                crate::look::DropDown::new("morph-falloff")
                     .width(ui.available_width())
                     .selected_text(shown(&MORPH_FALLOFFS, &self.cdmw_morph_falloff))
                     .show_ui(ui, |ui| {
@@ -845,7 +851,7 @@ impl LabApplication {
                         }
                     });
                 ui.label(crate::localization::tr("Mirror"));
-                ComboBox::from_id_salt("morph-mirror")
+                crate::look::DropDown::new("morph-mirror")
                     .width(ui.available_width())
                     .selected_text(shown(&MORPH_MIRRORS, &self.cdmw_morph_mirror_mode))
                     .show_ui(ui, |ui| {

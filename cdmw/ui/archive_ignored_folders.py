@@ -52,7 +52,7 @@ class ArchiveIgnoredFoldersGroup(QGroupBox):
         layout.addLayout(buttons)
         self.status_label = QLabel("Changes apply the next time archives are loaded or refreshed.")
         self.status_label.setWordWrap(True)
-        self.status_label.setToolTip("Ignored files are unavailable to Archive Browser and tools using its catalogue. No files are deleted.")
+        self.status_label.setToolTip("Ignored files are unavailable to Browse Archives and tools using its catalogue. No files are deleted.")
         layout.addWidget(self.status_label)
         self.add_folder_button.clicked.connect(self._browse_folder)
         self.add_path_button.clicked.connect(self._enter_path)
@@ -108,7 +108,7 @@ class ArchiveIgnoredFoldersGroup(QGroupBox):
     def _browse_folder(self):
         root_text = self.get_package_root().strip()
         if not root_text:
-            self.status_label.setText("Set the game folder in Archive Locations first.")
+            self.status_label.setText("Set the game folder in Settings > Paths first.")
             return
         selected = QFileDialog.getExistingDirectory(self, "Select folder to ignore", root_text)
         if not selected:

@@ -67,7 +67,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         picker.resize(1180, 720)
         layout = QVBoxLayout(picker)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Choose the weapon/model that supplies placement values only. The opened target keeps its own model, textures, icon, prefab, and physics. "
             "Pick the visible .pac when possible; CDMW resolves the matching placement evidence before showing the package plan."
@@ -152,7 +152,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         placement_source_splitter.setSizes([720, 420])
         layout.addWidget(placement_source_splitter, 1)
         status = QLabel(
-            "Type at least 2 characters. Search uses the already-built Archive Browser indexes and Item Finder cache; it does not scan every file."
+            "Type at least 2 characters. Search uses the already-built Browse Archives indexes and Item Finder cache; it does not scan every file."
         )
         status.setObjectName("HintLabel")
         status.setWordWrap(True)
@@ -166,8 +166,9 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         cancel_button = QPushButton("Cancel")
         compare_button = QPushButton("Compare Placement")
         compare_button.setEnabled(False)
-        button_row.addWidget(cancel_button)
+        compare_button.setProperty("primaryAction", True)
         button_row.addWidget(compare_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         allowed_extensions = {
             ".pac",
@@ -524,7 +525,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             if scanned_keys:
                 search_note = f"Checked cached basename keys only ({scanned_keys:,}); no file payload scan."
             else:
-                search_note = "Used exact basename, Item Finder, loose-folder, and current Archive Browser caches; no full file scan."
+                search_note = "Used exact basename, Item Finder, loose-folder, and current Browse Archives caches; no full file scan."
             _render_index_search_results(collected, search_note=search_note)
 
         def _advance_index_search_phase(state: Dict[str, object]) -> None:
@@ -615,7 +616,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
                     search_state["filtered_index"] = index + 1
                     search_state["work_done"] = int(search_state.get("work_done", 0) or 0) + 1
                     if _candidate_matches(entry, terms):
-                        _add_candidate(collected, entry, source="Current Archive Browser results", note="matched existing filtered list")
+                        _add_candidate(collected, entry, source="Current Browse Archives results", note="matched existing filtered list")
                 elif phase == "basename_contains":
                     iterator = search_state.get("basename_iterator")
                     if iterator is None:
@@ -738,7 +739,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             finder.resize(1180, 740)
             finder_layout = QVBoxLayout(finder)
             finder_layout.setContentsMargins(12, 12, 12, 12)
-            finder_layout.setSpacing(8)
+            finder_layout.setSpacing(6)
             finder_intro = QLabel(
                 "Search or browse Item Finder visually, then choose the resolved .pac/.prefab/.hkx/socket file to use as the placement source. "
                 "The target opened in Placement Swap is the asset that will be packaged with this source placement."
@@ -747,7 +748,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             finder_intro.setWordWrap(True)
             finder_layout.addWidget(finder_intro)
             finder_controls = QHBoxLayout()
-            finder_controls.setSpacing(8)
+            finder_controls.setSpacing(6)
             finder_category = QComboBox()
             finder_category.addItem("All categories", "")
             for category in self._archive_asset_catalog_categories():
@@ -768,7 +769,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             item_grid.setSelectionMode(QAbstractItemView.SingleSelection)
             item_grid.setIconSize(QSize(78, 78))
             item_grid.setGridSize(QSize(166, 136))
-            item_grid.setSpacing(8)
+            item_grid.setSpacing(6)
             item_grid.setWordWrap(True)
             item_grid.setWrapping(True)
             item_grid.setUniformItemSizes(True)
@@ -778,7 +779,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             detail_panel = QWidget()
             detail_layout = QVBoxLayout(detail_panel)
             detail_layout.setContentsMargins(8, 0, 0, 0)
-            detail_layout.setSpacing(8)
+            detail_layout.setSpacing(6)
             item_detail = QLabel("Select an item to see resolved placement-source candidates.")
             item_detail.setObjectName("HintLabel")
             item_detail.setWordWrap(True)

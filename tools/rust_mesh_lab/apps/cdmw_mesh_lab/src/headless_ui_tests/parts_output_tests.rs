@@ -39,7 +39,8 @@ fn parts_layout_keeps_names_clear_and_view_include_independent() -> TestResult {
         let first = ui.reveal(&title)?;
         let second = ui.reveal("1: Part B")?;
         assert!(view.right() < include.left());
-        assert!((view.center().y - first.center().y).abs() < 3.0);
+        // The name's own height varies with its letters and the font, the row's middle does not.
+        assert!(first.y_range().contains(view.center().y));
         assert!(
             second.top() - first.top() <= if font > 11.0 { 48.0 } else { 32.0 },
             "rows are no longer compact at {font}: {first:?}, {second:?}"
@@ -437,7 +438,8 @@ fn parts_panel_uses_available_height_and_keeps_scroll_and_selection_across_tabs(
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text)
-                    if text.galley.job.text.contains(": Component ")
+                    // A long name is cut in its middle: "0: Co…onent 00".
+                    if text.galley.job.text.contains("onent ")
                         && clipped.clip_rect.contains_rect(text.visual_bounding_rect())
                         && text.visual_bounding_rect().bottom() <= ui.size.y =>
                 {

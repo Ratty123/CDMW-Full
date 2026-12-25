@@ -24,13 +24,13 @@ class ModManagementPages(QTabWidget):
             )
         # The whole-loadout pages (plan #6) are shown whether or not the folder tools are.
         if conflicts is not None:
-            index = self.addTab(conflicts, self.tr('Conflict Inspector'))
-            self.setTabToolTip(index, self.tr('Which mod wins each file DMM serves, what is shadowed or merged, and '
-                                              'a dry-run of a project before it is sent.'))
+            index = self.addTab(conflicts, self.tr('Conflicts'))
+            self.setTabToolTip(index, self.tr('Mods that change the same file: which one wins, what DMM merges, and how '
+                                              'a project would fit in before it is sent (Conflict Inspector).'))
         if health is not None:
-            index = self.addTab(health, self.tr('Patch Health'))
-            self.setTabToolTip(index, self.tr('How each project and DMM mod stands against the installed game build, '
-                                              'and a review-first rebase for the ones CDMW wrote.'))
+            index = self.addTab(health, self.tr('After a game update'))
+            self.setTabToolTip(index, self.tr('Which projects and DMM mods still fit the installed game version, and an '
+                                              'update you review first for the ones CDMW made (Patch Health).'))
         self.task = QTabWidget()
         self.task.setDocumentMode(True)
         self.task.setObjectName('mod_management_package_task')

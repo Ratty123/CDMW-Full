@@ -126,7 +126,8 @@ def test_apply_restore_history_finish_draft_reopen_without_archive_and_build_mod
         stack.callback(recovered.cancel)
         assert recovered.physics_profile_context is None
         assert output(recovered).companion_files == two_variants.companion_files
-        tab = SimpleNamespace(standalone_rust_authoring_session=recovered, standalone_rust_closing=False)
+        tab = SimpleNamespace(standalone_rust_authoring_session=recovered, standalone_rust_closing=False,
+                              window=lambda: None)
         group = next(row for row in profile_state(recovered)['groups'] if row['variant'] == '0')
         # No current target, archive index, or source files are needed after recovery.
         for entry in case.entries:

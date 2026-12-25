@@ -134,7 +134,7 @@ class AuditionPanel(QWidget):
         self.volume_slider.setValue(85)
         self.volume_slider.setMaximumWidth(90)
         self.volume_slider.setToolTip("Playback volume")
-        self.status_label = QLabel("Nothing decoded yet.")
+        self.status_label = QLabel("")
         self.status_label.setObjectName("HintLabel")
         self.status_label.setWordWrap(True)
         row.addWidget(self.play_button)
@@ -144,6 +144,7 @@ class AuditionPanel(QWidget):
         row.addWidget(self.volume_slider)
         row.addWidget(self.status_label, 1)
         layout.addLayout(row)
+        self._row = row
         self.wav_path = ""
         self._duration_seconds = 0.0
         self.player = None
@@ -160,6 +161,12 @@ class AuditionPanel(QWidget):
         self.play_button.clicked.connect(self.play_requested.emit)
         self.pause_button.clicked.connect(self.toggle_pause)
         self.stop_button.clicked.connect(self.stop)
+
+    def add_tools(self, *widgets: QWidget) -> None:
+        """What else can be done with the chosen sound, at the right end of the row."""
+
+        for widget in widgets:
+            self._row.addWidget(widget)
 
     def _on_position_changed(self, ms: int) -> None:
         seconds = max(0.0, ms / 1000.0)

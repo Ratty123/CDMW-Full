@@ -32,6 +32,8 @@ class ScenePanelBinding(QObject):
         self.host = host
         self.panel = panel
         self.package_path: Path | None = None
+        #: The parts the host was last told to leave out, by their place in the package it had then.
+        self._sent: list[int] = []
         applied = getattr(getattr(host, "controller", None), "package_applied", None)
         if applied is not None:
             applied.connect(self._package_applied)
@@ -61,8 +63,9 @@ class ScenePanelBinding(QObject):
         manifest = read_part_manifest(self.package_path) or {}
         batches = manifest.get("batches") if isinstance(manifest, dict) else None
         self.panel.set_parts(list(batches) if isinstance(batches, list) else [])
+        # The host keeps the places it was told to hide. In another package they are other parts.
         hidden = self.panel.hidden_indices
-        if hidden:  # ticks kept for the same files across a reload
+        if hidden or self._sent:
             self._send_hidden(hidden)
         self._follow_host()
 
@@ -72,7 +75,8 @@ class ScenePanelBinding(QObject):
     def _send_hidden(self, hidden: object) -> None:
         send = getattr(self.host, "set_hidden_source_submeshes", None)
         if callable(send):
-            send(sorted(int(index) for index in hidden))
+            self._sent = sorted(int(index) for index in hidden)
+            send(list(self._sent))
 
 
 def attach_scene_panel(host: QWidget, anchor: QWidget | None = None) -> ScenePanelBinding | None:

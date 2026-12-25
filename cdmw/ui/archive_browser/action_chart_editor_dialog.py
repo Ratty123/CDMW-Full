@@ -72,6 +72,8 @@ from cdmw.services.action_chart_edit_service import (
     unknown_resources,
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import set_tone
 from cdmw.workers.utility_workers import UtilityTaskOutcome, UtilityWorker
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -97,6 +99,14 @@ class ActionChartEditorResult:
 
 def _number(value: float) -> str:
     return f"{value:.6g}"
+
+
+def _fit_columns(table: QTableWidget, columns: Sequence[int]) -> None:
+    """Give short columns the room their numbers and headings need: "1.33" read "1…3" in a fixed width."""
+
+    header = table.horizontalHeader()
+    for column in columns:
+        table.setColumnWidth(column, max(header.sectionSizeHint(column), table.sizeHintForColumn(column)))
 
 
 def _file_name(path: str) -> str:
@@ -257,23 +267,21 @@ class ActionChartEditorDialog(QDialog):
         self.setWindowTitle(title or "Action Chart Editor")
         self._fit_to_screen()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(6)
         top = QHBoxLayout()
-        top.setSpacing(10)
+        top.setSpacing(6)
         heading_box = QWidget()
         heading = QVBoxLayout(heading_box)
         heading.setContentsMargins(0, 0, 0, 0)
-        heading.setSpacing(1)
+        heading.setSpacing(0)
         self.title_label = QLabel(_file_name(self._path))
         self.title_label.setObjectName("actionChartTitleLabel")
         self.title_label.setToolTip(self._path)
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.title_label, delta=2, bold=True)
+        self.title_label.setProperty("pageTitle", True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.title_label)
-        self.header_label = QLabel()
+        self.header_label = ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)
         self.header_label.setObjectName("HintLabel")
         self.header_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -400,7 +408,7 @@ class ActionChartEditorDialog(QDialog):
         resources = QGroupBox("Clip, blend space and body mask")
         grid = QGridLayout(resources)
         grid.setContentsMargins(8, 6, 8, 6)
-        grid.setHorizontalSpacing(8)
+        grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(4)
         grid.addWidget(QLabel("Clip:"), 0, 0)
         self.clip_edit = QLineEdit()
@@ -441,8 +449,8 @@ class ActionChartEditorDialog(QDialog):
         self.clip_length_button.setToolTip("Read the clip in the Clip field and set this animation's Clip end to its length.")
         self.clip_length_button.clicked.connect(self._use_clip_length)
         self.clip_length_button.setVisible(self._clip_info is not None)
-        self.show_clip_button = QPushButton("Show in Archive Browser")
-        self.show_clip_button.setToolTip("Find the clip in the Archive Browser so you can preview it.")
+        self.show_clip_button = QPushButton("Show in Browse Archives")
+        self.show_clip_button.setToolTip("Find the clip in Browse Archives so you can preview it.")
         self.show_clip_button.clicked.connect(self._show_clip)
         self.show_clip_button.setVisible(self._show_in_browser is not None)
         self.set_resources_button = QPushButton("Set for This Animation")
@@ -770,13 +778,14 @@ class ActionChartEditorDialog(QDialog):
                 index_item,
                 _path_item(chart.clip_name(animation)),
                 _path_item(chart.blend_name(animation)),
-                QTableWidgetItem(_number(animation.start_time)),
-                QTableWidgetItem(_number(animation.end_time)),
+                QTableWidgetItem(_number(round(animation.start_time, 3))),
+                QTableWidgetItem(_number(round(animation.end_time, 3))),
                 QTableWidgetItem(str(len(animation.events))),
                 mask_item,
             )
             for column, item in enumerate(cells):
                 self.animation_table.setItem(position, column, item)
+        _fit_columns(self.animation_table, (0, 3, 4, 5))
         with QSignalBlocker(self.animation_table):
             self._filter_animations(self.animation_filter_edit.text())
         self._animation_selected()
@@ -904,6 +913,7 @@ class ActionChartEditorDialog(QDialog):
                 self.value_table.setItem(position, 0, label)
                 self.value_table.setItem(position, 1, current)
                 self.value_table.setItem(position, 2, new)
+            _fit_columns(self.value_table, (1,))
         finally:
             self._filling = False
 
@@ -930,6 +940,7 @@ class ActionChartEditorDialog(QDialog):
                     item.setFont(bold)
             for column, item in enumerate(cells):
                 self.event_table.setItem(position, column, item)
+        _fit_columns(self.event_table, (0, 2, 3))
         if self._event_rows:
             self.event_table.selectRow(0)
         self._event_selected()
@@ -1023,6 +1034,7 @@ class ActionChartEditorDialog(QDialog):
                 self.string_table.setItem(position, column, item)
             if row.value == selected:
                 self.string_table.selectRow(position)
+        _fit_columns(self.string_table, (0, 2))
         catalog = self._catalogs.get(table)
         self._string_model.setStringList(list(catalog.suggestions) if catalog else [])
         self._filter_strings(self.string_filter_edit.text())
@@ -1398,27 +1410,25 @@ class ActionChartEditorDialog(QDialog):
         try:
             if not text:
                 self._pending_values.pop(key, None)
-                return
-            try:
-                value = float(text)
-                if not math.isfinite(value):
-                    raise ValueError
-            except ValueError:
-                pending = self._pending_values.get(key)
-                item.setText("" if pending is None else _number(pending))
-                self._set_status(f"{text} is not a number.", error=True)
-                return
-            row = self._rows.get(key)
-            if row is not None and value == row.value:
-                self._pending_values.pop(key, None)
-                item.setText("")
             else:
-                self._pending_values[key] = value
+                try:
+                    value = float(text)
+                    if not math.isfinite(value):
+                        raise ValueError
+                except ValueError:
+                    pending = self._pending_values.get(key)
+                    item.setText("" if pending is None else _number(pending))
+                    self._set_status(f"{text} is not a number.", error=True)
+                    return
+                row = self._rows.get(key)
+                if row is not None and value == row.value:
+                    self._pending_values.pop(key, None)
+                    item.setText("")
+                else:
+                    self._pending_values[key] = value
         finally:
             self._filling = False
-            self._fill_pending()
-            self._sync_buttons()
-            self._sync_review_panel()
+        self._pending_changed()  # says how many edits wait, and replaces a refusal of an earlier value
 
     def _sync_buttons(self) -> None:
         busy = self._thread is not None
@@ -1437,7 +1447,7 @@ class ActionChartEditorDialog(QDialog):
             self.export_button.setToolTip("Write the edited chart as a DMM mod.")
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
-        self.status_label.setStyleSheet("color: #d9534f;" if error else "")
+        set_tone(self.status_label, "error" if error else "")
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
 

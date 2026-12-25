@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QHeaderView, QL
 
 from cdmw import constants
 from cdmw.services.settings_service import resolve_settings_file_path
+from cdmw.ui.next_step import highlight_next_step
 from cdmw.ui.widgets import EmptyStateTreeWidget, request_settings_sync
 
 PACKAGES_SETTING = "mod_management/dmm_packages"
@@ -37,9 +38,9 @@ class DmmPackagesPage(QWidget):
         self._applying = False  # The tab's cancel logic reads this; a send never applies anything.
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         toolbar = QHBoxLayout()
-        toolbar.setSpacing(8)
+        toolbar.setSpacing(6)
         self.add_items = QPushButton(self.tr("Add item packages…"))
         self.add_items.setObjectName("mod_management_add_items")
         self.add_items.setToolTip(self.tr("Add .cdmw item packages made with Create New Item."))
@@ -47,8 +48,6 @@ class DmmPackagesPage(QWidget):
         toolbar.addWidget(self.add_items)
         self.send_dmm_button = QPushButton(self.tr("Send to DMM…"))
         self.send_dmm_button.setObjectName("mod_management_send_dmm")
-        self.send_dmm_button.setProperty("newItemPrimary", True)
-        self.send_dmm_button.setProperty("primaryAction", True)
         self.send_dmm_button.setToolTip(self.tr("Write the selected item packages, or all of them when none is selected, "
                                                 "as one DMM mod named CDMW items. Sending again replaces it."))
         self.send_dmm_button.clicked.connect(self._send_to_dmm)
@@ -80,10 +79,10 @@ class DmmPackagesPage(QWidget):
         self.selection.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.selection.customContextMenuRequested.connect(self._context_menu)
         self.selection.itemSelectionChanged.connect(self._buttons)
-        list_card_layout.addWidget(self.selection)
+        list_card_layout.addWidget(self.selection, 1)
         layout.addWidget(list_card, 1)
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(6)
         self.details_button = QPushButton(self.tr("Details…"))
         self.details_button.setObjectName("mod_management_mod_details")
         self.details_button.clicked.connect(self._details)
@@ -181,6 +180,11 @@ class DmmPackagesPage(QWidget):
         self.details_button.setEnabled(ready and len(selected) == 1)
         self.remove_selected.setEnabled(bool(selected) and not self._working)
         total = self.selection.topLevelItemCount()
+        # Nothing to send yet: adding a package is the next step.
+        highlight_next_step((self.add_items, self.send_dmm_button), self.send_dmm_button if total else self.add_items)
+        self.send_dmm_button.setVisible(bool(total))
+        self.details_button.setVisible(bool(total))
+        self.remove_selected.setVisible(bool(total))
         self.count.setText(self.tr("{value_0} selected · {value_1} packages").format(value_0=len(selected), value_1=total)
                            if selected else self.tr("{value_0} packages").format(value_0=total))
 

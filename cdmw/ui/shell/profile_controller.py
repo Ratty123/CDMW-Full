@@ -443,8 +443,8 @@ class ProfileControllerMixin:
                 return
 
             target = Path(selected).expanduser()
-            if not target.suffix:
-                target = target.with_suffix(".cdmwprofile.json")
+            if target.suffix.lower() != ".json":  # a name such as "My Setup 1.0" keeps its last part
+                target = target.with_name(target.name + ".cdmwprofile.json")
 
             payload = self._collect_profile_payload()
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -469,7 +469,7 @@ class ProfileControllerMixin:
             answer = QMessageBox.question(
                 self,
                 "Import Profile",
-                "Importing a profile will replace current workflow paths, package settings, appearance, startup, preview, window/layout, Texture Replacer, and Texture Editor preferences. Continue?",
+                "Importing a profile will replace current workflow paths, package settings, appearance, startup, preview, window/layout, Textures > Replace, and Textures preferences. Continue?",
             )
             if answer != QMessageBox.Yes:
                 return
@@ -581,8 +581,8 @@ class ProfileControllerMixin:
                 return
 
             target = Path(selected).expanduser()
-            if not target.suffix:
-                target = target.with_suffix(".zip")
+            if target.suffix.lower() != ".zip":
+                target = target.with_name(target.name + ".zip")
             request_id = int(getattr(self, "_diagnostic_bundle_request_id", 0) or 0) + 1
             self._diagnostic_bundle_request_id = request_id
             request = self._diagnostic_bundle_request(target)

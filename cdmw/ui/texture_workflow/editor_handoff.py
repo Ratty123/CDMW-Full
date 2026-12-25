@@ -40,7 +40,7 @@ class TextureWorkflowEditorHandoffMixin:
             ("original_dds", "Original DDS sources", self.original_dds_edit.text().strip()),
             ("dds_input_png", "DDS input PNG staging", self.dds_staging_root_edit.text().strip()),
             ("upscaled_png", "Upscaled PNG staging", self.png_root_edit.text().strip()),
-            ("texture_editor_png", "Texture Editor PNG staging", self.texture_editor_png_root_edit.text().strip()),
+            ("texture_editor_png", "Textures PNG staging", self.texture_editor_png_root_edit.text().strip()),
         ):
             targets.append((key, label, Path(text).expanduser() if text else None))
         return targets
@@ -48,18 +48,18 @@ class TextureWorkflowEditorHandoffMixin:
     def _handle_texture_editor_send_to_item_icons(self, png_path_text: str, binding: object) -> None:
         source_path = Path(png_path_text).expanduser()
         if not source_path.exists():
-            self.shell.set_status_message(f"Texture Editor export not found: {source_path}", error=True)
+            self.shell.set_status_message(f"Textures export not found: {source_path}", error=True)
             return
         del binding
         try:
             imported_path = self.shell.item_icons_tab.add_imported_source(source_path)
         except Exception as exc:
-            self.shell.set_status_message(f"Texture Editor export could not be added to Icon Creator: {exc}", error=True)
+            self.shell.set_status_message(f"Textures export could not be added to Item Icons: {exc}", error=True)
             return
         self.shell._activate_tool_widget(self.shell.item_icons_tab)
         if imported_path is not None:
             self.shell.item_icons_tab.select_source_path(imported_path)
-            self.shell.set_status_message(f"Texture Editor export added to Icon Creator: {Path(imported_path).name}")
+            self.shell.set_status_message(f"Textures export added to Item Icons: {Path(imported_path).name}")
 
     def _handle_model_library_item_icon_generated(self, png_path_text: str, model_payload: object) -> None:
         source_path = Path(png_path_text).expanduser()
@@ -69,25 +69,25 @@ class TextureWorkflowEditorHandoffMixin:
         try:
             imported_path = self.shell.item_icons_tab.add_imported_source(source_path)
         except Exception as exc:
-            self.shell.set_status_message(f"Generated model icon could not be added to Icon Creator: {exc}", error=True)
+            self.shell.set_status_message(f"Generated model icon could not be added to Item Icons: {exc}", error=True)
             return
         self.shell._activate_tool_widget(self.shell.item_icons_tab)
         if imported_path is not None:
             self.shell.item_icons_tab.select_source_path(imported_path)
         metadata = model_payload if isinstance(model_payload, Mapping) else {}
         model_name = str(metadata.get("name", "") or source_path.stem).strip()
-        self.shell.set_status_message(f"Generated model preview icon added to Icon Creator: {model_name}.")
+        self.shell.set_status_message(f"Generated model preview icon added to Item Icons: {model_name}.")
 
     def _choose_item_icon_library_source(self, parent: Optional[QWidget] = None) -> Optional[Path]:
         tab = getattr(self.shell, "item_icons_tab", None)
         if tab is None:
-            self.shell.set_status_message("Icon Creator library is unavailable.", error=True)
+            self.shell.set_status_message("Item Icons library is unavailable.", error=True)
             return None
         try:
             return tab.choose_source_dialog(parent)
         except Exception as exc:
-            QMessageBox.warning(parent or self, "Icon Creator", str(exc))
-            self.shell.set_status_message(f"Icon Creator library picker failed: {exc}", error=True)
+            QMessageBox.warning(parent or self, "Item Icons", str(exc))
+            self.shell.set_status_message(f"Item Icons library picker failed: {exc}", error=True)
             return None
 
     def _show_compare_from_texture_editor(self, relative_path_text: str, binding: object) -> None:

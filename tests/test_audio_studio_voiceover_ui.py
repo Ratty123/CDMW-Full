@@ -1,4 +1,4 @@
-"""Voiceover & Script and Batch Replace headless: catalog, stale filters, deep links, batch check and write."""
+"""Voice Lines and the replacements headless: catalog, stale filters, deep links, check and export."""
 
 from __future__ import annotations
 
@@ -65,6 +65,7 @@ def studio(app, monkeypatch, tmp_path):
     )
     workspace = AudioStudioWorkspace(host)
     workspace.calls = calls
+    workspace.voiceover_page.set_languages("", "eng")
     workspace.resize(1200, 800)
     workspace.show()
     assert _pump(app, lambda: workspace.names is not None)
@@ -98,7 +99,7 @@ def test_filters_by_language_source_and_text_and_the_last_request_wins(app, stud
     page.language_combo.setCurrentIndex(page.language_combo.findData("korean"))
     page.refilter()
     assert _pump(app, lambda: _rows(page) == ["unique_kliff_questdialog_main_0001_00010"]
-                 and page.table.item(0, 2).text() == "korean")
+                 and page.table.item(0, 2).text() == "Korean")
     assert "korean" not in page.advisory_label.text()  # DMM is set to Korean: no advisory
     page.language_combo.setCurrentIndex(page.language_combo.findData("english(us)"))
     page._refresh_advisory()
@@ -126,17 +127,18 @@ def test_edit_subtitle_opens_edit_translations_on_the_key(app, studio) -> None:
     assert studio.calls["translation"] == [("eng", "questdialog_main_0001_00010")]
 
 
-def test_add_to_batch_then_check_refuses_named_wav_without_wwise(app, studio, tmp_path) -> None:
+def test_the_check_refuses_a_named_wav_without_wwise(app, studio, tmp_path) -> None:
     page = studio.voiceover_page
     page.table.selectRow(_rows(page).index("unique_kliff_questdialog_main_0001_00010"))
-    page.add_selected_to_batch()
-    batch = studio.batch_page.replacer
-    assert studio.tabs.currentWidget() is studio.batch_page
+    batch = studio.replacements
+    batch.add_targets([line.path for line in page.selected_lines()])
     assert batch.targets == [NAMED]
+    assert "still need a file" in batch.status_label.text()
     folder = tmp_path / "replacements"
     folder.mkdir()
     _write_wav(folder / "unique_kliff_questdialog_main_0001_00010.wav", [1] * 4800)
     assert batch.match_folder(folder) == 1
+    assert "Wwise as the voice encoder" in batch.status_label.text()
     batch.check()
     assert _pump(app, lambda: batch.plan is not None)
     assert batch.plan.refused and "Wwise 2023.1" in batch.plan.refused[0].refusal
@@ -146,7 +148,7 @@ def test_add_to_batch_then_check_refuses_named_wav_without_wwise(app, studio, tm
 
 
 def test_a_wem_replacement_checks_clean_and_hands_the_build_to_the_writer(app, studio, tmp_path) -> None:
-    batch = studio.batch_page.replacer
+    batch = studio.replacements
     batch.add_targets([NAMED])
     mine = tmp_path / "mine.wem"
     mine.write_bytes(vorbis(4, 16, samples=48000))
@@ -167,7 +169,7 @@ def test_a_wem_replacement_checks_clean_and_hands_the_build_to_the_writer(app, s
 
 
 def test_wwise_console_path_is_saved_and_explained(app, studio, tmp_path) -> None:
-    batch = studio.batch_page.replacer
+    batch = studio.replacements
     console = tmp_path / "Wwise2023.1.9" / "WwiseConsole.exe"
     console.parent.mkdir()
     console.write_bytes(b"MZ")
@@ -193,7 +195,7 @@ def test_export_runs_on_its_lane_and_publishes_a_finished_folder(app, studio, tm
                         lambda *_args, **_kw: str(tmp_path))
     page.table.selectRow(0)
     page.export_selected()
-    assert _pump(app, lambda: "Exported" in page.status_label.text())
+    assert _pump(app, lambda: "Saved" in page.status_label.text())
     assert (tmp_path / "voice_export").is_dir()
     assert any(path.suffix == ".csv" for path in (tmp_path / "voice_export").iterdir())
 
@@ -209,5 +211,64 @@ def test_exporting_every_match_asks_first(app, studio, monkeypatch) -> None:
     monkeypatch.setattr("cdmw.ui.audio_studio.voiceover_page.QFileDialog.getExistingDirectory",
                         lambda *_args, **_kw: pytest.fail("no folder is asked for after No"))
     page.export_selected()
-    assert asked and "Export all 3 voice lines" in asked[0]
+    assert asked and "Save all 3 voice lines" in asked[0]
     assert not studio.runner.is_busy("vo_export")
+
+
+def test_the_list_starts_in_the_users_language(app, studio) -> None:
+    page = studio.voiceover_page
+    assert page.preferred_voice_language() == "korean"  # DMM's language comes first
+    studio.host.dmm_selected_language = lambda: ""
+    studio.host.ui_language = lambda: "de"
+    assert page.preferred_voice_language() == "german"
+    page.set_languages("german")
+    assert (page.language_combo.currentText(), page.subtitle_combo.currentText()) == ("German", "German")
+    studio.host.ui_language = lambda: "tr"  # no Turkish voices
+    assert page.preferred_voice_language() == "english(us)"
+
+
+def test_replace_on_a_line_asks_for_its_file_and_waits_for_the_export(app, studio, tmp_path, monkeypatch) -> None:
+    page, tray = studio.voiceover_page, studio.replacements
+    mine = tmp_path / "mine.wem"
+    mine.write_bytes(vorbis(4, 16, samples=96000))
+    asked = []
+    monkeypatch.setattr("cdmw.ui.audio_studio.replacements.QFileDialog.getOpenFileName",
+                        lambda _parent, title, *_args: asked.append(title) or (str(mine), ""))
+    row = _rows(page).index("unique_kliff_questdialog_main_0001_00010")
+    page.replace_buttons.pressed.emit(row)
+    assert asked == ["Replace unique_kliff_questdialog_main_0001_00010"]
+    assert tray.targets == [NAMED] and tray.table.item(0, 0).text() == "unique_kliff: We ride at dawn."
+    # Export checks the list by itself, and writes at once when nothing needs a look.
+    tray.write_button.click()
+    assert _pump(app, lambda: studio.calls["writes"])
+    # Several lines open the list instead, to match them with a folder.
+    page.table.selectAll()
+    page.replace_button.click()
+    assert len(tray.targets) == 3 and tray.details.isVisible()
+    assert not tray.write_button.isEnabled()
+
+
+def test_a_sound_stored_only_in_a_bank_is_replaced_in_that_bank(monkeypatch, tmp_path) -> None:
+    from cdmw.core.archive_wwise_bank import read_bank_embedded_bytes, read_embedded_media
+    from cdmw.domain.audio.audio_batch_plan import bank_sound_target, plan_batch, split_bank_sound
+    from cdmw.services.voiceover_service import build_batch_replacements, measure_batch
+    from tests.test_archive_wwise_hirc import bank as make_bank, sound, wem
+
+    path, source_id = "sound/windows/1234.bnk", 7000
+    original, replacement = wem(b"\x10" * 400, channels=1, rate=48000), wem(b"\x20" * 200, channels=1, rate=48000)
+    data = make_bank([sound(101, source_id, len(original))], media=[(source_id, original)])
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data",
+                        lambda entry, **_kw: (entry.data, False, ""))
+    bank = _VoiceEntry(path, data)
+    lookup = {path.casefold(): (bank,)}.get
+    target = bank_sound_target(path, source_id)
+    assert split_bank_sound(target) == (path.casefold(), source_id)
+    mine = tmp_path / "mine.wem"
+    mine.write_bytes(replacement)
+    plan = plan_batch(measure_batch([(target, str(mine))], lambda name: lookup(name) or ()), wwise_available=False)
+    assert not plan.refused
+    output = build_batch_replacements(plan, lambda name: lookup(name) or (), [bank], work_root=tmp_path / "work")
+    ((written, new_bank),) = output.files  # the bank only: there is no loose .wem to write
+    assert written == path.casefold()
+    embedded = next(item for item in read_embedded_media(new_bank) if item.source_id == source_id)
+    assert read_bank_embedded_bytes(new_bank, embedded).startswith(replacement)

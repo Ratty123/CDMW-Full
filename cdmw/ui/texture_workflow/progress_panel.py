@@ -13,7 +13,7 @@ class TextureWorkflowProgressPanelMixin:
         self.progress_group = QGroupBox("Progress")
         progress_layout = QGridLayout(self.progress_group)
         progress_layout.setHorizontalSpacing(12)
-        progress_layout.setVerticalSpacing(8)
+        progress_layout.setVerticalSpacing(6)
         progress_layout.setColumnMinimumWidth(0, 150)
         progress_layout.setColumnStretch(1, 1)
 

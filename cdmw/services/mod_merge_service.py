@@ -244,10 +244,13 @@ def prepare_mod_merge(
                 roots_for_path = set()
                 for name, data, _flags, hashes, _manifest in participants:
                     digest = hashes.get(path)
-                    if digest is None and structured and candidates.get(path):
-                        raise ValueError(f"{name}: no recorded baseline for {path}. Re-export this item with CDMW.")
+                    # A table that only one mod changes is taken over whole, like any other file. Only
+                    # changes of several mods have to be told apart from what the game had.
+                    if digest is None and structured and len(participants) > 1 and candidates.get(path):
+                        raise ValueError(f"{name} does not say which version of {path} it was made from. Export it again with this CDMW.")
                     if digest is not None and digest not in versions:
-                        raise ValueError(f"{name}: the recorded baseline for {path} is unavailable. Use the matching game version and include any required base mod.")
+                        raise ValueError(f"{name} was made from another version of {path} than the game has now. Build it again for "
+                                         "this game version, or select the mod it was added to as well.")
                     before = versions[digest] if digest is not None else None
                     bases.setdefault(name, {})[path] = before
                     parents[_digest(data[path])].add(digest)

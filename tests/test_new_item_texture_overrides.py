@@ -128,6 +128,7 @@ def test_the_strip_lists_parts_and_offers_replace_and_reset(app, store):
     from cdmw.ui.new_item.appearance_studio import AppearanceStudioCard
 
     card = AppearanceStudioCard()
+    card.setChecked(True)  # closed until ticked, and a closed card's controls are off
     try:
         asked, reset = [], []
         card.replace_requested.connect(lambda row, path: asked.append((row.parameter, path)))

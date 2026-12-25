@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Incremental history-list updates for the Texture Editor."""
+"""Incremental history-list updates for Textures."""
 
 from typing import Mapping, Sequence
 

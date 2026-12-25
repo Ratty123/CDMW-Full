@@ -68,7 +68,11 @@ def muted_color(palette) -> str:
 
 
 def step_style(palette) -> str:
-    """Guided-workspace roles derived entirely from the active application palette."""
+    """Guided-workspace roles derived entirely from the active application palette.
+
+    Windows opened from a step inherit this sheet, so it holds only what is special
+    to the workspace; groups, fields and buttons look the way they do everywhere.
+    """
 
     from PySide6.QtGui import QPalette
 
@@ -86,7 +90,7 @@ def step_style(palette) -> str:
     return (STEP_STYLE % {"muted": muted}) + f"""
         QWidget#new_item_steps, QStackedWidget {{ background: {background}; }}
         QGroupBox#new_item_step[guidedPage="true"] {{ border: none; margin-top: 0; padding: 0; }}
-        QGroupBox#new_item_step QGroupBox[titlelessSection="true"] {{ margin-top: 0; padding-top: 0; }}
+        QGroupBox#new_item_step QGroupBox[titlelessSection="true"] {{ border: none; margin-top: 0; padding: 0; }}
         QTabWidget#new_item_perks_effects_tabs::pane {{ border: 1px solid {border}; background: {background}; }}
         QTabWidget#new_item_perks_effects_tabs QTabBar::tab {{ min-height: 30px; padding: 0 20px; border: none; color: {muted}; }}
         QTabWidget#new_item_perks_effects_tabs QTabBar::tab:selected {{ color: {text}; border-bottom: 2px solid {active}; }}
@@ -109,56 +113,34 @@ def step_style(palette) -> str:
         QToolButton#effect_library_toggle:focus {{ border: 2px solid {text}; }}
         QToolButton#effect_library_toggle:disabled {{ color: {disabled}; background: {panel}; border-color: {border}; }}
         QToolButton[effectChip="true"] {{ min-height: 24px; padding: 0 5px; color: {text}; background: {background}; border: 1px solid {border}; border-radius: 4px; }}
-        QGroupBox#new_item_step QLineEdit, QGroupBox#new_item_step QComboBox,
-        QGroupBox#new_item_step QDoubleSpinBox, QGroupBox#new_item_step QPushButton {{ min-height: 30px; }}
         QLabel#new_item_step_counter {{ color: {muted}; }}
-        QGroupBox#new_item_step QGroupBox {{
-            background: {panel}; border: 1px solid {border}; border-radius: 6px;
-            margin-top: 18px; padding: 12px 8px 8px 8px;
-        }}
-        QGroupBox#new_item_step QGroupBox::title {{
-            subcontrol-origin: margin; subcontrol-position: top left;
-            padding: 0 4px; left: 10px; color: {text}; font-weight: 600;
-        }}
-        QGroupBox#new_item_step QGroupBox[titlelessSection="true"] {{
-            border: none; margin-top: 0; padding: 0;
-        }}
-        QGroupBox#new_item_step QSpinBox {{ min-height: 30px; }}
         QFrame#effect_library_panel QComboBox {{ min-height: 22px; padding: 1px 22px 1px 5px; }}
         QWidget#effect_toolbar QPushButton,
         QWidget#effect_toolbar QDoubleSpinBox,
         QWidget#effect_toolbar QSpinBox,
         QWidget#effect_toolbar QComboBox,
-        QWidget#effect_playback_controls QPushButton,
-        QWidget#effect_playback_controls QDoubleSpinBox,
-        QWidget#effect_playback_controls QSpinBox,
-        QWidget#effect_playback_controls QComboBox,
+        QWidget#effect_playback_bar QPushButton,
+        QWidget#effect_playback_bar QDoubleSpinBox,
+        QWidget#effect_playback_bar QSpinBox,
+        QWidget#effect_playback_bar QComboBox,
         QWidget#effect_inspector QPushButton,
         QWidget#effect_inspector QDoubleSpinBox,
         QWidget#effect_inspector QSpinBox,
         QWidget#effect_inspector QComboBox,
         QWidget#effect_inspector QLineEdit {{ min-height: 22px; padding: 2px 5px; }}
         QWidget#effect_toolbar QDoubleSpinBox,
-        QWidget#effect_playback_controls QDoubleSpinBox,
+        QWidget#effect_playback_bar QDoubleSpinBox,
         QWidget#effect_inspector QDoubleSpinBox {{
             color: {text}; background: {panel}; border: 1px solid {border}; border-radius: 4px;
         }}
         QWidget#effect_toolbar QDoubleSpinBox:disabled,
-        QWidget#effect_playback_controls QDoubleSpinBox:disabled,
+        QWidget#effect_playback_bar QDoubleSpinBox:disabled,
         QWidget#effect_inspector QDoubleSpinBox:disabled {{ color: {disabled}; }}
         QWidget#effect_toolbar QComboBox,
-        QWidget#effect_playback_controls QComboBox,
+        QWidget#effect_playback_bar QComboBox,
         QWidget#effect_inspector QComboBox {{ padding-right: 22px; }}
         QTabWidget#effect_recipe_tabs::pane {{ border: none; }}
         QTabWidget#effect_recipe_tabs QTabBar::tab {{ min-height: 24px; padding: 0 10px; }}
-        QPushButton[newItemPrimary="true"] {{
-            min-height: 32px; padding: 0 16px; border-radius: 5px;
-            color: {active_text}; background: {active}; border: 1px solid {active}; font-weight: 600;
-        }}
-        QPushButton[newItemPrimary="true"]:hover {{ color: {text}; background: {hover}; border-color: {active}; }}
-        QPushButton[newItemPrimary="true"]:pressed {{ color: {text}; background: {pressed}; border-color: {active}; }}
-        QPushButton[newItemPrimary="true"]:focus {{ border: 2px solid {text}; }}
-        QPushButton[newItemPrimary="true"]:disabled {{ background: {panel}; color: {disabled}; border-color: {border}; }}
         QToolButton[newItemOutputMode="true"] {{ min-height: 30px; padding: 0 8px; border-radius: 4px; color: {text}; background: {panel}; border: 1px solid {border}; }}
         QToolButton[newItemOutputMode="true"]:hover {{ background: {hover}; border-color: {active}; }}
         QToolButton[newItemOutputMode="true"]:checked {{ color: {active_text}; background: {active}; border-color: {active}; }}
@@ -173,24 +155,6 @@ def step_style(palette) -> str:
         QWidget#effect_action_bar {{ background: {panel}; border-top: 1px solid {border}; }}
         QLabel#effect_section_heading {{ color: {text}; font-weight: 600; padding-top: 4px; }}
         QLabel#effect_library_count, QLabel#effect_staging_state {{ color: {muted}; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QPushButton,
-        QGroupBox#new_item_step[compactModelPanel="true"] QToolButton,
-        QGroupBox#new_item_step[compactModelPanel="true"] QLineEdit,
-        QGroupBox#new_item_step[compactModelPanel="true"] QComboBox,
-        QGroupBox#new_item_step[compactModelPanel="true"] QSpinBox,
-        QGroupBox#new_item_step[compactModelPanel="true"] QDoubleSpinBox {{
-            min-height: 22px; padding: 2px 6px;
-        }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QRadioButton,
-        QGroupBox#new_item_step[compactModelPanel="true"] QCheckBox {{ spacing: 5px; padding: 1px 0; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QDoubleSpinBox {{
-            background: {panel}; border: 1px solid {border}; border-radius: 4px;
-        }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QDoubleSpinBox:focus {{ border-color: {active}; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QToolButton:hover {{ background: {hover}; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QToolButton:pressed {{ background: {pressed}; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QGroupBox {{ margin-top: 8px; padding: 8px 4px 4px 4px; }}
-        QGroupBox#new_item_step[compactModelPanel="true"] QGroupBox[titlelessSection="true"] {{ margin-top: 0; padding: 0; }}
         QTabWidget#new_item_model_inspector_tabs::pane {{ border: 1px solid {border}; }}
         QTabWidget#new_item_model_inspector_tabs QTabBar::tab {{ min-height: 24px; padding: 2px 10px; }}
         QTabWidget#new_item_model_inspector_tabs QTabBar::tab:selected {{ border-bottom: 2px solid {active}; }}

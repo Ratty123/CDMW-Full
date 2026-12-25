@@ -781,7 +781,7 @@ def prepare_item_set_material_source(mesh, context, cache_root, stop_event, *, r
     package = Path(result.package_path)
     lease = acquire_native_preview_package_cache_lease_for_path(package)
     if lease is None:
-        raise ValueError("The resolved Archive Browser texture package could not be leased.")
+        raise ValueError("The resolved Browse Archives texture package could not be leased.")
     try:
         path = package / "manifest.json"
         if path.stat().st_size > 16 * 1024 * 1024:

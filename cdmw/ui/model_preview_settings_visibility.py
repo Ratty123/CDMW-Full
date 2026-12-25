@@ -317,13 +317,13 @@ def sync_renderer_specific_controls(dialog: object) -> None:
         dialog.intro_label.setText(
             "Camera input and placement-Gizmo settings for the embedded Mesh Editor preview. Changes are sent live and saved with Preview Settings."
             if mesh_editor_dotnet
-            else "Camera input settings for the resident Preview Archive Browser preview. Changes are sent live and saved with Preview Settings."
+            else "Camera input settings for the resident Preview Browse Archives preview. Changes are sent live and saved with Preview Settings."
         )
         dialog.general_hint_label.setText(
             "Renderer appearance is controlled directly from the Mesh Editor viewport."
         )
         dialog.d3d11_hint_label.setText(
-            "Archive Browser renderer settings are hidden while Preview owns the Mesh Editor preview."
+            "Browse Archives renderer settings are hidden while Preview owns the Mesh Editor preview."
         )
         dialog.quality_hint_label.setText(
             "Material, texture, sampler, and lighting controls are owned by the resident viewport surfaces."
@@ -345,7 +345,7 @@ def sync_renderer_specific_controls(dialog: object) -> None:
         dialog.disable_brightness_checkbox.setText("Disable brightness")
         dialog.disable_uv_scale_checkbox.setText("Disable UV scale")
         dialog.intro_label.setText(
-            "Realtime model-preview controls for the Archive Browser. Adjust these while the preview is visible to see the result immediately."
+            "Realtime model-preview controls for Browse Archives. Adjust these while the preview is visible to see the result immediately."
         )
         dialog.advanced_warning_label.setText(
             "Advanced diagnostics and render options can be expensive, visually incorrect, asset-dependent, or have no visible effect on some previews. Use them for inspection rather than as guaranteed final rendering."

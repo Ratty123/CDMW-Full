@@ -139,7 +139,6 @@ class ArchivePreviewMemoryAuditMixin:
             name
             for name, thread in (
                 ("archive_scan", getattr(self.shell, "worker_thread", None)),
-                ("sidecar_index", getattr(self, "archive_sidecar_thread", None)),
                 ("structure_filter", getattr(self, "archive_structure_filter_thread", None)),
                 ("icon_warmup", getattr(self, "archive_item_icon_warmup_thread", None)),
                 ("icon_priority", getattr(self, "archive_item_icon_priority_thread", None)),
@@ -263,7 +262,7 @@ class ArchivePreviewMemoryAuditMixin:
             )
             if main_private >= 3500.0:
                 self.shell.append_archive_log(
-                    "WARNING: Archive Browser RAM is high "
+                    "WARNING: Browse Archives RAM is high "
                     f"during {str(reason or 'audit')}: main_private={main_private:.1f} MiB; "
                     f"workers={','.join(payload.get('archive_active_workers', ()) or ()) or 'none'}."
                 )

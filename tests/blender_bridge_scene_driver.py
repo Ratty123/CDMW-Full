@@ -17,7 +17,7 @@ sys.path.insert(0, job["addon_parent"])
 
 import bpy  # noqa: E402
 
-for leftover in list(bpy.data.objects):
+for leftover in list(bpy.data.objects) if not job.get("startup_scene") else ():
     bpy.data.objects.remove(leftover)
 
 import cdmw_blender_bridge  # noqa: E402

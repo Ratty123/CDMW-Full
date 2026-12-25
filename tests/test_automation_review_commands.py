@@ -393,6 +393,30 @@ def test_new_item_state_while_the_tab_still_builds_its_pages() -> None:
     assert review_commands.new_item_state(window, {}) == {"created": True, "pages_built": False}
 
 
+def test_a_template_is_picked_by_its_in_game_name_or_key() -> None:
+    holder = QWidget()
+    matches = QTreeWidget(holder)
+    matches.setColumnCount(3)
+    for row in (["Reed_OneHandSword", "Reed Blade", "1001"], ["OneHandSword_II", "Iron Sword", "1002"],
+                ["OneHandSword", "Old Sword", "1003"]):
+        QTreeWidgetItem(matches, row)
+    tab = QWidget(holder)
+    tab.workflow = SimpleNamespace(template_panel=SimpleNamespace(matches=matches))
+    tab.controller = SimpleNamespace(ready=True, busy=False)
+    tab._ready = True
+    window = SimpleNamespace(shell=SimpleNamespace(new_item_studio_tab=tab))
+    try:
+        for match, key in (("iron sword", "1002"), ("reed bl", "1001"), ("1003", "1003"), ("onehandsword", "1003"),
+                           ("onehandsword_", "1002")):
+            picked = review_commands.new_item_pick(window, {"match": match})
+            assert matches.currentItem().text(2) == key and picked["item_name"] == matches.currentItem().text(1)
+        assert review_commands.new_item_pick(window, {"row": 0})["picked"] == "Reed_OneHandSword"
+        assert review_commands.new_item_pick(window, {"match": "halberd"}) == {"picked": ""}
+        assert review_commands.new_item_pick(window, {"row": 9}) == {"picked": ""}
+    finally:
+        holder.deleteLater()
+
+
 def test_new_item_commands_search_pick_and_read_the_preview() -> None:
     holder = QWidget()
     matches = QTreeWidget(holder)

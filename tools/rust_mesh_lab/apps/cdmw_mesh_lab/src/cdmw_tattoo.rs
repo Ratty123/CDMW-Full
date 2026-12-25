@@ -72,6 +72,8 @@ pub(super) struct TattooDesign {
     pub paper: bool,
     pub image: Arc<DesignImage>,
     pub thumbnail: Option<egui::TextureHandle>,
+    /// Taken off the list. Its picture stays for the tattoos Undo can bring back.
+    pub removed: bool,
 }
 
 impl TattooDesign {
@@ -86,6 +88,7 @@ impl TattooDesign {
             png: Arc::new(png),
             paper,
             thumbnail: None,
+            removed: false,
         })
     }
 }
@@ -307,6 +310,10 @@ impl TattooView {
         if before == self.tattoos {
             return;
         }
+        // Working on with what Undo brought back keeps its design.
+        for design in &mut self.designs {
+            design.removed &= before.iter().all(|tattoo| tattoo.design != design.id);
+        }
         if key.is_none() || self.change_key != key {
             self.push_undo(before);
         } else {
@@ -337,7 +344,7 @@ impl TattooView {
         png: Vec<u8>,
         paper: Option<bool>,
     ) -> Result<u64, String> {
-        if self.designs.len() >= MAX_DESIGNS {
+        if self.listed_designs().count() >= MAX_DESIGNS {
             return Err(format!("A project holds at most {MAX_DESIGNS} designs."));
         }
         let id = self.take_id();
@@ -363,9 +370,19 @@ impl TattooView {
         }
     }
 
+    /// The designs the user has: a removed one is back while Undo shows tattoos made with it.
+    pub(super) fn listed_designs(&self) -> impl Iterator<Item = &TattooDesign> {
+        self.designs.iter().filter(|design| {
+            !design.removed || self.tattoos.iter().any(|tattoo| tattoo.design == design.id)
+        })
+    }
+
     fn remove_design(&mut self, id: u64) {
         self.change(None, |tattoos| tattoos.retain(|tattoo| tattoo.design != id));
         // Undo can bring the placed copies back, so the picture itself stays for them.
+        if let Some(design) = self.designs.iter_mut().find(|design| design.id == id) {
+            design.removed = true;
+        }
         if !self
             .undo
             .iter()
@@ -793,12 +810,37 @@ impl LabApplication {
         }
         self.cancel_active_gesture("Tattoos opened");
         self.cdmw_tattoo.active = true;
-        self.tattoo_say(if self.cdmw_tattoo.designs.is_empty() {
-            "Tattoos are on. Add a design to start."
-        } else {
-            "Tattoos are on. Click the body to place the chosen design."
-        });
+        self.say_next_tattoo_step();
         Ok(())
+    }
+
+    /// What the mouse does now, or what is missing before it can place something.
+    fn say_next_tattoo_step(&mut self) {
+        self.tattoo_say(if self.cdmw_tattoo.listed_designs().next().is_none() {
+            "Tattoos are on. Add a design to start."
+        } else if self.cdmw_tattoo.placing {
+            "Tattoos are on. Click the body to place the chosen design."
+        } else {
+            "Tattoos are on. Choose a design to place it."
+        });
+    }
+
+    /// Take a design off the list, and the tattoos placed with it off the body.
+    fn remove_tattoo_design(&mut self, id: u64) {
+        let Some(name) = self.cdmw_tattoo.design(id).map(|found| found.name.clone()) else {
+            return;
+        };
+        let before = self.cdmw_tattoo.tattoos.len();
+        self.cdmw_tattoo.remove_design(id);
+        match before - self.cdmw_tattoo.tattoos.len() {
+            0 => self.say_next_tattoo_step(),
+            1 => self.tattoo_say(format!(
+                "Removed {name} and the tattoo placed with it. Undo brings both back."
+            )),
+            placed => self.tattoo_say(format!(
+                "Removed {name} and the {placed} tattoos placed with it. Undo brings them back."
+            )),
+        }
     }
 
     /// The game shows its models mirrored from how their files read. While Tattoos is on
@@ -1386,8 +1428,15 @@ impl LabApplication {
             let tattoo = &self.cdmw_tattoo.tattoos[index];
             if let Some(design) = self.cdmw_tattoo.design(tattoo.design) {
                 let colour = Color32::from_rgb(130, 220, 255);
-                outline(&tattoo.placement, &design.image, false, colour);
-                if tattoo.mirror {
+                let center = tattoo.placement.center;
+                if self.cdmw_tattoo.skin_shown_at(center) {
+                    outline(&tattoo.placement, &design.image, false, colour);
+                }
+                if tattoo.mirror
+                    && self
+                        .cdmw_tattoo
+                        .skin_shown_at(Vec3::new(-center.x, center.y, center.z))
+                {
                     outline(
                         &tattoo.placement,
                         &design.image,

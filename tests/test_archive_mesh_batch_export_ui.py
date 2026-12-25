@@ -14,6 +14,7 @@ from PySide6.QtCore import QItemSelection, QItemSelectionModel, QObject, QPoint,
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
 
+from tests.archive_menu_helper import choose_export, menu_actions
 from cdmw.domain.localization import BUILTIN_LANGUAGES
 from cdmw.models import ArchiveEntry
 from cdmw.ui.archive_browser import actions
@@ -105,6 +106,11 @@ def test_context_menu_preserves_all_selected_rows_before_batch_dispatch(app, tmp
     tree = QTreeWidget(window)
     tree.setSelectionMode(QTreeWidget.ExtendedSelection)
     items = [QTreeWidgetItem(tree, [name]) for name in ("a", "b", "c")]
+    window.archive_filtered_entries = [
+        ArchiveEntry(f"object/{name}.pam", tmp_path / "0.pamt", tmp_path / "0.paz", index, 1, 1, 0, 0)
+        for index, name in enumerate(("a", "b", "c"))]
+    for index, item in enumerate(items):
+        item.kind, item.value = "file", index
     tree.setCurrentItem(items[0])
     for item in items[:2]:
         item.setSelected(True)
@@ -115,16 +121,17 @@ def test_context_menu_preserves_all_selected_rows_before_batch_dispatch(app, tmp
     calls = []
     window._export_selected_archive_models = lambda selected_format: calls.append((selected_format, [i.text(0) for i in tree.selectedItems()]))
 
+    opened = choose_export(monkeypatch, format, selected=True)
+
     class Menu(QMenu):
         def exec(self, position):
-            formats = [a.text() for a in self.actions() if a.text().startswith("Batch Export Selected Models as")]
-            assert formats == ["Batch Export Selected Models as GLB...", "Batch Export Selected Models as FBX...", "Batch Export Selected Models as OBJ..."]
-            action = next(a for a in self.actions() if a.text() == f"Batch Export Selected Models as {format.upper()}...")
-            action.trigger()
+            menu_actions(self)["Export Model..."].trigger()
 
     monkeypatch.setattr(actions, "QMenu", Menu)
     try:
         window._show_archive_tree_context_menu(tree.visualItemRect(items[1]).center())
+        dialog, = opened
+        assert dialog.all_radio.text() == "All selected models (2)" and dialog.all_radio.isChecked()
         assert calls == [(format, ["a", "b"])]
     finally:
         window.close()
@@ -157,13 +164,10 @@ def test_real_archive_export_menu_dispatches_batch_in_both_layouts(app, tmp_path
         monkeypatch.setattr(archive.archive_tree, "selectedItems", lambda: [SimpleNamespace(kind="file", value=0)])
         monkeypatch.setattr(archive, "_export_selected_archive_models", calls.append)
         archive._update_archive_model_action_controls(None)
-        menu = archive.archive_export_menu_button.menu()
-        formats = [a.text() for a in menu.actions() if a.text().startswith("Batch Export Selected Models as")]
-        assert formats == ["Batch Export Selected Models as GLB", "Batch Export Selected Models as FBX", "Batch Export Selected Models as OBJ"]
-        for format in ("GLB", "FBX", "OBJ"):
-            action = next(a for a in menu.actions() if a.text() == f"Batch Export Selected Models as {format}")
-            assert action.isEnabled()
-            action.trigger()
+        for button in (archive.archive_model_batch_glb_button, archive.archive_model_batch_fbx_button,
+                       archive.archive_model_batch_obj_button):
+            assert button.isEnabled()
+            button.click()
         assert calls == ["glb", "fbx", "obj"]
         single_calls = []
         monkeypatch.setattr(archive, "_current_archive_entry", lambda: entry)
@@ -171,9 +175,9 @@ def test_real_archive_export_menu_dispatches_batch_in_both_layouts(app, tmp_path
         monkeypatch.setattr(archive, "_start_archive_mesh_export", lambda selected, format_name: single_calls.append((selected, format_name)))
         archive._update_archive_model_action_controls(None)
         assert archive.archive_model_export_glb_button.isEnabled()
-        single_formats = [a.text() for a in menu.actions() if a.text() in {"Export This Model as GLB", "Export This Model as FBX", "Export This Model as OBJ"}]
-        assert single_formats == ["Export This Model as GLB", "Export This Model as FBX", "Export This Model as OBJ"]
-        next(a for a in menu.actions() if a.text() == "Export This Model as GLB").trigger()
+        choose_export(monkeypatch, "glb")
+        archive.archive_export_menu_button.refill()
+        menu_actions(archive.archive_export_menu_button.menu())["Export Model..."].trigger()
         assert single_calls == [(entry, "glb")]
         monkeypatch.setattr(archive.archive_tree, "selectedItems", lambda: [])
         archive._update_archive_model_action_controls(None)

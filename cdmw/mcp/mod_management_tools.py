@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cdmw.mcp.errors import NOT_FOUND, UNAVAILABLE, ToolError
+from cdmw.mcp.errors import INVALID_ARGUMENTS, NOT_FOUND, UNAVAILABLE, ToolError
 from cdmw.mcp.names import EDIT, OUTPUT, READ
 from cdmw.mcp.rail_actions import BOOL, PATH, ROWS, TEXT, choices, output, page, press, required, tool, ui
 from cdmw.mcp.ui_actions import run_action
@@ -15,11 +15,12 @@ def _workspace(call):
 
 def _state(tab):
     merge = tab.merge_page
-    return {"packages": tab.mods_page.packages(), "merge_available": tab.pages.folder_tools,
-            "merge_folders": list(merge._folder_paths()),
-            "busy": bool(tab.controller.busy), "status": merge.status.text(),
-            "review": merge.review.toPlainText()[:32000], "can_export": merge.export_button.isEnabled(),
-            "dmm_status": tab.mods_page.status.text()}
+    state = {"packages": tab.mods_page.packages(), "merge_available": tab.pages.folder_tools,
+             "busy": bool(tab.controller.busy), "dmm_status": tab.mods_page.status.text()}
+    if tab.pages.folder_tools:
+        state.update(merge_folders=list(merge._folder_paths()), status=merge.status.text(),
+                     review=merge.review.toPlainText()[:32000], can_export=merge.export_button.isEnabled())
+    return state
 
 
 def _list(call):
@@ -31,7 +32,14 @@ def _change(call):
     action = args["action"]
     answers = {}
     if action == "add_packages":
-        answers["files"] = required(args, "paths")
+        from cdmw.constants import PACKAGE_EXTENSIONS
+
+        paths = required(args, "paths")
+        other = next((path for path in paths if not str(path).lower().endswith(PACKAGE_EXTENSIONS)), None)
+        if other is not None:
+            raise ToolError(INVALID_ARGUMENTS, f"{other} is not a {' or '.join(PACKAGE_EXTENSIONS)} item package. "
+                                               "Other mods go into DMM directly.")
+        answers["files"] = paths
     if action == "add_merge_folder":
         answers["folder"] = required(args, "path")
 
@@ -72,7 +80,7 @@ def _change(call):
 
 def _export(call):
     args = call.arguments
-    if args.get("action", "merge") == "dmm":
+    if (args.get("action") or ("merge" if "destination" in args else "dmm")) == "dmm":
         return _export_dmm(call)
     destination = output(call, required(args, "destination"))
 
@@ -128,17 +136,28 @@ def _export_dmm(call):
 
 
 def mod_management_tools():
+    from cdmw import constants
+
+    # Combining mod folders belongs to DMM; its controls exist only where the page shows them.
+    merging = constants.MOD_FOLDER_TOOLS_ENABLED
+    merge_actions = ("add_merge_folder", "remove_merge_folder", "check_merge") if merging else ()
     return [
-        tool("mods.list", READ, "List Mod Management's item packages, merge inputs, review and progress.",
+        tool("mods.list", READ, "List Mod Management's .cdmw item packages and progress. mods_dmm_conflict_scan and "
+             "mods_dmm_patch_health_audit check the whole loadout.",
              "ui:ModManagementTab.mods_page", _list),
-        tool("mods.change", EDIT, "Add or remove packages or merge folders, check merge compatibility or cancel.",
+        tool("mods.change", EDIT, "Add or remove .cdmw item packages" + (
+                 ", or merge folders, check merge compatibility or cancel." if merging else
+                 ", or cancel the current operation. Combining other mods is DMM's work: enable them there."),
              "ui:ModManagementTab", _change,
-             {"action": choices("add_packages", "remove_packages", "add_merge_folder", "remove_merge_folder",
-                                "check_merge", "cancel"), "path": PATH,
+             {"action": choices("add_packages", "remove_packages", *merge_actions, "cancel"),
+              **({"path": PATH} if merging else {}),
               "paths": {"type": "array", "items": PATH, "minItems": 1, "maxItems": 256}, "rows": ROWS},
              ("action",)),
-        tool("mods.export", OUTPUT, "Write a checked merge or export item packages into a DMM mods folder.",
+        tool("mods.export", OUTPUT, ("Write a checked merge or export" if merging else "Export") +
+             " item packages into a DMM mods folder.",
              "ui:ModManagementTab.merge_page.export_button,DmmPackagesPage.send_dmm_button", _export,
-             {"action": choices("merge", "dmm"), "destination": PATH, "title": TEXT, "dmm_v3": BOOL,
-              "folder": PATH, "rows": ROWS}, output_paths=("destination",), output_folders=("folder",)),
+             {"action": choices("merge", "dmm") if merging else choices("dmm"),
+              **({"destination": PATH, "title": TEXT, "dmm_v3": BOOL} if merging else {}),
+              "folder": PATH, "rows": ROWS},
+             output_paths=("destination",) if merging else (), output_folders=("folder",)),
     ]

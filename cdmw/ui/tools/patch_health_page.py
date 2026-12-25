@@ -1,4 +1,4 @@
-"""Mod Management's Patch Health page (plan `#6` M3).
+"""Mod Management's After a game update page (Patch Health, plan `#6` M3).
 
 Audit gives every `.cdmwproj` workspace and every DMM mod one of five tiers against the
 installed game. Review-First Batch Rebase then previews exactly what rebuilding the
@@ -27,9 +27,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.next_step import highlight_next_step
+from cdmw.ui.page_header import set_tone
 from cdmw.workers.project_jobs import ProjectJobRunner
 
-_KIND = {"project": "Project", "cdmw_mod": "CDMW mod", "third_party_mod": "Third-party mod"}
+_KIND = {"project": "Project", "cdmw_mod": "Made with CDMW", "third_party_mod": "From others"}
+#: The page's words for the health tiers; the tier's own name is the tooltip.
+_STATE = {
+    "verified_healthy": "Up to date",
+    "auto_rebasable": "CDMW can update it",
+    "stale_review_needed": "Needs your check",
+    "incompatible": "Does not fit this game version",
+    "unverified_third_party": "Unknown",
+}
 
 
 class PatchHealthPage(QWidget):
@@ -48,10 +58,12 @@ class PatchHealthPage(QWidget):
         self.audit = None
         self.context = None
         self.rebase_plan = None
-        self._audited_once = False
+        #: `loadout_stamp` of the last audit; None before the first one.
+        self._audited_for: Optional[tuple] = None
         self.jobs = ProjectJobRunner(self, name="cdmw-patch-health")
         self.jobs.finished.connect(self._job_finished)
-        self.jobs.failed.connect(lambda _g, _n, message: self._set_status(message))
+        self.jobs.failed.connect(lambda _g, _n, message: self._set_status(message, True))
+        self.jobs.log.connect(self.show_progress)
         self.jobs.cancelled.connect(lambda _g, _n: self._set_status(self.tr("Cancelled.")))
         self.jobs.busy_changed.connect(lambda _busy: self._sync_buttons())
 
@@ -65,21 +77,24 @@ class PatchHealthPage(QWidget):
         self.banner.hide()
         layout.addWidget(self.banner)
         self.experimental_label = QLabel(self.tr(
-            "Experimental: Patch Health and rebase previews are verified offline only; test rebuilt mods in game."
+            "Experimental: checked against the game's files only. Test updated mods in game."
         ), self)
         self.experimental_label.setObjectName("HintLabel")
         self.experimental_label.setWordWrap(True)
         layout.addWidget(self.experimental_label)
         row = QHBoxLayout()
-        self.audit_button = QPushButton(self.tr("Audit Loadout"), self)
+        self.audit_button = QPushButton(self.tr("Check My Mods"), self)
+        self.audit_button.setToolTip(self.tr("Compare every project and DMM mod with the installed game version."))
         self.audit_button.setObjectName("PatchHealthAudit")
-        self.preview_button = QPushButton(self.tr("Preview Rebase"), self)
+        self.preview_button = QPushButton(self.tr("Preview Update"), self)
         self.preview_button.setObjectName("PatchHealthPreview")
-        self.preview_button.setToolTip(self.tr("Show what rebuilding the ticked entries would write. Nothing is "
-                                               "written until Apply."))
-        self.apply_button = QPushButton(self.tr("Apply Rebase"), self)
+        self.preview_button.setToolTip(self.tr("Show what rebuilding the ticked mods for this game version would "
+                                               "write (a rebase). Nothing is written until Update Mods."))
+        self.apply_button = QPushButton(self.tr("Update Mods"), self)
+        self.apply_button.setToolTip(self.tr("Write the update you previewed."))
         self.apply_button.setObjectName("PatchHealthApply")
-        self.open_button = QPushButton(self.tr("Open Failing Component"), self)
+        self.open_button = QPushButton(self.tr("Open the Project"), self)
+        self.open_button.setToolTip(self.tr("Show the project in Drafts & Mods, to review the part that needs work."))
         self.open_button.setObjectName("PatchHealthOpen")
         self.cancel_button = QPushButton(self.tr("Cancel"), self)
         self.cancel_button.setObjectName("PatchHealthCancel")
@@ -94,12 +109,14 @@ class PatchHealthPage(QWidget):
         split = QSplitter(Qt.Orientation.Horizontal, self)
         self.tree = QTreeWidget(split)
         self.tree.setObjectName("PatchHealthTree")
-        self.tree.setHeaderLabels([self.tr("Project or mod"), self.tr("Health tier"), self.tr("Source kind")])
+        self.tree.setHeaderLabels([self.tr("Project or mod"), self.tr("State"), self.tr("Kind")])
+        self.tree.setAccessibleDescription(self.tr("No projects or DMM mods found."))
         self.tree.currentItemChanged.connect(lambda _current, _previous: self._show_details())
         self.tree.itemChanged.connect(lambda _item, _column: self._ticks_changed())
         self.details = QPlainTextEdit(split)
         self.details.setObjectName("PatchHealthDetails")
         self.details.setReadOnly(True)
+        self.details.setPlaceholderText(self.tr("Select a mod to see what the update changes for it."))
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
         layout.addWidget(split, 1)
@@ -115,7 +132,12 @@ class PatchHealthPage(QWidget):
         self.export_button.clicked.connect(self._export)
         self._sync_buttons()
 
-    def _set_status(self, message: str) -> None:
+    def show_progress(self, message: str) -> None:
+        if self.jobs.busy:
+            self.status.setText(message)
+
+    def _set_status(self, message: str, error: bool = False) -> None:
+        set_tone(self.status, "error" if error else "")
         self.status.setText(message)
         if message:
             self.activity.emit(message)
@@ -136,28 +158,51 @@ class PatchHealthPage(QWidget):
 
     def _sync_buttons(self) -> None:
         busy = self.jobs.busy
+        verdict = self._selected_verdict()
+        is_project = verdict is not None and verdict.subject_kind == "project"
+        can_apply = self.rebase_plan is not None and any(step.can_apply for step in self.rebase_plan.steps)
+        ticked = bool(self.ticked())
         self.audit_button.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
-        self.preview_button.setEnabled(bool(self.ticked()) and not busy)
-        self.apply_button.setEnabled(self.rebase_plan is not None and any(step.can_apply for step in
-                                                                          self.rebase_plan.steps) and not busy)
-        verdict = self._selected_verdict()
-        self.open_button.setEnabled(verdict is not None and verdict.subject_kind == "project" and not busy)
+        self.preview_button.setEnabled(ticked and not busy)
+        self.apply_button.setEnabled(can_apply and not busy)
+        self.open_button.setEnabled(is_project and not busy)
         self.export_button.setEnabled(self.audit is not None and not busy)
+        # Buttons appear when they have something to work on.
+        self.cancel_button.setVisible(busy)
+        self.preview_button.setVisible(self.audit is not None and any(item.rebasable for item in self.audit.verdicts))
+        self.apply_button.setVisible(can_apply)
+        self.open_button.setVisible(is_project)
+        self.export_button.setVisible(self.audit is not None)
+        highlight_next_step(
+            (self.audit_button, self.preview_button, self.apply_button),
+            self.apply_button if can_apply else self.preview_button if ticked else self.audit_button,
+        )
 
     def _ticks_changed(self) -> None:
         self.rebase_plan = None  # the preview no longer matches the selection
         self._sync_buttons()
 
+    def _stamp(self) -> tuple:
+        from cdmw.services.dmm_inventory_service import loadout_stamp
+
+        return loadout_stamp(self._get_game_root(), self._get_dmm_folder())
+
     def refresh_if_needed(self) -> None:
-        if not self._audited_once and not self.jobs.busy and str(self._get_game_root() or "").strip():
+        """Audit on the first visit, and again after the folders, DMM's settings or its mount changed."""
+
+        if self.jobs.busy:
+            return
+        if not str(self._get_game_root() or "").strip():
+            self._set_status(self.tr("Choose the Crimson Desert game folder."))
+        elif self._audited_for != self._stamp():
             self.start_audit()
 
     def start_audit(self) -> None:
         game = str(self._get_game_root() or "").strip()
         dmm = str(self._get_dmm_folder() or "").strip()
         draft_root = str(self._get_draft_root() or "")
-        self._audited_once = True
+        self._audited_for = self._stamp()
         self.rebase_plan = None
 
         def job(stop, log):
@@ -173,7 +218,7 @@ class PatchHealthPage(QWidget):
             return "audit", (context, audit_loadout(context, inventory=inventory, project_dirs=projects,
                                                     stop_event=stop, on_log=log))
 
-        self._set_status(self.tr("Auditing..."))
+        self._set_status(self.tr("Checking your mods..."))
         self.jobs.start("audit", job)
 
     def start_preview(self) -> None:
@@ -186,7 +231,7 @@ class PatchHealthPage(QWidget):
 
             return "preview", plan_batch_rebase(audit, context, keys, stop_event=stop)
 
-        self._set_status(self.tr("Preparing the rebase preview..."))
+        self._set_status(self.tr("Preparing the preview..."))
         self.jobs.start("preview", job)
 
     def start_apply(self) -> None:
@@ -208,8 +253,8 @@ class PatchHealthPage(QWidget):
             self.context, self.audit = payload
             self._populate()
             counts = self.audit.counts()
-            self._set_status(self.tr("{healthy} healthy, {rebasable} rebasable, {stale} to review, {broken} "
-                                     "incompatible, {third} third-party.").format(
+            self._set_status(self.tr("{healthy} up to date, {rebasable} CDMW can update, {stale} to check, {broken} "
+                                     "that do not fit, {third} from others.").format(
                 healthy=counts["verified_healthy"], rebasable=counts["auto_rebasable"],
                 stale=counts["stale_review_needed"], broken=counts["incompatible"],
                 third=counts["unverified_third_party"]))
@@ -222,11 +267,16 @@ class PatchHealthPage(QWidget):
                 lines.extend(f"  ! {reason}" for reason in step.reasons)
             lines.extend(f"Skipped {name}: {why}" for name, why in payload.skipped)
             self.details.setPlainText("\n".join(lines))
-            self._set_status(self.tr("Review the rebuild, then Apply."))
+            self._set_status(self.tr("Review the changes, then click Update Mods."))
         elif kind == "applied":
             self.rebase_plan = None
             self.details.setPlainText("\n".join(f"{item.name}: {item.message}" for item in payload))
-            self._set_status(self.tr("Rebase finished; audit again to confirm."))
+            failed = [item.name for item in payload if not item.ok]
+            if failed:
+                self._set_status(self.tr("Not updated: {names}. The details say why.").format(
+                    names=", ".join(failed)), True)
+            else:
+                self._set_status(self.tr("Update finished. Click Check My Mods to confirm."))
         self._sync_buttons()
 
     def _populate(self) -> None:
@@ -237,8 +287,9 @@ class PatchHealthPage(QWidget):
             self.banner.setText("\n".join(banners))
             self.banner.setVisible(bool(banners))
             for verdict in self.audit.verdicts:
-                item = QTreeWidgetItem([verdict.name, self.tr(verdict.label), self.tr(_KIND.get(verdict.subject_kind,
-                                                                                                verdict.subject_kind))])
+                item = QTreeWidgetItem([verdict.name, self.tr(_STATE.get(verdict.tier, verdict.label)),
+                                        self.tr(_KIND.get(verdict.subject_kind, verdict.subject_kind))])
+                item.setToolTip(1, self.tr(verdict.label))
                 item.setData(0, Qt.ItemDataRole.UserRole, verdict.key)
                 if verdict.rebasable:
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -254,9 +305,9 @@ class PatchHealthPage(QWidget):
         if verdict is None:
             self._sync_buttons()
             return
-        lines = [f"{verdict.label}", *verdict.reasons]
+        lines = [f"{self.tr(_STATE.get(verdict.tier, verdict.label))} ({self.tr(verdict.label)})", *verdict.reasons]
         if verdict.heuristics:
-            lines += ["", self.tr("Heuristics (not a verdict):"), *verdict.heuristics]
+            lines += ["", self.tr("Signs CDMW saw, not a verdict:"), *verdict.heuristics]
         self.details.setPlainText("\n".join(lines))
         self._sync_buttons()
 
@@ -274,7 +325,7 @@ class PatchHealthPage(QWidget):
     def _export(self) -> None:
         if self.audit is None:
             return
-        target, _chosen = QFileDialog.getSaveFileName(self, self.tr("Export the Patch Health Report"),
+        target, _chosen = QFileDialog.getSaveFileName(self, self.tr("Export the report"),
                                                       "cdmw-patch-health.md",
                                                       self.tr("Markdown (*.md);;JSON (*.json)"))
         if not target:
@@ -285,7 +336,11 @@ class PatchHealthPage(QWidget):
         document = self.report()
         text = (json.dumps(document, indent=2, ensure_ascii=False) + "\n" if target.lower().endswith(".json")
                 else report_markdown(document))
-        atomic_write_text(Path(target), text)
+        try:
+            atomic_write_text(Path(target), text)
+        except OSError as exc:
+            self._set_status(self.tr("Could not save {name}: {reason}").format(name=Path(target).name, reason=exc), True)
+            return
         self._set_status(self.tr("Report saved: {name}").format(name=Path(target).name))
 
     def request_shutdown(self) -> None:

@@ -35,3 +35,15 @@ def test_research_change_refreshes_saves_a_note_and_exports_the_report(research_
     assert saved["saved"] == str(report) and report.read_text(encoding="utf-8").strip()
     assert client.call("research.export", save_file=str(tmp_path / "analysis.txt"))["error"]["code"] == "invalid_arguments"
     assert client.ok("research.read", action="ui_constraints")["total"] == 0
+
+
+def test_formats_are_listed_whole_or_only_the_editable_ones(research_tab, tmp_path):
+    formats = FormatExplorerTab()
+    client = RailClient(tmp_path, widgets={"research": research_tab, "format_explorer": formats})
+    try:
+        everything = client.ok("research.read", action="formats")
+        editable = client.ok("research.read", action="formats", editable_only=True)
+        assert formats.editable_only.isChecked()
+        assert 0 < editable["total"] < everything["total"]
+    finally:
+        formats.deleteLater()

@@ -119,11 +119,25 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
                 group.add_folder_button.click()
         self.assertEqual(self.settings.value(ARCHIVE_IGNORED_FOLDERS_OVERRIDE_SETTING), expected)
 
+    def test_every_setting_the_ai_tools_can_change_has_its_control_on_the_page(self) -> None:
+        from cdmw.mcp.settings_tools import _NUMERIC_MODES, _SETTINGS_CONTROLS
+
+        names = {*_SETTINGS_CONTROLS.values(), *(name for pair in _NUMERIC_MODES.values() for name in pair)}
+        self.assertEqual([], sorted(name for name in names if not hasattr(self.tab, name)))
+
+    def test_archives_load_at_the_start_unless_turned_off(self) -> None:
+        self.assertTrue(self.tab.auto_load_archive_checkbox.isChecked())
+        # Earlier versions saved this as off for everyone and never read it.
+        self.settings.setValue("preferences/auto_load_archive_on_startup", False)
+        self.tab._load_settings("graphite")
+        self.assertTrue(self.tab.auto_load_archive_checkbox.isChecked())
+        self.assertTrue(self.tab.prefer_cache_checkbox.isEnabled())
+
     def test_flush_persists_preference_change_without_pending_appearance(self) -> None:
-        self.tab.auto_load_archive_checkbox.setChecked(True)
+        self.tab.auto_load_archive_checkbox.setChecked(False)
         self.tab.flush_settings_save()
 
-        self.assertTrue(self._read_bool("preferences/auto_load_archive_on_startup"))
+        self.assertFalse(self._read_bool("preferences/load_archives_at_start"))
 
     def test_flush_persists_preference_change_alongside_pending_appearance(self) -> None:
         """A pending appearance apply must not swallow other queued settings.
@@ -134,7 +148,7 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         on app close and left out of exported profiles.
         """
 
-        self.tab.auto_load_archive_checkbox.setChecked(True)
+        self.tab.auto_load_archive_checkbox.setChecked(False)
         self.tab.verbose_archive_logs_checkbox.setChecked(True)
         self.tab.ui_font_size_spin.setValue(self.tab.ui_font_size_spin.value() + 1)
         self.assertTrue(self.tab._appearance_apply_timer.isActive())
@@ -146,7 +160,7 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
             self.tab.ui_font_size_spin.value(),
             int(self.settings.value("appearance/ui_font_size")),
         )
-        self.assertTrue(self._read_bool("preferences/auto_load_archive_on_startup"))
+        self.assertFalse(self._read_bool("preferences/load_archives_at_start"))
         self.assertTrue(self._read_bool("preferences/show_verbose_archive_logs"))
         self.assertFalse(self.tab._settings_save_timer.isActive())
         self.assertFalse(self.tab._appearance_apply_timer.isActive())
@@ -163,9 +177,9 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         keys = [str(nav.item(row).data(Qt.UserRole)) for row in range(nav.count())]
         titles = [nav.item(row).text() for row in range(nav.count())]
 
-        self.assertEqual(["setup", "general", "paths", "performance", "appearance", "shortcuts", "ai_connections"],
+        self.assertEqual(["paths", "setup", "general", "performance", "appearance", "shortcuts", "ai_connections"],
                          keys)
-        self.assertEqual(["Setup", "General", "Paths", "Performance", "Appearance", "Shortcuts", "AI connections"],
+        self.assertEqual(["Paths", "Setup", "General", "Performance", "Appearance", "Shortcuts", "AI connections"],
                          titles)
 
         general_row = keys.index("general")
@@ -174,7 +188,7 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         appearance_page = self.tab.section_stack.widget(appearance_row)
         for widget in (
             self.tab.auto_load_archive_checkbox,
-            self.tab.confirm_workflow_cleanup_checkbox,
+            self.tab.confirm_archive_cleanup_checkbox,
             self.tab.capture_crash_details_checkbox,
             self.tab.verbose_archive_logs_checkbox,
             self.tab.export_profile_button,
@@ -211,7 +225,8 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         english_width = nav.width()
         self.assertEqual("", nav.styleSheet())
         self.assertEqual(8, nav.font().pointSize())
-        self.assertGreaterEqual(nav.minimumWidth(), 154)
+        widest = max(nav.fontMetrics().horizontalAdvance(nav.item(row).text()) for row in range(nav.count()))
+        self.assertGreaterEqual(nav.minimumWidth(), widest + 24)  # Its longest name, and the row's own margins.
         self.assertLessEqual(nav.maximumWidth(), 220)
         self.assertEqual(nav.minimumWidth(), nav.maximumWidth())
         self.assertLess(max(row_heights), 40)

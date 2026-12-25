@@ -1,4 +1,4 @@
-"""Bake selected template surfaces for texture-driven glass or skin glow."""
+"""Bake selected template surfaces for texture-driven glass, surface colour or glow."""
 
 from dataclasses import fields
 from collections import Counter, OrderedDict
@@ -13,6 +13,7 @@ from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.new_item_planning import NewItemPlanError
 
 
+_SKIN_SHADERS = frozenset({"SkinnedMeshSkin", "SkinnedMeshSkin_Ver2"})
 _BAKE_CACHE_MAX_BYTES = 64 * 1024 * 1024
 _BAKE_CACHE_MAX_ENTRIES = 16
 _BAKE_CACHE = OrderedDict()
@@ -76,7 +77,82 @@ def bake_equipment_glass(text, choices, model_path, read_texture, *, on_log=None
     return text, textures
 
 
-def bake_template_translucency(snapshot, text, model_path, settings, *, on_log=None, on_progress=None, stop_event=None):
+def _parts_by_colour(text, model_path):
+    """Per material variant, the folded names of the parts with and without a colour texture."""
+    from cdmw.core.archive_model_references import _parse_archive_model_sidecar_texture_bindings
+    from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
+    from cdmw.core.material_shader_controls import material_variant_fragments
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
+    from cdmw.rendering.crimson_shader_registry import decode_crimson_texture_binding
+    from cdmw.services.new_item_variants import xml_path
+
+    for fragment in material_variant_fragments(text):
+        names = {wrapper_key(row.submesh_name) for row in find_material_wrappers(fragment)}
+        coloured = names & {
+            wrapper_key(binding.submesh_name)
+            for binding in _parse_archive_model_sidecar_texture_bindings(fragment, sidecar_path=xml_path(model_path))
+            if not _is_placeholder_model_texture(binding.texture_path)
+            and str(decode_crimson_texture_binding(
+                shader_family=binding.shader_family, parameter_name=binding.parameter_name,
+                source_path=binding.texture_path, sidecar_kind=binding.sidecar_kind,
+                parameter_declared_by=binding.parameter_declared_by)["slot"]) == "base"}
+        yield coloured, names - coloured
+
+
+def parts_without_colour(text, model_path) -> frozenset:
+    """Folded names of the parts that draw no colour texture in any material variant.
+
+    Baking starts from the colour texture, so glass, surface colour and a glow the
+    material does not have itself cannot be prepared for them."""
+
+    coloured, bare = set(), set()
+    for with_colour, without in _parts_by_colour(text, model_path):
+        coloured |= with_colour
+        bare |= without
+    return frozenset(bare - coloured)
+
+
+_SET_ASIDE = "#cdmw-as-shipped"
+
+
+def set_aside_blank_variants(text, model_path, edited, glowing):
+    """Keep the variants that leave an edited part blank out of the edits.
+
+    A model file often repeats a part under an empty material in its other variants. Such
+    a wrapper has no colour to bake from, and must not refuse the ones that have. It gets
+    a name of its own until :func:`restore_blank_variants`; ``glowing`` parts are left in
+    where the blank material can glow by itself."""
+    from cdmw.core.material_shader_controls import edit_material_variants
+    from cdmw.core.pac_xml_emission import can_glow
+    from cdmw.core.pac_xml_standard_material import rename_wrappers, wrapper_key
+
+    variants = tuple(_parts_by_colour(text, model_path))
+    coloured = set().union(*(with_colour for with_colour, _ in variants))
+    remaining = [without & coloured for _, without in variants]
+    aside = []
+
+    def edit(fragment):
+        blank = remaining.pop()  # variants are edited last to first
+
+        def rename(row):
+            name = wrapper_key(row.submesh_name)
+            if name not in blank or not (name in edited or (name in glowing and not can_glow(row))):
+                return None
+            aside.append(row.submesh_name)
+            return row.submesh_name + _SET_ASIDE
+
+        return rename_wrappers(fragment, rename), None
+
+    text, _ = edit_material_variants(text, edit)
+    return text, tuple(f"{name}: a material variant without a colour texture keeps the look the game gives it."
+                       for name in dict.fromkeys(reversed(aside)))
+
+
+def restore_blank_variants(text):
+    return text.replace(_SET_ASIDE, "")
+
+
+def bake_template_translucency(snapshot, text, model_path, settings, *, skip_absent=False, on_log=None, on_progress=None, stop_event=None):
     from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
     from cdmw.core.material_shader_controls import edit_material_variants
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
@@ -93,7 +169,7 @@ def bake_template_translucency(snapshot, text, model_path, settings, *, on_log=N
             if counts[wrapper_key(row.submesh_name)] > 1:
                 raise NewItemPlanError(f"Ambiguous layered material binding: {row.submesh_name}")
         fragment, textures, notes = _bake_template_materials(snapshot, fragment, model_path, selected, settings,
-            purpose="translucency", on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+            purpose="translucency", skip_absent=skip_absent, on_log=on_log, on_progress=on_progress, stop_event=stop_event)
         return fragment, (textures, notes)
 
     # Each variant bakes from its own bindings; one name must not take another variant's maps.
@@ -121,7 +197,7 @@ def bake_template_surface(snapshot, text, model_path, part_names, *, on_log=None
             if counts[wrapper_key(row.submesh_name)] > 1:
                 raise NewItemPlanError(f"Ambiguous layered material binding: {row.submesh_name}")
         fragment, textures, notes = _bake_template_materials(snapshot, fragment, model_path, selected, {},
-            purpose="surface", on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+            purpose="surface", skip_absent=True, on_log=on_log, on_progress=on_progress, stop_event=stop_event)
         return fragment, (textures, notes)
 
     text, results = edit_material_variants(text, bake)
@@ -131,6 +207,20 @@ def bake_template_surface(snapshot, text, model_path, part_names, *, on_log=None
 
 def bake_template_skin_glow(snapshot, text, model_path, settings, *, on_log=None, on_progress=None, stop_event=None):
     """Convert skin's diffuse/normal/surface inputs before using equipment emission."""
+
+    return _bake_for_glow(snapshot, text, model_path, settings,
+                          lambda row: row.shader in _SKIN_SHADERS, on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+
+
+def bake_template_glow(snapshot, text, model_path, settings, *, on_log=None, on_progress=None, stop_event=None):
+    """Convert skin, cloth, hair and any other material that has no emission of its own."""
+    from cdmw.core.pac_xml_emission import can_glow
+
+    return _bake_for_glow(snapshot, text, model_path, settings, lambda row: not can_glow(row), skip_absent=True,
+                          on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+
+
+def _bake_for_glow(snapshot, text, model_path, settings, wanted, *, skip_absent=False, on_log=None, on_progress=None, stop_event=None):
     from cdmw.core.material_shader_controls import edit_material_variants
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
 
@@ -138,10 +228,9 @@ def bake_template_skin_glow(snapshot, text, model_path, settings, *, on_log=None
 
     def bake(fragment):
         selected = [row for row in find_material_wrappers(fragment)
-                    if wrapper_key(row.submesh_name) in settings
-                    and row.shader in {"SkinnedMeshSkin", "SkinnedMeshSkin_Ver2"}]
+                    if wrapper_key(row.submesh_name) in settings and wanted(row)]
         fragment, textures, notes = _bake_template_materials(snapshot, fragment, model_path, selected, {}, purpose="glow",
-            on_log=on_log, on_progress=on_progress, stop_event=stop_event)
+            skip_absent=skip_absent, on_log=on_log, on_progress=on_progress, stop_event=stop_event)
         return fragment, (textures, notes)
 
     text, results = edit_material_variants(text, bake)
@@ -149,7 +238,7 @@ def bake_template_skin_glow(snapshot, text, model_path, settings, *, on_log=None
     return text, textures, tuple(dict.fromkeys(note for _, notes in results for note in notes))
 
 
-def _bake_template_materials(snapshot, text, model_path, selected, settings, *, purpose,
+def _bake_template_materials(snapshot, text, model_path, selected, settings, *, purpose, skip_absent=False,
                               on_log=None, on_progress=None, stop_event=None):
     from cdmw.core.archive_model_references import _parse_archive_model_sidecar_texture_bindings
     from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
@@ -182,6 +271,13 @@ def _bake_template_materials(snapshot, text, model_path, selected, settings, *, 
             material_bindings = tuple(binding for binding in bindings
                 if wrapper_key(binding.submesh_name) == wrapper_key(row.submesh_name)
                 and not _is_placeholder_model_texture(binding.texture_path))
+            if skip_absent:
+                # Some shipped materials name a texture the game does not have, and it draws without it.
+                absent = tuple(dict.fromkeys(binding.texture_path for binding in material_bindings
+                                             if not snapshot.has_entry(binding.texture_path)))
+                material_bindings = tuple(binding for binding in material_bindings if binding.texture_path not in absent)
+                notes.extend(f"{row.submesh_name}: the game does not have {path}; the {purpose} was prepared without it."
+                             for path in absent)
             fingerprints = []
             for path in dict.fromkeys(binding.texture_path for binding in material_bindings):
                 raise_if_cancelled(stop_event)
@@ -238,7 +334,10 @@ def _bake_template_materials(snapshot, text, model_path, selected, settings, *, 
                 render_flag=int(row.value("_renderSettingFlag")) if row.value("_renderSettingFlag") else None,
                 translucency=settings.get(wrapper_key(row.submesh_name)))
             notes.append(f"{row.submesh_name}: layered template colours and surface maps baked for {purpose} (up to 2048px); dye colours are fixed in the baked textures.")
-            if purpose == "glow":
+            if purpose == "glow" and row.shader not in _SKIN_SHADERS:
+                notes.append(f"{row.submesh_name}: glow uses an Emissive material; what only the original {row.shader} "
+                             "material does, such as cloth sheen or fur, is not retained.")
+            elif purpose == "glow":
                 notes.append(f"{row.submesh_name}: skin glow uses an Emissive material; skin-specific subsurface lighting and dynamic skin effects are not retained.")
             detail = f"Prepared materials: {index + 1}/{len(selected)}."
             if on_log is not None:
@@ -293,10 +392,16 @@ def _bake_material_maps(row, bindings, payloads, model_path, output, index, repo
             requested_output_channels=frozenset({"base", "normal", "roughness", "metalness", "legacy_material"})),
         cancelled=stop_event.is_set if stop_event is not None else None)
     if not combined.base_source:
-        raise NewItemPlanError(f"{row.submesh_name}: the layered material could not produce a base colour texture.")
-    if any(item.binding_disposition == "layer_material_response" for item in inputs) and not combined.legacy_material_source:
-        raise NewItemPlanError(f"{row.submesh_name}: the layered surface maps could not be prepared; check the material's detail masks.")
+        raise NewItemPlanError(f"{row.submesh_name}: this part has no colour texture of its own, so its look cannot be changed. "
+                               "Leave this part as it is, or import a model.")
     maps = {}
+    if any(item.binding_disposition == "layer_material_response" for item in inputs) and not combined.legacy_material_source:
+        if any(note.startswith("material layer mask unreadable") for note in combined.notes):
+            raise NewItemPlanError(f"{row.submesh_name}: the layered surface maps could not be prepared; check the material's detail masks.")
+        # Every layer's mask is blank on this part, so no layer says how rough it is.
+        from cdmw.rendering.crimson_shader_registry import PREVIEW_DEFAULT_METALNESS, PREVIEW_DEFAULT_ROUGHNESS
+        from cdmw.services.new_item_materials import encode_sp_from_factors
+        maps["material"] = encode_sp_from_factors(PREVIEW_DEFAULT_ROUGHNESS, PREVIEW_DEFAULT_METALNESS, on_log=report)
     for role, source in (("base", combined.base_source), ("normal", combined.normal_source),
                          ("material", combined.legacy_material_source)):
         if source:

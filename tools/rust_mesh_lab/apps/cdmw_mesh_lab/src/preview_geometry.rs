@@ -42,6 +42,70 @@ pub fn matrix(value: Option<&Value>) -> Mat4 {
     }
 }
 
+/// The turn that stands the scene upright. A weapon's own axes lay the character that holds
+/// it on its side, so a scene with one says how it stands; every other scene stands as it is.
+/// The placement keeps the weapon's axes: only what is drawn and dragged turns.
+pub fn upright_turn(scene: &Value) -> Quat {
+    let Some(values) = scene
+        .get("character")
+        .and_then(|character| character.get("upright_turn"))
+        .and_then(Value::as_array)
+        .filter(|values| values.len() == 9)
+    else {
+        return Quat::IDENTITY;
+    };
+    let mut rows = [0.0_f32; 9];
+    for (out, value) in rows.iter_mut().zip(values) {
+        let Some(number) = value.as_f64() else {
+            return Quat::IDENTITY;
+        };
+        *out = number as f32;
+    }
+    // Python's row vectors: its rows are glam's columns.
+    let turn = Mat3::from_cols_array(&rows);
+    let rigid = turn.is_finite()
+        && (turn.determinant() - 1.0).abs() < 1.0e-2
+        && (turn * turn.transpose()).abs_diff_eq(Mat3::IDENTITY, 1.0e-2);
+    if rigid {
+        Quat::from_mat3(&turn).normalize()
+    } else {
+        Quat::IDENTITY
+    }
+}
+
+/// The parts of the character that holds or wears the item.
+pub fn character_indices(scene: &Value) -> HashSet<u32> {
+    scene
+        .get("character")
+        .and_then(|character| character.get("submesh_indices"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .filter_map(|value| u32::try_from(value).ok())
+        .collect()
+}
+
+/// The reference parts an overlay draws as lines. The character is drawn as a body, so that
+/// the hand around the handle can be seen.
+pub fn wire_reference_indices(scene: &Value, presentation: &Value) -> HashSet<u32> {
+    let comparison = presentation
+        .get("comparison_mode")
+        .or_else(|| scene.get("comparison_mode"))
+        .and_then(Value::as_str);
+    let draw = scene
+        .get("reference_draw")
+        .and_then(Value::as_str)
+        .unwrap_or("wire");
+    if comparison != Some("overlay") || draw != "wire" {
+        return HashSet::new();
+    }
+    let character = character_indices(scene);
+    let mut wire = reference_indices(scene);
+    wire.retain(|index| !character.contains(index));
+    wire
+}
+
 pub fn placement_matrix(value: &Value) -> Mat4 {
     let angles = vector(value.get("rotation_degrees"), Vec3::ZERO) * std::f32::consts::PI / 180.0;
     // Python's row-vector S * Rx * Ry * Rz * T, transposed for glam.
@@ -342,13 +406,19 @@ impl SceneView<'_> {
     /// the authored placement pivot (which must stay unchanged for export).
     pub fn gizmo_anchor(&self) -> Option<Vec3> {
         if self.presentation["display"]["gizmo_centered"].as_bool() != Some(true) {
-            return Some(vector(self.scene.get("placement_pivot"), Vec3::ZERO));
+            let pivot = vector(self.scene.get("placement_pivot"), Vec3::ZERO);
+            return Some(upright_turn(self.scene) * pivot);
         }
         let editable = editable_indices(self.scene);
         let visible = self.visible_submeshes();
+        self.bounds_of(|part| editable.contains(&part) && visible.contains(&part))
+            .map(|(low, high)| (low + high) * 0.5)
+    }
+
+    fn bounds_of(&self, wanted: impl Fn(u32) -> bool) -> Option<(Vec3, Vec3)> {
         let mut bounds: Option<(Vec3, Vec3)> = None;
         for part in &self.geometry.parts {
-            if !editable.contains(&part.submesh) || !visible.contains(&part.submesh) {
+            if !wanted(part.submesh) {
                 continue;
             }
             let (low, high) = part.bounds(self.submesh_model_matrix(part.submesh));
@@ -356,7 +426,52 @@ impl SceneView<'_> {
                 bounds = Some(bounds.map_or((low, high), |(a, b)| (a.min(low), b.max(high))));
             }
         }
-        bounds.map(|(low, high)| (low + high) * 0.5)
+        bounds
+    }
+
+    /// The visible model without the character around it, or the character when it is alone.
+    pub fn framed_bounds(&self) -> Option<(Vec3, Vec3)> {
+        let visible = self.visible_submeshes();
+        let character = character_indices(self.scene);
+        self.bounds_of(|part| visible.contains(&part) && !character.contains(&part))
+            .or_else(|| self.bounds_of(|part| visible.contains(&part)))
+    }
+
+    /// Where the guide grid lies: with a character in the scene, under their feet.
+    pub fn grid_origin(&self, authored: Vec3) -> Vec3 {
+        if character_indices(self.scene).is_empty() {
+            return authored;
+        }
+        let visible = self.visible_submeshes();
+        let mut origin = upright_turn(self.scene) * authored;
+        if let Some((low, _)) = self.bounds_of(|part| visible.contains(&part)) {
+            origin.y = low.y;
+        }
+        origin
+    }
+
+    /// Everything visible, parts drawn as lines included, when some are: the floor lies
+    /// under all of it, not only under the parts the renderer fills.
+    pub fn floor_bounds(&self) -> Option<(Vec3, Vec3)> {
+        let visible = self.visible_submeshes();
+        if wire_reference_indices(self.scene, self.presentation).is_disjoint(&visible) {
+            return None;
+        }
+        self.bounds_of(|part| visible.contains(&part))
+    }
+
+    /// Which way two models stand beside each other: to the right of the first view. An item in
+    /// a hand is seen from beside its bearer, where a fixed axis can point at the eye.
+    fn beside(&self) -> Vec3 {
+        let look = vector(
+            self.scene["framing"]["initial_view"].get("view_direction"),
+            Vec3::ZERO,
+        );
+        let right = Vec3::new(look.x, 0.0, look.z).cross(Vec3::Y);
+        if character_indices(self.scene).is_empty() || right.length_squared() < 1.0e-6 {
+            return Vec3::X;
+        }
+        right.normalize()
     }
 
     pub fn submesh_model_matrix(&self, source_submesh: u32) -> Mat4 {
@@ -398,10 +513,14 @@ impl SceneView<'_> {
                 .unwrap_or(0.5)
                 .clamp(0.18, 0.82) as f32;
             let side_offset = (extent.max(0.01) * 0.65).max(0.05);
-            let translation = if reference.contains(&source_submesh) {
-                Vec3::new(-side_offset * split.recip().min(4.0), 0.0, 0.0)
+            let aside = self.beside();
+            // The character holds the item, not the original beside it.
+            let original = reference.contains(&source_submesh)
+                && !character_indices(self.scene).contains(&source_submesh);
+            let translation = if original {
+                aside * -side_offset * split.recip().min(4.0)
             } else {
-                Vec3::new(side_offset * (1.0 - split).recip().min(4.0), 0.0, 0.0)
+                aside * side_offset * (1.0 - split).recip().min(4.0)
             };
             matrix = Mat4::from_translation(translation) * matrix;
         }
@@ -430,9 +549,15 @@ impl SceneView<'_> {
                 }
             });
         if !scene_role_indices(self.scene).is_empty() && active == "editable" {
+            // The character was asked for on its own, whatever the item is compared with.
             visible = editable_indices(self.scene);
+            visible.extend(character_indices(self.scene));
         } else if !scene_role_indices(self.scene).is_empty() && active == "reference" {
             visible = reference_indices(self.scene);
+            if visible.is_subset(&character_indices(self.scene)) {
+                // Nothing was imported: the item in the scene is the original.
+                visible.extend(editable_indices(self.scene));
+            }
         }
         if let Some(hidden) = self
             .presentation
@@ -502,20 +627,8 @@ pub fn prepare_snapshot(
         geometry,
     };
     let mut visible = view.visible_submeshes();
-    let comparison = presentation
-        .get("comparison_mode")
-        .or_else(|| scene.get("comparison_mode"))
-        .and_then(Value::as_str);
-    if comparison == Some("overlay")
-        && scene
-            .get("reference_draw")
-            .and_then(Value::as_str)
-            .unwrap_or("wire")
-            == "wire"
-    {
-        for index in reference_indices(scene) {
-            visible.remove(&index);
-        }
+    for index in wire_reference_indices(scene, presentation) {
+        visible.remove(&index);
     }
     let mut snapshot = mesh.draw_snapshot_for_submeshes(&visible);
     if presentation["uv"]["flip_v"].as_bool().unwrap_or(false) {
@@ -729,6 +842,144 @@ mod tests {
         ));
     }
     use serde_json::json;
+
+    /// A sword of one part, one part of the original drawn as lines, and a body of one part
+    /// that the sword's own axes lay on its side: its height runs along X.
+    fn held_scene() -> (Value, PreviewGeometry) {
+        let slab = |low: Vec3, high: Vec3| {
+            vec![
+                [low, high, Vec3::new(high.x, low.y, low.z)],
+                [low, high, Vec3::new(low.x, high.y, high.z)],
+            ]
+        };
+        let geometry = PreviewGeometry {
+            parts: vec![
+                PartGeometry::new(0, slab(Vec3::new(-0.1, -0.1, 0.), Vec3::new(0.1, 0.1, 1.))),
+                PartGeometry::new(1, slab(Vec3::new(-0.1, -0.1, 0.), Vec3::new(0.1, 0.1, 1.2))),
+                PartGeometry::new(2, slab(Vec3::new(-1., -0.8, -0.3), Vec3::new(0.8, 0., 0.1))),
+            ],
+        };
+        let scene = json!({
+            "placement_pivot": [0.5, 0, 0],
+            "comparison_mode": "overlay",
+            "roles": {
+                "editable": {"submesh_indices": [0], "model_matrix": Mat4::IDENTITY.to_cols_array()},
+                "reference": {"submesh_indices": [1, 2]}
+            },
+            // Row vectors: the item's X points up, its Y to the left.
+            "character": {"submesh_indices": [2], "upright_turn": [0, 1, 0, -1, 0, 0, 0, 0, 1]}
+        });
+        (scene, geometry)
+    }
+
+    #[test]
+    fn a_character_stands_upright_around_the_item_it_holds() {
+        let (scene, geometry) = held_scene();
+        let turn = upright_turn(&scene);
+        assert!((turn * Vec3::X).abs_diff_eq(Vec3::Y, 1.0e-5));
+        assert!((turn * Vec3::Y).abs_diff_eq(-Vec3::X, 1.0e-5));
+        let presentation = json!({});
+        let view = SceneView {
+            scene: &scene,
+            presentation: &presentation,
+            geometry: &geometry,
+        };
+        // Everything turns together, so the hand stays where it was on the handle.
+        let (low, high) = view.floor_bounds().unwrap();
+        assert!((low.y + 1.).abs() < 1.0e-5 && (high.y - 0.8).abs() < 1.0e-5);
+        assert!((view.grid_origin(Vec3::ZERO).y + 1.).abs() < 1.0e-5);
+        assert!(
+            view.gizmo_anchor()
+                .unwrap()
+                .abs_diff_eq(Vec3::Y * 0.5, 1.0e-5)
+        );
+        // The sword is framed, not the whole person.
+        let (low, high) = view.framed_bounds().unwrap();
+        assert!((low.z).abs() < 1.0e-5 && (high.z - 1.2).abs() < 1.0e-5);
+        assert!(low.y > -0.2 && high.y < 0.2);
+    }
+
+    #[test]
+    fn a_character_is_a_body_and_the_original_stays_lines() {
+        let (mut scene, geometry) = held_scene();
+        assert_eq!(
+            wire_reference_indices(&scene, &json!({})),
+            HashSet::from([1])
+        );
+        assert!(
+            wire_reference_indices(&scene, &json!({"comparison_mode": "side_by_side"})).is_empty()
+        );
+        let view = |presentation: &Value| {
+            let view = SceneView {
+                scene: &scene,
+                presentation,
+                geometry: &geometry,
+            };
+            let place = |part| view.submesh_model_matrix(part).w_axis.x;
+            (view.visible_submeshes(), [place(0), place(1), place(2)])
+        };
+        let alone = view(&json!({"comparison_mode": "replacement_only"}));
+        assert_eq!(alone.0, HashSet::from([0, 2]), "the item in the hand");
+        let (all, [item, original, character]) = view(&json!({"comparison_mode": "side_by_side"}));
+        assert_eq!(all.len(), 3);
+        assert!(character == item && original < item);
+        // The first view looks along X, so the original stands beside the item along Z.
+        scene["framing"]["initial_view"] = json!({"view_direction": [1, -0.3, 0]});
+        let beside = json!({"comparison_mode": "side_by_side"});
+        let view = SceneView {
+            scene: &scene,
+            presentation: &beside,
+            geometry: &geometry,
+        };
+        let apart = view.submesh_model_matrix(0).w_axis - view.submesh_model_matrix(1).w_axis;
+        assert!(apart.x.abs() < 1.0e-5 && apart.z > 0.5, "{apart}");
+        // With nothing imported the item is the original, so its view is not empty.
+        let mut alone = scene.clone();
+        alone["roles"]["reference"]["submesh_indices"] = json!([2]);
+        let original_only = json!({"comparison_mode": "original_only"});
+        let seen = |scene: &Value| {
+            SceneView {
+                scene,
+                presentation: &original_only,
+                geometry: &geometry,
+            }
+            .visible_submeshes()
+        };
+        assert_eq!(seen(&alone), HashSet::from([0, 2]));
+        assert_eq!(seen(&scene), HashSet::from([1, 2]));
+        let hidden = json!({"visibility": {"hidden_submesh_indices": [0, 1]}});
+        let view = SceneView {
+            scene: &scene,
+            presentation: &hidden,
+            geometry: &geometry,
+        };
+        assert!(view.floor_bounds().is_none(), "nothing is drawn as lines");
+        let (low, _) = view.framed_bounds().unwrap();
+        assert!((low.y + 1.).abs() < 1.0e-5, "a character alone is framed");
+        // Without a character every scene keeps its own axes and its grid.
+        scene.as_object_mut().unwrap().remove("character");
+        assert_eq!(upright_turn(&scene), Quat::IDENTITY);
+        assert_eq!(
+            wire_reference_indices(&scene, &json!({})),
+            HashSet::from([1, 2])
+        );
+        let view = SceneView {
+            scene: &scene,
+            presentation: &hidden,
+            geometry: &geometry,
+        };
+        assert_eq!(view.grid_origin(Vec3::ONE), Vec3::ONE);
+        // A turn that would squash or mirror the scene is not used.
+        for turn in [
+            json!([2, 0, 0, 0, 1, 0, 0, 0, 1]),
+            json!([-1, 0, 0, 0, 1, 0, 0, 0, 1]),
+            json!([1, 0, 0, 0, 1, 0, 0, 0]),
+            json!(["a", 0, 0, 0, 1, 0, 0, 0, 1]),
+        ] {
+            scene["character"] = json!({"upright_turn": turn});
+            assert_eq!(upright_turn(&scene), Quat::IDENTITY);
+        }
+    }
 
     #[test]
     fn placement_matches_python_euler_and_scale_order() {

@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
-from cdmw.domain.mesh.topology import TOPOLOGY_MAX_PAC_VERTEX_COUNT
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
+from cdmw.services.mesh_single_file_rebuild import refuse_oversized_parts
 from cdmw.services.mesh_asset_context import (
     ASSET_ATTRIBUTE, PART_ATTRIBUTE, ORIGIN_ATTRIBUTE, MeshAsset, MeshAssetContext,
     is_item_set, item_set_bindings,
@@ -630,35 +630,6 @@ def selected_asset_ids(mesh, context, selection):
     return {getattr(mesh.submeshes[index], ASSET_ATTRIBUTE) for index in indices}, indices
 
 
-def _refuse_oversized_parts(mesh, action, indices, selection):
-    """Refuse an edit whose result could not fit the source section's 16-bit vertex indices.
-
-    Parts made from one section are written back into it together, so they share its limit.
-    """
-    splits_edges = action in {"subdivide", "refine_smooth"}
-    if not splits_edges and action not in {"duplicate", "mirror", "extrude", "inset"}:
-        return
-    whole, by_face, by_vertex = set(selection.source_indices), selection.face_map(), selection.vertex_map()
-    for index in indices:
-        part = mesh.submeshes[index]
-        chosen = part.faces
-        if index not in whole and index in by_face:
-            chosen = [part.faces[face] for face in by_face[index] if 0 <= face < len(part.faces)]
-        elif index not in whole and index in by_vertex:
-            vertices = set(by_vertex[index])
-            chosen = [face for face in part.faces if vertices.intersection(face)]
-        if splits_edges:
-            added = len({tuple(sorted((face[n], face[(n + 1) % 3]))) for face in chosen for n in range(3)})
-        else:
-            added = len({vertex for face in chosen for vertex in face})
-        origin = getattr(part, ORIGIN_ATTRIBUTE)
-        total = added + sum(len(other.vertices) for other in mesh.submeshes
-                            if getattr(other, ORIGIN_ATTRIBUTE) == origin)
-        if total > TOPOLOGY_MAX_PAC_VERTEX_COUNT:
-            raise ValueError(f"{part.name} would have {total:,} vertices; a game file part holds at most "
-                             f"{TOPOLOGY_MAX_PAC_VERTEX_COUNT:,}. Select fewer faces.")
-
-
 def guard_item_set_topology(session, mesh, action, selection, params):
     context = session.archive_refit_context
     owners, indices = selected_asset_ids(mesh, context, selection)
@@ -668,7 +639,8 @@ def guard_item_set_topology(session, mesh, action, selection, params):
             raise ValueError("Cannot paste geometry between source files; select its original file")
     elif len(owners or {asset.asset_id for asset in context.assets}) != 1:
         raise ValueError("Topology edits must stay within one source file")
-    _refuse_oversized_parts(mesh, action, indices, selection)
+    refuse_oversized_parts(mesh, action, indices, selection,
+                           lambda index: getattr(mesh.submeshes[index], ORIGIN_ATTRIBUTE))
     if action == "delete":
         bindings = item_set_bindings(mesh, context)
         emptied = set(selection.source_indices)

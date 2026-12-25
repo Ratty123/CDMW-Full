@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from cdmw.ui.page_header import cell_tint
 
 def _dialog_step_0017(_state):
     def _set_hkx_preview_panel_visible(visible: bool, *, refresh: bool = False) -> None:
@@ -116,25 +117,25 @@ def _dialog_step_0023(_state):
             elif not item.toolTip(3):
                 item.setToolTip(3, status_tip)
         if importable:
-            item.setBackground(2, _state.QBrush(_state.QColor("#489fd0ff")))
-            item.setBackground(0, _state.QBrush(_state.QColor("#48dbeafe")))
+            item.setBackground(2, cell_tint("ready"))
+            item.setBackground(0, cell_tint("ready"))
             item.setToolTip(0, "Patchable fixed-size HKX value.")
         elif read_only and viewer_id:
-            item.setBackground(0, _state.QBrush(_state.QColor("#48bae6fd")))
-            item.setBackground(2, _state.QBrush(_state.QColor("#48cbd5e1")))
+            item.setBackground(0, cell_tint("ready"))
+            item.setBackground(2, cell_tint("plain"))
             item.setToolTip(0, "Read-only decoded HKX row with a 3D preview target.")
         elif read_only:
-            item.setBackground(0, _state.QBrush(_state.QColor("#48cbd5e1")))
+            item.setBackground(0, cell_tint("plain"))
             item.setToolTip(0, "Read-only HKX metadata. It is ignored on import.")
         if viewer_id:
-            item.setBackground(1, _state.QBrush(_state.QColor("#4867e8f9")))
+            item.setBackground(1, cell_tint("ready"))
             item.setToolTip(1, f"Preview target: {viewer_id}")
         if confidence_key in {"confirmed", "descriptor_context", "descriptor-context"}:
-            item.setBackground(3, _state.QBrush(_state.QColor("#4886efac")))
+            item.setBackground(3, cell_tint("ready"))
         elif confidence_key in {"strong inference", "strong_inference", "skeleton_context"}:
-            item.setBackground(3, _state.QBrush(_state.QColor("#48fde68a")))
+            item.setBackground(3, cell_tint("warning"))
         elif confidence_key in {"experimental", "raw", "raw_preserved"}:
-            item.setBackground(3, _state.QBrush(_state.QColor("#48fca5a5")))
+            item.setBackground(3, cell_tint("error"))
         if status_key in {"editable", "decoded", "partially_decoded", "raw_preserved", "raw"}:
             status_label, status_tip, status_color = _state._hkx_status_display(status_key)
             status_tint = _state.QColor(status_color)
@@ -194,7 +195,7 @@ def _dialog_step_0026(_state):
             for column in offset_columns:
                 if column < tree.columnCount() and item.text(column).strip():
                     item.setFont(column, mono_font)
-                    item.setBackground(column, _state.QBrush(_state.QColor("#48fbbf24")))
+                    item.setBackground(column, cell_tint("warning"))
             for column in value_columns:
                 if column >= tree.columnCount() or not item.text(column).strip():
                     continue
@@ -203,19 +204,19 @@ def _dialog_step_0026(_state):
                 if patchable and column == patchable_value_column:
                     dirty_key = item.data(column, _state.DIRTY_KEY_ROLE)
                     if dirty_key not in _state.dirty_values_by_key:
-                        item.setBackground(column, _state.QBrush(_state.QColor("#48bfdbfe")))
+                        item.setBackground(column, cell_tint("ready"))
                 elif text_kind == "offset":
-                    item.setBackground(column, _state.QBrush(_state.QColor("#48fbbf24")))
+                    item.setBackground(column, cell_tint("warning"))
                 elif text_kind == "reference":
-                    item.setBackground(column, _state.QBrush(_state.QColor("#4867e8f9")))
+                    item.setBackground(column, cell_tint("ready"))
                 elif text_kind == "before_after":
-                    item.setBackground(column, _state.QBrush(_state.QColor("#48f0abfc")))
+                    item.setBackground(column, cell_tint("plain"))
                 elif text_kind in {"number", "mixed"}:
-                    item.setBackground(column, _state.QBrush(_state.QColor("#48c4b5fd")))
+                    item.setBackground(column, cell_tint("plain"))
                 elif text_kind == "vector":
-                    item.setBackground(column, _state.QBrush(_state.QColor("#4893c5fd")))
+                    item.setBackground(column, cell_tint("ready"))
                 else:
-                    item.setBackground(column, _state.QBrush(_state.QColor("#48d1d5db")))
+                    item.setBackground(column, cell_tint("plain"))
             if confidence_column >= 0 and confidence_column < tree.columnCount():
                 confidence = item.text(confidence_column)
                 if confidence:
@@ -223,7 +224,7 @@ def _dialog_step_0026(_state):
                     confidence_tint.setAlpha(72)
                     item.setBackground(confidence_column, _state.QBrush(confidence_tint))
             if patchable:
-                item.setBackground(0, _state.QBrush(_state.QColor("#48dbeafe")))
+                item.setBackground(0, cell_tint("ready"))
     _state._style_hkx_tree_values = _style_hkx_tree_values
 
 def _dialog_step_0027(_state):
@@ -351,7 +352,7 @@ def _dialog_step_0031(_state):
 def _dialog_step_0032(_state):
     def _set_dirty_item_style(item: QTreeWidgetItem, value_column: int, dirty: bool) -> None:
         if dirty:
-            item.setBackground(value_column, _state.QBrush(_state.QColor("#48314d73")))
+            item.setBackground(value_column, cell_tint("ready"))
             font = item.font(value_column)
             font.setBold(True)
             item.setFont(value_column, font)

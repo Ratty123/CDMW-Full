@@ -21,20 +21,16 @@ _SETTINGS_CONTROLS = {
     "appearance/log_text_style": "log_text_style_combo",
     "appearance/log_color_scheme": "log_color_scheme_combo",
     "appearance/preview_color_scheme": "preview_color_scheme_combo",
-    "preferences/auto_load_archive_on_startup": "auto_load_archive_checkbox",
+    "preferences/load_archives_at_start": "auto_load_archive_checkbox",
     "preferences/prefer_archive_cache_on_startup": "prefer_cache_checkbox",
     "preferences/restore_last_active_tab": "restore_last_tab_checkbox",
+    "preferences/show_asset_research": "show_asset_research_checkbox",
     "preferences/remember_splitter_sizes": "remember_splitters_checkbox",
-    "preferences/confirm_workflow_output_cleanup": "confirm_workflow_cleanup_checkbox",
     "preferences/confirm_archive_extract_cleanup": "confirm_archive_cleanup_checkbox",
     "preferences/capture_crash_details": "capture_crash_details_checkbox",
     "preferences/show_verbose_archive_logs": "verbose_archive_logs_checkbox",
-    "performance/resource_profile": "archive_resource_profile_combo",
-    "performance/native_archive_acceleration": "archive_native_acceleration_checkbox",
-    "archive/enable_sidecar_indexing": "archive_sidecar_indexing_checkbox",
     "archive/native_preview_cache_mode": "archive_native_preview_cache_mode_combo",
     "archive/quick_then_full_preview": "archive_quick_then_full_checkbox",
-    "archive/maximum_indexing_priority": "archive_maximum_indexing_priority_checkbox",
     "archive/durable_exports": "archive_durable_exports_checkbox",
     "archive/model_use_textures": "model_preview_use_textures_checkbox",
     "archive/model_high_quality": "model_preview_high_quality_checkbox",
@@ -63,8 +59,6 @@ _SETTINGS_CONTROLS = {
         "d3d11_emissive_gain", "d3d11_tone_exposure", "d3d11_tone_contrast", "d3d11_tone_gamma")},
 }
 _NUMERIC_MODES = {
-    "performance/archive_fetch_batch_size": ("archive_fetch_batch_mode_combo", "archive_fetch_batch_spin"),
-    "archive/sidecar_worker_count": ("archive_sidecar_worker_mode_combo", "archive_sidecar_worker_spin"),
     "archive/preview_cache_limit": ("archive_preview_cache_limit_mode_combo", "archive_preview_cache_limit_spin"),
 }
 _PATH_CONTROLS = {
@@ -185,18 +179,13 @@ def _set(call):
                 raise ToolError(INVALID_ARGUMENTS, "Enter a nonnegative whole number.")
             combo_name, spin_name = _NUMERIC_MODES[key]
             combo, spin = getattr(tab, combo_name), getattr(tab, spin_name)
-            if key == "archive/sidecar_worker_count":
-                if value and not spin.minimum() <= value <= spin.maximum():
-                    raise ToolError(INVALID_ARGUMENTS, "Choose a supported worker count.")
-                choose(combo, int(value != 0))
+            index = combo.findData(value)
+            if index < 0 and not spin.minimum() <= value <= spin.maximum():
+                raise ToolError(INVALID_ARGUMENTS, "Choose a supported numeric preset or value.")
+            if index >= 0:
+                combo.setCurrentIndex(index)
             else:
-                index = combo.findData(value)
-                if index < 0 and not spin.minimum() <= value <= spin.maximum():
-                    raise ToolError(INVALID_ARGUMENTS, "Choose a supported numeric preset or value.")
-                if index >= 0:
-                    combo.setCurrentIndex(index)
-                else:
-                    choose(combo, -1)  # The Settings page's custom numeric preset.
+                choose(combo, -1)  # The Settings page's custom numeric preset.
             if spin.isEnabled():
                 _control_value(spin, value)
         elif key in _SETTINGS_CONTROLS:

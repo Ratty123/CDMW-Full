@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence, Tuple
@@ -39,6 +40,7 @@ from cdmw.core.paloc_format import (
     parse_paloc,
 )
 
+from .ai_translate import token_mismatch
 from .language_index import (
     PALOC_DIR,
     PALOC_PREFIX,
@@ -46,6 +48,18 @@ from .language_index import (
     language_index,
     language_of,
 )
+
+
+#: The table each group with number keys lives in, for a file that is one table with every group.
+OLDER_TABLE_GROUPS = {
+    3: "character", 6: "interaction", 7: "item", 8: "itemgroup", 9: "knowledge", 11: "localstringinfo", 12: "lookat",
+    13: "multichange", 14: "npc", 15: "patterndescription", 16: "quest", 17: "region", 20: "socket", 22: "sublevel",
+    23: "symboltext", 25: "ui", 26: "uisocialaction", 32: "gimmick", 33: "faction", 35: "dyecolorgroup",
+    36: "gameadvice", 39: "board", 40: "inventory", 43: "platformservice", 44: "globalgameevent", 45: "entitlement",
+    46: "equiptype", 47: "failmessage", 48: "house", 49: "factionoperationgroup", 50: "talktree", 51: "personality",
+    52: "bank", 53: "housingobject", 54: "housingroom", 55: "npcname", 56: "managementneedssynergy", 57: "minigame",
+    58: "managementbuff", 60: "housingobjectgroup",
+}
 
 
 @dataclass(frozen=True)
@@ -74,9 +88,13 @@ class TranslationCatalogue:
     source_ranges: Mapping[str, Tuple[int, int]] = field(default_factory=dict)
     source_containers: Mapping[str, bytes] = field(default_factory=dict)
     row_references: Mapping[int, str] = field(default_factory=dict)
+    #: Goes up with every change to `edits`, so a draft is written only when there is something new.
+    revision: int = 0
     #: `key\0text`, case-folded, per shipped entry. Folding 291,900 lines on every
     #: keystroke took 0.3 s a search; folding them once makes the scan a plain `in`.
     _folded: Optional[Tuple[str, ...]] = field(default=None, init=False, repr=False, compare=False)
+    _groups: Optional[Mapping[int, str]] = field(default=None, init=False, repr=False, compare=False)
+    _group_sizes: Mapping[int, int] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     # ------------------------------------------------------------------ reading
 
@@ -84,7 +102,31 @@ class TranslationCatalogue:
         return len(self.table.entries)
 
     def categories(self) -> Mapping[int, str]:
-        return describe_categories(self.table)
+        """Group code to name: the string table that holds the group.
+
+        Most keys are plain numbers, which say nothing about their group; the table's file name
+        does (`item`, `quest`, `questdialog`). One older file holds every group in one table, so its
+        groups get the names from `OLDER_TABLE_GROUPS`.
+        """
+
+        if self._groups is None:
+            sizes = Counter(entry.category for entry in self.table.entries)
+            names = {code: OLDER_TABLE_GROUPS.get(code, name) if name == "(numeric)" else name
+                     for code, name in describe_categories(self.table).items()}
+            tables: dict[int, Counter] = {}
+            for path, (start, end) in self.source_ranges.items():
+                name = path.rsplit("/", 1)[-1].split(".", 1)[0]
+                if name.startswith(PALOC_PREFIX):
+                    continue
+                for entry in self.table.entries[start:end]:
+                    tables.setdefault(entry.category, Counter())[name] += 1
+            names.update({code: found.most_common(1)[0][0] for code, found in tables.items()})
+            self._groups, self._group_sizes = dict(sorted(names.items())), sizes
+        return self._groups
+
+    def group_size(self, category: int) -> int:
+        self.categories()
+        return self._group_sizes.get(category, 0)
 
     def text_at(self, index: int) -> str:
         if index in self.edits:
@@ -166,16 +208,31 @@ class TranslationCatalogue:
         if not 0 <= index < len(self.table.entries):
             raise PalocFormatError(f"row {index} is not in this table")
         if text == self.table.entries[index].text:
-            self.edits.pop(index, None)
+            self.revert(index)
             return False
-        self.edits[index] = text
+        if self.edits.get(index) != text:
+            self.edits[index] = text
+            self.revision += 1
         return True
 
     def revert(self, index: int) -> None:
-        self.edits.pop(index, None)
+        if self.edits.pop(index, None) is not None:
+            self.revision += 1
 
     def reset(self) -> None:
-        self.edits.clear()
+        if self.edits:
+            self.edits.clear()
+            self.revision += 1
+
+    def changed_codes(self, index: int) -> Tuple[str, ...]:
+        """The game codes (`{Key:Key_Jump}`, `<br/>`, `%1`) an edited line lost or gained."""
+
+        if index not in self.edits:
+            return ()
+        return token_mismatch(self.table.entries[index].text, self.edits[index])
+
+    def lines_with_changed_codes(self) -> Tuple[int, ...]:
+        return tuple(index for index in sorted(self.edits) if self.changed_codes(index))
 
     @property
     def edit_count(self) -> int:

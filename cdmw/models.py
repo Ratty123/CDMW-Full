@@ -1912,15 +1912,9 @@ class ModelPreviewRenderSettings:
 
 @dataclass(slots=True)
 class ArchivePerformanceSettings:
-    resource_profile: str = "balanced_60fps"
-    archive_fetch_batch_size: int = 0
-    native_archive_acceleration: bool = True
-    enable_sidecar_indexing: bool = False
-    sidecar_worker_count: int = 0
     preview_cache_limit: int = 64
     native_preview_cache_mode: str = "balanced"
     quick_then_full_preview: bool = True
-    maximum_indexing_priority: bool = False
     durable_exports: bool = True
 
 
@@ -1929,33 +1923,16 @@ def clamp_archive_performance_settings(
 ) -> ArchivePerformanceSettings:
     current = settings if isinstance(settings, ArchivePerformanceSettings) else ArchivePerformanceSettings()
     try:
-        sidecar_worker_count = int(current.sidecar_worker_count)
-    except (TypeError, ValueError):
-        sidecar_worker_count = 0
-    try:
         preview_cache_limit = int(current.preview_cache_limit)
     except (TypeError, ValueError):
         preview_cache_limit = 64
-    resource_profile = str(getattr(current, "resource_profile", "balanced_60fps") or "balanced_60fps")
-    if resource_profile not in {"balanced_60fps", "maximum_throughput", "quiet_laptop"}:
-        resource_profile = "balanced_60fps"
     native_preview_cache_mode = str(getattr(current, "native_preview_cache_mode", "balanced") or "balanced").strip().lower()
     if native_preview_cache_mode not in {"off", "balanced", "aggressive"}:
         native_preview_cache_mode = "balanced"
-    try:
-        archive_fetch_batch_size = int(getattr(current, "archive_fetch_batch_size", 0))
-    except (TypeError, ValueError):
-        archive_fetch_batch_size = 0
     return ArchivePerformanceSettings(
-        resource_profile=resource_profile,
-        archive_fetch_batch_size=max(0, min(5000, archive_fetch_batch_size)),
-        native_archive_acceleration=bool(getattr(current, "native_archive_acceleration", True)),
-        enable_sidecar_indexing=bool(current.enable_sidecar_indexing),
-        sidecar_worker_count=max(0, min(16, sidecar_worker_count)),
         preview_cache_limit=max(12, min(256, preview_cache_limit)),
         native_preview_cache_mode=native_preview_cache_mode,
         quick_then_full_preview=bool(current.quick_then_full_preview),
-        maximum_indexing_priority=bool(current.maximum_indexing_priority),
         durable_exports=bool(getattr(current, "durable_exports", True)),
     )
 

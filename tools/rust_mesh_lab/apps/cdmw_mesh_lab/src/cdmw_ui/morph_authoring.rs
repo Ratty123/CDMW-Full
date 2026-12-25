@@ -32,9 +32,9 @@ impl LabApplication {
                 }
             });
             ui.label(crate::localization::tr("Profile name"));
-            ui.add(egui::TextEdit::singleline(&mut self.cdmw_morph_profile_name).desired_width(ui.available_width()));
+            ui.add(crate::look::text_field(&mut self.cdmw_morph_profile_name).desired_width(ui.available_width()));
             ui.label(crate::localization::tr("Sculpted slider name"));
-            ui.add(egui::TextEdit::singleline(&mut self.cdmw_morph_definition_label).desired_width(ui.available_width()));
+            ui.add(crate::look::text_field(&mut self.cdmw_morph_definition_label).desired_width(ui.available_width()));
         });
     }
 
@@ -415,7 +415,7 @@ impl LabApplication {
                 let row = ui
                     .scope(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                        ui.checkbox(&mut checked, self.cdmw_part_name_atoms(*part, &name))
+                        ui.add(look::tick(&mut checked, &name).swatch(self.cdmw_part_swatch(*part)))
                     })
                     .inner;
                 self.track_cdmw_part_hover(ui, *part, &row);

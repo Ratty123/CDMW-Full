@@ -24,7 +24,7 @@ class UnavailableTextureEditorTab(QWidget):
         super().__init__(parent)
         missing_name = (getattr(missing_import, "name", "") or "image runtime dependency").strip()
         self._message = (
-            f"Texture Editor is unavailable because the Python package '{missing_name}' is not installed.\n\n"
+            f"Textures is unavailable because the Python package '{missing_name}' is not installed.\n\n"
             "Install the runtime dependencies with:\n"
             "python -m pip install -r requirements.txt\n\n"
             "Archive browsing, extraction, HKX browsing, and other non-editor tools can still be used."
@@ -32,7 +32,7 @@ class UnavailableTextureEditorTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(12)
-        title = QLabel("Texture Editor unavailable")
+        title = QLabel("Textures unavailable")
         title.setObjectName("SectionTitle")
         body = QLabel(self._message)
         body.setWordWrap(True)
@@ -53,8 +53,8 @@ class UnavailableTextureEditorTab(QWidget):
         self.setFont(font)
 
     def open_source_path(self, _source_path: Path, *, binding: object = None) -> None:
-        self.status_message_requested.emit("Texture Editor is unavailable; install runtime dependencies.", True)
-        QMessageBox.warning(self, "Texture Editor unavailable", self._message)
+        self.status_message_requested.emit("Textures is unavailable; install runtime dependencies.", True)
+        QMessageBox.warning(self, "Textures unavailable", self._message)
 
     def flush_settings_save(self) -> None:
         return

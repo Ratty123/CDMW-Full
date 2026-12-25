@@ -12,6 +12,7 @@ from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
+from cdmw.core.filesystem import logical_path
 from cdmw.models import ReplaceAssistantItem, TextureEditorSourceBinding
 from cdmw.ui.texture_workflow.editor_session import (
     _TextureEditorSession,
@@ -36,7 +37,7 @@ def normalize_texture_mode(value: object) -> str:
 
 
 def _source_key(path: Path | str) -> str:
-    return str(Path(path).expanduser().absolute()).replace("\\", "/").casefold()
+    return str(logical_path(path).expanduser().absolute()).replace("\\", "/").casefold()
 
 
 @dataclass

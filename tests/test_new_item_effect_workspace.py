@@ -62,6 +62,43 @@ def _mesh() -> ParsedMesh:
     )
 
 
+def test_saved_effects_ask_before_they_are_replaced_or_deleted(monkeypatch):
+    from cdmw.ui.new_item import effect_recipe_panel
+    from cdmw.ui.new_item.effect_recipe_panel import EffectRecipePanel, EffectUserLibrary
+
+    app = QApplication.instance() or QApplication([])
+    box = effect_recipe_panel.QMessageBox
+    answers, asked = [], []
+    monkeypatch.setattr(box, 'question', lambda _parent, _title, text, *_rest: asked.append(text) or answers.pop(0))
+    monkeypatch.setattr(effect_recipe_panel.QInputDialog, 'getText', lambda *_args: ('  Flame ', True))
+    panel = EffectRecipePanel(EffectUserLibrary())
+    try:
+        panel.set_state(EffectWorkspaceState(stem='fx_fire_a'))
+        panel.save_recipe()
+        first = panel.library.recipes['Flame']
+        assert not asked
+
+        panel.set_state(EffectWorkspaceState(stem='fx_fire_b'))
+        answers[:] = [box.StandardButton.No]
+        panel.save_recipe()
+        assert panel.library.recipes == {'Flame': first}
+        answers[:] = [box.StandardButton.Yes]
+        panel.save_recipe()
+        assert 'fx_fire_b' in panel.library.recipes['Flame']
+
+        answers[:] = [box.StandardButton.No]
+        panel.delete_recipe()
+        assert panel.saved.count() == 1
+        answers[:] = [box.StandardButton.Yes]
+        panel.delete_recipe()
+        assert not panel.library.recipes and panel.saved.count() == 0
+        assert len(asked) == 4
+    finally:
+        panel.close()
+        panel.deleteLater()
+        app.processEvents()
+
+
 def test_emitter_orientation_selector_edits_and_restores_only_orientation():
     from cdmw.domain.new_item.effect_authoring import EmitterEdit
     from cdmw.ui.new_item.effect_recipe_panel import EffectRecipePanel, EffectUserLibrary
@@ -998,7 +1035,7 @@ class EffectWorkspaceTests(unittest.TestCase):
                 workspace.character_fit_choice.itemText(index)
                 for index in range(workspace.character_fit_choice.count())
             ],
-            ["Auto", "Kliff", "Damian"],
+            ["Auto", "Kliff", "Damiane"],
         )
         workspace.character_fit_choice.setCurrentIndex(workspace.character_fit_choice.findData(2))
         self.assertTrue(workspace.selection_timer.isActive())

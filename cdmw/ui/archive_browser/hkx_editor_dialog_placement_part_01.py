@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from cdmw.ui.page_header import cell_tint
 
 def _dialog_step_0008(_state):
     def _selected_inline_placement_evidence() -> Optional[AttachmentPlacementEvidence]:
@@ -69,9 +70,9 @@ def _dialog_step_0009(_state):
             )
             item.setToolTip(4, str(socket.source_path or socket_entry.path))
             if socket_name.strip().casefold() in important_names:
-                item.setBackground(0, _state.QBrush(_state.QColor("#4886efac")))
-                item.setBackground(2, _state.QBrush(_state.QColor("#48bfdbfe")))
-                item.setBackground(3, _state.QBrush(_state.QColor("#48bfdbfe")))
+                item.setBackground(0, cell_tint("ready"))
+                item.setBackground(2, cell_tint("ready"))
+                item.setBackground(3, cell_tint("ready"))
                 if first_important_item is None:
                     first_important_item = item
             _state.placement_socket_tree.addTopLevelItem(item)
@@ -181,11 +182,11 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_panel = _state.QWidget()
     _state.hkx_preview_panel.setMinimumWidth(420)
     _state.hkx_preview_layout = _state.QVBoxLayout(_state.hkx_preview_panel)
-    _state.hkx_preview_layout.setContentsMargins(10, 2, 4, 4)
-    _state.hkx_preview_layout.setSpacing(7)
+    _state.hkx_preview_layout.setContentsMargins(12, 2, 4, 4)
+    _state.hkx_preview_layout.setSpacing(6)
     _state.hkx_preview_header_row = _state.QHBoxLayout()
     _state.hkx_preview_title = _state.QLabel("Embedded 3D Preview")
-    _state.hkx_preview_title.setStyleSheet("font-weight: 600;")
+    _state.hkx_preview_title.setProperty("pageTitle", True)
     _state.hkx_preview_header_row.addWidget(_state.hkx_preview_title)
     _state.hkx_preview_header_row.addStretch(1)
     _state.hkx_preview_hide_button = _state.QPushButton("Hide")
@@ -193,7 +194,7 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_header_row.addWidget(_state.hkx_preview_hide_button)
     _state.hkx_preview_layout.addLayout(_state.hkx_preview_header_row)
     _state.hkx_preview_toolbar = _state.QHBoxLayout()
-    _state.hkx_preview_toolbar.setSpacing(8)
+    _state.hkx_preview_toolbar.setSpacing(6)
     _state.hkx_preview_refresh_button = _state.QPushButton("Use Existing Preview")
     _state.hkx_preview_refresh_button.setToolTip(
         "Use a model preview that was already loaded before this HKX editor opened. Hidden unless one is available."

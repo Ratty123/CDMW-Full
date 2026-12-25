@@ -414,11 +414,12 @@ SubmeshMeshEditResult run_compact_orphans_for_submesh(const JsonValue& item) {
     const JsonValue* raw_faces_binary = item.get("faces_binary");
     const std::vector<std::array<int, 3>> faces = mesh_faces_from_item(item, vertices.size());
     const std::vector<int> source_faces = mesh_source_face_indices_from_item(item, faces.size());
-    const std::size_t raw_face_count = raw_faces_binary != nullptr
-        ? faces.size()
-        : raw_faces != nullptr && raw_faces->type == JsonValue::Type::Array
+    // Only faces given as JSON can hold rows that were dropped; a part of a resident
+    // session names its stored faces and gives none.
+    const std::size_t raw_face_count = raw_faces_binary == nullptr
+        && raw_faces != nullptr && raw_faces->type == JsonValue::Type::Array
         ? raw_faces->array_value.size()
-        : 0;
+        : faces.size();
     if (result.index < 0 || vertices.empty()) {
         return result;
     }

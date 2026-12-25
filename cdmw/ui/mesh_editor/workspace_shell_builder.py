@@ -492,6 +492,7 @@ class WorkspaceShellBuilderMixin:
         controls.addStretch(1)
         self.close_session_button = QToolButton(frame)
         self.close_session_button.setObjectName("MeshEditorCloseSessionButton")
+        self.close_session_button.setProperty("commandButton", True)
         self.close_session_button.setText("Close")
         self.close_session_button.setAccessibleName("Close")
         self.close_session_button.setAutoRaise(True)

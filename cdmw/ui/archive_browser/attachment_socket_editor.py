@@ -9,7 +9,6 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -51,6 +50,7 @@ from cdmw.ui.archive_browser.workflow_dependencies import (
 from cdmw.workers.attachment_io_workers import AttachmentPayloadReadRequest, AttachmentPayloadReadResult, run_attachment_payload_read
 from cdmw.ui.shell.theme_controller import build_monospace_font
 from cdmw.ui.widgets import PreviewSyntaxHighlighter
+from cdmw.ui.page_header import cell_tint
 
 
 def _attachment_socket_editor_dependencies(
@@ -135,8 +135,8 @@ class ArchiveAttachmentSocketEditorMixin:
         dialog.resize(1180, 700)
         payload_task_controller = attachment_task_controller_for_guard(self, dialog)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Edit socket descriptor transforms and write them as a mod-ready loose package. "
             "This edits XML only; binary prefab, HKX, and PAA writes remain disabled."
@@ -161,10 +161,10 @@ class ArchiveAttachmentSocketEditorMixin:
         socket_values_page = QWidget()
         socket_values_layout = QVBoxLayout(socket_values_page)
         socket_values_layout.setContentsMargins(0, 0, 0, 0)
-        socket_values_layout.setSpacing(8)
+        socket_values_layout.setSpacing(6)
         edit_grid = QGridLayout()
-        edit_grid.setHorizontalSpacing(10)
-        edit_grid.setVerticalSpacing(8)
+        edit_grid.setHorizontalSpacing(6)
+        edit_grid.setVerticalSpacing(6)
         selected_name_label = QLabel("-")
         selected_name_label.setObjectName("HintLabel")
         selected_parent_label = QLabel("-")
@@ -257,7 +257,7 @@ class ArchiveAttachmentSocketEditorMixin:
         compare_tree.header().setStretchLastSection(False)
         compare_layout.addWidget(compare_tree, 1)
         compare_controls = QHBoxLayout()
-        compare_controls.setSpacing(8)
+        compare_controls.setSpacing(6)
         compare_archive_button = QPushButton("Load Archive Socket XML...")
         compare_loose_button = QPushButton("Open Loose Socket XML...")
         compare_copy_matching_button = QPushButton("Copy To Matching Socket")
@@ -512,11 +512,11 @@ class ArchiveAttachmentSocketEditorMixin:
                 item.setData(0, Qt.UserRole, other_socket)
                 item.setData(1, Qt.UserRole, current_index)
                 if status == "Same":
-                    item.setBackground(7, QBrush(QColor("#4886efac")))
+                    item.setBackground(7, cell_tint("ready"))
                 elif status.startswith("Different"):
-                    item.setBackground(7, QBrush(QColor("#48fde68a")))
+                    item.setBackground(7, cell_tint("warning"))
                 else:
-                    item.setBackground(7, QBrush(QColor("#4867e8f9")))
+                    item.setBackground(7, cell_tint("ready"))
                 for column in range(compare_tree.columnCount()):
                     item.setToolTip(column, item.text(column))
                 compare_tree.addTopLevelItem(item)
@@ -585,10 +585,10 @@ class ArchiveAttachmentSocketEditorMixin:
             picker.setWindowTitle("Load Archive Socket XML To Compare")
             picker.resize(920, 520)
             picker_layout = QVBoxLayout(picker)
-            picker_layout.setContentsMargins(10, 10, 10, 10)
-            picker_layout.setSpacing(8)
+            picker_layout.setContentsMargins(8, 8, 8, 8)
+            picker_layout.setSpacing(6)
             picker_hint = QLabel(
-                "Search uses the cached Archive Browser basename index. Pick a .sockets.xml descriptor to compare against the current file."
+                "Search uses the cached Browse Archives basename index. Pick a .sockets.xml descriptor to compare against the current file."
             )
             picker_hint.setObjectName("HintLabel")
             picker_hint.setWordWrap(True)
@@ -754,7 +754,7 @@ class ArchiveAttachmentSocketEditorMixin:
         socket_tree.currentItemChanged.connect(lambda _current, _previous: _refresh_compare_copy_buttons())
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         write_button = QPushButton("Write Loose Socket XML...")
         close_button = QPushButton("Close")
         button_row.addStretch(1)

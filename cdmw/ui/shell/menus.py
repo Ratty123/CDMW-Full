@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
+
+from cdmw.ui.work_progress import WorkProgressBar
 
 
 class MenuController:
@@ -44,7 +46,7 @@ class ShellMenusMixin:
         self.menu_corner_widget = QWidget()
         menu_corner_layout = QHBoxLayout(self.menu_corner_widget)
         menu_corner_layout.setContentsMargins(0, 0, 0, 0)
-        menu_corner_layout.setSpacing(8)
+        menu_corner_layout.setSpacing(6)
         self.archive.archive_scan_progress_label = QLabel("Ready")
         self.archive.archive_scan_progress_label.setObjectName("HintLabel")
         self.archive.archive_scan_progress_label.setMinimumHeight(26)
@@ -52,7 +54,7 @@ class ShellMenusMixin:
         self.archive.archive_scan_progress_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.archive.archive_scan_progress_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.archive.archive_scan_progress_label.setToolTip("Ready to scan archive indexes.")
-        self.archive.archive_scan_progress_bar = QProgressBar()
+        self.archive.archive_scan_progress_bar = WorkProgressBar()
         self.archive.archive_scan_progress_bar.setRange(0, 100)
         self.archive.archive_scan_progress_bar.setValue(0)
         self.archive.archive_scan_progress_bar.setTextVisible(True)

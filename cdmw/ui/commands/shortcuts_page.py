@@ -44,7 +44,7 @@ CONTEXT_LABELS = {
     "shell": "Everywhere",
     "browse": "Browse Archives",
     "mesh_editor": "Mesh Editor",
-    "texture_editor": "Texture Editor",
+    "texture_editor": "Textures",
     "new_item": "Create New Item",
     "mod_management": "Mod Management",
 }

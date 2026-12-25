@@ -75,13 +75,15 @@ def arm_hair_entry_status_auto_clear(tab, clear_after_ms: int | None = None) -> 
 
 def build_hair_entry_bar(tab, *, close_button=None):
     from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy
+
+    from cdmw.ui.page_header import PANEL_GAP
     bar = QFrame(tab)
     bar.setObjectName("MeshEditorEntryBar")
     bar.setProperty("commandBar", True)
     bar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
     layout = QHBoxLayout(bar)
-    layout.setContentsMargins(6, 2, 6, 2)
-    layout.setSpacing(4)
+    layout.setContentsMargins(PANEL_GAP, PANEL_GAP, PANEL_GAP, PANEL_GAP)
+    layout.setSpacing(6)
     button = QPushButton("Hair Tools (Experimental)", bar)
     # Bold through the theme, so it follows the UI font size.
     button.setObjectName("MeshEditorHairMenu")

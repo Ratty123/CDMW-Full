@@ -1,6 +1,6 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (version 3.2.0). Blender loads it as an
+The Blender side of CDMW's Blender Bridge (version 3.3.0). Blender loads it as an
 extension (`cdmw_blender_bridge/blender_manifest.toml`: id `cdmw_blender_bridge`, name
 "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
@@ -18,7 +18,8 @@ The **CDMW** tab in the 3D Viewport sidebar, from top to bottom:
   **Try Again** and **Copy Details** for an import that failed.
 - **Add from Game...** opens the browse window; the folder button opens a local
   `.pac`, `.pam`, `.pamlod`, `.paa` or `.cdmw` file; **Kliff**, **Damiane** and
-  **Oongka** add that character's body and rig.
+  **Oongka** add that character's own body and rig. Oongka's body hangs on Kliff's
+  skeleton, as in the game.
 - **In This Scene** lists every piece and which ones are edited, hidden or blocked.
   The chosen row is what every button below works on, and a click selects its meshes.
 - Under the list, the chosen piece's problems. Checks run by themselves after an
@@ -39,6 +40,16 @@ A piece that is imported again keeps the edited one unless **Replace** or **Seco
 copy** is chosen. A second copy has an asset id of its own (`-c2`). Each import is one
 Undo step. Pieces whose skeletons match bone for bone hang on one shared rig
 (`shared_rig.py`); a rig standing elsewhere or with other bones stays separate.
+**Replace** keeps your piece when the new one cannot be loaded, and a kept piece is
+still sent against the package it was made from. When CDMW sends an edited mesh anew
+(**Update Blender instead**), deleted parts come back and the panel says that your
+changes were replaced; Undo returns them.
+
+A piece counts as edited when its shape, faces, weights, UVs, shape keys, modifiers or
+position change, or when one of its parts is deleted.
+
+An animation plays on the character's rig in the scene when one fits. Otherwise it
+brings a rig of its own. The scene takes the clip's frame rate and length.
 
 Each tagged object keeps the mesh it came with in a custom property (`originals.py`).
 **Show Original** draws it see-through over the edit, and **Go Back to Original** puts
@@ -80,6 +91,12 @@ keeps the rig selected when it was queued. An outfit is answered with its models
 then load one by one. Stopping drops what has not started and ignores the import on its
 way. A missing rig or a failed package is reported against the affected item.
 
+A model that names bones no skeleton in the archives has arrives without a rig. Its
+weights stay in CDMW and are put back when you send it.
+
+When CDMW closes or restarts, the panel says so and the add-on joins it again by
+itself. A message that cannot be read is skipped, and the link goes on after it.
+
 The add-on records the submitted pieces and modified texture hashes when you
 send. You can keep editing during Review. Later edits and paint omitted from
 the send remain pending when CDMW accepts that return.
@@ -98,7 +115,7 @@ Undo step as the mesh.
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.2.0)
+  blender_manifest.toml   extension manifest (version 3.3.0)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, scene options, operators, browse window, File menus
@@ -130,11 +147,14 @@ operator is registered with `UNDO`. Nothing here saves Blender preferences.
 Only versions listed in `tested_versions.json` are "tested"; any other version
 shows an "untested version" note and must pass the feature check on its glTF
 options. Run `scripts/test_blender_bridge.ps1 -Blender <blender.exe> [-WithWindow]`
-to prove a version. Today: 5.1.1 (Windows) and 5.3.1 (Linux).
+to prove a version. Today: 5.1.1 (Windows) and 4.5.3 LTS, 5.2.3 LTS and 5.3.1 (Linux).
+4.5.3 ran without a window.
 
 `tests/test_blender_bridge_scene_blender.py` drives several pieces in one scene through
 CDMW's real Hub: shared rig, importing again, fixes, weights, compare, body clipping,
-outfits and the AI commands.
+outfits and the AI commands. `tests/test_blender_bridge_recovery_blender.py` covers what
+happens when something goes wrong: failed replacements, sending again, a closed or
+restarted CDMW, animations and cut geometry.
 
 ## Interface text and translation catalogs
 
@@ -169,7 +189,8 @@ looked at in a running Blender 5.3.1; the other languages were not, and
 Text set through `tr()` as a label also passes `translation_context` (`i18n.TEXT_CONTEXT`). Without
 it Blender translates the translation again: German "Links" (left) became "Verknüpfungen".
 
-All panel strings wrapped in `tr()`, mode, category and slot labels, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
+Button names and tooltips go through `tr()` where the operator class is defined, and a test
+fails when one does not. All panel strings wrapped in `tr()`, category and slot labels, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,

@@ -68,7 +68,7 @@ def make_alignment_build_footer(
     root_layout.addLayout(buttons)
 
     build_status_row = QHBoxLayout()
-    build_status_row.setSpacing(8)
+    build_status_row.setSpacing(6)
     build_status_bar = QProgressBar()
     build_status_bar.setRange(0, 0)
     build_status_bar.setTextVisible(False)

@@ -17,7 +17,7 @@ from typing import Any, Iterable, Mapping
 
 import bpy
 
-from . import originals, session
+from . import blender_io, originals, session
 
 #: How deep under the skin clothing still counts as the layer that should cover it, in metres.
 MAX_DEPTH = 0.03
@@ -79,6 +79,8 @@ def clothes() -> list:
     found = []
     for obj in bpy.context.scene.objects:
         if obj.type != "MESH" or obj.get("cdmw_reference") or not _shown(obj) or not len(obj.data.polygons):
+            continue
+        if blender_io.is_startup_cube(obj):
             continue
         words = f"_{str(obj.get('cdmw_source_path') or '').lower().rsplit('/', 1)[-1]}_"
         if any(f"_{word}_" in words.replace(".", "_") for word in ("hair", "beard", "head", "nude")):

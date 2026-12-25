@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFrame,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -47,6 +46,7 @@ from cdmw.domain.archives.item_catalogue import (
 )
 from cdmw.workers.archive_item_finder_workers import ArchiveItemThumbnailWorker
 from cdmw.ui.archive_browser.failure_report import ArchiveFailurePanel
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.layout_metrics import icon_letter_pixels, title_font_points
 
@@ -268,7 +268,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self.setMinimumSize(940, 640)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Browse recovered item names, icons, model links, and categories. Results are paged so the Finder stays responsive."
@@ -495,10 +495,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self._category_tree.setUniformRowHeights(False)
         self._category_tree.setWordWrap(True)
         self._category_tree.setItemDelegate(_ItemFinderCategoryDelegate(self._category_tree))
-        self._category_tree.setTextElideMode(Qt.ElideNone)
-        self._category_tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        self._category_tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self._category_tree.header().setStretchLastSection(False)
+        ListColumns(self._category_tree, "item_finder_categories", (0, 1), least={0: 10}, spare=0)
         self._category_tree.header().sectionResized.connect(
             lambda _section, _old_size, _new_size: self._category_tree.doItemsLayout()
         )
@@ -531,7 +528,7 @@ class RemoteArchiveFinderDialog(QDialog):
         font = label.font()
         font.setBold(True)
         label.setFont(font)
-        label.setContentsMargins(0, 10, 0, 0)
+        label.setContentsMargins(0, 12, 0, 0)
         return label
 
     def _add_detail_section(self, layout: QVBoxLayout, title: str) -> _ItemFinderDetailText:
@@ -1111,7 +1108,7 @@ class RemoteArchiveFinderDialog(QDialog):
             worn_set=True,
         ):
             suffix = " (result capped)" if result.truncated else ""
-            self._status.setText(f"Scoped the Archive Browser to {len(result.entry_ids):,} files{suffix}.")
+            self._status.setText(f"Scoped Browse Archives to {len(result.entry_ids):,} files{suffix}.")
             self.accept()
         self._update_buttons()
 
@@ -1200,7 +1197,7 @@ class RemoteArchiveFinderDialog(QDialog):
             return
         thread = QThread(self)
         thread.setObjectName("remote_item_finder_visible_icons")
-        worker = ArchiveItemThumbnailWorker(generation, sources, self.thread(), max_dimension=120)
+        worker = ArchiveItemThumbnailWorker(generation, sources, max_dimension=120)
         worker.moveToThread(thread)
         self._icon_threads.add(thread)
         self._icon_workers[thread] = worker

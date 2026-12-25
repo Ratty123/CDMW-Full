@@ -842,7 +842,7 @@ class MaterialSidecarEditorHelperTests(unittest.TestCase):
         self.assertEqual("No model preview available for this material sidecar.", material_sidecar_no_model_preview_status())
         self.assertEqual("Building material preview for armor.pac_xml...", material_sidecar_preview_task_status("armor.pac_xml"))
         self.assertIn(
-            "reused active Archive Browser Preview package",
+            "reused active Browse Archives Preview package",
             material_sidecar_reused_package_summary(),
         )
         self.assertEqual(

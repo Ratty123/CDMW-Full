@@ -1090,7 +1090,7 @@ def plan_row_command(command, args, session, selection, capability):
     protocol_error, validation_error = _errors()
     targets = _target_vertices(args, selection, session)
     if not targets:
-        raise validation_error("Select one or more vertices or whole parts before editing skin weights.")
+        raise validation_error("Select vertices or whole parts before you change weights.")
     detail: dict[str, object] = {}
     if command == "rig_set_weight":
         planned = _plan_set(args, session, targets, capability, command)

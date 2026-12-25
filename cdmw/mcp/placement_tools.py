@@ -730,6 +730,50 @@ def _import_animation(call):
     return result
 
 
+def _import_from_other_rig(call):
+    """A game .paa made for another skeleton, fitted to the shown character, as + More > Retarget .paa does."""
+
+    from pathlib import Path
+
+    args = call.arguments
+    path = Path(str(args["file"]))
+    pab = str(args.get("skeleton_file", ""))
+    for name in filter(None, (str(path), pab)):
+        if not Path(name).is_file():
+            _invalid(f"There is no such file: {name}")
+
+    def prepare():
+        w = _window(call.context)
+        _page(w, "edit")
+        edit, skeleton = w._clip_edit, w._editor_skeleton()
+        if skeleton is None or not getattr(skeleton, "bones", ()):
+            raise ToolError(UNAVAILABLE, "Load the character to fit the animation to first.")
+        clip, source = w._other_rig_motion(path, pab)
+        if source is None:
+            _invalid("The skeleton this animation names is not in the archives. Give its .pab as skeleton_file.")
+        template = edit.base if edit is not None else (w._playback.clip if w._playback.loaded else None)
+        return w, w._session, edit, skeleton, clip, source, template
+
+    outcome = run_action(call.context, prepare)
+    if "result" not in outcome:
+        return outcome
+    window, session, edit, skeleton, clip, source, template = outcome["result"]
+    fitted = window._fitted_to_this_rig(clip, source, skeleton, template, call.cancelled)
+    call.check_cancelled()
+
+    def apply(w, _args):
+        if w is not window or w._session is not session or w._clip_edit is not edit:
+            raise ToolError(UNAVAILABLE, "The character or draft changed during import.")
+        w._apply_mocap_result(fitted, path.stem, None, raw_clip=fitted)
+        if w._clip_edit is edit:
+            raise ToolError(REFUSED, "The current animation draft was kept.")
+        return {"animation_status": w._clip_edit_status.text()}
+
+    result = _tracked(call, apply)
+    result["asked"] = outcome["asked"] + result["asked"]
+    return result
+
+
 def _discard(w, args):
     # These are the same irreversible controls and confirmation the mod page offers.
     _page(w, "mod")
@@ -846,7 +890,7 @@ def _view(call):
 
 def _export(call):
     """Export files on their own, as the window's Export buttons do: a Blender GLB of the playing or edited
-    animation, the edited animation as a .paa, or every edited file into a folder."""
+    animation, the edited animation as a .paa or a motion pack, or every edited file into a folder."""
 
     import time
     from pathlib import Path
@@ -864,9 +908,9 @@ def _export(call):
         if not args.get("save_file"):
             _invalid("Give save_file for this export.")
         target = Path(str(args["save_file"]))
-        suffix = ".glb" if kind == "blender_glb" else ".paa"
-        if target.suffix.lower() != suffix:
-            _invalid(f"Save this export as a {suffix} file.")
+        suffixes = {"blender_glb": (".glb",), "motion_pack": (".fapspack", ".motion")}.get(kind, (".paa",))
+        if target.suffix.lower() not in suffixes:
+            _invalid(f"Save this export as a {' or '.join(suffixes)} file.")
         answers = {"save_file": str(target)}
     before = target.stat().st_mtime_ns if kind != "edited_files" and target.exists() else None
 
@@ -874,10 +918,10 @@ def _export(call):
         w = _window(call.context)
         if kind == "blender_glb":
             w._export_for_blender()
-        elif kind == "animation":
+        elif kind in ("animation", "motion_pack"):
             if w._clip_edit is None:
                 raise ToolError(UNAVAILABLE, "Start an animation edit first (placement_animation start).")
-            w._export_clip_edit()
+            w._export_clip_edit() if kind == "animation" else w._export_motion_pack()
         else:
             if w._edits is None or not w._edits.modified_paths():
                 raise ToolError(UNAVAILABLE, "There are no edited files to export.")
@@ -997,7 +1041,8 @@ def _save(call):
                 groups = inputs.get("chart_groups") or ()
                 if groups:
                     window._forget_saved_speed({group.key for group in groups})
-                window._show_saved_mod(request, result.results[0].root, window._backup_note(result.backup))
+                window._show_saved_mod(
+                    request, result.results[0].root, window._backup_note(result.backup), result.checks)
             return _history(window)
         return None
 
@@ -1023,6 +1068,8 @@ def _open_tool(call):
 
 def _animation_tool(call):
     if call.arguments["action"] == "import":
+        if str(call.arguments.get("file", "")).lower().endswith(".paa"):
+            return _import_from_other_rig(call)
         return _import_animation(call)
     if call.arguments["action"] in ("replace_clip", "join", "splice"):
         return _clip_work(call)
@@ -1094,7 +1141,8 @@ def placement_tools() -> list[Tool]:
              "replace_clip adds the edited draft to Your mod, or uses an indexed source and target clip. "
              "retime_event needs chart, animation index, event index and seconds. measure_timing surveys "
              "carry/draw hand-offs. apply_timing takes a measured event or all sure proposals. "
-             "join and splice take a source clip. track_options sets ease/keep angle.",
+             "join and splice take a source clip. track_options sets ease/keep angle. import reads a Blender "
+             ".glb or .gltf, or a .paa made for another skeleton (skeleton_file is its .pab, when the archives lack it).",
              {"action": _enum("import", "start", "from_pose", "edit_key", "move_key", "remove_key", "replace_clip",
                               "clear_track", "plant", "release", "retime_event", "measure_timing",
                               "apply_timing", "retarget", "clip_timing",
@@ -1104,7 +1152,8 @@ def placement_tools() -> list[Tool]:
               "weight": {"type": "number", "minimum": 0, "maximum": 1}, "pinned": flag, "enabled": flag,
               "part": text, "source": text, "target": text, "speed": number, "trim_start": seconds,
               "trim_end": seconds, "hold": seconds, "distance_percent": number, "mirror": flag, "reverse": flag,
-              "file": text, "region": text, "row": index, "blend": seconds, "confirm": confirm}, _animation_tool,
+              "file": text, "skeleton_file": text, "region": text, "row": index, "blend": seconds,
+              "confirm": confirm}, _animation_tool,
              "AnimationEditorMixin|TimingPanelMixin", required=("action",), runs_on=ON_WORKER),
         tool("constraints", "Set a named driven-bone chain's strength in percent, switch it off, or reset "
              "all chains on the character's Constraints page.", {"action": _enum("set", "off", "reset"),
@@ -1133,9 +1182,10 @@ def placement_tools() -> list[Tool]:
              {**{key: flag for key in _SHOW}, "reset": flag}, _view, "PlacementStudioWindow._show_actions",
              effect=READ),
         tool("export", "Export files on their own (no mod): blender_glb writes the playing or edited animation "
-             "as a .glb for Blender, animation writes the edited animation as a .paa, edited_files writes every "
-             "edited file into an existing folder. Use placement_save_mod for a mod.",
-             {"kind": _enum("blender_glb", "animation", "edited_files"), "save_file": text, "folder": text},
+             "as a .glb for Blender, animation writes the edited animation as a .paa, motion_pack writes it as a "
+             ".fapspack or .motion for other tools, edited_files writes every edited file into an existing folder. "
+             "Use placement_save_mod for a mod.",
+             {"kind": _enum("blender_glb", "animation", "motion_pack", "edited_files"), "save_file": text, "folder": text},
              _export, "AnimationEditorMixin._export_for_blender|EditPanelMixin._export", required=("kind",),
              effect=OUTPUT, runs_on=ON_WORKER, output_paths=("save_file",), output_folders=("folder",)),
         tool("playback", "Load an indexed clip by path, play, pause, scrub to seconds, set looping or clear.",

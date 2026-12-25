@@ -1,0 +1,17 @@
+{
+  "blender": "5.2.3",
+  "windowed": true,
+  "tests": 62,
+  "suites": [
+    "tests/test_blender_bridge_blender.py",
+    "tests/test_blender_bridge_sets_blender.py",
+    "tests/test_blender_bridge_scene_blender.py",
+    "tests/test_blender_bridge_recovery_blender.py",
+    "tests/test_blender_bridge_e2e.py",
+    "tests/test_blender_bridge_textures.py",
+    "tests/test_blender_mesh_interchange.py::test_bridge_blender_io_no_edit_round_trip_is_byte_identical"
+  ],
+  "source_commit": "e752345",
+  "tested_on": "2026-12-25",
+  "platform": "Linux, software OpenGL"
+}

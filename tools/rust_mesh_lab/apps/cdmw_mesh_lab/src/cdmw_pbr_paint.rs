@@ -1117,6 +1117,13 @@ pub(super) fn pbr_overlap_warning(
         return None;
     }
     let percent = stats.overlap_fraction() * 100.0;
+    if percent < 0.05 {
+        // A few texels along a seam: worth a line, not a red warning about "0.0%".
+        return Some(PbrOverlapWarning {
+            text: "Less than 0.1% of this part's texels are shared by overlapping UVs".to_owned(),
+            blocks_clean_paint: false,
+        });
+    }
     let shared = if stats.mirrored_texels > 0 {
         format!(
             "{percent:.1}% of this part's texels are shared by overlapping UVs ({} by a mirrored island)",
@@ -1307,9 +1314,10 @@ impl LabApplication {
             .iter()
             .any(|s| s.lod_index == self.active_lod_index && s.material_index == slot);
         let short_label = match submesh {
-            Some(s) if !s.name.is_empty() => format!("{} · {}", slot + 1, s.name),
-            Some(s) if !s.material.is_empty() => format!("{} · {}", slot + 1, s.material),
-            _ => format!("Part {}", slot + 1),
+            // The same number and name as in the Parts list and on the 3D view.
+            Some(s) if !s.name.is_empty() => format!("{slot}: {}", s.name),
+            Some(s) if !s.material.is_empty() => format!("{slot}: {}", s.material),
+            _ => format!("Part {slot}"),
         };
         let mut details = vec![short_label.clone()];
         if let Some(s) = submesh
@@ -3877,18 +3885,19 @@ impl LabApplication {
             return;
         }
         let painter = ui.painter().with_clip_rect(rectangle);
-        let pill_pos = rectangle.right_top() + egui::vec2(-12.0, 12.0);
+        // Under the view's own first line: the view buttons take the right corner.
+        let corner = rectangle.left_top() + egui::vec2(12.0, 36.0);
         painter.text(
-            pill_pos,
-            egui::Align2::RIGHT_TOP,
+            corner,
+            egui::Align2::LEFT_TOP,
             crate::localization::tr("3D Paint Active · LMB Paint · Alt Eyedropper · RMB Orbit"),
             egui::TextStyle::Monospace.resolve(ui.style()),
             Color32::from_rgb(255, 210, 120),
         );
         if !self.cdmw_pbr_paint.last_message.is_empty() {
             painter.text(
-                pill_pos + egui::vec2(0.0, 18.0),
-                egui::Align2::RIGHT_TOP,
+                corner + egui::vec2(0.0, 18.0),
+                egui::Align2::LEFT_TOP,
                 crate::localization::tr(&self.cdmw_pbr_paint.last_message),
                 egui::TextStyle::Monospace.resolve(ui.style()),
                 Color32::from_gray(225),
@@ -4009,12 +4018,10 @@ impl LabApplication {
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.checkbox(
-                        &mut self.cdmw_pbr_paint.show_uv_wireframe,
+                    crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.show_uv_wireframe,
                         crate::localization::tr("UV Wireframe"),
                     );
-                    ui.checkbox(
-                        &mut self.cdmw_pbr_paint.show_uv_overlap,
+                    crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.show_uv_overlap,
                         crate::localization::tr("UV Overlap"),
                     )
                     .on_hover_text(crate::localization::tr(
@@ -4162,7 +4169,7 @@ impl LabApplication {
             let combo_resp = ui
                 .scope(|ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    egui::ComboBox::from_id_salt("pbr_target_material")
+                    crate::look::DropDown::new("pbr_target_material")
                         .width(combo_w)
                         .selected_text(&selected_short)
                         .show_ui(ui, |ui| {
@@ -4200,7 +4207,7 @@ impl LabApplication {
         ui.horizontal(|ui| {
             ui.label(crate::localization::tr("Mode"));
             let mode_w = (ui.available_width() - 4.0).clamp(120.0, 230.0);
-            egui::ComboBox::from_id_salt("pbr_paint_mode")
+            crate::look::DropDown::new("pbr_paint_mode")
                 .width(mode_w)
                 .selected_text(crate::localization::tr(
                     self.cdmw_pbr_paint.paint_mode.label(),
@@ -4305,11 +4312,6 @@ impl LabApplication {
         let mut start_clicked = false;
         let mut end_clicked = false;
         let mut bake_clicked = false;
-        let mut undo_clicked = false;
-        let mut redo_clicked = false;
-        let mut apply_clicked = false;
-        let mut build_mod_clicked = false;
-        let mut export_clicked = false;
 
         ui.horizontal_wrapped(|ui| {
             let start_label = if self.cdmw_pbr_paint.session.is_some() {
@@ -4340,8 +4342,7 @@ impl LabApplication {
                 {
                     end_clicked = true;
                 }
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.show_2d_uv_window,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.show_2d_uv_window,
                     crate::localization::tr("2D UV Canvas"),
                 );
                 let baking = self.cdmw_pbr_paint.bake_status == BakeStatus::Baking;
@@ -4384,6 +4385,10 @@ impl LabApplication {
             ));
             return;
         }
+        self.draw_pbr_paint_actions(ui);
+        if self.cdmw_pbr_paint.session.is_none() {
+            return;
+        }
 
         if let Some(warning) = self.cdmw_pbr_paint.overlap_warning.clone() {
             let colour = if warning.blocks_clean_paint {
@@ -4421,7 +4426,7 @@ impl LabApplication {
             let prev_view = self.cdmw_pbr_paint.view_channel;
             ui.horizontal(|ui| {
                 ui.label(crate::localization::tr("View"));
-                egui::ComboBox::from_id_salt("pbr_view_channel")
+                crate::look::DropDown::new("pbr_view_channel")
                     .selected_text(crate::localization::tr(
                         self.cdmw_pbr_paint.view_channel.label(),
                     ))
@@ -4472,8 +4477,7 @@ impl LabApplication {
                     crate::localization::tr(tool.label()),
                 );
             }
-            ui.checkbox(
-                &mut self.cdmw_pbr_paint.symmetry_x,
+            crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.symmetry_x,
                 crate::localization::tr("X Sym"),
             );
         });
@@ -4518,15 +4522,13 @@ impl LabApplication {
             });
         } else {
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_base_color,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_base_color,
                     crate::localization::tr("Color"),
                 );
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_color);
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_roughness,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_roughness,
                     crate::localization::tr("Rough"),
                 );
                 ui.add(egui::Slider::new(
@@ -4535,8 +4537,7 @@ impl LabApplication {
                 ));
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_metalness,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_metalness,
                     crate::localization::tr("Metal"),
                 );
                 ui.add(egui::Slider::new(
@@ -4545,8 +4546,7 @@ impl LabApplication {
                 ));
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_normal,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_normal,
                     crate::localization::tr("Normal"),
                 );
                 ui.add(
@@ -4563,8 +4563,7 @@ impl LabApplication {
                 );
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_height,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_height,
                     crate::localization::tr("Height"),
                 )
                 .on_hover_text(crate::localization::tr(
@@ -4577,9 +4576,7 @@ impl LabApplication {
             });
             let mut height_settled = false;
             ui.horizontal(|ui| {
-                let toggle = ui
-                    .checkbox(
-                        &mut self.cdmw_pbr_paint.height_to_normal,
+                let toggle = crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.height_to_normal,
                         crate::localization::tr("Height to Normal"),
                     )
                     .on_hover_text(crate::localization::tr(
@@ -4598,15 +4595,13 @@ impl LabApplication {
                 self.apply_pbr_height_to_normal();
             }
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_emissive,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_emissive,
                     crate::localization::tr("Emissive"),
                 );
                 ui.color_edit_button_srgb(&mut self.cdmw_pbr_paint.brush_emissive);
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut self.cdmw_pbr_paint.paint_opacity,
+                crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.paint_opacity,
                     crate::localization::tr("Opacity"),
                 );
                 ui.add(egui::Slider::new(
@@ -4644,12 +4639,10 @@ impl LabApplication {
                 .on_hover_text(crate::localization::tr(
                     "A tablet pen's pressure shapes each stamp. A mouse always paints at full pressure.",
                 ));
-            ui.checkbox(
-                &mut self.cdmw_pbr_paint.pressure_curve.opacity,
+            crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.pressure_curve.opacity,
                 crate::localization::tr("Opacity"),
             );
-            ui.checkbox(
-                &mut self.cdmw_pbr_paint.pressure_curve.size,
+            crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.pressure_curve.size,
                 crate::localization::tr("Size"),
             );
             if self.cdmw_pbr_paint.stroke_in_flight && self.cdmw_pbr_paint.pen_seen {
@@ -4704,8 +4697,7 @@ impl LabApplication {
                 egui::Slider::new(&mut placement.opacity, 0.0..=1.0)
                     .text(crate::localization::tr("Decal Opacity")),
             );
-            ui.checkbox(
-                &mut placement.aspect_lock,
+            crate::look::checkbox(ui, &mut placement.aspect_lock,
                 crate::localization::tr("Keep aspect ratio"),
             );
             ui.small(crate::localization::tr(
@@ -4713,12 +4705,10 @@ impl LabApplication {
             ));
         }
         ui.horizontal(|ui| {
-            ui.checkbox(
-                &mut self.cdmw_pbr_paint.backface_cull,
+            crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.backface_cull,
                 crate::localization::tr("Backface Cull"),
             );
-            ui.checkbox(
-                &mut self.cdmw_pbr_paint.occlusion_cull,
+            crate::look::checkbox(ui, &mut self.cdmw_pbr_paint.occlusion_cull,
                 crate::localization::tr("Occlusion Cull"),
             );
         });
@@ -4956,7 +4946,7 @@ impl LabApplication {
                 let mut next_blend = current_blend;
 
                 ui.horizontal(|ui| {
-                    if ui.checkbox(&mut vis, "").changed() {
+                    if crate::look::checkbox(ui, &mut vis, "").changed() {
                         toggle_vis = Some((layer.id.clone(), vis));
                     }
                     if ui.selectable_label(is_active, &layer.name).clicked() {
@@ -4985,7 +4975,7 @@ impl LabApplication {
                         set_op = Some((layer.id.clone(), *draft));
                         finish_opacity_drag = true;
                     }
-                    egui::ComboBox::from_id_salt(("pbr_blend", &layer.id))
+                    crate::look::DropDown::new(("pbr_blend", &layer.id))
                         .width(96.0)
                         .selected_text(format!("{next_blend:?}"))
                         .show_ui(ui, |ui| {
@@ -5052,8 +5042,17 @@ impl LabApplication {
         if layer_changed {
             self.sync_pbr_paint_to_renderer();
         }
+    }
 
-        ui.separator();
+    /// Undo, and what puts the painting on the model: in reach without scrolling past
+    /// the brush and the layers.
+    fn draw_pbr_paint_actions(&mut self, ui: &mut egui::Ui) {
+        let mut undo_clicked = false;
+        let mut redo_clicked = false;
+        let mut apply_clicked = false;
+        let mut build_mod_clicked = false;
+        let mut export_clicked = false;
+
         let (can_undo, can_redo) = self
             .cdmw_pbr_paint
             .session
@@ -5061,6 +5060,23 @@ impl LabApplication {
             .map_or((false, false), |s| {
                 (s.history().can_undo(), s.history().can_redo())
             });
+        if self.cdmw_mode() {
+            ui.horizontal_wrapped(|ui| {
+                let apply = crate::localization::tr("Apply to Mesh");
+                if ui
+                    .add(crate::cdmw_ui::cdmw_primary_button(ui, apply, true))
+                    .clicked()
+                {
+                    apply_clicked = true;
+                }
+                if ui
+                    .button(crate::localization::tr("Apply & Build DMM Mod..."))
+                    .clicked()
+                {
+                    build_mod_clicked = true;
+                }
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -5092,7 +5108,7 @@ impl LabApplication {
                 && self.cdmw_pbr_paint.session_has_layer_set);
             ui.add_enabled(
                 sync_allowed,
-                egui::Checkbox::new(
+                crate::look::tick(
                     &mut self.cdmw_pbr_paint.sync_strokes_to_undo,
                     crate::localization::tr("Sync strokes to Undo"),
                 ),
@@ -5100,20 +5116,6 @@ impl LabApplication {
             .on_disabled_hover_text(crate::localization::tr(
                 "Layered Full PBR uses Apply to Mesh to bake into a mod",
             ));
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(crate::localization::tr("Apply to Mesh"))
-                    .clicked()
-                {
-                    apply_clicked = true;
-                }
-                if ui
-                    .button(crate::localization::tr("Apply & Build DMM Mod..."))
-                    .clicked()
-                {
-                    build_mod_clicked = true;
-                }
-            });
         }
 
         if undo_clicked
@@ -5781,6 +5783,13 @@ mod tests {
             pbr_overlap_warning(&cdmw_bake::UvOverlapStats::default(), PbrPaintMode::FullPbr),
             None
         );
+        let few = cdmw_bake::UvOverlapStats {
+            claimed_texels: 100_000,
+            overlap_texels: 20,
+            ..Default::default()
+        };
+        let few = pbr_overlap_warning(&few, PbrPaintMode::FullPbr).expect("a line about it");
+        assert!(!few.blocks_clean_paint && few.text.starts_with("Less than 0.1%"), "{few:?}");
     }
 
     #[test]

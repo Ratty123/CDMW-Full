@@ -33,6 +33,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Effects are approximate previews and do not add elemental damage. A successful build or game startup does not verify equipping, appearance, stats, or behavior in a save.</p>
     <h4>Template</h4>
     <p>Start with a template from the same equipment family. Keep its original model for a first test, set a name, choose one supported shop route, then build a separate package. This checks identity and distribution before you add imported geometry, materials or effects.</p>
+    <p><b>Recent items</b> lists the last 20 items you worked on, finished or not. Choose one and <b>Open</b> to go on with it. An imported model is read again from its file; the log names what you have to import again. <b>Remove from List</b> takes an item off the list and deletes nothing else.</p>
     <p>Wearable by below Template’s preview adds Kliff, Damiane or Oongka without changing inherited wearers or model fit. For a female Kliff, choose Kliff. DMM exports and .cdmw packages retain the choice; changing templates resets it. Equipping still needs a game check.</p>
     <p>Templates also include gear that a playable character does not wear: horse gear, pet gear, armour for ridable creatures and the dragon, ship parts, wagon parts and war machine parts. For these, Wearable by shows who wears the template instead of the character choices: its kind, the horse breeds, pets, ship hulls or wagons its models are made for, and how many worn models it has. It only shows them. Worn by, beside the category, lists templates for one kind at a time, with how many each kind has; All lists every template. New items made from these templates are untested in game.</p>
     <p>For armour and clothing, Model &amp; Placement can show a model installed through DMM as a fitting reference: under the preview, choose Browse installed models in Fitting reference — preview only. Choose an installed mod, equipment part and model, then Show fitting reference. Compare it beside your item or use the overlay view. Import your own model and Apply placement to change the item. The installed reference and its textures never enter DMM exports or .cdmw packages. Clear reference removes it from the preview.</p>
@@ -56,21 +57,22 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Painted cloth chooses what the painted areas follow. Follows the template's cloth is the default. Gets cloth guides of its own (experimental) removes the template's cloth guides and builds new ones from the painted area, so the garment does not need a template whose cloth matches it. The new cloth hangs from where the paint meets unpainted areas and from pins: on Mesh Editor's Cloth page choose Pin brush and drag over the places that stay attached. A whole-model paint has no unpainted edge, so it needs pins. A separate painted piece that nothing holds, such as a button, follows the nearest held cloth.</p>
     <p>A large painted area is thinned to the limit of 1,024 cloth guides; if Apply placement says the area could not be reduced, paint a smaller area. Cloth profile sets how the new cloth moves (stiffness, weight, damping): the template's profile is kept unless you choose another one from the game's catalogue. Cloth guides of its own are not shown in the preview and are not checked in game.</p>
     <p>For a rigged model, choose Weights in the Model section before importing. If Keep imported weights refuses the model, the Model section says why and offers Import again with Transfer from template. Transfer from template replaces the model's weights with the template's; use it for a model that was not weighted to this game's skeleton. If its armature does not match the template's skeleton, the model is used as authored, so check its placement. Keep imported weights keeps your weights, but only on the template's own skeleton: choose Export rig GLB… in the Rig row, weight your model to that rig in Blender, and do not move, rotate or rescale its bones or apply a pose as the rest pose. A different rig is refused, and the message names the bone that is off the most.</p>
-    <p>To reweight a creature, mount or any other model that is not an item, open its PAC from Archive Browser in Mesh Editor instead. Its Import Replacement offers the same weight choices and its own Export Rig GLB.</p>
+    <p>To reweight a creature, mount or any other model that is not an item, open its PAC from Browse Archives in Mesh Editor instead. Its Import Replacement offers the same weight choices and its own Export Rig GLB.</p>
     <p>Armour and clothing are placed as exported, with no automatic turn or scale, so export them standing upright in the game's body frame. Fit to template scales, turns and moves the model onto the template instead; the result shows in the placement numbers, and Reset rotation undoes the turn.</p>
     <p>Move, Rotate and Scale select the preview handles. Placement numbers provide exact values; Uniform scale keeps proportions when changing an axis. Review the character reference, size and attachment from several angles. Choose Apply placement before Build plan, and apply again after changing the imported model or placement.</p>
     <p>Appearance and Body underneath belong to the component selected in Components; an unticked component also drops its body-cut rule. Review its materials, textures, glow, transparency and icon separately. Imported-model dyes start disabled. Blended transparency and painted cutouts have different shader requirements; overlapping transparent surfaces and unsupported transmission can differ from the game. The game does not draw glow on translucent parts. Inspect the plan's material warnings.</p>
+    <p>In Appearance, parts that cannot glow or that have no colour texture to change are grey and say why.</p>
     <p>Underlying parts (experimental) keeps what the equipment would hide beneath it: skin, hair, or clothing layers such as Lowerbody for pants, which Find layers lists for the variant. It changes shared shrink rules, so build DMM output rather than an item package, and test in game; the preview does not show it.</p>
     <p>Appearance folds Glow, Translucency, Surface and the shader experiments into cards. Material finish and maps offers six finish presets; <b>Apply to selected part</b> sets the Surface colour, roughness and metallic of the chosen part as a starting point. It also lists the template model's texture maps with thumbnails. <b>Replace…</b> swaps a map for the DMM export only and <b>Reset</b> puts the source back; the preview keeps showing the source texture. Colour maps accept an image, other maps need a DDS. Build plan stops and says why for an item package, an item with variants, or a replacement no longer stored on this PC.</p>
     <p><b>Paint PBR / Masks in 3D…</b> opens the model in Mesh Editor, where you choose 3D PBR Paint. <b>Edit in Blender…</b> sends the model to Blender at once when it is already open in Mesh Editor, and otherwise opens it there first.</p>
     <p>Dyes has Test dyes (viewport only). Tick <b>Preview test dyes on the model</b>, choose a slot under <b>Apply to:</b> and a swatch from <b>Palette:</b>, which lists the game's dye colour groups or, if the game folder cannot be read, a labelled curated set. <b>Custom colour…</b> picks any colour. <b>Mask channels</b> highlights the R, G and B regions and switches the preview to the Layer Mask view. <b>Paint Dye Mask in 3D…</b> opens Mesh Editor. Test dyes never enter the draft or an export, and no dye was compared with the palette colours in game.</p>
     <h4>Stats, Perks &amp; Prices</h4>
     <p>Compare raw values with the template before changing them. Price and enhancement data are separate from visual appearance. Advanced stats, extra levels and bonuses are experimental; a number accepted by the editor is not proof that the game interprets it as intended.</p>
-    <p>Five tabs sit beside a live summary of the item's raw values; it does not judge balance.</p>
+    <p>The tabs sit beside a live summary of the item's raw values; it does not judge balance. <b>Advanced</b> at the end of the row shows the last three; a draft that uses one shows them by itself.</p>
     <ul>
-      <li><b>Combat Stats &amp; Prices</b>: edit the enhancement ladder and prices. Select a stat column, choose a <b>Ladder curve</b> (Linear, Smooth ease, Exponential or × Factor) and choose <b>Apply to selected stat column</b> to rewrite its levels.</li>
+      <li><b>Stats &amp; Prices</b>: edit the enhancement ladder and prices. Select a stat column, choose a <b>Ladder curve</b> (Linear, Smooth ease, Exponential or × Factor) and choose <b>Apply to selected stat column</b> to rewrite its levels.</li>
       <li><b>Perks, Sockets &amp; Bonuses</b>: pick perks from searchable lists, narrowed by the <b>All</b>, <b>Stat Gems</b> and <b>Abyss Skills</b> chips. Four perks is the default cap; five to eight requires experimental mode. Socket unlock costs have a Material picker, and inherent bonuses can be scaled across enhancement levels within the shipped range.</li>
-      <li><b>Crafting, Repairs &amp; Extraction</b> and <b>Item Rules &amp; Advanced</b>: the Item settings pages below. Enhancement and crafting recipes stay in Distribution.</li>
+      <li><b>Repairs &amp; Extraction</b> and <b>Item Rules</b>: the Item settings pages below. Enhancement and crafting recipes are on Distribution's Recipes tab.</li>
       <li><b>Game Tables / .cdpatch</b>: change values in other game tables, or choose <b>Attach .cdpatch recipe…</b> to add companion table rules. Both reach DMM mod folders only. Build plan stops and says why for an item package, a table Create New Item does not write, a table the game lacks, or a refused or conflicting recipe.</li>
     </ul>
     <p>Tier, Required level and Max durability inherit the template until changed. Reset restores inheritance. These are raw game values; unavailable layouts are disabled and in-game effects remain unverified. Equipment recipes without overrides retain v1 compatibility; extended settings require the corresponding v2 reader.</p>
@@ -82,6 +84,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Write stock item package exports the current combat and item settings for the selected template without building a new-item plan. It keeps the existing item identity and allocates no new item IDs. Appearance, new-item names and shop placement use normal new-item export. Stock edits require item.overrides version 1 and matching sources. Compatible fields compose; conflicting replacements and changes to borrowed records refuse. Select existing localization references; new localized text requires a new item. Opaque auxiliary payloads and runtime lookups remain source dependencies.</p>
     <h4>Visual Effects</h4>
     <p>Browse effects, filter by category or timing, and inspect the selected effect in the placed preview. Review layers, emitters and attachment placement, then apply staged changes before planning. Visual effects and gameplay perks are separate; choose perks in Stats, Perks &amp; Prices.</p>
+    <p>Placement, Look and Saved always show; <b>Advanced</b> adds Layers, Emitters and Stage.</p>
     <p>The Stage tab changes only how the preview looks and never what is exported. <b>Backdrop</b> offers Studio, Dark Arena, Dusk and Night Torch (dimming ambient fill accordingly). <b>Light the item from the effect</b> adds up to four clustered point lights from glowing particles and lightning onto the item and floor. <b>Motion</b> (Static, Idle sway, Weapon swing, Orbit path) moves the stage item so non-local particles and ribbons trail through world space, and <b>Show stage floor</b> toggles the ground plane. Untick an emitter to mute it, choose <b>Solo selected</b> to isolate one, or choose <b>Show all</b> to restore all.</p>
     <p>The HDR pass accumulates additive glow without per-particle clipping, renders scene-copy screen refraction, 2D RG distortion, dedicated mask/base/normal textures, signed Fresnel rims, lit alpha smoke, GPU-instanced meshes, connected cubic B-spline ribbons, crossed beams, 3D vector fields, 128-sample spline tracks and parent-child sub-emitter carriers. These are offline viewport approximations calibrated against shader disassembly and shipped assets, not live in-game proof; verify exported effects in game.</p>
     <h4>Distribution</h4>
@@ -92,6 +95,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>DMM exports include the texture files inside the mod archive. They omit meta/0.pathc because DMM registers the textures when mounting.</p>
     <p>Send to DMM writes the same mod straight into DMM's mods folder. The first time, choose DMM's folder, the one that contains DMM.exe, if CDMW does not find it. Then enable the mod in DMM and click Mount.</p>
     <p>After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting. Confirm replacement of an existing ZIP separately.</p>
+    <p>Writing to a mod folder that CDMW wrote earlier asks first, and names the items that would be gone. An item keeps its key when you build it again for the same mod. Replace the earlier export with the new one; do not enable both.</p>
     <p>Item package · .cdmw writes a portable package that keeps the item's identity. Add it on Mod Management's Mods page and choose Send to DMM; DMM loads it into the game.</p>
     <h4>Troubleshooting</h4>
     <p>Game 1.0.0.3663's updated shop data is supported. Older compact layouts remain readable, and exports retain the new shop and reward fields. Use a DMM version compatible with this game update. New-item mods still need in-game testing.</p>
@@ -159,9 +163,10 @@ class AboutDocumentationEnglishMixin:
                 <p>Use the <a href="topic:documentation_index">Documentation Index</a> for the complete reference.</p>
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
-                  <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
-                  <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
+                  <tr><td>Find</td><td><a href="topic:archive_browser">Browse Archives</a> and <a href="topic:model_library">Model Library</a></td></tr>
+                  <tr><td>Make</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:mesh_editor">Mesh Editor</a> (with <a href="topic:morph_refit">Morph &amp; Refit</a> and the <a href="topic:blender_bridge">Blender Bridge</a>), <a href="topic:workflow_overview">Textures</a>, <a href="topic:icon_creator">Item Icons</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, and <a href="topic:translation_studio">Edit Translations</a></td></tr>
+                  <tr><td>My mods</td><td><a href="topic:projects_conflicts">Drafts &amp; Mods</a> and <a href="topic:mod_management">Mod Management</a></td></tr>
+                  <tr><td>Look things up</td><td><a href="topic:text_search">Search File Text</a>, <a href="topic:format_explorer">Inspect File Formats</a>, and <a href="topic:research">Asset Research</a> (hidden until you turn on <b>Show Asset Research</b> in <b>Settings &gt; General</b>)</td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
                 <p><b>Help &gt; Documentation</b> opens the GitHub Wiki manual in your interface language. If CDMW cannot open a browser, it opens the built-in manual.</p>
@@ -185,10 +190,10 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>In <b>Settings &gt; Appearance</b>, choose the language and shared theme you want.</li>
                   <li>In <b>Settings &gt; Setup</b>, run <b>Init Workspace</b> if you want the app to create its usual working folders, then review the status of bundled and optional helpers.</li>
-                  <li>In <b>Settings &gt; Paths &gt; Archive Locations</b>, set <b>Game / Package</b> to the Crimson Desert folder or package root before the first Archive Browser scan.</li>
-                  <li>Start in <b>Archive Browser</b> for read-only discovery: scan, filter, preview, inspect Asset Family links, and extract a small sample before opening an authoring tool.</li>
+                  <li>In <b>Settings &gt; Paths</b>, set <b>Game folder</b> to the Crimson Desert folder or package root before the first archive scan.</li>
+                  <li>Start in <b>Browse Archives</b> for read-only discovery: scan, filter, preview, inspect Asset Family links, and extract a small sample before opening an authoring tool.</li>
                   <li>Use the <a href="topic:documentation_index">Documentation Index</a> or search to choose a tool.</li>
-                  <li>For <b>Textures &gt; Upscale</b>, set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. Test with <b>Disabled</b> first, then a configured <b>Real-ESRGAN NCNN</b> or <b>chaiNNer</b> backend.</li>
+                  <li>For <b>Textures &gt; Upscale</b>, set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. Test with <b>No upscaling</b> first, then a configured <b>Real-ESRGAN NCNN</b> or <b>chaiNNer</b> backend.</li>
                   <li>Keep preserve-first texture policy and automatic rules enabled, preview the plan, and test a small filtered batch before expanding it.</li>
                   <li>Choose output folders outside the game folder. Enable and mount finished mods in DMM.</li>
                   <li>When setup is stable, export an app profile from <b>Settings &gt; General</b> so paths, preferences, language, and layout can be restored together.</li>
@@ -205,7 +210,8 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p><b>Model Library</b> keeps reusable model discovery separate from archive inspection. Scan configured locations, inspect the available preview and metadata, then choose <b>Use in Create New Item</b> to carry the resolved model into the guided authoring workflow.</p>
                 <ul>
-                  <li><b>Mirror</b> and <b>Local</b> switch between the mirror catalogue and your own model folders. <b>Sources</b> shows the current view's catalogue settings or folders, and <b>Filters</b> adds license, creator, format and per-column filters. Either panel can be hidden.</li>
+                  <li><b>Local</b> lists the models in your own folders and the ones you downloaded, <b>Online</b> searches a catalogue of models to download. <b>Folders</b> shows your folders and <b>Filters</b> adds license, creator, format and per-column filters. Either panel can be hidden.</li>
+                  <li>The first time you use Online, choose <b>Set Up Online Catalogue…</b>, enter the catalogue's web address and choose Build Search Index. Set Up… opens the same window later.</li>
                   <li>A model must be downloaded or local before it can be previewed. CDMW reads OBJ, FBX, DAE, glTF and GLB files, also inside a ZIP; for other files the preview says why it stays empty.</li>
                   <li>Use filters and preview before selecting a source; the library does not silently overwrite a shipped asset.</li>
                   <li>Models that require a download or import are resolved before Create New Item opens its Model step.</li>
@@ -215,16 +221,16 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "icon_creator",
-                "title": "Icon Creator",
+                "title": "Item Icons",
                 "summary": "Prepare item-icon images and build compatible icon replacement packages.",
                 "keywords": "icon creator item image source crop fit dds package replacement send to",
                 "html": """
-                <p><b>Icon Creator</b> turns a source image into an item-icon asset using a compatible archive target as the format and path authority.</p>
+                <p><b>Item Icons</b> turns a source image into an item-icon asset using a compatible archive target as the format and path authority.</p>
                 <ul>
                   <li>Choose or send in an image, review its fit, and use the target icon's dimensions and DDS contract.</li>
                   <li>Generate a replacement package for an existing icon, or let Create New Item use the result for a new equipment identity.</li>
                   <li>Tags and notes are saved when you choose another icon.</li>
-                  <li>Texture Editor can send a flattened result directly to Icon Creator from its <b>Send To</b> menu.</li>
+                  <li><b>Textures &gt; Edit</b> can send a flattened result directly to Item Icons from its <b>Send To</b> menu.</li>
                 </ul>
                 """,
             },
@@ -235,9 +241,9 @@ class AboutDocumentationEnglishMixin:
             {
                 "id": "workflow_overview",
                 "title": 'Textures',
-                "summary": 'One texture job for Edit, Replace, Recolor, Upscale, and Review & Export.',
+                "summary": 'One texture job for Edit, Replace, Recolor, Upscale, PBR Studio, and Export.',
                 "keywords": "texture workflow batch dds png rebuild compare start scan preview policy run summary",
-                "html": '<p><b>Textures</b> keeps the same documents, layers, history, selection, and original DDS bindings across Edit, Replace, Recolor, and Upscale.</p><ul><li><b>Edit</b>: add images or open an existing project, then use the layered editor.</li><li><b>Replace</b>: open a folder of externally edited PNG/DDS files, auto-match originals, and build a mod. Reload Folder refreshes the batch; Remove Selected and Clear All manage it without editing every file.</li><li><b>Recolor</b>: add a mod folder or ZIP, select texture or supported material-color targets, and review a template.</li><li><b>Upscale</b>: scan the configured Original DDS root or use current assets, configure output paths, profiles, rules, and a backend, then preview the policy. Only ticked textures are used, and every run starts from the texture itself. The mod holds the textures that changed; textures from earlier runs in the same mod folder stay, and the log names their number.</li><li><b>PBR Studio</b>: paint color, roughness, metalness, height and normal maps of one texture set together. Opening a game texture also opens its normal (_n) and material (_sp) maps from the same folder. Export writes each map under its game name, in the format and size of its original.</li><li><b>Review &amp; Export</b>: choose edited-image export, replacement matching, recolor packages, or upscale output. Ambiguous originals require an explicit match.</li></ul><p>Browse Archives and the Textures replacement preview display supported DDS textures on the GPU. Choose RGB, R, G, B or A, a mip, and optional normal Z reconstruction; use Fit, 100%, zoom and pan. Signed channels map from black at -1 to white at +1. Unsupported inputs use image previews. The editing canvas is unchanged.</p><p>Batch jobs stage their outputs and publish them only after success. Cancellation or failure keeps previous output. Source mods and game archives are not modified by these export routes.</p><p>CDMW asks before it closes, or before a texture is removed, while a texture has changes that are not saved or exported.</p>',
+                "html": '<p><b>Textures</b> keeps the same documents, layers, history, selection, and original DDS bindings across Edit, Replace, Recolor, and Upscale.</p><ul><li><b>Edit</b>: add images or open an existing project, then use the layered editor.</li><li><b>Replace</b>: open a folder of externally edited PNG/DDS files, auto-match originals, and build a mod. Reload Folder refreshes the batch; Remove Selected and Clear All manage it without editing every file.</li><li><b>Recolor</b>: add a mod folder or ZIP, select texture or supported material-color targets, and review a template.</li><li><b>Upscale</b>: choose a method, a model and a size, then <b>Run Upscale</b>. Folders, profiles, rules, DDS output and the package are under <b>Advanced</b>. Only ticked textures are used, and every run starts from the texture itself. The mod holds the textures that changed; textures from earlier runs in the same mod folder stay, and the log names their number.</li><li><b>PBR Studio</b>: paint color, roughness, metalness, height and normal maps of one texture set together. Opening a game texture also opens its normal (_n) and material (_sp) maps from the same folder. Export writes each map under its game name, in the format and size of its original.</li><li><b>Export</b>: one button for every mode. Its menu lists <b>Edited Texture...</b>, <b>Replacement Mod...</b>, <b>Recolored Mod...</b>, <b>Upscaled Textures...</b>, <b>PBR Texture Set...</b> and <b>Texture Package (.cdmw)...</b>, with the current mode first. Ambiguous originals require an explicit match.</li></ul><p>The texture list is on the left in every mode. The options of the chosen Edit tool are in the strip above the picture; <b>More options</b> shows the rest.</p><p>Browse Archives and the Textures replacement preview display supported DDS textures on the GPU. Choose RGB, R, G, B or A, a mip, and optional normal Z reconstruction; use Fit, 100%, zoom and pan. Signed channels map from black at -1 to white at +1. Unsupported inputs use image previews. The editing canvas is unchanged.</p><p>Batch jobs stage their outputs and publish them only after success. Cancellation or failure keeps previous output. Source mods and game archives are not modified by these export routes.</p><p>CDMW asks before it closes, or before a texture is removed, while a texture has changes that are not saved or exported.</p>',
             },
             {
                 "id": "workflow_profiles",
@@ -329,7 +335,7 @@ class AboutDocumentationEnglishMixin:
                 </ul>
                 <h4>Backend behavior</h4>
                 <ul>
-                  <li><b>Disabled backend</b>: visible-color path rebuilds from current PNG inputs. The high-precision path can rebuild from valid high-bit-depth PNG data if present.</li>
+                  <li><b>No upscaling</b>: visible-color path rebuilds from current PNG inputs. The high-precision path can rebuild from valid high-bit-depth PNG data if present.</li>
                   <li><b>Direct Real-ESRGAN NCNN</b>: visible-color path is supported. Technical high-precision path is not supported in the current tranche, so preserve behavior wins when that path is chosen.</li>
                   <li><b>chaiNNer</b>: only the visible-color path is trusted in the current tranche. Technical preserve/high-precision paths stay preserve-first.</li>
                 </ul>
@@ -380,7 +386,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p>The app supports three high-level modes in <b>Upscaling</b>.</p>
                 <ul>
-                  <li><b>Disabled</b>: no upscale backend. The workflow can still rebuild DDS from existing PNG inputs.</li>
+                  <li><b>No upscaling</b>: no upscale backend. The workflow can still rebuild DDS from existing PNG inputs.</li>
                   <li><b>Real-ESRGAN NCNN</b>: direct in-app backend with global model, scale, tile, extra args, retry/fallback behavior, and optional post correction.</li>
                   <li><b>chaiNNer</b>: external chain-based backend. The chain remains the source of truth for what actually happens.</li>
                 </ul>
@@ -395,14 +401,14 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "texture_workflow_guides",
-                "title": "Texture Workflow Guides",
+                "title": "Upscaling Guides",
                 "summary": "Recipes for common DDS rebuild, upscale, and profile tasks.",
                 "keywords": "texture workflow guides recipe rebuild upscale ncnn chainner dds staging profile exact path rules",
                 "html": """
                 <h4>Rebuild DDS without upscaling</h4>
                 <ol>
                   <li>Set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. The bundled native DDS helper is selected automatically.</li>
-                  <li>Set backend to <b>Disabled</b>.</li>
+                  <li>Set <b>Method</b> to <b>No upscaling</b>.</li>
                   <li>Place edited PNG files under <b>PNG root</b> using matching relative paths.</li>
                   <li>Use <b>Scan</b>, then <b>Preview Policy</b>, then <b>Start</b>.</li>
                 </ol>
@@ -424,10 +430,10 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "compare_review",
-                "title": 'Review & Export',
+                "title": 'Export textures',
                 "summary": 'Review targets and export the shared texture job.',
                 "keywords": "compare review side by side sync pan preview size mip details open in texture editor",
-                "html": '<p><b>Review &amp; Export</b> uses the selected assets and current document state.</p><ul><li><b>Edited texture</b>: export DDS or PNG, or save the layered project. A texture that came from a DDS is written in the format of its original, with matching mipmaps, unless you choose another format.</li><li><b>Replacement matches</b>: opens the Replace tab for folder import, original matching, and package building. Choose ambiguous matches explicitly.</li><li><b>Recolor package</b>: choose a manager profile and output location for the current recolor template.</li><li><b>Upscale package</b>: review batch progress and output settings.</li></ul><p>The shared canvas provides original and split views. Export results remain available when switching modes; failed or cancelled batch jobs keep earlier usable output.</p>',
+                "html": '<p><b>Export</b> uses the selected assets and current document state.</p><ul><li><b>Edited texture</b>: export DDS or PNG, or save the layered project. A texture that came from a DDS is written in the format of its original, with matching mipmaps, unless you choose another format.</li><li><b>Replacement mod</b>: opens the Replace tab for folder import and original matching, and builds the package once every texture has its original. Choose ambiguous matches explicitly.</li><li><b>Recolored mod</b>: choose a manager profile and output location for the current recolor template.</li><li><b>Upscaled textures</b>: review batch progress and output settings.</li></ul><p>The shared canvas provides original and split views. Export results remain available when switching modes; failed or cancelled batch jobs keep earlier usable output.</p>',
             },
         ]
 
@@ -435,29 +441,29 @@ class AboutDocumentationEnglishMixin:
         return [
             {
                 "id": "archive_browser",
-                "title": "Archive Browser",
+                "title": "Browse Archives",
                 "summary": "Archive scan, preview, item lookup, active mod/original state, extraction, and DMM output.",
                 "keywords": "archive browser pamt paz scan preview filter extract patch mod ready mesh audio video text dds workflow research texture editor item finder dmm active mod shadowed placement hkx bnk wem wwise sound bank",
                 "html": """
-                <p><b>Archive Browser</b> scans and browses Crimson Desert archives in flat or tree view. Use it to preview and extract files or write supported edits as loose DMM mods.</p>
-                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Archive Locations &gt; Game / Package</b> first. Optional global sidecar indexing can take a long time because it reads many material sidecars to build reverse texture connections. If you enable it, let it complete; worker count and cache behavior are configured in <b>Settings &gt; Performance</b>.</div>
+                <p><b>Browse Archives</b> scans and browses Crimson Desert archives in flat or tree view. Use it to preview and extract files or write supported edits as loose DMM mods.</p>
+                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Game folder</b> first. The first scan reads every game package and can take a few minutes; later starts use the saved result. To start CDMW without loading the archives, turn off <b>Auto-load</b> in <b>Settings &gt; General</b> and press <b>Scan</b> when you need them.</div>
                 <p>Game-folder scans ignore bin64 (including BSX, CDAL, dmm, CrimsonFastLoad, and .CrimsonModsCache) as well as top-level BSX, CDAL, CrimsonFastLoad, dmm, and .CrimsonModsCache by default. Saved custom exclusion lists stay unchanged. To exclude a mod loader or dump folder manually, add bin64 or that folder in Settings &gt; Paths &gt; Ignored folders, then reload or refresh the archives. No files are deleted.</p>
                 <p>If a scan fails, the error window shows the failing archive path when the worker provides it. For a recognised mod or backup folder, Exclude folder and refresh saves that folder in Ignored folders and starts a new scan. This does not delete files. Original game archives and unknown folders do not receive this shortcut; review Details and verify the installation when appropriate.</p>
                 <table>
                   <tr><th>Area</th><th>What it is for</th><th>Typical actions</th></tr>
-                  <tr><td>Archive Files</td><td>Browsable index of package entries.</td><td>Filter, sort columns, resize columns, switch Flat/Folders/Categories, select files or folders, and read the <b>State</b> column for active mod/original/shadowed duplicate status.</td></tr>
+                  <tr><td>Archive Files</td><td>Browsable index of package entries.</td><td>Filter, sort columns, resize columns, switch Flat/Folders/Categories, and select files or folders. The list starts with Name, Item Name, Type and Size; right-click the headings, or open <b>Actions &gt; Columns</b>, to show Compression, Package, State and Path.</td></tr>
                   <tr><td>Preview</td><td>Fast look at the selected asset.</td><td>View images, color-coded text/XML/HKX summaries, binary summaries, audio/video, 3D models, and sidecar-derived material context.</td></tr>
                   <tr><td>Asset Family</td><td>On-demand connection map for the selected asset.</td><td>Click <b>Asset Family</b> to load or hide its relationship list of textures, material sidecars, skeletons, animations, metadata, packages, resolution status, and usage counts without reducing the initial preview width.</td></tr>
                   <tr><td>Details</td><td>Structured metadata and diagnostics.</td><td>Check sizes, compression, package labels, strings, import summaries, preview diagnostics, and warnings.</td></tr>
                   <tr><td>Item Finder</td><td>Visual item lookup backed by iteminfo, localization, icons, and archive relationships.</td><td>Search by item name/category, browse icons, jump back to archive entries, and choose a placement source from resolved item assets.</td></tr>
                   <tr><td>Mesh Actions</td><td>Inspection, export, and direct mesh authoring.</td><td>Open in Mesh Editor, export OBJ/FBX and dependencies, inspect references, and keep unrelated HKX/placement workflows separate.</td></tr>
-                  <tr><td>Motion &amp; Combat</td><td>Equipment placement, animation and combat review.</td><td>Open the dedicated workspace from Authoring. HKX physics files open in the HKX Physics Editor from the Tools menu or the file's context menu.</td></tr>
+                  <tr><td>Motion &amp; Combat</td><td>Equipment placement, animation and combat review.</td><td>Open it from the Make group. HKX physics files open in the HKX Physics Editor from the Tools menu or the file's context menu.</td></tr>
                 </table>
                 <ul>
                   <li>Scan package roots and cache the discovered archive index locally.</li>
                   <li>Filter by path, package, folder, likely role, size, and previewability, then switch between flat and tree browsing as needed.</li>
                   <li>Type several words with spaces to find the paths that hold all of them, for example vest 0083. With * or ? the text is one pattern. The Categories view counts only the files your search and filters match.</li>
-                  <li>Use the <b>State</b> column to understand duplicates from mod managers such as DMM: active mod rows override originals, shadowed rows are present but not the active payload, and mod-added rows have no original counterpart.</li>
+                  <li>Show the <b>State</b> column (right-click the headings) to understand duplicates from mod managers such as DMM: active mod rows override originals, shadowed rows are present but not the active payload, and mod-added rows have no original counterpart.</li>
                   <li>Preview supported DDS/images, text-like files, structured assets such as <code>.app_xml</code>, <code>.prefabdata_xml</code>, <code>.prefab</code>, <code>.levelinfo</code>, <code>.palevel</code>, <code>.roadsector</code>, <code>.road</code>, <code>.nav</code>, <code>.pabc</code>, <code>.pabv</code>, <code>.pabgb</code>, <code>.pabgh</code>, HKX/Havok summaries, audio/video, and model assets such as <code>.pam</code>, <code>.pamlod</code>, and <code>.pac</code>.</li>
                   <li>Extract selected or filtered content to loose folders.</li>
                   <li>Use <b>Item Finder</b> when a name/category/icon is a better starting point than a raw path; armor and horse gear categories are inferred from item names, IDs, and game metadata where possible.</li>
@@ -466,13 +472,13 @@ class AboutDocumentationEnglishMixin:
                   <li>Find socketable Abyss Gear under Progression / Reward, in Skill or Stat. Equipment-slot hints do not place these items in armor categories.</li>
                   <li>Use <b>Body &amp; Face Finder</b> to browse character models and appearance variants, including creatures and mounts, with thumbnails and an independent interactive preview.</li>
                   <li>Use <b>NPC Finder</b> to find an NPC by name or ID and list every piece its appearance file lists: armour, body, head and hair, each with its <code>.pac</code> file.</li>
-                  <li>Inspect referenced model textures, export supported meshes as OBJ/FBX with dependencies, or open one directly in Mesh Editor. Replacement/import-preview, swap, material editing, and texture-tool handoffs are not Archive Browser mesh actions.</li>
+                  <li>Inspect referenced model textures, export supported meshes as OBJ/FBX with dependencies, or open one directly in Mesh Editor. Replacement/import-preview, swap, material editing, and texture-tool handoffs are not Browse Archives mesh actions.</li>
                   <li>Use <a href="topic:placement_studio">Motion &amp; Combat</a> to review supported equipment placement, sockets, animation replacements and a move's combat events.</li>
                   <li>Use <a href="topic:prefab_inspector">Prefab Inspector</a> to change what a prefab is built from and save it as a mod.</li>
                   <li>Inspect and extract DDS entries without editing them here.</li>
                   <li>Restore Backup... puts back the archive files an older CDMW version changed in the game, from the backup it made at the time. It asks before writing and restores only the files that backup holds. CDMW itself no longer changes the game's archives; everything it makes is a mod. It writes a file back only inside the game folder CDMW is set to; a backup made for another game folder is refused before anything is written, and the message names the file.</li>
                   <li>Remove What an Older CDMW Installed... takes out the overlays and the game loader that CDMW up to 0.11.0-alpha.31 could install into the game folder. It looks first and lists every folder, file and entry it will remove; it removes only what it can prove CDMW put there, and lists everything else as not CDMW's. Your ASI loader and save backups are kept, and the item numbers Send to DMM uses are carried over to the CDMW folder first. It asks before removing anything, refuses while the game or DMM is running, and backs up every file it changes, so Restore Backup... puts it all back. If the check says the current game version's mount list still names CDMW's folders, use Steam's Verify integrity of game files first, then check again.</li>
-                  <li>Replace sounds and edit sound banks as DMM loose mods: <b>Import WAV as Loose Mod</b> on a <code>.wem</code>, and <b>Replace Embedded Sound as Loose Mod</b> or <b>Edit Sound Bank as Loose Mod</b> on a <code>.bnk</code>. The installed game archives are not changed. See <a href="topic:archive_guides">Archive Browser Guides</a>.</li>
+                  <li>Replace sounds and edit sound banks as DMM loose mods: <b>Import WAV as Loose Mod</b> on a <code>.wem</code>, and <b>Replace Embedded Sound as Loose Mod</b> or <b>Edit Sound Bank as Loose Mod</b> on a <code>.bnk</code>. The installed game archives are not changed. See <a href="topic:archive_guides">Browse Archives Guides</a>.</li>
                   <li>Use Textures for editing, recolor, upscaling, and replacement review.</li>
                 </ul>
                 <p>October 2026 DLC: scan the complete game folder to include dlc/dlc_01. Browsing, extraction and Create New Item support the compact base and DLC tables. Empty DLC tables are skipped; incomplete nonempty tables still stop loading. Create New Item exports DMM mod folders and .cdmw item packages; other mod managers are not supported after the update. Direct archive patching and overlay installation remain unavailable. Export checks do not establish in-game compatibility.</p>
@@ -485,7 +491,7 @@ class AboutDocumentationEnglishMixin:
                 <p>A scene holds up to 33 models, and only .pac models can be added. Each model is drawn in its own model space: armour lines up on the body, while a weapon or prop sits at its own origin. Add to scene does not move anything into place. A model you add draws in its default material variant; the pieces of an item's set keep the item's colours. Preview only this file, on a model of the scene, starts a new one.</p>
                 <p>Browse Archives shows the panel for every model. Model Library, Create New Item, Character Finder and the reference preview show it for models with several parts.</p>
                 <p>Item Finder shows recovered ship icons and model links; unavailable icons keep a letter tile. Body &amp; Face Finder reads character names from both the base game and DLC.</p>
-                <p>The DLC ships its own copies of about 13,500 base files, mostly textures, level data and models. Archive Browser, previews and the editors open the DLC's copy, which the game is expected to load instead of the base file. Searching by item name also finds DLC items. Texture packages can replace textures that only the DLC ships; such a package needs the DLC installed. Audio entries offer Import WAV as Loose Mod, which writes a loose mod for DMM instead of changing the game archives.</p>
+                <p>The DLC ships its own copies of about 13,500 base files, mostly textures, level data and models. Browse Archives, previews and the editors open the DLC's copy, which the game is expected to load instead of the base file. Searching by item name also finds DLC items. Texture packages can replace textures that only the DLC ships; such a package needs the DLC installed. Audio entries offer Import WAV as Loose Mod, which writes a loose mod for DMM instead of changing the game archives.</p>
                 <p>Browse Archives and the Textures replacement preview display supported DDS textures on the GPU. Choose RGB, R, G, B or A, a mip, and optional normal Z reconstruction; use Fit, 100%, zoom and pan. Signed channels map from black at -1 to white at +1. Unsupported inputs use image previews. The editing canvas is unchanged.</p>
                 <p>If a DDS preview shows raw bytes, open Details and include the file path and the Decoded preview failed line in your report. Readable strings alone do not identify the decoding error.</p>
                 <p>Prepared archive files and DDS preview caches support long Windows paths without changing Windows settings. If access still fails, Details includes the operating-system error and path length.</p>
@@ -497,7 +503,7 @@ class AboutDocumentationEnglishMixin:
                 <p>When DMM 5 mounts mods through <code>bin64\\dmm\\manifest.tsv</code>, Browse Archives, previews, Mesh Editor, Texture Editor, and Extract open DMM's mounted files in place of the game's own while keeping game tables vanilla. Previews show a DMM mod badge and Details notes the active mod; CDMW never changes DMM's files.</p>
                 <p>Click <b>DMM Mods</b> on the Browse Archives toolbar to jump to <b>Mod Management &gt; Mounted in DMM</b>, inspect every mounted file and any overlaps across enabled mods, toggle DMM vs. vanilla with instant preview refresh, filter Browse Archives, or open mounted or overridden meshes and DDS textures directly.</p>
                 <h3>Skinned decal sequences</h3>
-                <p>Right-click a PASEQ in Archive Browser and choose Edit Skinned Decal... to change existing texture paths and decal settings, then save a loose copy. Only stored settings are shown; missing settings keep their game defaults. Texture paths may change length. Unchanged saves preserve the original bytes; edited saves are reopened and checked for unrelated changes. This experimental editor works on sequences that already have a skinned decal, mostly the decal files in sequencer/baseseq/gamesystemfx/effect. It does not add events or settings, install the effect, or verify in-game blending, attachment or removal.</p>
+                <p>Right-click a PASEQ in Browse Archives and choose Edit Skinned Decal... to change existing texture paths and decal settings, then save a loose copy. Only stored settings are shown; missing settings keep their game defaults. Texture paths may change length. Unchanged saves preserve the original bytes; edited saves are reopened and checked for unrelated changes. This experimental editor works on sequences that already have a skinned decal, mostly the decal files in sequencer/baseseq/gamesystemfx/effect. It does not add events or settings, install the effect, or verify in-game blending, attachment or removal.</p>
                 <h3>GLB / FBX / OBJ export</h3>
                 <p>Settings &gt; Performance &gt; Mesh export texture limit caps the longest edge at 512, 1K, 2K, 4K or 8K. Auto keeps the usual export sizes. Try 2K for large meshes. Smaller images and original files stay unchanged.</p>
                 <p>Choose Export This Model as GLB... for one PAC, PAM or PAMLOD model. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
@@ -513,13 +519,13 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "archive_guides",
-                "title": "Archive Browser Guides",
+                "title": "Browse Archives Guides",
                 "summary": "Simple archive scanning, filtering, extracting, and handoff recipes.",
                 "keywords": "archive guide scan cache filter tree flat extract referenced files handoff research editor workflow",
                 "html": """
                 <h4>Scan packages</h4>
                 <ol>
-                  <li>Set the package root in <b>Settings &gt; Paths &gt; Archive Locations</b>. This should be the Crimson Desert folder or package root that contains the game archive files.</li>
+                  <li>Set the package root in <b>Settings &gt; Paths &gt; Game folder</b>. This should be the Crimson Desert folder or package root that contains the game archive files.</li>
                   <li>Click <b>Scan</b>. Use the cached result on repeat scans when the package files have not changed.</li>
                   <li>Use <b>Refresh</b> after a game update. The button changes to <b>Cancel</b> from the first version check, and Scan and the game-folder field wait until the refresh ends.</li>
                   <li>Use flat view when searching broadly and tree view when following folders.</li>
@@ -543,11 +549,11 @@ class AboutDocumentationEnglishMixin:
                 <p>Action charts, blend spaces and sequences store clips and sub-charts relative to the folders the game reads them from. Those paths count as confirmed references, and an action chart's Asset Family lists the clips, blend spaces, sub-charts and prefabs it names.</p>
                 <h4>Edit an action chart</h4>
                 <ol>
-                  <li>In Archive Browser, click Action Charts and choose Find Action Chart by Character..., select a character's weapon slot and click Edit Chart. You can also right-click an action chart (.paac) and choose Edit Action Chart (Experimental)....</li>
+                  <li>In Browse Archives, click Action Charts and choose Find Action Chart by Character..., select a character's weapon slot and click Edit Chart. You can also right-click an action chart (.paac) and choose Edit Action Chart (Experimental)....</li>
                   <li>Press Ctrl+F to search by character, slot and chart together, or paste a .paac path.</li>
                   <li>Under each slot, the finder lists the charts that slot's chart includes. Which chart plays depends on the weapons equipped, so check the slot for that loadout and its included charts: Kliff's dual-wield idle comes from dualweapon_upper, which his SubWeapon chart includes.</li>
                   <li>On the Animations tab, select an animation. Change its clip, blend space, Body mask (MaskPart) or Paired lower clip and click Set for This Animation; other animations that play the same clip keep theirs. Changing Paired lower clip updates its match hash automatically.</li>
-                  <li>Use Clip Length sets the animation's Clip end to the length of the clip in the Clip field. Show in Archive Browser finds that clip so you can preview it while the editor stays open.</li>
+                  <li>Use Clip Length sets the animation's Clip end to the length of the clip in the Clip field. Show in Browse Archives finds that clip so you can preview it while the editor stays open.</li>
                   <li>Click Other Charts Playing This Clip... to see which other charts play the selected clip and which characters use them. The game picks a chart from the character and the weapon in hand, so tick every chart that should change and click Change in Ticked Charts; they get the same clip change in the same mod when you export.</li>
                   <li>Type new timing values in the New column under Timing. The chart speed rate above the tabs scales the whole chart.</li>
                   <li>Some moves, such as dodges and rolls, may play from the character's lower-body chart (for Kliff, basic_lower). If a timing change does not show in game, check that chart too.</li>
@@ -561,24 +567,24 @@ class AboutDocumentationEnglishMixin:
                 <p>Only the fields listed above can change here. Branches, conditions and other frame-event contents stay as shipped, and the shared commonactioninfo tables cannot be edited; Motion &amp; Combat edits combat windows and branch window values and adds or removes frame events and windows. CDMW warns when a clip, blend space or sequencer is not in the game's archives, or when a socket, part or effect name is not in the chart; a socket or part the character does not have does nothing. If a new clip is longer or shorter, adjust the animation's start and end times. Clip changes (once every chart that plays the clip was changed), the chart speed rate and speed windows worked in game; setting Body mask to FullBody on fist_upper's idle rows was also externally reported working in game. Other timing values, event edits, other masks and paired lower-clip edits have not been tested in game yet.</p>
                 <p>Asset Family lists a clip's event metadata, distance LOD and other voice-language copies as Path layout. A lip-sync clip and the voice line with the same name and language are paired as Line name; neither file names the other. Wwise sound details show the codec, length, loop points and markers.</p>
                 <p>The search is read-only and cancellable. Files above 32 MiB are skipped; searches continue in bounded batches without a fixed total byte limit, up to 2,000 results. Review skipped, unreadable and unsupported counts; no matches does not mean unused.</p>
-                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Animation &gt; Set Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
+                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Make. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Animation &gt; Set Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
                 <p>Edit Game Table Values also offers AI movement speeds and the pushed object speed rate (experimental, not tested in game).</p>
                 <h4>Inspect and patch raw bytes (Advanced)</h4>
                 <ol>
-                  <li>Right-click any archive file in Archive Browser and choose Inspect / Patch Hex (Advanced)..., or click Inspect Raw Bytes (Advanced)... inside Action Chart Editor to jump straight to the selected animation header.</li>
+                  <li>Right-click any archive file in Browse Archives and choose Inspect / Patch Hex (Advanced)..., or click Inspect Raw Bytes (Advanced)... inside Action Chart Editor to jump straight to the selected animation header.</li>
                   <li>Browse in read-only mode first: use Go to offset (hex by default, or d: for decimal), Section, or Find (hex bytes or ASCII text) to jump around the file. For .paac and .paacdesc files, CDMW highlights decoded sections and explains known animation and node header fields.</li>
                   <li>To modify bytes, tick Enable in-place byte editing (Advanced), choose Hex bytes or a little-endian number type (u8, i8, u16, i16, u32, i32, f32), type the value, and click Apply Patch. Review Modified bytes (Diff) and any structural warnings, then click Export DMM Mod... or Save Patched File....</li>
                 </ol>
                 <p>In-place edits keep the original file length (no byte insertion or deletion) and never change the game's own archives. Raw byte patches are experimental, tied to the exact game build, and not tested in game.</p>
                 <h4>Edit game table values</h4>
                 <ol>
-                  <li>In Archive Browser, select a decoded game data table (<code>.staticinfoheader</code> or <code>.staticinfobody</code>) and click Edit Table..., or right-click it and choose Edit Game Table Values....</li>
+                  <li>In Browse Archives, select a decoded game data table (<code>.staticinfoheader</code> or <code>.staticinfobody</code>) and click Edit Table..., or right-click it and choose Edit Game Table Values....</li>
                   <li>Pick any supported table and click Load table. Common gameplay tables open with curated labels; tick All safe values (Experimental) (enabled automatically on the other decoded tables) to edit every proven fixed-width number or switch while keys, counts and reference IDs stay read-only.</li>
                   <li>Filter rows by localized name, internal name or key (use Show more if needed), filter fields, or tick Show read-only fields for context. For untyped raw fields, switch between Unsigned int, Signed int and Float to view or type readable numbers.</li>
                   <li>Select a value, type the new value and click Set value, or use Bulk edit (Set, Multiply or Add with optional Min and Max) and click Add to mod to queue matching rows at once.</li>
                   <li>Name the mod and click Write DMM Mod…, then enable it in DMM and click Mount. Use Open Existing Mod… to reload a table mod you wrote earlier, or Export Loose Files… to save the edited table files to a folder.</li>
                 </ol>
-                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Conflict Inspector and Patch Health can merge and rebase compatible mods. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
+                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Mod Management can merge compatible mods and update them after a game update. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
                 <h4>Replace sounds and edit sound banks</h4>
                 <ol>
                   <li>To replace a sound, right-click a <code>.wem</code> and choose <b>Import WAV as Loose Mod</b>, or right-click a <code>.bnk</code> and choose <b>Replace Embedded Sound as Loose Mod</b> to pick one of the sounds it carries.</li>
@@ -620,7 +626,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Goal</th><th>Use</th><th>Notes</th></tr>
                   <tr><td>Find a character or item model</td><td>Search by file stem, folder, or in-game name; use the <b>Item Name</b> column when available.</td><td>The tooltip identifies direct names and inferred navigation evidence without spending a second table column on confidence.</td></tr>
-                  <tr><td>Tell which duplicate is active</td><td>Read the <b>State</b> column.</td><td><b>Active mod</b> is the replacement payload currently winning over an original; <b>Shadowed original</b> or <b>Shadowed mod</b> means another row with the same virtual path has priority.</td></tr>
+                  <tr><td>Tell which duplicate is active</td><td>Right-click the headings and show the <b>State</b> column.</td><td><b>Active mod</b> is the replacement payload currently winning over an original; <b>Shadowed original</b> or <b>Shadowed mod</b> means another row with the same virtual path has priority.</td></tr>
                   <tr><td>Find textures used by a model</td><td>Select the model and click <b>Asset Family</b>.</td><td>Resolved means the app found an archive entry; partial means metadata exists but some texture decoding or archive data is incomplete.</td></tr>
                   <tr><td>Review equipment placement</td><td>Open <b>Motion &amp; Combat</b>.</td><td>Prepare the target and replacement, compare their placement and animation, then review the exact files before export.</td></tr>
                   <tr><td>Find material values</td><td>Look for <code>.pac_xml</code>, <code>.pam_xml</code>, <code>.pamlod_xml</code>, or <code>.pami</code> sidecars.</td><td>Inspect the sidecar and its Asset Family as read-only context. Mesh Editor offers experimental Glow, Translucency, and Shader experiments for supported parts with captured material dependencies.</td></tr>
@@ -644,10 +650,10 @@ class AboutDocumentationEnglishMixin:
                   <li>Select any file types with Ctrl or Shift, then right-click a selected row and choose Extract Selected. Mixed formats are supported.</li>
                   <li>Choose Extract Filtered from Actions or a file's right-click menu to extract every result of the applied search, including unloaded pages. Apply changed filters with Search first.</li>
                   <li>Right-click a folder and choose Export Folder... to extract its matching contents and subfolders.</li>
-                  <li>Set the Extract folder in Archive Locations, then review the destination. If the folder already holds files, one question asks whether to replace files of the same name, keep both, or empty the folder first. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
+                  <li>Set the Extract to folder in Settings &gt; Paths, then review the destination. If the folder already holds files, one question asks whether to replace files of the same name, keep both, or empty the folder first. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
                   <li>Individual file selections are limited to 4,096 rows. Use Extract Filtered or Export Folder... for larger sets.</li>
                   <li>Exports wait until every file is on disk before reporting success. Turn off <b>Settings &gt; Performance &gt; Export safety</b> for much faster exports of many files; a power loss or system crash right after such an export can leave some exported files empty or incomplete.</li>
-                  <li>Extract supported DDS/images when needed, then open the dedicated texture tool directly. Archive Browser keeps texture processing out of its normal action surface.</li>
+                  <li>Extract supported DDS/images when needed, then open the dedicated texture tool directly. Browse Archives keeps texture processing out of its normal action surface.</li>
                 </ul>
                 <p>Archive patching is intentionally separate from normal browsing. Patch actions only appear for supported formats and use explicit confirmation plus backup/restore where available. Audio is written as DMM loose mods instead.</p>
                 """,
@@ -661,7 +667,7 @@ class AboutDocumentationEnglishMixin:
                 <p>A prefab lists the parts an item or object is built from: its mesh and other files, sockets, effects, and where each part sits. Prefab Inspector shows that list and lets you change it. The game's archives are never changed; you save the result as a mod.</p>
                 <h4>Open a prefab</h4>
                 <ol>
-                  <li>In Archive Browser, right-click a .prefab file and choose Open Prefab Inspector... The progress bar shows the file being read and the archives being indexed.</li>
+                  <li>In Browse Archives, right-click a .prefab file and choose Open Prefab Inspector... The progress bar shows the file being read and the archives being indexed.</li>
                   <li>Tick Only rows I can change to hide everything you cannot edit.</li>
                 </ol>
                 <p>Each object is a heading with its files, text and values below it.</p>
@@ -694,13 +700,13 @@ class AboutDocumentationEnglishMixin:
                 <p>Open in Mesh Editor edits one piece with the others as references. Switch editable piece asks you to resolve unsaved changes before changing the editable file.</p>
                 <h4>Open and author a mesh</h4>
                 <ul>
-                  <li>Choose Open in Mesh Editor for a supported PAC, PAM, or PAMLOD in Archive Browser, or click <b>Open Local Mesh...</b> (or press <code>Ctrl+Shift+P</code>) to open a loose or non-vanilla PAC, PAM, or PAMLOD directly from disk without packing it into an archive or loading game archives.</li>
+                  <li>Choose Open in Mesh Editor for a supported PAC, PAM, or PAMLOD in Browse Archives, or click <b>Open Local Mesh...</b> (or press <code>Ctrl+Shift+P</code>) to open a loose or non-vanilla PAC, PAM, or PAMLOD directly from disk without packing it into an archive or loading game archives.</li>
                   <li>You can also drag and drop supported files onto Mesh Editor (including the 3D viewport): <code>.pac</code>, <code>.pam</code>, <code>.pamlod</code>, mod folders, editable round-trip packages or <code>.glb</code>/<code>.gltf</code>/<code>.fbx</code>/<code>.obj</code>/<code>.dae</code> replacements, <code>.paa</code> pose clips, or image/DDS textures (opened in Textures &gt; Edit).</li>
                   <li>For a local mesh, CDMW loads sibling material sidecars, <code>.dds</code> textures and <code>.pab</code> skeletons from the file's folder first and uses loaded game archives for any remaining vanilla references. A bare file with no game-relative folder path can be exported to GLB/FBX/OBJ or saved with <b>Export PAC As…</b> (which refuses to overwrite the source file), while <b>Build Mod</b> requires a game-relative folder path.</li>
                   <li>The top bar holds the Select, Mesh, UV, View, Blender and Output menus. Each section of a menu is a card, and its commands are buttons with icons. Click outside a menu or press Esc to close it, or click its pin to keep it open. The Parts list always shows on the right, with the Material, Vertex, Layers, History and Paint tabs below it.</li>
                   <li>Use selection, transforms, brushes, topology, cleanup, normals, UVs, layers, and Morph &amp; Refit where enabled. Each disabled control explains its limit.</li>
-                  <li>Exact Game Asset preserves protected source records. Free Edit permits supported geometry changes for a new validated output.</li>
-                  <li>Geometry Layers also work in Exact for PAC files: Copy Selection and Paste New Layer, and Finish writes each copy into the game Part it came from, at full detail only. A copy must stay inside that Part's bounds; PAM, PAMLOD and Archive Refit need Free Edit for new geometry.</li>
+                  <li>Exact saves your changes in the game's own file. A .pac, .pam or .pamlod file takes the commands in the Mesh and UV menus there, also those that add geometry such as Subdivide, Extrude and Mirror (experimental, not checked in game). A new Part is written into the Part it came from. In a .pac, a Part with added geometry uses the edited mesh at every distance. In a .pam or .pamlod, the simpler models shown at a distance stay as they are. Archive Refit needs Free Edit for these commands, which saves an OBJ package instead.</li>
+                  <li>Geometry Layers also work in Exact: Copy Selection and Paste New Layer, and Finish writes each copy into the game Part it came from, at full detail only.</li>
                   <li>Output, beside Finish Edit Mesh, shows the route Finish follows. Open it to switch between Exact and Free Edit, choose a Free Edit package folder, or open a package in CDMW.</li>
                   <li>Edits and Undo/Redo stay in an isolated session until Finish Edit Mesh validates and publishes the result. Run validation again before exporting the changed revision.</li>
                 </ul>
@@ -722,6 +728,9 @@ class AboutDocumentationEnglishMixin:
                 <p>View hides geometry only in the viewport; Mod or Include controls output inclusion. Use Output Preview to inspect the prepared result. Mesh islands addresses disconnected pieces within a part. Unsupported lower-LOD mappings block exclusion rather than guessing which triangles should disappear.</p>
                 <h4>Replacement imports</h4>
                 <p>Use Import Replacement... for an entire archive mesh or selected parts. Map every imported part under Parts, then choose Original, Game item, or From file under Material. Their full names, shown in the tooltips, are Keep Original Materials, Existing Game Materials, and Imported Materials &amp; Textures.</p>
+                <p><b>Replace</b> at the top of the Import tab puts your model in place of the game part. <b>Add</b> keeps what the game part has: your model joins it and uses its material, so its UVs must fit that part's textures. The part's moving cloth keeps moving; what you add follows the bones only. Add works on .pac models.</p>
+                <p><b>New part</b> keeps every game part and adds your model beside them, as a part of its own with its own material. On the Parts card, choose the game part each new part starts as a copy of: it gives the new part its bone and cloth settings and, with Original, its material. Several new parts can start from the same game part, and a model can hold up to 64 parts. A new part can be edited, left out and undone like the others. New part works on .pac models. It is experimental and has not been tested in game yet.</p>
+                <p>Without New part, the number of parts stays the same and each part has one material. To make room for a new model with its own material, select two or more parts in the Parts list, choose <b>Combine...</b> and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Combine worked in game with one armor. Add has not been checked in game yet.</p>
                 <p>With Existing Game Materials, CDMW transplants native .pac_xml material blocks and game texture references from another shipped item into your replacement companion file without duplicating archive DDS files. When importing a GLB exported from CDMW or Blender Bridge, CDMW reads embedded game-material provenance automatically and selects Existing Game Materials as the default for kitbashed or layered armor imports. Under Game item, use Choose for All Parts... to give every part the same material, or Choose per Part... to pick one for each. Reset undoes your own choice. Search for the game item, then pick one of its materials; the window says whether it can be dyed. If that item has several colour versions, its first one is used for every version of your item. Keep Original Materials keeps all colour versions of your item. Each target game part holds one shader wrapper, so if multiple imported pieces with different donor shaders map onto the same target part, split them onto separate target parts or choose one shared material. Layer appearance and in-game dye behavior depend on the target item and slot; verify exported kitbashes in game.</p>
                 <p>If an import brings baked Blender preview textures from a layered Ver2 armor and you choose Imported Materials &amp; Textures, CDMW warns that baked preview pixels overwrite the game's layered shaders and dye masks with flat albedo textures.</p>
                 <p>With Imported Materials &amp; Textures, the imported surface takes the model's own roughness and metallic maps or values when its MTL or glTF has them, and otherwise the average surface of the game part it replaces, so it no longer shines like a mirror. Roughness and Metallic start at that surface; moving one sets a single value for the whole import instead, which replaces the model's own maps. They work on the Ver2 equipment materials that armour uses and on the standard materials that most creatures use; hover them to see why they are unavailable on other items.</p>
@@ -788,7 +797,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Colour, strength, place and size are set at the barber. Everyone who wears the replaced tattoo gets your design, and some tattoos are shared by men and women. CDMW keeps the tattoos of each body for the next time you open it; Save Tattoo Project... keeps them in a file of your own.</p>
                 <p>While Tattoos is on, the body is shown the same way round as in the game, so writing reads as it will there. An AI app (experimental) can draw a design for you or bring in a photo, a scan or a finished tattoo; see <a href="topic:ai_connections">AI Connections (MCP)</a>.</p>
                 <h4>Rig &amp; Weights</h4>
-                <p>Choose the Rig &amp; Weights tool to inspect and repair skin weights on an Exact PAC, or on parts brought in by Import Replacement. It needs the model's skeleton, which Archive Browser attaches automatically.</p>
+                <p>Choose the Rig &amp; Weights tool to inspect and repair skin weights on an Exact PAC, or on parts brought in by Import Replacement. It needs the model's skeleton, which Browse Archives attaches automatically.</p>
                 <ol>
                   <li>Choose the Active bone; Search bones finds it by name, and Pick bones in viewport lets you click a bone point instead. Weight colours shows its influence from blue (0%) to gold (100%).</li>
                   <li>Select vertices, then use Weight + or Weight - with the Weight step, Normalize Weights, or Transfer from Original.</li>
@@ -827,8 +836,8 @@ class AboutDocumentationEnglishMixin:
                 <p>Large fits and body-slider changes can take up to 90 seconds. Inspect cuffs, underarms, belts and thin trim before baking; complex folds can still need manual adjustment. Undo a poor bake or reload the original meshes before fitting again.</p>
                 <p>When fitting and removing parts, a reliable sequence is fit, inspect, Bake, Finish Edit Mesh, then Start next edit pass. Exclude unwanted parts in that next pass and build the mod. Unsupported topology remains unsupported after reopening. Body and garment outputs retain their separate original archive paths.</p>
                 <h4>Finish Edit Mesh</h4>
-                <p>Finish accepts one validated revision into CDMW. It does not write a mod folder or install an overlay. For a mesh opened from Archive Browser, it also saves a draft you can continue after restarting CDMW. Build Mod can reuse that validation until another edit changes the revision. Free Edit uses its own export package route.</p>
-                <p>Resume current edit continues the accepted working session with the original source as reference. Start next edit pass rebuilds the accepted game bytes as a new baseline. Add to Archive Browser adds the result to <b>Browse Archives &gt; Actions &gt; Edited Results...</b> for the current app session; those entries do not survive restarting CDMW.</p>
+                <p>Finish accepts one validated revision into CDMW. It does not write a mod folder or install an overlay. For a mesh opened from Browse Archives, it also saves a draft you can continue after restarting CDMW. Build Mod can reuse that validation until another edit changes the revision. Free Edit uses its own export package route.</p>
+                <p>Resume current edit continues the accepted working session with the original source as reference. Start next edit pass rebuilds the accepted game bytes as a new baseline. Add to Browse Archives adds the result to <b>Browse Archives &gt; Actions &gt; Edited Results...</b> for the current app session; those entries do not survive restarting CDMW.</p>
                 <h4>Several meshes at once</h4>
                 <p>Open another mesh while an edit is unfinished to open a new tab. Each tab keeps its own edit, selection, view and history. <b>Finish</b> and <b>Discard</b> act on the visible tab. Closing a tab or quitting CDMW asks about each unfinished edit.</p>
                 <p>Up to four tabs keep their 3D view open. Extra views reopen with their edits when selected. If a step times out, only that tab's session reopens.</p>
@@ -867,13 +876,13 @@ class AboutDocumentationEnglishMixin:
                 </ul>
                 <p>Imported materials and materials that Shader experiments rewrite with their own rows cannot use these colours. The preview approximates the game's colour mask; new colours have not been checked in game.</p>
                 <h4>Saved drafts and built mods</h4>
-                <p>A mesh opened from Archive Browser saves a draft each time you choose Finish Edit Mesh, so you can close CDMW and continue later. Changes still open in the editor are kept beside the draft until you finish or discard them; if CDMW closes first, the editor continues from them the next time you open the draft. Build Mod also keeps the editing state with the mod.</p>
+                <p>A mesh opened from Browse Archives saves a draft each time you choose Finish Edit Mesh, so you can close CDMW and continue later. Changes still open in the editor are kept beside the draft until you finish or discard them; if CDMW closes first, the editor continues from them the next time you open the draft. Build Mod also keeps the editing state with the mod.</p>
                 <p>On the next start after an unexpected close, CDMW lists the drafts it saved while you were editing and offers to open <b>Drafts &amp; Mods</b> on those drafts.</p>
                 <ul>
-                  <li>Open Drafts &amp; Mods from the tool list. Continue Earlier Work..., in Mesh Editor or on a mesh's right-click menu in Archive Browser, opens it as well.</li>
+                  <li>Open Drafts &amp; Mods from the tool list. Continue Earlier Work..., in Mesh Editor or on a mesh's right-click menu in Browse Archives, opens it as well.</li>
                   <li>Each row shows when it was saved, its name, the game file, whether it is a draft or a built mod, its edit pass, and whether it matches the current game files.</li>
                   <li>A build that changes several game files shows the first in the Game file column with the number of others; its tooltip and Details list every file. The column keeps each file name whole and shortens the folders in front of it.</li>
-                  <li>Select a row and choose Continue Editing. CDMW selects the game file in Archive Browser, then restores removed parts, the Morph &amp; Refit setup and the fitted shape.</li>
+                  <li>Select a row and choose Continue Editing. CDMW selects the game file in Browse Archives, then restores removed parts, the Morph &amp; Refit setup and the fitted shape.</li>
                   <li>Choose Name Draft... in Mesh Editor to name the open draft and choose its project. In Drafts &amp; Mods, change a name, project or your notes under Details, then choose Save Changes.</li>
                   <li>Choose New Project... to group related work, then Move to Project... to put the selected drafts and mods in it. Deleting a project keeps its drafts and mods.</li>
                   <li>Choose Duplicate... to copy a draft and try a variation without changing the original.</li>
@@ -938,7 +947,7 @@ class AboutDocumentationEnglishMixin:
                 <h4>Worked examples</h4>
                 <p><b>Leave a cape out of an outfit</b></p>
                 <ol>
-                  <li>In Archive Browser, find the outfit's PAC and choose Open in Mesh Editor.</li>
+                  <li>In Browse Archives, find the outfit's PAC and choose Open in Mesh Editor.</li>
                   <li>Turn on Part colors in the ⋯ menu above the Parts list to see which Part is the cape.</li>
                   <li>Untick Mod or Include for that Part. Hiding it with View only hides it in the viewport.</li>
                   <li>Check Output Preview. The cape should be gone.</li>
@@ -970,7 +979,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Move where a weapon is carried, give it other animations, change how fast moves play, read and edit a move's combat events and combos, and save one DMM mod (experimental).",
                 "keywords": "motion combat placement animations weapon carry move it mirror left hand position fine-tune attach point socket draw put away timing hand-off contact armour clipping your mod save dmm edit animation keys timeline reach ik plant foot join blend blender moves speed animation speed attack speed faster slower factor action chart all charts combat timeline combo graph branch cancel window hitstop camera shake sound event inspector duplicate delete structural blend space motionblending bosses npcs oongka mocap motion capture video webcam bvh mixamo smpl rokoko onnx retarget cleanup upper body weapon grip experimental",
                 "html": """
-                <p><b>Motion &amp; Combat</b> (Authoring; called Placement &amp; Animations before) changes where a character carries a weapon, which animations go with it, how its moves fight and play, and even creates or edits <code>.paa</code> clips, then saves everything as one mod for DMM. Choose the <b>Character</b>, <b>Weapon</b> and <b>Slot</b> at the top when carrying gear; on <b>Moves &amp; Animation</b> the top bar shows the active move and contextual <b>Undo / Redo</b> (<code>Ctrl+Z</code> / <code>Ctrl+Y</code>), with <b>Viewport / Combo Graph / Split</b> above the 3D view and playback controls below it. The right panel holds four tabs: <b>Carry &amp; Fit</b>, <b>Moves &amp; Animation</b>, <b>Your mod</b> and <b>Rig &amp; Charts</b>. The game's files are only read.</p>
+                <p><b>Motion &amp; Combat</b> (under Make; called Placement &amp; Animations before) changes where a character carries a weapon, which animations go with it, how its moves fight and play, and even creates or edits <code>.paa</code> clips, then saves everything as one mod for DMM. Choose the <b>Character</b>, <b>Weapon</b> and <b>Slot</b> at the top when carrying gear; on <b>Moves &amp; Animation</b> the top bar shows the active move and contextual <b>Undo / Redo</b> (<code>Ctrl+Z</code> / <code>Ctrl+Y</code>), with <b>Viewport / Combo Graph / Split</b> above the 3D view and playback controls below it. The right panel first asks what you want to do: <b>Carry a weapon differently</b>, <b>Change how fast moves are</b>, <b>Edit or record an animation</b> or <b>Edit a move's events</b>. Each opens its page in one of four tabs: <b>Carry &amp; Fit</b>, <b>Moves &amp; Animation</b>, <b>Your mod</b> and <b>Advanced</b>; <b>What do you want to do?</b> above the tabs, with the arrow, brings the list back. The game's files are only read.</p>
                 <p><b>Move a weapon somewhere else on the body</b></p>
                 <ol>
                   <li>Open <b>Carry &amp; Fit &gt; Carry</b>. <b>Where it hangs</b> shows where the weapon hangs and which hand holds it. It explains missing points, such as a female Kliff musket point added by another mod. CDMW can move only points in the game's files.</li>
@@ -995,7 +1004,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Open <b>Moves &amp; Animation &gt; Moves</b>. The <b>Now editing</b> bar above the sub-tabs always shows the loaded move, chart, animation index, length and any unsaved clip edits:</p>
                 <ul>
                   <li><b>Playable sets</b>: pick a set and click a move to load its timeline and play it in 3D right away.</li>
-                  <li><b>All 558 charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
+                  <li><b>All charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
                   <li><b>Raw .paa clips</b>: filter any animation clip in the archives by rig, kind or name and play it directly.</li>
                 </ul>
                 <p><b>Change how fast moves play</b></p>
@@ -1014,21 +1023,21 @@ class AboutDocumentationEnglishMixin:
                 <p>Field meanings past stored types/offsets are not proven in game, and branches cannot be added, removed or duplicated.</p>
                 <p><b>Create or capture animations (Motion Capture &amp; Animate)</b></p>
                 <ol>
-                  <li>Open <b>Moves &amp; Animation &gt; Animate</b>. Both the combat tracks and multi-bone keyframe tracks appear together in the bottom Sequencer. Under <b>Create &amp; Capture</b>:
+                  <li>Open <b>Moves &amp; Animation &gt; Animate</b>. Both the combat tracks and multi-bone keyframe tracks appear together in the bottom Sequencer. Under <b>Animation</b>, <b>Get an animation from…</b> holds every way to start one:
                     <ul>
-                      <li>Press <b>Live Webcam Puppet</b> to attach your webcam directly to the 3D character at 30 FPS so you can watch the skinned character, active weapon attach point (stowed vs. in hand), and sockets follow your motion live before recording. Calibrate your facing angle with <b>Calibrate neutral</b>, tweak live smoothing/upper-body/weapon-grip/mirror toggles, record with a countdown, scrub-trim directly on the 3D rig (<b>Set In</b> / <b>Set Out</b>), and press <b>Apply to Timeline</b>.</li>
-                      <li>Press <b>Track Video / Studio…</b> to track humanoid movement from an <code>.mp4</code>/<code>.mov</code> video (with In/Out trim) or a live webcam using CPU ONNX pose models downloaded on first use (<b>Fast / Webcam BlazePose 3D</b> or <b>High Accuracy / Video RTMW3D-L Body + Hands</b>, or browse a local <code>.onnx</code> file). Automatic capture targets standard humanoid <code>Bip01</code> skeletons and keeps lower legs in their neutral pose when only upper body is in frame; monster/boss creature rigs are refused cleanly.</li>
-                      <li>Press <b>Import Mocap…</b> to retarget <code>.bvh</code>, Mixamo/SMPL/VRM/Character Creator/Unreal/Rigify/CMU <code>.glb</code>/<code>.gltf</code>, native <code>.fbx</code> (with take selector; Blender used only when the native helper is unavailable), or <b>Motion Pack</b> (<code>.fapspack</code> / <code>.motion</code>) animations onto <code>Bip01</code>, with an editable bone-mapping table for custom rigs.</li>
-                      <li>Press <b>Edit in Blender</b> for Blender Bridge glTF 2.0 round-tripping, or open <b>+ More…</b> for <b>Blank animation (Bind pose)</b>, <b>Hold current pose</b>, <b>Copy playing animation</b>, <b>Retarget .paa from another rig…</b>, or <b>Export Motion Pack (.fapspack)…</b>.</li>
+                      <li>Choose <b>Webcam, live</b> to attach your webcam directly to the 3D character at 30 FPS so you can watch the skinned character, active weapon attach point (stowed vs. in hand), and sockets follow your motion live before recording. Calibrate your facing angle with <b>Calibrate neutral</b>, tweak live smoothing/upper-body/weapon-grip/mirror toggles, record with a countdown, scrub-trim directly on the 3D rig (<b>Set In</b> / <b>Set Out</b>), and press <b>Apply to Timeline</b>.</li>
+                      <li>Choose <b>Video or webcam recording…</b> to track humanoid movement from an <code>.mp4</code>/<code>.mov</code> video (with In/Out trim) or a live webcam using CPU ONNX pose models downloaded on first use (<b>Fast / Webcam BlazePose 3D</b> or <b>High Accuracy / Video RTMW3D-L Body + Hands</b>, or browse a local <code>.onnx</code> file). Automatic capture targets standard humanoid <code>Bip01</code> skeletons and keeps lower legs in their neutral pose when only upper body is in frame; monster/boss creature rigs are refused cleanly.</li>
+                      <li>Choose <b>Motion capture file…</b> to retarget <code>.bvh</code>, Mixamo/SMPL/VRM/Character Creator/Unreal/Rigify/CMU <code>.glb</code>/<code>.gltf</code>, native <code>.fbx</code> (with take selector; Blender used only when the native helper is unavailable), or <b>Motion Pack</b> (<code>.fapspack</code> / <code>.motion</code>) animations onto <code>Bip01</code>, with an editable bone-mapping table for custom rigs.</li>
+                      <li>Press <b>Edit in Blender</b> for Blender Bridge glTF 2.0 round-tripping. The menu also starts from the animation playing now, the pose on screen, nothing, a Blender file or another rig's <code>.paa</code>. <b>Export…</b> writes a <code>.glb</code> for Blender or a Motion Pack.</li>
                     </ul>
                   </li>
                   <li>Under <b>Tune Motion</b>, live-adjust <b>Mocap Cleanup</b> filters (<b>Smoothing</b>, <b>Lock in place</b>, <b>Upper body only</b> over game legs, <b>Keep weapon grip</b> to preserve sword/finger grip, <b>Lock feet to floor</b> IK, <b>Fit contacts &amp; clearance</b>, <b>Anatomical joint limits</b>, and <b>Loop blend</b>) plus <b>Speed</b>, trimming, hold, distance, yaw and L↔R mirror. When clip length differs from the open chart move, the banner above the timeline offers <b>Update move end time</b> or <b>Scale events &amp; windows</b>.</li>
                   <li>Open the collapsed <b>Advanced / Manual Editing</b> drawer only when you want raw clip browsing, manual 3D bone Rotate/Move gizmo keys, Pose Copy/Paste/Mirror, Reach/Plant IK (with <b>Body follow</b> and <b>Joint limits</b>), <b>Borrow body parts</b>, <b>Join another animation</b>, or additive <code>B_face_com</code> <b>Facial expressions</b>.</li>
                   <li>Captured/imported clips default to <b>This move only (custom .paa — experimental)</b> when a chart move is open (or <b>Replace original .paa everywhere</b>), then press <b>Add to Your mod</b> or <b>Export .paa…</b>. Single-camera tracking can show depth wobble on spins/occlusions and new/captured clips remain preview-only until verified in game.</li>
                 </ol>
-                <p><b>Blend spaces, Rig &amp; Charts, and Your mod</b></p>
+                <p><b>Blend spaces, Advanced, and Your mod</b></p>
                 <ol>
-                  <li><b>Rig &amp; Charts</b> holds <b>Attach points</b>, <b>Driven bones</b>, <b>Rig behaviour</b>, <b>Action charts</b>, <b>File changes</b> and <b>Blend spaces</b>.</li>
+                  <li><b>Advanced</b> (rig and charts) holds <b>Attach points</b>, <b>Driven bones</b>, <b>Rig behaviour</b>, <b>Action charts</b>, <b>File changes</b> and <b>Blend spaces</b>.</li>
                   <li>Open <b>Your mod</b> to review every carry, clip, chart, speed and blend change in plain words, untick or <b>Remove</b> items, and press <b>Save as DMM mod</b>. Mount in DMM and check the generated README checklist in game.</li>
                 </ol>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> edited and new <code>.paa</code> animations, per-move custom clip pointers, Reach, Plant, joins, bone gizmo poses, combat event/window/value/structural/blend edits, carry edits and mods saved from <b>Your mod</b> have not been tested in game unless verified through Live Edit. Chart speed windows and chart speed rate worked in game via Crimson Live Edit. Previews in CDMW never prove in-game behaviour; test mods in game.</div>
@@ -1037,14 +1046,14 @@ class AboutDocumentationEnglishMixin:
             {
                 "id": "speed_prefabs",
                 "title": "Speed & Prefabs (moved)",
-                "summary": "Animation speed now lives in Motion & Combat, and speed game tables are edited through Archive Browser.",
+                "summary": "Animation speed now lives in Motion & Combat, and speed game tables are edited through Browse Archives.",
                 "keywords": "speed tuning animation speed attack speed faster slower factor action chart prefab inspector camera wind cloud ai movement pushed objects game tables experimental",
                 "html": """
                 <p><b>Speed &amp; Prefabs</b> is no tab of its own any more:</p>
                 <ul>
                   <li><b>Animation speed</b> moved to <b>Moves &amp; Animation &gt; Set Speed</b> in <a href="topic:placement_studio">Motion &amp; Combat</a>.</li>
-                  <li><b>Game tables</b> (AI movement speeds and pushed objects) can be edited via <b>Edit Game Table Values...</b> in <a href="topic:archive_browser">Archive Browser</a>.</li>
-                  <li>For individual <code>.prefab</code> files, right-click a <code>.prefab</code> in <a href="topic:archive_browser">Archive Browser</a> and choose <b>Open Prefab Inspector (Quick Dialog)...</b>.</li>
+                  <li><b>Game tables</b> (AI movement speeds and pushed objects) can be edited via <b>Edit Game Table Values...</b> in <a href="topic:archive_browser">Browse Archives</a>.</li>
+                  <li>For individual <code>.prefab</code> files, right-click a <code>.prefab</code> in <a href="topic:archive_browser">Browse Archives</a> and choose <b>Open Prefab Inspector (Quick Dialog)...</b>.</li>
                 </ul>
                 <p>The steps for each page are in its new section. AI apps still reach Speed &amp; Prefabs through the experimental speed tools.</p>
                 """,
@@ -1052,30 +1061,29 @@ class AboutDocumentationEnglishMixin:
             {
                 "id": "audio_studio",
                 "title": "Audio & Voiceover",
-                "summary": "Browse the game's sounds by name, mix its buses, work with voice lines and subtitles, and replace audio as a DMM mod (experimental).",
+                "summary": "Hear and replace voice lines and sounds, change volumes, and export it all as one DMM mod (experimental).",
                 "keywords": "audio voiceover voice lines wwise wem bnk hirc events banks bus mixer init volume busvolume pasound names subtitles paloc speaker script csv wav export audition waveform batch replace wwiseconsole vorbis pcm soundconfig dmm loose mod experimental",
                 "html": """
-                <p><b>Audio &amp; Voiceover</b> (Authoring) shows the game's Wwise audio with readable names and turns sound edits into DMM mods. The game's archives are only read; the pages write only through the loose-mod export.</p>
-                <p><b>HIRC &amp; Events</b></p>
+                <p><b>Audio &amp; Voiceover</b> lets you hear the game's voice lines and sounds, replace them with your own and change volumes. The game's archives are only read; everything is written as one DMM loose mod.</p>
+                <p><b>Voice Lines</b></p>
                 <ol>
-                  <li>Choose a sound bank by name. Names come from the game's own sound name files, so an event shows its name and not only a number.</li>
-                  <li>Open an event to see its actions, containers, sounds and media. Select a sound to audition it: the waveform shows loop points and cue markers, and Play and Stop control it.</li>
+                  <li>The list opens in your own language. Search for what is said, or filter by speaker, voice language, and base game or DLC. With a name only hides numbered files, which have no subtitle.</li>
+                  <li>Double-click a line, or press Play, to hear it. Edit Subtitle opens its text in <a href="topic:translation_studio">Edit Translations</a>.</li>
+                  <li>Replace... on a line asks for your own recording. Select several lines and press Replace Lines... to match them with a folder of files that have the same names.</li>
+                  <li>Save as WAV with Script saves the selected lines, or all that match, with a CSV or TSV sheet of what is said; Cancel Saving stops it.</li>
                 </ol>
-                <p><b>Bus Mixer</b></p>
-                <p>Bus Mixer lists the buses of the game's runtime sound bank. Change a bus's own gain (BusVolume) or the volume of the sounds routed straight to it (Volume), then click Write Loose Mod.... Reload reads the bank again.</p>
-                <p><b>Voiceover &amp; Script</b></p>
+                <p><b>Sounds</b></p>
+                <p>Search the game's sound effects and music by name. A sound can have several versions, of which the game picks one each time: play each one, press Replace... on it, or use one file with Replace All Versions.... Show in Sound Banks opens the bank it is stored in.</p>
+                <p><b>Volume</b></p>
+                <p>Pick a sound group, such as bgm or sfx, and move its Volume slider: it reaches the group and every group inside it (Wwise BusVolume). Own sounds only reaches just the sounds played straight in that group (Wwise Volume). Untick Named only to see the groups the game stores without a name. Reload reads the volumes again.</p>
+                <p><b>Export</b></p>
                 <ol>
-                  <li>Filter voice lines by speaker, language and Base or DLC; Named lines only hides numbered sounds. Each named line's file name is the speaker, an underscore and the key of its subtitle, so the subtitle shows beside it.</li>
-                  <li>Play listens to a line. Edit Subtitle in Edit Translations opens its text. Export WAV + Script... saves WAV files and a script sheet; Cancel Export stops it.</li>
-                  <li>Add to Batch Replace sends a line to the next page.</li>
+                  <li>The strip at the bottom of every tab counts what waits: replacements and volume changes. Replacements opens the list, with Choose File..., Match Files from Folder..., Remove and Check.</li>
+                  <li>A replacement can be a .wem you made, or a WAV, OGG, MP3 or FLAC that CDMW writes as 16-bit PCM. Voice lines are played by the game as Wwise Vorbis, so a voice line replaced by anything but a .wem needs your own Wwise installation: set or Detect its WwiseConsole.exe under Options. Without it such a replacement is refused. Options can also bring files to the same peak level or loudness.</li>
+                  <li>Export Mod... checks the list and writes one DMM mod. If something needs a look, the list opens with a note on that row first.</li>
                 </ol>
-                <p><b>Batch &amp; Configs</b></p>
-                <ol>
-                  <li>On Batch Replace, the voice lines you sent with Add to Batch Replace are listed. Choose Replacement... for each one, or Match Files from Folder... to pair files by name; Remove drops a line.</li>
-                  <li>A replacement can be a .wem you made, or a WAV that CDMW writes as 16-bit PCM. Voice lines are played by the game as Wwise Vorbis, so a voice line replaced by anything but a .wem needs your own Wwise installation: set or Detect its WwiseConsole.exe path, and tick the Vorbis option if you want sound effects and music encoded as Vorbis too. Without it such a replacement is refused.</li>
-                  <li>Check Batch lists what each item will do and any problem; then Write Loose Mod... makes the DMM mod.</li>
-                  <li>Sound Configs shows the game's sound configuration files for reading only.</li>
-                </ol>
+                <p><b>Advanced</b></p>
+                <p>Sound Banks shows a bank's Wwise objects (HIRC): its events, actions, containers, sounds and media. Sound Configs shows the game's sound configuration files for reading only.</p>
                 <p>CDMW does not bundle a Wwise encoder or change DMM's settings.</p>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> audio mods from this tool have not been tested in game, beyond earlier checks that bank volumes and the init bank's bus gain take effect. CDMW has checked that it reads every sound name file and resolves every bank and event name, and that it matches 72,601 of 74,966 English voice lines to a subtitle key; it has not checked how a replaced voice line, a WwiseConsole stream or a mixer change plays in the running game. Name files are read only, because the game does not read modded names from them. AI apps can read names, events, banks, buses and voice lines through the experimental audio tools.</div>
                 """,
@@ -1086,30 +1094,30 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Build several tools' edits into one DMM mod from a project, see which DMM mod wins each file, and check mods against the game build (experimental).",
                 "keywords": "projects cdmwproj workspace unified mod build send to dmm preset component recipe studio add to active project export import zip conflict inspector dry-run scan loadout shadowed winner load order siblings patch health audit rebase verified healthy auto-rebasable stale incompatible third-party report experimental",
                 "html": """
-                <p><b>Drafts &amp; Mods</b> (Authoring) holds project workspaces, and <b>Mod Management</b> (Utilities) has the Conflict Inspector and Patch Health tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
+                <p><b>Drafts &amp; Mods</b> can combine several edits into one mod, and <b>Mod Management</b> has the Conflicts and After a game update tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
                 <p><b>Build a project</b></p>
                 <ol>
-                  <li>In Project workspace (.cdmwproj, experimental) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
-                  <li>Click Add Recipe... or Add Mod Folder... to bring files in. Select drafts, built mods or item packages in the list and click Link Selected Work (they stay where they are) or Adopt Selected Work (their files are copied into the project).</li>
-                  <li>Add to Active Project (.cdmwproj, experimental), on Bus Mixer and Batch Replace, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
-                  <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
-                  <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build until you untick one of them or select the conflict in the Priority winners table and click Choose Priority Winner... (Clear Winner removes an override).</li>
-                  <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths. Import .cdmwproj.zip... reads one. Keep the output separate from the project and its inputs.</li>
+                  <li>Open Combine into one mod (experimental) in Drafts &amp; Mods, click New... and choose an empty folder. To return to a project later, choose it in the project box or click Open...</li>
+                  <li>Link to Project... adds saved drafts, built mods or item packages where they are; Copy into Project... adds copies. Add Table Recipe... and Copy Mod Folder into Project... bring other files in.</li>
+                  <li>Add to Active Project (.cdmwproj, experimental), at the bottom of Audio &amp; Voiceover, adds its replacements and volume changes as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
+                  <li>Untick a component to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
+                  <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build until you untick one of them or select the file under When two mods change the same file and click Choose Which One Wins... (Clear Choice forgets it).</li>
+                  <li>Click Build Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export... shares the project as a .cdmwproj.zip without game files or your PC's paths. Import... reads one. Keep the output separate from the project and its inputs.</li>
                 </ol>
                 <p><b>See who wins each file</b></p>
                 <ol>
-                  <li>Open Mod Management &gt; Conflict Inspector and click Scan Loadout.</li>
-                  <li>Each row is a file two or more mods write: Game file, Conflict outcome (Shadowed, Identical copies, Merged by DMM, Sibling mistake), Serving mod and Decided by. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
-                  <li>Tick Include disabled mods or Deep Scan All for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor or a merge of table recipes into a new mod.</li>
-                  <li>Click Dry-Run in Conflict Inspector in Drafts &amp; Mods to add a project's planned mod as the last mod before it is sent. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
+                  <li>Open Mod Management &gt; Conflicts and click Find Conflicts.</li>
+                  <li>Each row is a file two or more mods change: what happens (one mod wins, same file in each, merged by DMM, variants enabled together), the mod that wins and what decided it. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
+                  <li>Tick Include disabled mods or Check every file for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor or a merge of table recipes into a new mod.</li>
+                  <li>Click Check Against My Mods... in Drafts &amp; Mods to see a project's planned mod as the last mod before it is sent; Leave It Out removes it again. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
                 </ol>
-                <p><b>Check mods against the game build</b></p>
+                <p><b>Check mods after a game update</b></p>
                 <ol>
-                  <li>Open Mod Management &gt; Patch Health and click Audit Loadout. Every project and DMM mod gets a tier: Verified Healthy, Auto-Rebasable, Stale / Review Needed, Incompatible or Unverified Third-Party.</li>
-                  <li>A mod CDMW did not write is always Unverified Third-Party. It shows notes labelled as heuristics, cannot be ticked and is never changed.</li>
-                  <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase. Review changes and removals before clicking Apply Rebase. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts &amp; Mods.</li>
+                  <li>Open Mod Management &gt; After a game update and click Check My Mods. Every project and DMM mod gets a state: Up to date (Verified Healthy), CDMW can update it (Auto-Rebasable), Needs your check (Stale / Review Needed), Does not fit this game version (Incompatible) or Unknown (Unverified Third-Party).</li>
+                  <li>A mod CDMW did not write is always Unknown. It shows signs CDMW saw, cannot be ticked and is never changed.</li>
+                  <li>Tick mods CDMW can update and click Preview Update. Review changes and removals before clicking Update Mods. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts &amp; Mods.</li>
                 </ol>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> projects, the Conflict Inspector and Patch Health have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. AI apps can read all three through experimental tools that change nothing.</div>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> projects, Conflicts and After a game update have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. AI apps can read all three through experimental tools that change nothing.</div>
                 """,
             },
             {
@@ -1155,7 +1163,7 @@ class AboutDocumentationEnglishMixin:
                 "id": "blender_bridge",
                 "title": "Blender Bridge",
                 "summary": "Edit an open mesh in Blender through the CDMW Bridge add-on, then review and apply the result (experimental).",
-                "keywords": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures cloth archive refit replacement install update blender 5.1.1 5.3.1 whole outfit compare original body clipping experimental",
+                "keywords": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures apply without textures cloth archive refit replacement install update blender 4.5 5.1.1 5.2 5.3.1 whole outfit compare original body clipping experimental",
                 "html": """
                 <p><b>Blender Bridge</b> (Mesh Editor, Blender menu) links the open mesh to Blender through the bundled <b>CDMW Bridge</b> add-on. You edit in Blender and send the result back, and CDMW checks it before it touches the mesh. Blender never writes game files.</p>
                 <p><b>Edit a mesh in Blender</b></p>
@@ -1166,7 +1174,7 @@ class AboutDocumentationEnglishMixin:
                   <li>In Blender open the CDMW tab in the sidebar. Problems appear by themselves under the chosen piece, each with buttons that repair it in one Undo step.</li>
                   <li>Click Send to CDMW.</li>
                   <li>Back in CDMW click Review Blender's return. It lists each Part's moved vertices, normals, UV0 and weights, and any warnings.</li>
-                  <li>Click Apply for compatible edits, including topology changes. Use Import Replacement to map parts manually. One Undo step restores the mesh and textures together. Discard removes the pending return. If the mesh changes or Blender sends another return, review the waiting return again before Apply or Import Replacement.</li>
+                  <li>Click Apply for compatible edits, including topology changes. Use Import Replacement to map parts manually. If CDMW cannot tell which game texture a returned one belongs to, Apply without Textures applies the rest. One Undo step restores the mesh and textures together. Discard removes the pending return. If the mesh changes or Blender sends another return, review the waiting return again before Apply or Import Replacement.</li>
                 </ol>
                 <p>If both sides changed, choose Apply Blender's version or Update Blender instead.</p>
                 <p><b>Fast Apply, sets and textures</b></p>
@@ -1182,12 +1190,13 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>With CDMW open, or started from the panel, click Add from Game... The window stays open while you search meshes, characters, animations and rigs, tick several and add them. File &gt; Import offers the same, and the folder button opens your own .pac, .pam, .pamlod, .paa and .cdmw files.</li>
                   <li>Whole Outfits lists armor sets and single worn items by their in-game name. An outfit arrives piece by piece on one shared rig. Items the game files do not clearly tie together are listed on their own.</li>
-                  <li>Kliff, Damiane and Oongka load that character's body and rig to work on. Pieces of the same character share one rig; you can turn that off when you add them.</li>
-                  <li>In This Scene lists every piece. Send to CDMW, Build Mod... and Game File... use the chosen one. When you add a piece that is already there, choose to keep yours, replace it or add a second copy.</li>
+                  <li>Kliff, Damiane and Oongka load that character's own body and rig to work on. Oongka uses Kliff's skeleton, as in the game. Pieces of the same character share one rig; you can turn that off when you add them.</li>
+                  <li>An animation plays on the character's rig in your scene. A model whose bones no skeleton in the game files has comes without a rig; CDMW keeps its weights and puts them back when you send it.</li>
+                  <li>In This Scene lists every piece. Send to CDMW, Build Mod... and Game File... use the chosen one. When you add a piece that is already there, choose to keep yours, replace it or add a second copy. Build Mod... puts every piece you build with the same Mod Name into one mod, so a whole outfit can be one mod. It asks for another Mod Name when the folder holds anything else.</li>
                   <li>Compare &amp; Fit shows the original over your edit, goes back to it, and marks where the body comes through the clothes: red where your edit causes it, yellow where the game's own pieces do too. Check Every Test Pose counts the points in each pose.</li>
                   <li>Rig &amp; Weights copies weights from a mesh you pick or from the body, and holds Auto-Bind, Clean Up (6 bones, 4 on cloth) and Mirror.</li>
-                  <li>CDMW opens Mesh Editor, Create New Item, or Motion &amp; Combat &gt; Clip Editor for what you send. When CDMW is closed, the add-on can start it in the background without a window.</li>
-                  <li>Exporting meshes directly from Archive Browser or Mesh Editor (GLB, FBX and OBJ) attaches layered Ver2 preview textures and XML fallback maps, and GLB exports (as well as Blender Bridge archive, character, and local pulls even with Textures unchecked) embed read-only game-material provenance.</li>
+                  <li>CDMW opens Mesh Editor, Create New Item, or Motion &amp; Combat &gt; Clip Editor for what you send. When CDMW is closed, the add-on can start it in the background without a window. When CDMW restarts, the add-on joins it again by itself.</li>
+                  <li>Exporting meshes directly from Browse Archives or Mesh Editor (GLB, FBX and OBJ) attaches layered Ver2 preview textures and XML fallback maps, and GLB exports (as well as Blender Bridge archive, character, and local pulls even with Textures unchecked) embed read-only game-material provenance.</li>
                   <li>For armor kitbashing across multiple pulled CDMW items in Blender (including cross-link pulls, deleted parts, duplicated Shift+D parts, or foreign game skeleton bones on Replacement), move, parent, weight or join donor parts onto the target mesh: Blender Bridge preserves each material's game-material provenance across exports, skips unmodified baked preview textures on return, surfaces painted-over preview warnings before Apply, and lets Import Replacement transplant donor .pac_xml shaders and dye wiring through Existing Game Materials. Untested in game.</li>
                   <li>Build Mod... and Game File... in sessions started in Blender write clean mod folders or .pac/.pam/.pamlod/.paa files through CDMW's exporter without modifying .paz/.pamt game archives, and Build Mod... automatically transplants unambiguous 1:1 donor .pac_xml shaders when possible while warning otherwise to finish via Send to CDMW. Edit in Blender sessions finish back in Mesh Editor via Send to CDMW.</li>
                 </ul>
@@ -1195,7 +1204,7 @@ class AboutDocumentationEnglishMixin:
                 <p>A same-topology edit keeps a Part's cloth binding, and such a Part holds at most 4 weights per vertex. After topology changes, CDMW transfers bindings from the original surface at each LOD. If the transfer is unsafe, Apply stops before changing the mesh.</p>
                 <p>While an Archive Refit is open, Edit in Blender is disabled: finish the refit first, then edit the result in Blender. Worn sets are not stopped.</p>
                 <p>AI connections (experimental) can read the link and send the same commands. They can also read the scene in Blender, add pieces and outfits, check the fit and go back to an original. Each change asks first. They cannot install the add-on.</p>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> Blender 5.1.1 and 5.3.1 are the versions proven. The checks ran on CDMW's own test files, one in a visible window, and the add-on says "untested version" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.</div>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> Blender 4.5.3 LTS, 5.1.1, 5.2.3 LTS and 5.3.1 are the versions proven, 5.1.1 on Windows and the others on Linux. The checks ran on CDMW's own test files, one in a visible window, and the add-on says "untested version" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.</div>
                 """,
             },
             {
@@ -1207,7 +1216,7 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Textures &gt; Edit</b> provides layers, masks, selections, channel locks, brush tools, clone/heal, smudge, sharpen, and soften.</p>
                 <p><b>Opacity</b> caps coverage for one stroke, even where stamps overlap. <b>Flow</b> sets how much each stamp adds. Lighter pen pressure paints a lighter stroke.</p>
                 <p>When both the standalone and Mesh Editor texture editors are open, keyboard shortcuts and <b>Actions</b> act on the one you are using.</p>
-                <p>Switching to Recolor or Upscale retains the same sessions, history, original DDS, and target bindings. Use <b>Review &amp; Export</b> for DDS, PNG, project, or replacement-package output. Icon Creator handoffs remain available. Technical-map constraints still apply.</p>
+                <p>Switching to Recolor or Upscale retains the same sessions, history, original DDS, and target bindings. Use <b>Export</b> for DDS, PNG, project, or replacement-package output. Item Icons handoffs remain available. Technical-map constraints still apply.</p>
                 """,
             },
             {
@@ -1215,14 +1224,14 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Textures: Replace',
                 "summary": 'Load loose texture folders, match originals, and build replacement packages.',
                 "keywords": "replace assistant replace edited png dds original match mod ready loose export package",
-                "html": '<p>Open <b>Textures &gt; Replace</b>. <b>Open Folder</b> replaces the shared texture job with PNG/DDS files from a folder and its subfolders. <b>Reload Folder</b> reads that folder again after external edits; <b>Add Files</b> appends files. Cancelled, failed, or empty folder loads keep the current batch.</p><p>Select rows for <b>Remove Selected</b>, or use <b>Clear All</b>. Checkboxes control export inclusion. Closing existing editor documents asks once; source files and earlier packages remain intact.</p><p>Under <b>Auto-Match originals</b>, choose <b>Game archives</b> to match against the loaded archive, or <b>Local DDS folder</b> and <b>Choose Folder...</b> to match against a folder and its subfolders. Click <b>Auto-Match</b> again after adding originals. The <b>Selected file</b> row provides <b>Choose Local DDS...</b> and <b>Choose Archive DDS...</b> for assigning one original to one replacement.</p><p>Resolve missing or ambiguous originals, choose a package profile, then build a loose replacement package. Imported files do not open in the editor. <b>Open in Editor</b> opens one texture deliberately, and its current edits remain available for packaging.</p>',
+                "html": '<p>Open <b>Textures &gt; Replace</b>. <b>Open Folder</b> replaces the shared texture job with PNG/DDS files from a folder and its subfolders. <b>Reload Folder</b> reads that folder again after external edits; <b>Add Files</b> appends files. Cancelled, failed, or empty folder loads keep the current batch.</p><p>Select rows for <b>Remove Selected</b>, or use <b>Clear All</b>. Checkboxes control export inclusion. Closing existing editor documents asks once; source files and earlier packages remain intact.</p><p>Next to <b>Originals from</b>, choose <b>Game archives</b> to match against the loaded archive, or <b>Local DDS folder</b> and <b>Choose Folder...</b> to match against a folder and its subfolders. Click <b>Auto-Match</b> again after adding originals. <b>Local DDS...</b> and <b>Archive DDS...</b> below the list assign one original to the selected replacement.</p><p>Resolve missing or ambiguous originals, choose a package profile, then build a loose replacement package. Imported files do not open in the editor. <b>Open in Edit</b> opens one texture deliberately, and its current edits remain available for packaging.</p>',
             },
             {
                 "id": "texture_recolor",
                 "title": 'Textures: Recolor',
                 "summary": 'Recolor selected mod textures and supported material-color sidecars.',
                 "keywords": "texture recolor colour color variant palette source review package",
-                "html": '<p><b>Textures &gt; Recolor</b> accepts a loose mod folder or ZIP. Its targets appear in the shared asset list.</p><p>Choose a template and selected targets, preview the color treatment on the shared canvas, and open editable textures in Edit when needed. Current document edits feed recolor previews and exports. Material-color targets retain their sidecar identity. Normal maps, masks and other textures that hold no colors cannot be recolored; the list says why. To change the colors of a single texture, use the Recolor tool in Edit.</p><p>Use <b>Review &amp; Export &gt; Recolor package</b> to choose manager profiles and output. Sources remain unchanged; unsuccessful jobs retain previous output.</p>',
+                "html": '<p><b>Textures &gt; Recolor</b> accepts a loose mod folder or ZIP. Its targets appear in the shared asset list.</p><p>Choose a template and selected targets, preview the color treatment on the shared canvas, and open editable textures in Edit when needed. Current document edits feed recolor previews and exports. Material-color targets retain their sidecar identity. Normal maps, masks and other textures that hold no colors cannot be recolored; the list says why. To change the colors of a single texture, use the Recolor tool in Edit.</p><p>Use <b>Export &gt; Recolored Mod...</b> to choose manager profiles and output. Sources remain unchanged; unsuccessful jobs retain previous output.</p>',
             },
         ]
 
@@ -1230,26 +1239,27 @@ class AboutDocumentationEnglishMixin:
         return [
             {
                 "id": "research",
-                "title": "Research",
+                "title": "Asset Research",
                 "summary": "Texture sets, texture types, classification review, references, UI size limits, rebuilt-texture checks and notes.",
                 "keywords": "asset research texture sets classification review label unknown references sidecar ui constraints getrect heatmap texture analysis mip normal budget notes",
                 "html": """
-                <p>Asset Research studies the textures in the current Archive Browser view: how they group into sets, what type each texture is, what refers to them, and how your rebuilt textures compare with the originals. It only reads the archives and does not change game files.</p>
+                <p>Asset Research studies the textures in the current Browse Archives view: how they group into sets, what type each texture is, what refers to them, and how your rebuilt textures compare with the originals. It only reads the archives and does not change game files.</p>
                 <ol>
-                  <li>Load the archives in Archive Browser and filter it to the files you want to study.</li>
-                  <li>Open Asset Research under Utilities and click Refresh Research. Texture Sets, Classification Review, Heatmap and Texture Analysis show this snapshot until you refresh again; References looks things up in the current archive, and UI Constraints has its own scan.</li>
-                  <li>Choose a page in the row of tabs. On most pages the Archive Files panel on the right lists the same files; select one to preview it. Classification Review and Texture Analysis show their own details there instead.</li>
-                  <li>Research reads textures first, up to a limit, and says when there are more. Narrow the filter in Archive Browser to read the others. References and UI Constraints look through all loaded game files.</li>
+                  <li>Turn on <b>Show Asset Research</b> in <b>Settings &gt; General</b>. It is off at first, because most mods do not need it. A button in another tool that needs Asset Research, such as Resolve In Research in Browse Archives, opens it either way.</li>
+                  <li>Load the archives in Browse Archives and filter it to the files you want to study.</li>
+                  <li>Open Asset Research. It reads the current view by itself; click Refresh to read it again. Find References looks things up in the current archive, and Fixed UI Sizes has its own search.</li>
+                  <li>Choose Textures, References or Reports, then a page. On most pages the panel on the right lists the same files; select one to preview it. Review Texture Types and Rebuilt Textures show their own details there instead. Notes opens your notes beside any page.</li>
+                  <li>Asset Research reads textures first, up to a limit, and says when there are more. Narrow the filter in Browse Archives to read the others. Find References and Fixed UI Sizes look through all loaded game files.</li>
                 </ol>
                 <table>
                   <tr><th>Page</th><th>What it shows</th><th>What to do</th></tr>
                   <tr><td>Texture Sets</td><td>Related textures grouped into sets, and the type given to each texture.</td><td>Select a set and click Extract Selected Set to extract its textures and sidecar files together.</td></tr>
-                  <tr><td>Classification Review</td><td>Textures that could not be classified with confidence, with a preview and the reasons for each suggestion.</td><td>Choose a label. Under Save to, pick this file, the unknown files in this family, or the unknown files in the selected families. Remove from deletes saved labels again.</td></tr>
-                  <tr><td>References</td><td>Materials, sidecars and XML files that point at a texture, or the textures a material uses.</td><td>Click Find References in Archive Files or double-click a file. You can also type an archive path and click Resolve.</td></tr>
-                  <tr><td>UI Constraints</td><td>UI textures whose size on screen is fixed by a GetRect box in the game's UI XML.</td><td>Click Scan UI Rect References. Upscaling such a texture alone does not make it bigger in game.</td></tr>
-                  <tr><td>Heatmap</td><td>Where textures concentrate, ranked by system area, folder and package.</td><td>Hover a row to see sample paths.</td></tr>
-                  <tr><td>Texture Analysis</td><td>Mip chains, normal maps and memory budget of your rebuilt textures compared with the originals.</td><td>In Textures, set both DDS folders, the originals and your rebuilt textures, then refresh. Select a row for details, or export the report as CSV or JSON.</td></tr>
-                  <tr><td>Notes</td><td>Your own notes and tags on archive files, Text Search results or compared files.</td><td>Choose a target, write the note and click Save Note. Notes are stored beside the EXE.</td></tr>
+                  <tr><td>Review Texture Types</td><td>Textures that could not be classified with confidence, with a preview and the reasons for each suggestion.</td><td>Choose a label. Under Save to, pick This File, This Family or Selected Families; in a family, only files whose type is still unknown get the label. Remove from deletes saved labels again.</td></tr>
+                  <tr><td>Find References</td><td>Materials, sidecars and XML files that point at a texture, or the textures a material uses.</td><td>Click Find References below the file list or double-click a file. You can also type an archive path and click Find References.</td></tr>
+                  <tr><td>Fixed UI Sizes</td><td>UI textures whose size on screen is fixed by a GetRect box in the game's UI XML.</td><td>Click Find Fixed Sizes. Upscaling such a texture alone does not make it bigger in game.</td></tr>
+                  <tr><td>Most Used</td><td>Where textures concentrate, ranked by system area, folder and package.</td><td>Hover a row to see sample paths.</td></tr>
+                  <tr><td>Rebuilt Textures</td><td>Mip chains, normal maps and memory budget of your rebuilt textures compared with the originals.</td><td>In Textures, set both DDS folders, the originals and your rebuilt textures, then refresh. Choose Mip Analysis, Normal Maps or one of the Size lists, and select a row for details, or export the report as CSV or JSON.</td></tr>
+                  <tr><td>Notes</td><td>Your own notes and tags on archive files, Search File Text results or compared files.</td><td>Choose a target, write the note and click Save Note. Notes are stored beside the EXE.</td></tr>
                 </table>
                 <p>Saved labels stay on this PC. Later scans and the texture policies used when you build reuse them.</p>
                 <div class="doc-callout doc-warning">Texture types and references come from file names, paths and sidecar files. Treat them as evidence to review, not as proof of how the game uses a texture.</div>
@@ -1261,7 +1271,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Change ragdoll joint limits and stiffness, rename physics names, or swap an item's collision, and save a DMM mod.",
                 "keywords": "hkx havok physics ragdoll joint limit bend twist swing stiffness friction collision rename dmm mod",
                 "html": """
-                <p>HKX Physics Editor shows a Havok physics file in plain terms and saves your changes as a DMM mod. Select an HKX file in Archive Browser, then choose Tools &gt; Physics / HKX &gt; Edit HKX Physics, or use the file's context menu.</p>
+                <p>HKX Physics Editor shows a Havok physics file in plain terms and saves your changes as a DMM mod. Select an HKX file in Browse Archives, then choose Tools &gt; Physics / HKX &gt; Edit HKX Physics, or use the file's context menu.</p>
                 <table>
                   <tr><th>Tab</th><th>What you can change</th></tr>
                   <tr><td>Overview</td><td>What the file is, how many joints and names it has, and the steps to make a mod.</td></tr>
@@ -1281,18 +1291,18 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "text_search",
-                "title": "Text Search",
+                "title": "Search File Text",
                 "summary": "Search archive and loose text-like files with preview and export.",
                 "keywords": "text search xml json cfg lua regex export preview encrypted xml archive loose",
                 "html": """
-                <p><b>Text Search</b> is for archive or loose-file search across text-like assets such as <code>.xml</code>, <code>.json</code>, <code>.cfg</code>, <code>.lua</code>, and similar formats.</p>
+                <p><b>Search File Text</b> is for archive or loose-file search across text-like assets such as <code>.xml</code>, <code>.json</code>, <code>.cfg</code>, <code>.lua</code>, and similar formats.</p>
                 <ul>
-                  <li>Search with preview and syntax-colored match context.</li>
-                  <li>Work against archive data or loose folders. The game's own text files, such as .pac_xml, .app_xml and .html, are searched by default.</li>
-                  <li>In Path filter, plain text matches anywhere in the path. With * or ? as wildcards, *.xml matches file names and object/* matches that folder at any depth.</li>
+                  <li>Type the text at the top and choose Search. Select a file in the list to see its matches highlighted.</li>
+                  <li><b>Options</b> chooses where to search (the game files or a folder on this PC), which paths and file types, Case sensitive and Regex, and the export folder. The game's own text files, such as .pac_xml, .app_xml and .html, are searched by default. Folded, its heading shows what narrows the search.</li>
+                  <li>In Path contains, plain text matches anywhere in the path. With * or ? as wildcards, *.xml matches file names and object/* matches that folder at any depth.</li>
                   <li>With Regex turned on, ^ and $ mark the start and end of each line.</li>
-                  <li>A search that finds too many matches stops early and says so. Search for something longer or add a path filter to see the rest.</li>
-                  <li>Export matched results while preserving folder structure.</li>
+                  <li>A search that finds too many matches stops early and says so. Search for something longer or add a path to see the rest.</li>
+                  <li><b>Export Selected</b> and <b>Export All</b> under the list save the matched files in their game folders.</li>
                 </ul>
                 """,
             },
@@ -1302,7 +1312,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Send .cdmw item packages to DMM and inspect mounted DMM mods and file overlaps.",
                 "keywords": "utilities mods cdmw cditem item package send dmm identities mounted overlaps conflicts",
                 "html": """
-                <p>Mod Management has four tabs: <b>Item Packages</b> sends CDMW item packages to DMM, <b>Mounted in DMM</b> inspects what DMM currently mounts for the game, and <b>Conflict Inspector</b> and <b>Patch Health</b> check the whole loadout (see <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>).</p>
+                <p>Mod Management has four tabs: <b>Item Packages</b> sends CDMW item packages to DMM, <b>Mounted in DMM</b> inspects what DMM currently mounts for the game, and <b>Conflicts</b> and <b>After a game update</b> check all your mods (see <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>).</p>
                 <h3>Item Packages</h3>
                 <p>DMM (Definitive Mod Manager) loads CDMW's items into the game. Item Packages keeps a list of .cdmw item packages and sends them to DMM as one mod.</p>
                 <ol>
@@ -1335,13 +1345,13 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "format_explorer",
-                "title": "Format Explorer",
+                "title": "Inspect File Formats",
                 "summary": "See what each game format can do, why the claim is supported, and where to edit it.",
                 "keywords": "format explorer extension files read write support evidence remaining capability manifest edit tool",
                 "html": """
-                <p><b>Format Explorer</b> answers what a game format is, how far the current build can read or write it, and which Workbench tool owns the supported edit path.</p>
+                <p><b>Inspect File Formats</b> answers what a game format is, how far the current build can read or write it, and which Workbench tool owns the supported edit path.</p>
                 <ul>
-                  <li>Search or filter by extension and area, or show only formats that are currently editable.</li>
+                  <li>The list opens on the formats you can edit. Turn off <b>Only what I can edit</b> to see the ones CDMW can only read, and search or filter by extension and area.</li>
                   <li>Select a row to read its evidence and remaining limitations instead of treating a status colour as proof.</li>
                   <li><b>Show these files in Browse Archives</b> lists the game's files of the selected format.</li>
                   <li>Tool links route directly to the owning workspace. The data comes from the same capability manifest as the project decode report, so the two surfaces share one source of truth.</li>
@@ -1350,17 +1360,19 @@ class AboutDocumentationEnglishMixin:
             },
             {
                 "id": "translation_studio",
-                "title": "Translations",
+                "title": "Edit Translations",
                 "summary": "Search and edit game PALOC text with reference-language context, then export a mod.",
                 "keywords": "translations translation studio paloc language reference search group edit revert ai export mod",
                 "html": """
-                <p><b>Translations</b> is the game-text workspace for searchable <code>.paloc</code> tables. It keeps one working language and one optional reference language in view while edits remain separate until export.</p>
+                <p><b>Edit Translations</b> is the game-text workspace for searchable <code>.paloc</code> tables. It keeps one working language and one optional reference language in view while edits remain separate until export.</p>
                 <p>Open existing .paloc files without a game installation, or use the configured game folder to load the current language tables. Export retains each table's original archive path and preserves the existing package if it fails.</p>
                 <ul>
                   <li>Choose a language and optional reference, load them, then search keys and text or filter by group.</li>
-                  <li>Double-click the Text column to edit. Highlighting, original-text tooltips, <b>Revert line</b>, <b>Edited only</b>, and <b>Reset all</b> keep the change set explicit.</li>
-                  <li>Optional bring-your-own-key AI translation is available from its own settings; ordinary manual editing does not require it.</li>
-                  <li>Export writes a mod for the edited language. Choose a new name if another folder already uses that name. When CDMW recognizes a previous translation for the same language, you can confirm replacement and keep the previous folder as a backup.</li>
+                  <li>Double-click a text to change it. Highlighting, original-text tooltips, <b>Revert line</b>, <b>Edited only</b>, and <b>Reset all</b> keep the change set explicit.</li>
+                  <li>CDMW keeps your changed lines when you close it or load another language. Load the same language again and they come back. Lines the game has changed since are named, so you can check them.</li>
+                  <li>Game text holds codes such as <code>{Key:Key_Jump}</code>, which the game turns into keys, names and line breaks. CDMW says so when an edited line lost or gained one, and <b>Build Mod…</b> asks before it writes such lines.</li>
+                  <li>Optional bring-your-own-key AI translation is available from its own settings; ordinary manual editing does not require it. A run can cover the selected lines, the lines shown, every unchanged line or the whole language. It asks again for lines the AI left out, stops after 3 requests in a row were turned down, and keeps the lines it already has.</li>
+                  <li>Once a line has changed, <b>Build Mod…</b> writes a mod for the edited language. Choose a new name if another folder already uses that name. When CDMW recognizes a previous translation for the same language, you can confirm replacement and keep the previous folder as a backup.</li>
                 </ul>
                 """,
             },
@@ -1396,10 +1408,10 @@ class AboutDocumentationEnglishMixin:
                 <p>Build Mod writes loose packages for DMM (Definitive Mod Manager). Other mod managers are not supported after the October 2026 DLC update.</p>
                 <p>The app keeps normal workflow output and mod-ready packaging separate so you can review results before placing them into a mod manager.</p>
                 <ul>
-                  <li><b>Output root</b> is the normal DDS result folder for Texture Workflow.</li>
+                  <li><b>Output root</b> is the normal DDS result folder for <b>Textures &gt; Upscale</b>.</li>
                   <li><b>Mod-ready export</b> writes a package-prefixed loose tree with <code>manifest.json</code> and optional manager metadata when that export mode is enabled.</li>
                   <li><b>Target Mod Managers</b>: packages are written for DMM. Mesh, texture and new-item packages have different layouts and compatibility limits. Keep the generated folder structure and descriptors intact; do not copy metadata rules from another workflow.</li>
-                  <li><b>Texture Replacer</b> is usually the cleanest path for one-off mod-ready texture output because it starts from the edited file and its matched original.</li>
+                  <li><b>Textures &gt; Replace</b> is usually the cleanest path for one-off mod-ready texture output because it starts from the edited file and its matched original.</li>
                   <li>CDMW exports mods for DMM. To undo changes from an older CDMW, use <b>Restore Backup...</b> or <b>Remove What an Older CDMW Installed...</b> in Browse Archives.</li>
                 </ul>
                 <p>Recommended practice: build into a review folder, inspect in Compare or an external viewer, then copy or point your mod manager at the final mod-ready folder.</p>
@@ -1411,10 +1423,10 @@ class AboutDocumentationEnglishMixin:
                 "summary": "What app profiles, settings pages, diagnostics, and language files include.",
                 "keywords": "profile settings export import diagnostics language appearance startup performance preview texture editor replacer",
                 "html": """
-                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Archive Browser controls, appearance, language, startup restore, performance, archive cache/indexing preferences, 3D preview graphics controls, Texture Replacer options, Texture Editor brush/tool preferences, safety prompts, and saved window geometry.</p>
+                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Browse Archives controls, appearance, language, startup restore, performance, preview cache preferences, 3D preview graphics controls, Textures &gt; Replace options, Textures &gt; Edit brush and tool preferences, safety prompts, and saved window geometry.</p>
                 <ul>
                   <li>An app profile is one app-wide snapshot, not a separate profile per tab. It includes per-tool preferences and detached window layout inside that one profile file.</li>
-                  <li><b>Import Profile</b> restores the workflow config first, then reloads the saved app settings into the live Settings, Texture Replacer, and Texture Editor controls.</li>
+                  <li><b>Import Profile</b> restores the workflow config first, then reloads the saved app settings into the live Settings and Textures controls.</li>
                   <li>Import rejects a file that carries neither configuration fields nor a settings snapshot, rather than accepting it and quietly resetting your setup to defaults. A profile whose settings snapshot is empty leaves the stored settings alone instead of clearing them.</li>
                   <li>Profiles do not save open archives, active documents, or per-tab project sessions.</li>
                   <li><b>Export Diagnostics</b> includes the same profile payload plus logs, cache summaries, chain analysis, crash context when available, a paste-ready issue summary, README, license, and third-party notices. Reports stay local until you export and share them.</li>
@@ -1422,9 +1434,9 @@ class AboutDocumentationEnglishMixin:
                 <p>Settings has these pages in its left-hand list: <b>Setup</b>, <b>General</b>, <b>Paths</b>, <b>Performance</b>, <b>Appearance</b>, <b>Shortcuts</b>, and <b>AI connections</b>.</p>
                 <ul>
                   <li><b>Settings / Setup</b> holds workspace initialization, external tool discovery, and asset-authoring helper status.</li>
-                  <li><b>Settings / General</b> combines archive auto-load, cache preference, last-tab restore, cleanup confirmations, diagnostic context, verbose Archive Browser logging, and direct profile import/export. Archive filters start neutral after launch.</li>
+                  <li><b>Settings / General</b> combines loading the archives at the start (on by default), cache preference, last-tab restore, cleanup confirmations, diagnostic context, verbose Browse Archives logging, and direct profile import/export. Archive filters start neutral after launch.</li>
                   <li><b>Settings / Paths</b> holds workflow roots, archive locations, game/package roots, extraction roots, the workspace folder, and the Mods mounted in DMM (experimental) option.</li>
-                  <li><b>Settings / Performance</b> controls workload presets, archive-list batching/native helper use, optional DDS related-file indexing, preview caches, and Preview package caching.</li>
+                  <li><b>Settings / Performance</b> sets the largest texture size for mesh exports, whether each exported file is saved to disk before an export finishes, and how many previews CDMW remembers in memory and on disk.</li>
                   <li><b>Settings / Appearance</b> controls the shared theme, pane-size memory, all 13 built-in app languages plus imported custom language files, fonts, density, log colors, preview colors, and 3D graphics defaults. Interface, list and log fonts accept 6 to 16 pt. <b>Preview Settings...</b> opens the existing full preview-settings window and reuses the same live controls and stored values.</li>
                   <li><b>Settings / Shortcuts</b> lists the keys of every command in every tool, the Mesh Editor's and the Texture Editor's included, in a table with the command, its keys, where it works and what it clashes with. Group it by area, sort by any column, search, or show only conflicts or changed keys. Double-click a key and press the new one to change it in place; Change... also sets a second key. Reset to default restores one command and Restore all defaults restores every command. Keys set in the Mesh Editor or Texture Editor shortcut windows also appear here.</li>
                   <li><b>Settings / AI connections</b> lets AI apps on this computer, such as Claude Code, Claude Desktop and Codex CLI, use CDMW's tools while CDMW is open. It is experimental and off by default. <a href="topic:ai_connections">AI Connections (MCP)</a> explains what works, how to connect an AI app and what it may do without asking.</li>
@@ -1438,7 +1450,7 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Window & Layout',
                 "summary": 'Compact Workspace navigation around the tools.',
                 "keywords": "window layout detach attach tab geometry splitter restore detached tool",
-                "html": '<p>CDMW uses Compact Workspace. Classic Workspace is retired; a saved Classic choice opens Compact Workspace.</p><p>In Compact, choose Discord above Help in the sidebar to open the community invite in your default browser.</p>',
+                "html": '<p>CDMW uses Compact Workspace. Classic Workspace is retired; a saved Classic choice opens Compact Workspace.</p><p>In Compact, choose Discord above Help in the sidebar to open the community invite in your default browser.</p><p>A list shows the columns that fit the window, the most useful ones first. Right-click its headings to choose the columns, or <b>Columns That Fit</b> to go back. The view beside a list gets the room that is left; drag the line between them to change that, and the width stays.</p>',
             },
             {
                 "id": "safety",
@@ -1511,7 +1523,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p><b>Should I use Mesh Editor or Create New Item?</b><br/>Use Mesh Editor to change an existing game model. Use Create New Item to make a separate item with its own identity, appearance and way to obtain it; you can open its imported model in Mesh Editor.</p>
                 <h4><a href="topic:mesh_editor">Mesh Editor</a></h4>
-                <p><b>Does Finish Edit Mesh install my changes?</b><br/>For a model opened from Archive Browser, Finish Edit Mesh accepts the edit and saves a draft. Use Build Mod to write the mod, then enable and mount it in DMM. Free Edit uses its separate package export.</p>
+                <p><b>Does Finish Edit Mesh install my changes?</b><br/>For a model opened from Browse Archives, Finish Edit Mesh accepts the edit and saves a draft. Use Build Mod to write the mod, then enable and mount it in DMM. Free Edit uses its separate package export.</p>
                 <p><b>Why does a hidden part still appear in the export?</b><br/>View only hides a part in the preview. Use Mod or Include to leave it out of an eligible game-model export, then check Output Preview. In Create New Item, untick the whole component or delete the unwanted faces.</p>
                 <p><b>How do I continue a saved mesh edit?</b><br/>Open Drafts &amp; Mods and choose Continue Editing on the draft or built mod. Edits still open in the editor are kept until you finish or discard them, and the draft keeps its Undo history.</p>
                 <p><b>Can I edit a model in Blender and bring it back?</b><br/>Use Export… to save GLB, FBX or OBJ with its companion files, then Open Package in CDMW... to return it. Keep the companions together. Exact return needs stable vertex and joint identities; topology edits can prevent it.</p>
@@ -1534,8 +1546,8 @@ class AboutDocumentationEnglishMixin:
                 <h4><a href="topic:workflow_overview">Textures</a></h4>
                 <p><b>Do I need to install a DDS converter?</b><br/>No. The bundled cd-texture-dx.exe handles DDS conversion and rebuilding. Supported GPU previews read DDS directly; other previews still use the converter.</p>
                 <p><b>Should I upscale every texture?</b><br/>No. Start with visible color, UI, or emissive textures. Normals, packed masks, vectors, height maps, and displacement maps should usually stay preserve-first unless you know the family.</p>
-                <p><b>When should I use Texture Replacer?</b><br/>Use it for one-off edited PNG/DDS replacements. Use Texture Workflow for batch rebuild or batch upscale of a loose DDS tree.</p>
-                <p><b>What is the safest first backend?</b><br/>Use <b>Disabled</b> first to prove paths and DDS rebuild behavior. Then test direct <b>Real-ESRGAN NCNN</b> or a known-good <b>chaiNNer</b> chain on a small subset.</p>
+                <p><b>When should I use Textures &gt; Replace?</b><br/>Use it for one-off edited PNG/DDS replacements. Use Textures &gt; Upscale for batch rebuild or batch upscale of a loose DDS tree.</p>
+                <p><b>What is the safest first backend?</b><br/>Use <b>No upscaling</b> first to prove paths and DDS rebuild behavior. Then test direct <b>Real-ESRGAN NCNN</b> or a known-good <b>chaiNNer</b> chain on a small subset.</p>
                 <p><b>Why did output brightness or detail change?</b><br/>Upscale models and correction modes can shift luma, contrast, alpha, or detail. Compare against the original, test a different model, reduce aggressive settings, or try Source Match correction for visible textures.</p>
                 <h4>General</h4>
                 <p><b>Can an AI app make mods for me?</b><br/>An AI app can work in CDMW's tools while you watch, but it is a helper, not a mod maker: review every change before building, and test the mod in game yourself. See <a href="topic:ai_connections">AI Connections (MCP)</a>.</p>
@@ -1591,7 +1603,7 @@ AI_CONNECTIONS_SECTION = {
       <tr><td>Create New Item</td><td>Every step's fields, the model and its placement, effects and perks, the Stage tab, test dyes, finish presets, Step 4's tabs, curves and .cdpatch companions, the advanced editors, the plan, Build, Send to DMM and drafts.</td><td><code translate="no">new_item_*</code></td></tr>
       <tr><td>Motion &amp; Combat</td><td>Sockets, keys and clips, constraints, rig settings, playback and Save Mod; move speeds, prefab values and speed tables with their mods; the combat charts, timeline tracks and edits of a move.</td><td><code translate="no">placement_*</code>, <code translate="no">speed_*</code>, <code translate="no">combat_*</code></td></tr>
       <tr><td>Browse Archives' editors</td><td>Extract and export, game tables, skinned decals, sound banks, action charts, HKX physics, Add Bones and the Prefab Inspector.</td><td><code translate="no">files_*</code>, <code translate="no">tables_*</code></td></tr>
-      <tr><td>Everything else</td><td>Drafts &amp; Mods, Mod Management, Edit Translations, Model Library, Item Icons, Research, settings and shortcuts, what DMM has mounted, Diagnostics and Help.</td><td><code translate="no">saved_*</code>, <code translate="no">mods_*</code>, <code translate="no">translation_*</code>, <code translate="no">models_*</code>, <code translate="no">item_icons_*</code>, <code translate="no">research_*</code>, <code translate="no">app_settings_set</code>, <code translate="no">app_dmm_mounted_mods</code>, <code translate="no">app_diagnostics</code>, <code translate="no">app_manual</code></td></tr>
+      <tr><td>Everything else</td><td>Drafts &amp; Mods, Mod Management, Edit Translations, Model Library, Item Icons, Asset Research, settings and shortcuts, what DMM has mounted, Diagnostics and Help.</td><td><code translate="no">saved_*</code>, <code translate="no">mods_*</code>, <code translate="no">translation_*</code>, <code translate="no">models_*</code>, <code translate="no">item_icons_*</code>, <code translate="no">research_*</code>, <code translate="no">app_settings_set</code>, <code translate="no">app_dmm_mounted_mods</code>, <code translate="no">app_diagnostics</code>, <code translate="no">app_manual</code></td></tr>
       <tr><td>Undo a whole turn</td><td>End the AI app's turn, then undo or redo every editor step of that turn at once, with the editors' own Undo and Redo. The answer lists what Undo cannot take back, such as exports and deleted files.</td><td><code translate="no">app_turn_end</code>, <code translate="no">app_undo</code>, <code translate="no">app_redo</code></td></tr>
     </table>
     <p>The AI app lists every tool with its description, more than 200 in all. Each edit takes the same route as its button, so every rule of the page still applies, the edit shows in the tool as it happens and it is one Undo step.</p>

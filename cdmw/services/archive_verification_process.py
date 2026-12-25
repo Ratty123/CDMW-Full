@@ -92,7 +92,24 @@ def _worker_command(request: Path, result: Path) -> list[str]:
 def _write_state(path: Path, value: str) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(value, encoding="utf-8")
-    temporary.replace(path)
+    _while_shared(lambda: temporary.replace(path))
+
+
+def _while_shared(use, *, wait_s: float = 1.0):
+    """Windows refuses to replace a file while the other process reads it, and the other way round.
+
+    Each side holds the file for a moment only, so the use is tried again before it counts
+    as a failure.
+    """
+
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            return use()
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.005)
 
 
 def _leave_background_priority() -> None:
@@ -121,7 +138,7 @@ class _WorkerControl:
             if now >= self._next_poll:
                 # Losing the control channel must never leave an orphan working.
                 try:
-                    self._state = self.path.read_text(encoding="utf-8")
+                    self._state = _while_shared(lambda: self.path.read_text(encoding="utf-8"))
                 except OSError:
                     self._state = "cancel"
                 self._next_poll = now + 0.025

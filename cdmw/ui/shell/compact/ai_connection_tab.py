@@ -10,7 +10,7 @@ is on screen, at most once per ``_REFRESH_MS``.
 from __future__ import annotations
 
 from PySide6.QtCore import QTimer, QUrl, Qt
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon
+from PySide6.QtGui import QBrush, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -32,9 +32,9 @@ from cdmw.ui.ai_connections.activity_model import (
     ActivityRow,
     AiActivityModel,
 )
+from cdmw.ui.page_header import cell_tint
 
 _REFRESH_MS = 50
-_ERROR_COLOR = QColor("#d9534f")
 COLUMN_TIME, COLUMN_TOOL, COLUMN_ARGUMENTS, COLUMN_RESULT, COLUMN_DURATION, COLUMN_JOB = range(6)
 
 
@@ -185,9 +185,9 @@ class AiConnectionView(QWidget):
             item.setText(COLUMN_TOOL, translate_active_ui_text(
                 "Another AI app was refused: one AI app at a time can connect."))
         error = row.is_error
-        brush = QBrush(_ERROR_COLOR) if error else QBrush()
+        tint = cell_tint("error") if error else QBrush()
         for column in range(self.calls_view.columnCount()):
-            item.setForeground(column, brush)
+            item.setBackground(column, tint)
         icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning) if error else QIcon()
         item.setIcon(COLUMN_RESULT if row.kind == CALL else COLUMN_TOOL, icon)
         item.setData(COLUMN_TIME, Qt.ItemDataRole.UserRole, row.serial)

@@ -227,7 +227,7 @@ def _view_action(view, action, value):
             header.resizeSection(column, integer(values.get("width"), minimum=24, maximum=4000))
             from cdmw.ui.layout_persistence import remember_header_resize
 
-            remember_header_resize(header)
+            remember_header_resize(header, column)
             return
         if view.isSortingEnabled():
             order = Qt.DescendingOrder if _boolean(values.get("descending", False)) else Qt.AscendingOrder

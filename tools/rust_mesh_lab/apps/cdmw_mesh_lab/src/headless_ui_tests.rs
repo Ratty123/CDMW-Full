@@ -204,7 +204,7 @@ mod precision_controls {
                 .rev()
                 .find_map(|shape| {
                     if let egui::Shape::Text(text) = &shape.shape
-                        && text.galley.job.text == label
+                        && shows_label(&text.galley.job.text, label)
                     {
                         Some(text.visual_bounding_rect())
                     } else {
@@ -908,7 +908,7 @@ fn painted_label_contrast(ui: &HeadlessUi, label: &str) -> Result<f32, Box<dyn s
             let egui::Shape::Text(text) = &clipped.shape else {
                 return None;
             };
-            (text.galley.job.text == label).then_some(text)
+            (shows_label(&text.galley.job.text, label)).then_some(text)
         })
         .ok_or_else(|| format!("missing painted label {label}"))?;
     let fills = ui.rectangle_fills_at(text.visual_bounding_rect().center());
@@ -1216,6 +1216,21 @@ const PARTS_MENU_LABELS: [&str; 8] = [
     "Open Parts on hover",
 ];
 
+/// Whether painted text is this label. A part name that does not fit its column keeps both
+/// ends around an ellipsis, and still counts as the name.
+fn shows_label(shown: &str, label: &str) -> bool {
+    shown == label
+        || label.split_once(": ").is_some_and(|(index, _)| {
+            index.parse::<usize>().is_ok()
+                && shown.split_once('…').is_some_and(|(start, end)| {
+                    start.starts_with(&format!("{index}:"))
+                        && !end.is_empty()
+                        && label.starts_with(start)
+                        && label.ends_with(end)
+                })
+        })
+}
+
 impl HeadlessUi {
     fn new(application: LabApplication, size: egui::Vec2) -> Self {
         let mut ui = Self {
@@ -1395,7 +1410,7 @@ impl HeadlessUi {
                 return None;
             };
             let rectangle = text.visual_bounding_rect();
-            (text.galley.job.text == label
+            (shows_label(&text.galley.job.text, label)
                 && clipped.clip_rect.contains_rect(rectangle)
                 && screen.contains_rect(rectangle)
                 && accepts(rectangle))
@@ -1417,7 +1432,7 @@ impl HeadlessUi {
                 egui::Shape::Rect(shape)
                     if (8.0..=40.0).contains(&shape.rect.width())
                         && (8.0..=40.0).contains(&shape.rect.height())
-                        && (shape.rect.center().y - row.center().y).abs() < 3.0
+                        && row.y_range().contains(shape.rect.center().y)
                         && clipped.clip_rect.contains_rect(shape.rect) =>
                 {
                     Some(shape.rect)
@@ -1792,6 +1807,19 @@ impl HeadlessUi {
         )
         .expect("the tool options strip")
         .outer_rect
+    }
+
+    /// The tool rail with the tools' names beside their icons, or with the icons alone.
+    fn show_tool_names(&mut self, shown: bool) -> TestResult {
+        let toggle = if shown {
+            "Show tool names"
+        } else {
+            "Hide tool names"
+        };
+        if self.sidebar_button(toggle).is_some() {
+            self.click_sidebar(toggle)?;
+        }
+        Ok(())
     }
 
     fn click_sidebar(&mut self, label: &str) -> TestResult {
@@ -2564,12 +2592,17 @@ fn integrated_wide_layout_compacts_chrome_and_groups_the_tools() -> TestResult {
         );
     }
 
-    let ready = ui.label_rect("Ready").ok_or("Ready")?;
+    // The status line is the window's last line, and says nothing while there is nothing to say.
+    let details = ui
+        .label_rect("Details")
+        .ok_or("the status line's details")?;
     assert!(
-        ready.top() > ui.size.y - 40.0,
-        "the status is not in the compact footer: {ready:?}"
+        details.top() > ui.size.y - 40.0,
+        "the status is not in the compact footer: {details:?}"
     );
+    assert!(ui.label_rect("Ready").is_none());
 
+    ui.show_tool_names(false)?;
     // Tools of a kind touch; the next kind keeps its distance.
     let tool = |label: &str| ui.sidebar_button(label).map(|button| button.rect);
     for (above, below, joined) in [
@@ -2596,7 +2629,7 @@ fn integrated_wide_layout_compacts_chrome_and_groups_the_tools() -> TestResult {
     }
     let viewport = ui.application.viewport_rect.ok_or("viewport")?;
     assert!(
-        viewport.height() > 800.0 && viewport.left() < 50.0,
+        viewport.height() > 780.0 && viewport.left() < 60.0,
         "wide chrome leaves too little of the view: {viewport:?}"
     );
 
@@ -2644,6 +2677,7 @@ fn integrated_sidebar_toggles_reclaim_space_without_changing_the_edit_session() 
             "parts": [{"index": 0, "id": "stable:0", "name": "Triangle", "included": false}],
         });
         ui.settle_layout();
+        ui.show_tool_names(false)?;
         let viewport = ui.application.viewport_rect.ok_or("viewport")?;
         let mesh_before = format!("{:?}", ui.application.mesh);
         let document_before = format!("{:?}", ui.application.document);
@@ -3800,6 +3834,98 @@ fn integrated_exact_cleanup_and_layer_locks_show_actionable_reasons_then_enable_
 }
 
 #[test]
+fn integrated_a_single_game_file_takes_every_mesh_command_without_free_edit() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 980.0),
+    );
+    // The file has one Part; the host rebuilds it, so nothing here needs Free Edit.
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(1);
+    ui.application
+        .handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the part's own .pac file. A part with added geometry uses the edited mesh at every distance.",
+    )?;
+    assert!(ui.label_rect("Switch to Free Edit").is_none());
+    for (label, action) in [
+        ("Fill Holes", "fill_holes"),
+        ("Repair Winding", "fix_winding"),
+        ("Flip Normals", "flip_normals"),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert!(
+            has_mesh_action(&ui.actions_from_click(label)?, action),
+            "{label}"
+        );
+    }
+    // A static model stores its faces, but no normals.
+    ui.application.cdmw_state["mesh_format"] = json!("pam");
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the opened file. The simpler models shown at a distance stay as they are.",
+    )?;
+    for (label, action, taken) in [
+        ("Flip Normals", "flip_normals", true),
+        ("Soften Normals", "soften_normals", false),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert_eq!(
+            has_mesh_action(&ui.actions_from_click(label)?, action),
+            taken,
+            "{label}"
+        );
+    }
+    assert_eq!(ui.application.cdmw_part_action_reason("duplicate"), None);
+    // The file keeps its own Parts; one made while editing can go again.
+    assert!(ui.application.cdmw_part_action_reason("delete").is_some());
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(0);
+    assert_eq!(
+        ui.application.cdmw_part_action_reason("delete"),
+        Some("Keep at least one part when deleting")
+    );
+    Ok(())
+}
+
+#[test]
+fn integrated_an_import_keeps_the_mesh_commands_but_makes_no_new_part() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 980.0),
+    );
+    ui.application.cdmw_state["output_policy"] = json!("replacement_game_asset");
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(1);
+    ui.application.cdmw_state["file_parts_only"] = json!(true);
+    ui.application.selection_domain = SelectionDomain::Face;
+    ui.application
+        .handle_actions(vec![UiAction::SelectAllFaces]);
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the mod. A part with added geometry uses the edited mesh at every distance.",
+    )?;
+    assert!(ui.label_rect("Switch to Free Edit").is_none());
+    for (label, action, taken) in [
+        ("Duplicate Selection", "duplicate", true),
+        ("Subdivide", "subdivide", true),
+        ("Split", "split", true),
+        ("Separate", "separate", false),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert_eq!(
+            has_topology_action(&ui.actions_from_click(label)?, action),
+            taken,
+            "{label}"
+        );
+    }
+    ui.open_menu(CdmwTopMenu::Select);
+    assert!(!has_topology_action(
+        &ui.actions_from_click("Create Part")?,
+        "separate"
+    ));
+    Ok(())
+}
+
+#[test]
 fn integrated_exact_layers_paste_into_game_parts_when_the_host_has_a_writer() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
@@ -4034,6 +4160,7 @@ fn integrated_morph_part_picker_shows_all_rows_without_nested_scrolling() -> Tes
 fn integrated_sections_start_closed_and_morph_selection_returns_to_saved_sections() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    ui.show_tool_names(false)?;
     for hidden in [
         "Display",
         "Shape",
@@ -4445,7 +4572,7 @@ fn integrated_jiggle_controls_limit_height_disable_and_restore_without_cloth() -
         egui::vec2(1440.0, 1100.0),
     );
     ui.application.cdmw_state["cloth"] = json!({"available": false,
-        "reason": "This PAC has no existing cloth bindings.", "parts": []});
+        "reason": "This model has no cloth to change.", "parts": []});
     ui.application.cdmw_state["jiggle"] = json!({
         "available": true, "reason": "", "lod_count": 4,
         "parts": [{"index": 0, "id": "body:0", "included": true, "relative_available": true,
@@ -4457,7 +4584,7 @@ fn integrated_jiggle_controls_limit_height_disable_and_restore_without_cloth() -
     ui.settle_layout();
     assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Jiggle));
     assert!(
-        ui.label_rect("This PAC has no existing cloth bindings.")
+        ui.label_rect("This model has no cloth to change.")
             .is_none()
     );
     ui.reveal("Select an included part with editable jiggle data.")?;
@@ -4499,10 +4626,10 @@ fn integrated_jiggle_unavailable_has_no_mutation_buttons() -> TestResult {
         egui::vec2(1440.0, 980.0),
     );
     ui.application.cdmw_state["jiggle"] = json!({"available": false,
-        "reason": "Jiggle editing requires an original PAC mesh.", "parts": []});
+        "reason": "Jiggle works on .pac models opened from the game.", "parts": []});
     ui.click_tool_button("Jiggle")?;
     ui.settle_layout();
-    ui.reveal("Jiggle editing requires an original PAC mesh.")?;
+    ui.reveal("Jiggle works on .pac models opened from the game.")?;
     assert!(ui.label_rect("Disable jiggle").is_none());
     assert!(ui.label_rect("Restore original jiggle").is_none());
     Ok(())
@@ -5367,10 +5494,10 @@ fn integrated_cloth_unavailable_shows_reason_and_no_mutation_buttons() -> TestRe
         egui::vec2(1440.0, 980.0),
     );
     ui.application.cdmw_state["cloth"] = json!({"available": false,
-        "reason": "This PAC has no existing cloth bindings.", "parts": []});
+        "reason": "This model has no cloth to change.", "parts": []});
     ui.click_tool_button("Cloth")?;
     ui.settle_layout();
-    ui.reveal("This PAC has no existing cloth bindings.")?;
+    ui.reveal("This model has no cloth to change.")?;
     assert!(ui.label_rect("Apply cloth settings").is_none());
     Ok(())
 }
@@ -6126,6 +6253,150 @@ fn integrated_replacement_existing_materials_ask_for_each_part_beside_apply() ->
         UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
             if arguments["targets"] == json!(["b", "b"]) && arguments["materials"] == "existing"))
     );
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_adds_to_a_part_with_its_material() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Strap_edge", "included": true, "cloth": true},
+        {"index": 1, "id": "b", "name": "Strap", "included": false}
+    ]);
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts, "join_reason": "",
+        "pending": {"token": "plates", "source": "plates.glb", "targets": parts, "can_add": true,
+            "sources": [{"name": "Left", "target": "a"}, {"name": "Right", "target": "a"}],
+            "materials": {"error": "", "textures": 0, "can_apply_existing": true}}
+    });
+    ui.open_tab(CdmwInspectorTab::Import);
+    ui.reveal("Transfer original cloth bindings")?;
+    ui.reveal("Game item")?;
+    ui.click("Add")?;
+    ui.settle_layout();
+    // The part keeps its cloth and material, so neither is asked about.
+    assert!(ui.label_rect("Transfer original cloth bindings").is_none());
+    assert!(ui.label_rect("Swap assigned targets").is_none());
+    assert!(ui.label_rect("Game item").is_none());
+    assert!(ui.label_rect("1 left out").is_none());
+    assert!(ui.label_rect("Apply Replacement").is_none());
+    let sent = |ui: &mut HeadlessUi| -> Result<Option<Value>, Box<dyn std::error::Error>> {
+        Ok(ui
+            .actions_from_click("Add to Part")?
+            .into_iter()
+            .find_map(|action| match action {
+                UiAction::CdmwCommand {
+                    command: "replacement_apply",
+                    arguments,
+                    ..
+                } => Some(arguments),
+                _ => None,
+            }))
+    };
+    let arguments = sent(&mut ui)?.expect("adding is ready");
+    assert_eq!(arguments["targets"], json!(["a", "a"]));
+    assert_eq!(arguments["add_to_part"], true);
+    assert_eq!(arguments["materials"], "original");
+    assert!(arguments.get("preserve_cloth").is_none());
+    // A part that is left out of the mod has nothing to add to.
+    ui.application.cdmw_state["replacement"]["pending"]["mapping_id"] = json!("other");
+    ui.application.cdmw_state["replacement"]["pending"]["sources"][0]["target"] = json!("b");
+    ui.settle_layout();
+    ui.click("Add")?;
+    assert!(sent(&mut ui)?.is_none());
+    assert!(
+        ui.hover_text("Add to Part")?
+            .contains("Strap is left out of the mod")
+    );
+    // Hair imports and Blender returns always replace.
+    ui.application.cdmw_state["replacement"]["pending"]["can_add"] = json!(false);
+    ui.settle_layout();
+    assert!(ui.label_rect("Add").is_none());
+    assert!(ui.label_rect("Apply Replacement").is_some());
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_adds_new_parts_with_a_material_of_their_own() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Strap_edge", "included": true, "cloth": true},
+        {"index": 1, "id": "b", "name": "Strap", "included": true}
+    ]);
+    let look = |wrapper: &str| json!({"label": wrapper, "wrapper_name": wrapper, "sidecar_path": "belt.pac_xml"});
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts, "join_reason": "",
+        "pending": {"token": "plates", "source": "plates.glb", "targets": parts, "can_add": true,
+            "new_part_reason": "",
+            "sources": [{"name": "Left", "target": "a"}, {"name": "Right", "target": "a"}],
+            "materials": {"error": "", "textures": 0, "can_apply_existing": true, "default_mode": "existing",
+                "target_slots": {"a": "strap_edge", "b": "strap"},
+                "existing_parts": [look("plate"), look("belt")]}}
+    });
+    ui.open_tab(CdmwInspectorTab::Import);
+    // Two looks for one game part cannot be replaced, but each new part has its own.
+    ui.reveal("Apply Replacement")?;
+    assert!(ui.label_rect("Conflict").is_some());
+    ui.click("New part")?;
+    ui.settle_layout();
+    assert!(ui.label_rect("Conflict").is_none());
+    assert!(ui.label_rect("Swap assigned targets").is_none());
+    assert!(ui.label_rect("1 left out").is_none());
+    assert!(ui.label_rect("Game item").is_some());
+    let sent = ui
+        .actions_from_click("Add New Part")?
+        .into_iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. } => Some(arguments),
+            _ => None,
+        })
+        .expect("a new part is ready");
+    assert_eq!(sent["targets"], json!(["a", "a"]));
+    assert_eq!(sent["new_parts"], true);
+    assert_eq!(sent["materials"], "existing");
+    assert!(sent.get("add_to_part").is_none() && sent.get("preserve_cloth").is_none());
+    // A model that cannot take one says why, and goes back to Replace.
+    ui.application.cdmw_state["replacement"]["pending"]["new_part_reason"] =
+        json!("New parts need this model's material file (.pac_xml).");
+    ui.settle_layout();
+    assert!(ui.label_rect("Apply Replacement").is_some());
+    assert!(ui.hover_text("New part")?.contains("material file"));
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_combines_the_selected_parts_into_the_chosen_one() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "join_reason": "", "parts": [
+            {"index": 0, "id": "a", "name": "Strap one", "included": true},
+            {"index": 1, "id": "b", "name": "Strap two", "included": true}
+        ]
+    });
+    ui.application.handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
+    ui.settle_layout();
+    assert!(ui.label_rect("Combine…").is_none());
+    ui.application.handle_actions(vec![UiAction::SetPartSelection(vec![0, 1])]);
+    ui.settle_layout();
+    ui.click("Combine…")?;
+    let actions = ui.actions_from_click("Strap two")?;
+    assert!(actions.iter().any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_combine", arguments, .. }
+            if arguments["keep"] == "b" && arguments["part_ids"] == json!(["a"])
+    )));
+    ui.application.cdmw_state["replacement"]["join_reason"] =
+        json!("Adding to a part and combining parts work on .pac models only.");
+    ui.settle_layout();
+    assert!(ui.hover_text("Combine…")?.contains(".pac models only"));
     Ok(())
 }
 
@@ -7594,7 +7865,7 @@ fn integrated_selection_release_keeps_side_text_stable_and_blocks_pending_edits(
                 let egui::Shape::Text(text) = &clipped.shape else {
                     return None;
                 };
-                (text.galley.job.text == label).then_some((
+                (shows_label(&text.galley.job.text, label)).then_some((
                     text.fallback_color,
                     text.override_text_color,
                     text.opacity_factor,

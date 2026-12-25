@@ -18,7 +18,7 @@ def _state(tab, args):
                      "category": row.category, "reference": row.reference, "edited": row.edited})
     machine = getattr(tab, "_mcp_translation_dialog", None)
     return {"language": model.catalogue.language if model.catalogue is not None else "",
-            "languages": [tab.language_box.itemText(i) for i in range(tab.language_box.count())],
+            "languages": [tab.language_box.itemData(i) for i in range(tab.language_box.count())],
             "busy": any((tab._thread, tab._language_thread, tab._export_thread,
                          machine._thread if machine is not None else None)),
             "total": model.rowCount(), "status": tab.status_label.text(), "changes": tab.pending_label.text(),
@@ -66,6 +66,20 @@ def _replace(call):
     return ui(call, apply)
 
 
+def _wait_for_languages(call):
+    """Opening the page starts reading which languages the game has; a load asked for at once waits for that list."""
+
+    from time import monotonic
+
+    deadline = monotonic() + 30
+    while call.context.ui_call(lambda: page(call, "translation_studio")._language_thread is not None):
+        if monotonic() >= deadline:
+            raise ToolError(UNAVAILABLE, "CDMW is still reading the game's languages. Try again when "
+                                         "translation_review says busy is false.")
+        call.cancel_event.wait(0.05)
+        call.check_cancelled()
+
+
 def _edit(call):
     from PySide6.QtWidgets import QDialog
     from tools.translation_studio.ai_panel import TranslateDialog
@@ -75,14 +89,16 @@ def _edit(call):
     action = args["action"]
     if action == "replace":
         return _replace(call)
-    answers = {"confirm": "yes" if args.get("discard_edits") else "no"}
+    if action == "load":
+        _wait_for_languages(call)
+    # Reset asks before it drops the changed lines; the action itself is that answer.
+    answers = {"confirm": "yes" if args.get("discard_edits") or action == "reset" else "no"}
     if action == "open":
         answers["file"] = required(args, "path")
         if "game_path" in args:
             answers["text"] = args["game_path"]
 
     def start_machine(dialog):
-        from PySide6.QtCore import Qt
         from cdmw.ui.shell.close_controller import register_transient_worker_controller
         from cdmw.mcp.rail_actions import window
 
@@ -93,7 +109,7 @@ def _edit(call):
         dialog.skip_mismatch.setChecked(args.get("keep_markup", True))
         scope = args.get("scope", "selected")
         wanted = {"selected": ("The selected line",), "shown": ("The lines shown below",),
-                  "all": ("Every line",)}[scope]
+                  "unchanged": ("Every unchanged line",), "all": ("Every line",)}[scope]
         button = next((button for button, (label, lines) in zip(dialog._scope_buttons, dialog._scopes)
                        if label.startswith(wanted) and lines), None)
         if button is None:
@@ -107,7 +123,7 @@ def _edit(call):
         if dialog._thread is not None:
             register_transient_worker_controller(window(call).shell, dialog)
             dialog.finished.connect(tab._refresh_view)
-            dialog._thread.finished.connect(dialog.accept, Qt.ConnectionType.QueuedConnection)
+            dialog.idle.connect(dialog.accept)
             dialog.open()
         return QDialog.DialogCode.Accepted
 
@@ -194,14 +210,16 @@ def _save(call):
         press(tab.export_button)
         return _state(tab, {})
 
-    return ui(call, save, {"folder": str(folder)})
+    return ui(call, save, {"folder": str(folder), "confirm": "yes" if args.get("answer_yes") else "no"})
 
 
 def translation_tools():
     return [
         tool("translation.edit", EDIT, "Open or load a table, filter lines, edit or replace text, revert, reset, "
+             "(changed lines are kept and come back when their table is loaded again; reset drops them) "
              "or machine-translate lines using the provider configured in Edit Translations: a row, several rows, the "
-             "lines shown (scope shown) or every line matching the filter or of the language (scope all).",
+             "lines shown (scope shown) or every line matching the filter or of the language (scope all, or scope "
+             "unchanged for those not translated or edited yet).",
              "ui:TranslationStudioTab", _edit,
              {"action": choices("open", "load", "refresh_languages", "search", "set", "replace", "revert", "reset",
                                 "translate", "stop_translation"),
@@ -209,12 +227,14 @@ def translation_tools():
               "query": TEXT, "category": {"type": ["string", "integer", "null"]}, "edited_only": BOOL,
               "row": ROW, "rows": ROWS, "text": {"type": "string", "maxLength": 65536}, "find": PATH,
               "source_language": TEXT, "target_language": TEXT, "instructions": TEXT, "keep_markup": BOOL,
-              "scope": choices("selected", "shown", "all")},
+              "scope": choices("selected", "shown", "unchanged", "all")},
              ("action",)),
         tool("translation.review", READ, "Review the shown lines, pending edits, and translation or export progress.",
              "ui:TranslationStudioTab.model", _review,
              {"offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}),
-        tool("translation.save", OUTPUT, "Build the translation mod from the open table using Edit Translations.",
+        tool("translation.save", OUTPUT, "Build the translation mod from the open table using Edit Translations. CDMW asks "
+             "before it replaces an earlier translation package of that name, and before it builds lines that lost or "
+             "gained a game code such as {Key:Key_Jump}; answer_yes goes on, otherwise asked shows the question.",
              "ui:TranslationStudioTab.export_button", _save,
-             {"folder": PATH, "name": TEXT, "author": TEXT}, ("folder",), output_folders=("folder",)),
+             {"folder": PATH, "name": TEXT, "author": TEXT, "answer_yes": BOOL}, ("folder",), output_folders=("folder",)),
     ]

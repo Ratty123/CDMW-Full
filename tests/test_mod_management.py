@@ -241,3 +241,18 @@ def test_rust_mod_management_hides_new_item_live_link_controls():
             app.processEvents()
 
 
+
+
+def test_conflicts_look_for_dmm_in_its_usual_folder_when_none_is_saved(tmp_path, monkeypatch):
+    from cdmw.services import dmm_send
+
+    usual = tmp_path / 'DMM'
+    usual.mkdir()
+    (usual / 'DMM.exe').write_bytes(b'')
+    monkeypatch.setattr(dmm_send, 'usual_dmm_places', lambda: [str(usual)])
+    saved = {}
+    tab = SimpleNamespace(_window=SimpleNamespace(
+        settings=SimpleNamespace(value=lambda key, default=None: saved.get(key, default))))
+    assert ModManagementTab._dmm_folder(tab) == str(usual)
+    saved[dmm_send.DMM_FOLDER_SETTING] = str(tmp_path / 'my own')
+    assert ModManagementTab._dmm_folder(tab) == str(tmp_path / 'my own')

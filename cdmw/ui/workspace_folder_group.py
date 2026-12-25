@@ -45,14 +45,11 @@ class WorkspaceFolderGroup(QGroupBox):
         self.status_label.setObjectName("WorkspaceFolderStatus")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
-        hint = QLabel(
+        self.setToolTip(
             "A change takes effect the next time CDMW starts. Settings stay next to CDMW.exe. A folder close to the "
             "start of a drive leaves the most room for long file names. If you installed the Blender add-on, install "
             "it again after a change."
         )
-        hint.setObjectName("HintLabel")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
         self.choose_button.clicked.connect(self._browse)
         self.default_button.clicked.connect(lambda: self._try(None))
         self.cancel_button.clicked.connect(self.cancel)

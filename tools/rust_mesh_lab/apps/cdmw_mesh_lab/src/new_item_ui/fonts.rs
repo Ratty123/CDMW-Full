@@ -18,6 +18,7 @@ fn available_fonts() -> &'static BTreeMap<String, Arc<FontData>> {
         let root = PathBuf::from(windows).join("Fonts");
         [
             "segoeui.ttf",
+            "seguisb.ttf",
             "arial.ttf",
             "tahoma.ttf",
             "calibri.ttf",
@@ -42,25 +43,17 @@ fn available_fonts() -> &'static BTreeMap<String, Arc<FontData>> {
     })
 }
 
+/// The font of CDMW's own pages, on every page this program draws.
 pub fn configure(context: &egui::Context, theme: &Value) {
-    configure_fonts(context, theme, false);
-}
-
-/// The editor retains its existing Latin metrics; add missing CJK glyphs only.
-pub fn configure_editor(context: &egui::Context, theme: &Value) {
-    configure_fonts(context, theme, true);
-}
-
-fn configure_fonts(context: &egui::Context, theme: &Value, keep_primary: bool) {
     let family = theme["font_family"]
         .as_str()
         .unwrap_or("Segoe UI")
         .to_lowercase();
     let language = theme["language"].as_str().unwrap_or("en");
-    let key = (family.clone(), language.to_owned(), keep_primary);
+    let key = (family.clone(), language.to_owned());
     let cache_id = egui::Id::new("new-item-font-configuration");
     if context
-        .data(|data| data.get_temp::<(String, String, bool)>(cache_id))
+        .data(|data| data.get_temp::<(String, String)>(cache_id))
         .as_ref()
         == Some(&key)
     {
@@ -97,7 +90,7 @@ fn configure_fonts(context: &egui::Context, theme: &Value, keep_primary: bool) {
         } else {
             primary
         };
-        if !keep_primary && available.contains_key(chosen) {
+        if available.contains_key(chosen) {
             list.insert(0, chosen.to_owned());
         }
         for name in cjk.into_iter().chain(["seguisym.ttf"]) {
@@ -106,6 +99,14 @@ fn configure_fonts(context: &egui::Context, theme: &Value, keep_primary: bool) {
             }
         }
     }
+    // Section titles: the semibold cut of the usual font, with the same glyphs behind it.
+    let mut titles = fonts.families[&FontFamily::Proportional].clone();
+    if primary == "segoeui.ttf" && available.contains_key("seguisb.ttf") {
+        titles.insert(0, "seguisb.ttf".to_owned());
+    }
+    fonts
+        .families
+        .insert(FontFamily::Name(crate::look::TITLE_FAMILY.into()), titles);
     context.set_fonts(fonts);
     context.data_mut(|data| data.insert_temp(cache_id, key));
 }

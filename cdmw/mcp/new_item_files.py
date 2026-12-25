@@ -14,7 +14,8 @@ from cdmw.mcp.new_item_workflow import (
 )
 from cdmw.mcp.tools import ON_CALL, Tool
 
-_ACTIONS = ("save", "load", "list", "continue", "save_package", "update_package", "update", "merge", "merge_write", "status")
+_ACTIONS = ("save", "load", "list", "continue", "forget", "save_package", "update_package", "update", "merge", "merge_write",
+            "status")
 
 
 def _save(call):
@@ -66,11 +67,31 @@ def _saved_root(context):
     return root
 
 
+def _recent_item(call):
+    from cdmw.services.new_item_recent import recent_items
+
+    required(call.arguments, "recent_id")
+    items = recent_items(_saved_root(call.context))
+    item = next((item for item in items if item.item_id == call.arguments["recent_id"]), None)
+    if item is None:
+        raise ToolError(INVALID_ARGUMENTS, "There is no recent item with this id. List them first.")
+    return item
+
+
+def _forget(call):
+    item = _recent_item(call)
+    call.context.ui_call(lambda: workflow(call.context).recent_items.forget(item.item_id))
+    return {"forgotten": item.item_id, "title": item.title}
+
+
 def _load(call, *, package):
     from cdmw.ui.new_item.continue_launch import ItemPackageLaunch, item_package_launch, prepare_item_package_launch
 
     a, context = call.arguments, call.context
-    if package and "row_id" in a:
+    if package and "recent_id" in a:
+        item = _recent_item(call)
+        launch = context.ui_call(lambda: workflow(context).recent_items.launch(item))
+    elif package and "row_id" in a:
         launch = prepare_item_package_launch(_saved_root(context), a["row_id"])
     else:
         required(a, "file")
@@ -101,8 +122,8 @@ def _load(call, *, package):
         page.continue_item_package(launch)
         return {}
 
-    result = act(call, restore)
-    if result:
+    result = act(call, restore, answers={"confirm": "yes"} if a.get("replace_work") else None)
+    if result and not (a.get("replace_work") and set(result) == {"asked"}):
         return result
 
     def read():
@@ -245,10 +266,17 @@ def _files(call):
             return _save(call)
         if action in ("load", "continue"):
             return _load(call, package=action == "continue")
+        if action == "forget":
+            return _forget(call)
         if action == "list":
             from cdmw.services.item_package_saved_work import read_item_package_index
+            from cdmw.services.new_item_recent import recent_items, saved_text
 
-            return {"packages": read_item_package_index(_saved_root(context))}
+            root = _saved_root(context)
+            return {"packages": read_item_package_index(root), "recent_items": [
+                {"recent_id": item.item_id, "title": item.title, "template_key": item.template_key,
+                 "template": item.template_name, "saved": saved_text(item.saved_at),
+                 "models": [model["path"] for model in item.models]} for item in recent_items(root)]}
         if action in ("save_package", "update_package"):
             return _write_package(call, update=action == "update_package")
         if action in ("merge", "update"):
@@ -264,7 +292,7 @@ def _effect(call):
     action = call.arguments["action"]
     if action in ("list", "status"):
         return READ
-    if action == "update_package":
+    if action in ("update_package", "forget"):
         return DESTRUCTIVE
     if action in ("save", "save_package", "merge_write") or (action == "merge" and call.arguments.get("path")):
         return OUTPUT
@@ -277,6 +305,9 @@ def _approval_key(call):
         required(call.arguments, "package")
         path = checked_output(call.context, call.arguments["package"], existing=True)
         return f"{call.tool.name}.{action}:{path}"
+    if action == "forget":
+        required(call.arguments, "recent_id")
+        return f"{call.tool.name}.{action}:{call.arguments['recent_id']}"
     return f"{call.tool.name}.{action}"
 
 
@@ -285,10 +316,15 @@ def draft_file_tool():
         name="new_item.draft_file", family="new_item", title="Save or continue New Item work",
         description="Save or load standalone draft settings, or write, list and continue item packages. "
                     "Update an existing item package with its identity, check a mod for game updates, or "
-                    "check and merge mod folders. Standalone settings omit imported model assets.",
+                    "check and merge mod folders. Standalone settings omit imported model assets. 'list' also gives the "
+                    "recent items CDMW kept by itself; 'continue' with 'recent_id' opens one and imports its model "
+                    "files again, and 'forget' with 'recent_id' takes one off the list for good. When load or "
+                    "continue would replace an item being worked on, the page asks and keeps it unless "
+                    "'replace_work' is true; use that only when the user agrees.",
         input_schema=action_schema(_ACTIONS, {
-            "file": PATH, "path": PATH, "package": PATH, "row_id": TEXT, "source": PATH,
+            "file": PATH, "path": PATH, "package": PATH, "row_id": TEXT, "recent_id": TEXT, "source": PATH,
             "sources": {**array(PATH, limit=64), "minItems": 2}, "game_root": PATH, "mod_name": TEXT, "dmm_v3": BOOL,
+            "replace_work": BOOL,
         }),
         effect=OUTPUT, effect_of=_effect, output_paths=("path",),
         approval_key=_approval_key,

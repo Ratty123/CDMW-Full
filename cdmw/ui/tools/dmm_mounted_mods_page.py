@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.services.dmm_mount_overlaps import (
     DmmOverlapAnalysis,
@@ -58,6 +59,7 @@ from cdmw.ui.archive_browser.dmm_added_files import (
     resolve_missing_vanilla_and_launch_mesh_editor,
 )
 from cdmw.ui.widgets import EmptyStateTreeWidget, request_settings_sync
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 _TEXTURE_EXTENSIONS = frozenset({".dds"})
 _PREFAB_EXTENSIONS = frozenset({".prefab"})
@@ -347,7 +349,7 @@ def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
     return entry, prepared.path
 
 
-def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
+def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow, loaded_archives=None):
     """Read and decode DMM's served prefab (active or overridden) off the UI thread before Prefab Inspector."""
 
     from cdmw.domain.archives.prefab_companions import companion_extensions
@@ -374,7 +376,11 @@ def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
     }
     if wanted:
         try:
-            known_paths = collect_asset_paths(game_root, wanted | companion_extensions())
+            wanted |= companion_extensions()
+            # Without loaded archives the paths come from reading the game folder's own lists, which takes long.
+            scan = None if loaded_archives is None else (
+                lambda _root: loaded_archives.open().matching(tuple(sorted(wanted))))
+            known_paths = collect_asset_paths(game_root, wanted, scan=scan)
         except (OSError, ValueError):
             known_paths = {}
     else:
@@ -451,6 +457,8 @@ class DmmMountedModsPage(QWidget):
         self._mod_folders: dict[str, Path] = {}
         self._selected_mod: str = ""
         self._catalogue_lookup = None
+        #: Why the last check against the game's archives failed, until the next one.
+        self._catalogue_error = ""
         self._open_lookup = None
         self._prepare_cleanup = None
         self._overlap_stop: threading.Event | None = None
@@ -476,14 +484,14 @@ class DmmMountedModsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         top_row = QHBoxLayout()
-        top_row.setSpacing(8)
+        top_row.setSpacing(6)
         self.enabled_checkbox = QCheckBox(self.tr("Show DMM's mounted files in CDMW"))
         self.enabled_checkbox.setObjectName("DmmDialogShowMountedMods")
         self.enabled_checkbox.setToolTip(
-            self.tr("When checked, Browse Archives, Mesh Editor, Texture Editor, and Extract use the files DMM mounts instead of vanilla.")
+            self.tr("When checked, Browse Archives, Mesh Editor, Textures, and Extract use the files DMM mounts instead of vanilla.")
         )
         self.enabled_checkbox.setChecked(current_overlay().enabled)
         top_row.addWidget(self.enabled_checkbox)
@@ -563,7 +571,7 @@ class DmmMountedModsPage(QWidget):
         right_layout.setSpacing(6)
 
         filters_row = QHBoxLayout()
-        filters_row.setSpacing(8)
+        filters_row.setSpacing(6)
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("mod_management_dmm_search")
         self.search_edit.setPlaceholderText(self.tr("Filter by file name, path, or mod..."))
@@ -603,6 +611,8 @@ class DmmMountedModsPage(QWidget):
         self.file_tree.setAlternatingRowColors(True)
         self.file_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_tree.setSortingEnabled(True)
+        # Qt starts a sortable list with its last names first.
+        self.file_tree.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         self.file_tree.setUniformRowHeights(True)
         file_header = self.file_tree.header()
         file_header.setStretchLastSection(True)
@@ -622,8 +632,8 @@ class DmmMountedModsPage(QWidget):
         self.splitter.setSizes([280, 680])
         layout.addWidget(self.splitter, 1)
 
-        primary_buttons = QHBoxLayout()
-        primary_buttons.setSpacing(8)
+        buttons = WrappingLayout()  # one row, or two in a narrow window
+        buttons.setSpacing(6)
         self.filter_browse_button = QPushButton(self.tr("Filter Browse Archives"))
         self.filter_browse_button.setObjectName("mod_management_dmm_filter_browse")
         self.filter_browse_button.setToolTip(
@@ -634,34 +644,28 @@ class DmmMountedModsPage(QWidget):
         self.show_in_browse_button.setToolTip(self.tr("Jump to the selected mounted file inside Browse Archives."))
         self.open_mesh_button = QPushButton(self.tr("Open in Mesh Editor"))
         self.open_mesh_button.setObjectName("mod_management_dmm_open_mesh")
-        self.open_texture_button = QPushButton(self.tr("Open in Texture Editor"))
+        self.open_texture_button = QPushButton(self.tr("Open in Textures"))
         self.open_texture_button.setObjectName("mod_management_dmm_open_texture")
         self.open_prefab_button = QPushButton(self.tr("Open Prefab Inspector..."))
         self.open_prefab_button.setObjectName("mod_management_dmm_open_prefab")
+        self.copy_button = QPushButton(self.tr("Copy to Folder..."))
+        self.copy_button.setObjectName("mod_management_dmm_copy_folder")
+        self.show_source_button = QPushButton(self.tr("Show Source File"))
+        self.show_source_button.setObjectName("mod_management_dmm_show_source")
+        self.close_button = QPushButton(self.tr("Close")) if show_close_button else None
         for button in (
             self.filter_browse_button,
             self.show_in_browse_button,
             self.open_mesh_button,
             self.open_texture_button,
             self.open_prefab_button,
+            self.copy_button,
+            self.show_source_button,
+            self.close_button,
         ):
-            primary_buttons.addWidget(button)
-        primary_buttons.addStretch(1)
-        layout.addLayout(primary_buttons)
-
-        secondary_buttons = QHBoxLayout()
-        secondary_buttons.setSpacing(8)
-        self.copy_button = QPushButton(self.tr("Copy to Folder..."))
-        self.copy_button.setObjectName("mod_management_dmm_copy_folder")
-        self.show_source_button = QPushButton(self.tr("Show Source File"))
-        self.show_source_button.setObjectName("mod_management_dmm_show_source")
-        secondary_buttons.addWidget(self.copy_button)
-        secondary_buttons.addWidget(self.show_source_button)
-        secondary_buttons.addStretch(1)
-        self.close_button = QPushButton(self.tr("Close")) if show_close_button else None
-        if self.close_button is not None:
-            secondary_buttons.addWidget(self.close_button)
-        layout.addLayout(secondary_buttons)
+            if button is not None:
+                buttons.addWidget(button)
+        layout.addLayout(buttons)
 
         self.enabled_checkbox.toggled.connect(self._toggle_overlay)
         self.refresh_button.clicked.connect(self.refresh_from_dmm)
@@ -688,6 +692,9 @@ class DmmMountedModsPage(QWidget):
         self.copy_button.clicked.connect(self.copy_selected_dialog)
         self.show_source_button.clicked.connect(self.show_selected_source)
 
+        published = getattr(getattr(self._archive, "archive_catalogue_service", None), "session_published", None)
+        if callable(getattr(published, "connect", None)):
+            published.connect(self._on_archives_loaded)
         overlay = current_overlay()
         self._overlay_listener = self._on_overlay_changed
         overlay.add_listener(self._overlay_listener)
@@ -772,6 +779,17 @@ class DmmMountedModsPage(QWidget):
             self.enabled_checkbox.setChecked(current_overlay().enabled)
         if self.isVisible() or not self._dirty:
             self.reload()
+
+    def _on_archives_loaded(self, _session: object = None) -> None:
+        """Match the files against the game's archives that were loaded just now."""
+
+        def check() -> None:  # the archive browser takes over the new session first
+            if self._closed or self._dirty:
+                return
+            self._cancel_catalogue_lookup()
+            self._start_catalogue_lookup()
+
+        QTimer.singleShot(0, self, check)
 
     def _toggle_overlay(self, checked: bool) -> None:
         settings = self._settings()
@@ -1026,7 +1044,9 @@ class DmmMountedModsPage(QWidget):
             overlap_count = sum(1 for row in self._all_rows if row.overridden_mods)
             if overlap_count:
                 details.append(self.tr("{value_0} overlapping file(s)").format(value_0=f"{overlap_count:,}"))
-            if self._catalogue_lookup is None and self._session_loaded():
+            if self._catalogue_lookup is None and self._catalogue_error:
+                details.append(self._catalogue_error)
+            elif self._catalogue_lookup is None and self._session_loaded():
                 replaces = sum(1 for row in self._all_rows if row.in_catalogue is True and not row.kept_vanilla)
                 added = sum(1 for row in self._all_rows if row.in_catalogue is False and not row.kept_vanilla)
                 kept = sum(1 for row in self._all_rows if row.kept_vanilla)
@@ -1045,9 +1065,8 @@ class DmmMountedModsPage(QWidget):
             details.append(self.tr("Checking enabled DMM mods for overlaps..."))
         elif self._overlap_analysis is not None and self._overlap_analysis.config_note:
             details.append(self._overlap_analysis.config_note)
-        if details:
-            message = f"{message} ({'; '.join(details)})." if message else "; ".join(details)
-        self.status_label.setText(message)
+        sentences = [text if text.endswith((".", "!", "?")) else f"{text}." for text in (message, *details) if text]
+        self.status_label.setText(" ".join(sentences))
 
     def _rebuild_mod_tree(self) -> None:
         active_counts: dict[str, int] = {}
@@ -1413,6 +1432,7 @@ class DmmMountedModsPage(QWidget):
             return
         self._catalogue_generation += 1
         generation = self._catalogue_generation
+        self._catalogue_error = ""
 
         def on_done(outcome) -> None:
             if self._closed or generation != self._catalogue_generation:
@@ -1448,9 +1468,9 @@ class DmmMountedModsPage(QWidget):
         def on_error(message: str) -> None:
             if self._closed or generation != self._catalogue_generation:
                 return
+            self._catalogue_error = str(message or "").strip().rstrip(".")
             self._populate_tree()
-            if message:
-                self.status_label.setText(message)
+            self._update_status_text()
 
         start_live_catalogue_lookup(
             self,
@@ -1463,6 +1483,7 @@ class DmmMountedModsPage(QWidget):
 
     def _cancel_catalogue_lookup(self) -> None:
         self._catalogue_generation += 1
+        self._catalogue_error = ""
         lookup = self._catalogue_lookup
         if lookup is not None:
             self._catalogue_lookup = None
@@ -1719,7 +1740,7 @@ class DmmMountedModsPage(QWidget):
         shell = getattr(self._archive, "shell", None)
         textures = getattr(shell, "textures", None)
         if not callable(getattr(textures, "open_prepared_archive_texture", None)):
-            self._report_status(self.tr("The Texture Editor is unavailable."), error=True)
+            self._report_status(self.tr("Textures is unavailable."), error=True)
             return ""
         game_root = self._game_root()
         self._texture_generation += 1
@@ -1738,7 +1759,7 @@ class DmmMountedModsPage(QWidget):
         threading.Thread(target=run, name="dmm-mounted-open-texture", daemon=True).start()
         if row.is_overridden:
             self._report_status(
-                self.tr("Opening overridden {value_0} from {value_1} in Texture Editor (overridden by {value_2})...").format(
+                self.tr("Opening overridden {value_0} from {value_1} in Textures (overridden by {value_2})...").format(
                     value_0=row.game_path,
                     value_1=row.mod,
                     value_2=row.winning_mod,
@@ -1746,7 +1767,7 @@ class DmmMountedModsPage(QWidget):
             )
         else:
             self._report_status(
-                self.tr("Opening {value_0} from DMM's {value_1} in Texture Editor...").format(
+                self.tr("Opening {value_0} from DMM's {value_1} in Textures...").format(
                     value_0=row.game_path,
                     value_1=row.mod,
                 )
@@ -1764,7 +1785,7 @@ class DmmMountedModsPage(QWidget):
         textures = getattr(shell, "textures", None)
         opener = getattr(textures, "open_prepared_archive_texture", None)
         if not callable(opener):
-            self._report_status(self.tr("The Texture Editor is unavailable."), error=True)
+            self._report_status(self.tr("Textures is unavailable."), error=True)
             return
         opener(entry, prepared_path)
         if callable(self._on_navigated):
@@ -1782,12 +1803,13 @@ class DmmMountedModsPage(QWidget):
             self._report_status(self.tr("Prefab Inspector is unavailable."), error=True)
             return ""
         game_root = self._game_root()
+        loaded = ResidentArchiveSource.capture(getattr(self._archive, "archive_catalogue_service", None), game_root)
         self._prefab_generation += 1
         generation, relay = self._prefab_generation, self._prefab_relay
 
         def run() -> None:
             try:
-                outcome: object = _prepare_prefab_row(game_root, row)
+                outcome: object = _prepare_prefab_row(game_root, row, loaded)
             except (OSError, ValueError, RuntimeError) as exc:
                 outcome = exc
             try:

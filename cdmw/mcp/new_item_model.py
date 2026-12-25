@@ -65,7 +65,8 @@ def _state(page):
         "layers": [item.data(Qt.ItemDataRole.UserRole) for item in _list_items(layers)],
         "socket_slots": json_value(controller.draft.socket_slots),
         "dyes": json_value(panel.dyes._values()), "dye_parts": combo_choices(panel.dyes.source),
-        "translucency_parts": [item.data(Qt.ItemDataRole.UserRole) for item in _list_items(panel.translucency_editor.parts)],
+        "translucency_parts": [item.data(Qt.ItemDataRole.UserRole) for item in _list_items(panel.translucency_editor.parts)
+                               if item.flags() & Qt.ItemFlag.ItemIsEnabled],
         "shader_parts": combo_choices(panel.shader_controls_editor.part),
     }
 
@@ -164,6 +165,8 @@ def _transparency_editor(panel, arguments, *, setting=False):
                      if item.data(Qt.ItemDataRole.UserRole) == part), None)
         if item is None:
             raise ValueError("This part is unavailable in the Translucency editor.")
+        if not item.flags() & Qt.ItemFlag.ItemIsEnabled:
+            raise ValueError(item.toolTip())
         if setting:
             item.setCheckState(Qt.CheckState.Checked if arguments.get("enabled", True) else Qt.CheckState.Unchecked)
         editor.parts.setCurrentItem(item)

@@ -101,12 +101,9 @@ def test_archive_mesh_catalog_status_and_hub_poll_avoid_ui_block(monkeypatch, tm
         source="old",
         set_source=lambda s: (setattr(fake_bodies, "source", s), calls.append("bodies_set_source")),
     )
-    fake_state = SimpleNamespace(
-        hub=fake_hub,
-        bodies=fake_bodies,
-        thread=SimpleNamespace(isRunning=lambda: True),
-        window=None,
-    )
+    fake_state = flow._Hub()
+    fake_state.hub, fake_state.bodies = fake_hub, fake_bodies
+    fake_state.thread = SimpleNamespace(isRunning=lambda: True)
     monkeypatch.setattr(flow, "_HUB", fake_state)
     monkeypatch.setattr(flow, "_archive_source_from_window", lambda _w: "new")
     flow.refresh_hub_archive_source(SimpleNamespace(archive=None))
@@ -441,7 +438,7 @@ def test_numpy_skinned_faces_viewport_and_window_deferral() -> None:
         app.processEvents()
     assert dummy.applied_models == ["model-payload"]
     assert dummy._pending_catalog_result is None
-    assert "0 charts" in dummy._charts_status.text()
+    assert dummy._charts_status.text() == "No action charts found in the current archives."
     host.close()
 
 

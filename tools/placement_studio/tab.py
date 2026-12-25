@@ -30,7 +30,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .background import LatestTask
+from cdmw.ui.button_icons import quiet_icon
+from cdmw.ui.empty_states import PICTURE_EXTENT
+from cdmw.ui.page_header import new_panel, page_layout
+
+from .background import LatestTask, close_tasks
 
 
 class BaselineWorker(QObject):
@@ -170,15 +174,13 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
     if baseline is None or not len(baseline):
         if not root:
             raise ValueError(
-                "Placement Studio could not read the archive package root.\n\n"
-                "Set it under Settings -> Archive Locations -> Game / Package, then reopen "
-                f"this tab.\n\nBaseline looked for at:\n{baseline_root()}"
+                "Choose the game folder under Settings > Paths > Game folder, then press Try again."
             )
         if not Path(root).is_dir():
             raise ValueError(
-                "The configured archive package root does not exist:\n\n"
+                "The game folder does not exist:\n\n"
                 f"{root}\n\n"
-                "Fix it under Settings -> Archive Locations, then reopen this tab."
+                "Change it under Settings > Paths > Game folder, then reopen this tab."
             )
         worker = BaselineWorker(root, cancelled=cancelled, **(
             {"resident_source": resident_source} if resident_source is not None else {}
@@ -240,15 +242,18 @@ class PlacementStudioTab(QWidget):
         self._startup_task.setObjectName('baseline_preparation')
         self._startup_task.ready.connect(self._finished)
 
-        self._status = QLabel("Placement Studio")
+        self._status = QLabel("Motion & Combat")
         self._status.setWordWrap(True)
         self._status.setAlignment(Qt.AlignCenter)
 
         self._progress = QProgressBar()
         self._progress.setRange(0, 0)  # indeterminate: the sweep length is not known up front
+        self._progress.setTextVisible(False)
+        self._progress.setFixedWidth(240)  # as on every page that is still opening
         self._progress.setVisible(False)
 
-        self._action = QPushButton("Prepare Placement Studio")
+        self._action = QPushButton("Prepare Motion && Combat")
+        self._action.setProperty("primaryAction", True)
         self._action.clicked.connect(self._start)
 
         buttons = QHBoxLayout()
@@ -260,11 +265,17 @@ class PlacementStudioTab(QWidget):
         # it. Merely hiding the widgets leaves their stretch items holding a band of empty
         # space under the tab bar.
         self._bootstrap_panel = QWidget()
-        panel_layout = QVBoxLayout(self._bootstrap_panel)
-        panel_layout.setContentsMargins(24, 24, 24, 24)
+        panel_layout = page_layout(self._bootstrap_panel)
+        box, box_layout = new_panel()
+        panel_layout.addWidget(box, 1)
+        panel_layout = box_layout
         panel_layout.addStretch(1)
+        picture = QLabel()
+        picture.setAlignment(Qt.AlignCenter)
+        picture.setPixmap(quiet_icon("motion", PICTURE_EXTENT).pixmap(PICTURE_EXTENT, PICTURE_EXTENT))
+        panel_layout.addWidget(picture)
         panel_layout.addWidget(self._status)
-        panel_layout.addWidget(self._progress)
+        panel_layout.addWidget(self._progress, 0, Qt.AlignmentFlag.AlignHCenter)
         panel_layout.addLayout(buttons)
         panel_layout.addStretch(1)
 
@@ -412,7 +423,7 @@ class PlacementStudioTab(QWidget):
         self._archive_wait_deadline = time.monotonic() + 12.0
         self._action.setEnabled(False)
         self._progress.setVisible(True)
-        self._status.setText("Loading Archive Browser...")
+        self._status.setText("Loading Browse Archives...")
         self._connect_archive_wait_controller(controller)
         timer = QTimer(self)
         timer.setInterval(150)
@@ -477,8 +488,7 @@ class PlacementStudioTab(QWidget):
 
         if baseline is None:
             self._status.setText(
-                f"Placement Studio could not prepare its baseline.\n\n{error}\n\n"
-                "The rest of the app is unaffected."
+                f"Motion & Combat could not open.\n\n{error}"
             )
             self._action.setText("Try again")
             self._action.setEnabled(True)
@@ -486,7 +496,7 @@ class PlacementStudioTab(QWidget):
             return
         if self._should_defer_ui_work():
             self._pending_baseline = baseline
-            self._status.setText("Placement Studio")
+            self._status.setText("Motion & Combat")
             self._sync_loading_state()
             return
         self._pending_baseline = None
@@ -527,9 +537,7 @@ class PlacementStudioTab(QWidget):
             studio_status = self._studio.statusBar()
             if studio_status is not None:
                 studio_status.setVisible(False)
-                host_status_fn = getattr(self._window, "statusBar", None)
-                if callable(host_status_fn):
-                    studio_status.messageChanged.connect(self._forward_status_message)
+                studio_status.messageChanged.connect(self._forward_status_message)
         self._layout.addWidget(self._studio, 1)
         self._studio.show()
         if self._speed_requested:
@@ -546,10 +554,10 @@ class PlacementStudioTab(QWidget):
     def _forward_status_message(self, message: str) -> None:
         if not message or self._window is None:
             return
-        host_status_fn = getattr(self._window, "statusBar", None)
-        host_status = host_status_fn() if callable(host_status_fn) else None
-        if host_status is not None:
-            host_status.showMessage(message, 5000)
+        # Not the window's own statusBar(): asking for it adds an empty strip below CDMW's status row.
+        show = getattr(self._window, "set_status_message", None)
+        if callable(show):
+            show(message, tool_key="placement_studio")
 
     def show_all_charts(self, path: str = "") -> None:
         """Open Moves & Animation > Moves (on ``path``), now or once the studio is ready."""
@@ -651,8 +659,7 @@ class PlacementStudioTab(QWidget):
         child_types = PlacementStudioTab._loaded_mocap_child_types()
         for owner in (self, self._studio):
             if owner is not None and hasattr(owner, 'findChildren'):
-                for task in owner.findChildren(LatestTask):
-                    task.shutdown()
+                close_tasks(owner)
                 for child_type in child_types:
                     for child in owner.findChildren(child_type):
                         child.request_shutdown()

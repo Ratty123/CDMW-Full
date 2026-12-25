@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Tool visibility state rules for the standalone Texture Editor UI."""
+"""Tool visibility state rules for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass

@@ -92,6 +92,8 @@ def test_rig_detection_and_wearers():
     assert detect_cross_body("character/model/1_pc/1_phm/a.pac", "character/model/1_pc/1_phm/nude/b.pac") is None
     assert detect_cross_body("character/model/x.pac", "character/model/1_pc/2_phw/nude/y.pac") is None
     assert port_wearer("character/model/1_pc/2_phw") == "damiane" and port_wearer("character/model/2_mon/x") is None
+    # Oongka's body is in 5_pom; 14_ptm is another race with its own armour.
+    assert port_wearer("character/model/1_pc/5_pom") == "oongka" and port_wearer("character/model/1_pc/14_ptm") is None
 
 
 def test_hybrid_keeps_authored_weights_unless_asked():

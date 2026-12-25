@@ -28,6 +28,7 @@ def rebase_restored_archive_locations(service, session_id: str, entry) -> bool:
     Returns whether anything moved.
     """
 
+    from cdmw.services.mesh_new_parts import archive_source
     from cdmw.services.mesh_replacement_import import archive_location
 
     session = service._session(session_id)
@@ -35,7 +36,7 @@ def rebase_restored_archive_locations(service, session_id: str, entry) -> bool:
     path = _normalized(entry.path)
     moved = False
     with session.export_lock:
-        source = hashlib.sha256(bytes(session.original_data or b"")).hexdigest() if session.original_data else ""
+        source = hashlib.sha256(archive_source(session)).hexdigest() if session.original_data else ""
         if not source:
             return False
         state = session.replacement_state

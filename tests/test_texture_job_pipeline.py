@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import threading
 
@@ -210,3 +211,11 @@ def test_edited_input_uses_current_pixels_and_original_dds_metadata(tmp_path, mo
     assert observed[0][1]["mip_count"] == info.mip_count
     assert observed[0][1]["mip_alpha_policy"] == ("default" if info.dds_format.upper().endswith("_SRGB") else "separate")
     assert destination.read_bytes() == b"edited DDS"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' extended-length path prefix")
+def test_a_long_path_prefix_does_not_make_another_texture():
+    from cdmw.ui.texture_workflow.job import _source_key
+
+    prefix = "\\\\?\\"
+    assert _source_key(prefix + r"C:\cache\one.png") == _source_key(r"C:\cache\one.png")

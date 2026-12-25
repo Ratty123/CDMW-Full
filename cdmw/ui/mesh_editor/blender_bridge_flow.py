@@ -11,7 +11,7 @@ from __future__ import annotations
 import threading
 from typing import Any, Callable, Mapping
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 
 from cdmw.services.blender_bridge.texture_batch import CHANNELS as ROLE_CHANNELS
 from cdmw.services.mesh_rust_contract import RUST_HOST_BLENDER_BRIDGE_CAPABILITY
@@ -172,7 +172,7 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
         rows = controller.link.package.get("parts", ())
         keys = source_targets(session, rows)
         if keys:
-            args.update(scope="selected", part_ids=keys)
+            args.update(scope="selected", part_ids=list(dict.fromkeys(keys)))
         elif not args.get("scope"):
             args["scope"] = "entire"
     event["arguments"] = args
@@ -280,13 +280,13 @@ def _deliver(tab, generation: int, payload: Mapping[str, Any]) -> None:
     push_state(tab, state)
     for event in payload.get("events", ()):
         text = str(event.get("text", "") or "")
-        if event.get("kind") in {"faulted", "blender_missing", "blender_closed"} and text:
+        if event.get("kind") in {"faulted", "blender_missing", "blender_closed", "load_failed", "refused"} and text:
             tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
 
 
 def _failed(tab, generation: int, text: str) -> None:
     if int(generation) == _state(tab).generation:
-        tab.status_message_requested.emit(f"Blender Bridge stopped: {text}", True)
+        tab.status_message_requested.emit(f"Blender Bridge cannot reach its files and keeps trying: {text}", True)
 
 
 def push_state(tab, state: Mapping[str, Any]) -> bool:
@@ -343,6 +343,10 @@ def _dmm_library():
     return scan_character_library()
 
 
+#: How long Mesh Editor may take to open the mesh of a return before Blender is told.
+HANDOFF_SECONDS = 180
+
+
 class _Hub:
     """One per process: the always-on hub link, its poll worker, and handoffs into CDMW tabs."""
 
@@ -359,12 +363,71 @@ class _Hub:
         self.window = None
         self.tab = None
         self.connected_warmup_ids: set[int] = set()
+        #: The mesh Mesh Editor is opening for a return: its path -> the return. One at a time.
         self.pending_mesh_handoff: dict[str, dict[str, Any]] = {}
+        #: Returns for other meshes that came in meanwhile, in order.
+        self.waiting_mesh_handoffs: list[tuple[str, dict[str, Any]]] = []
+        self.handoff_turn = 0
         self.handoff_lookup = None
         self.handoff_dependencies = None
         self.handoff_request_seq = 0
         self.about_to_quit_connected = False
         self.shutting_down = False
+
+    def take_handoff_turn(self, key: str, event: dict[str, Any]) -> bool:
+        """Whether Mesh Editor should open this return's mesh now.
+
+        False when it already opens that mesh, whose review then shows this newer return, or
+        opens another one first.
+        """
+
+        for path, older in (*self.pending_mesh_handoff.items(), *self.waiting_mesh_handoffs):
+            if path == key and older["seq"] != event["seq"]:
+                _answer_mesh_return(older, "superseded", "A newer send took its place.")
+        if key in self.pending_mesh_handoff:
+            self.pending_mesh_handoff[key] = event
+            return False
+        self.waiting_mesh_handoffs = [row for row in self.waiting_mesh_handoffs if row[0] != key]
+        if self.pending_mesh_handoff:
+            self.waiting_mesh_handoffs.append((key, event))
+            return False
+        self.pending_mesh_handoff[key] = event
+        self.handoff_turn += 1
+        turn = self.handoff_turn
+        # Mesh Editor does not report every way an open can end, a cancelled question for example.
+        QTimer.singleShot(HANDOFF_SECONDS * 1000, lambda: self._handoff_too_slow(turn))
+        return True
+
+    def end_handoff(self, key: str) -> dict[str, Any] | None:
+        """Mesh Editor opened that mesh or gave up on it: returns its return and starts the next."""
+
+        event = self.pending_mesh_handoff.pop(key, None)
+        if event is not None:
+            self.handoff_turn += 1
+            if self.waiting_mesh_handoffs:
+                QTimer.singleShot(0, self._next_handoff)
+        return event
+
+    def _next_handoff(self) -> None:
+        if self.shutting_down or self.pending_mesh_handoff or not self.waiting_mesh_handoffs:
+            return
+        _hand_to_mesh_editor(self.waiting_mesh_handoffs.pop(0)[1])
+
+    def _handoff_too_slow(self, turn: int) -> None:
+        if self.shutting_down or turn != self.handoff_turn:
+            return
+        self.cancel_pending_handoff_prep()
+        for key in tuple(self.pending_mesh_handoff):
+            event = self.end_handoff(key)
+            text = "Mesh Editor did not open that mesh. Open it in CDMW, then send it from Blender again."
+            _answer_mesh_return(event, "refused", text)
+            _emit_hub_status(f"Blender Bridge: {text}", is_error=True)
+
+    def forget_handoffs(self) -> None:
+        self.pending_mesh_handoff.clear()
+        self.waiting_mesh_handoffs.clear()
+        self.handoff_turn += 1
+        self.cancel_pending_handoff_prep()
 
     def cancel_pending_handoff_prep(self) -> None:
         self.handoff_request_seq += 1
@@ -399,8 +462,7 @@ class _Hub:
     def request_shutdown(self) -> None:
         self.shutting_down = True
         self.tab = None
-        self.pending_mesh_handoff.clear()
-        self.cancel_pending_handoff_prep()
+        self.forget_handoffs()
         if self.worker is not None:
             self.worker.stop()
         if self.hub is not None:
@@ -417,6 +479,14 @@ class _Hub:
 
 
 _HUB = _Hub()
+
+
+def _answer_mesh_return(event: Mapping[str, Any], outcome: str, reason: str) -> None:
+    """Tell Blender what became of a return that no Mesh Editor review will answer."""
+
+    answer = event.get("on_result") or getattr(_HUB.hub, "complete_mesh_return", None)
+    if callable(answer):
+        answer(int(event["seq"]), outcome=outcome, reasons=[reason])
 
 
 class _HubReceiver(QObject):
@@ -452,17 +522,16 @@ class _HubReceiver(QObject):
                 _HUB.hub.complete_live_preview(int(event.get("request_id", 0)), problem)
             elif kind == "config_failed":
                 _emit_hub_status(f"Blender Bridge: {event['text']}", is_error=True)
-            elif kind in {"rig_refused", "refused", "addon_version_mismatch"} and _HUB.tab is not None:
-                msg_text = str(event.get("text", "") or "")
-                prefix = "" if kind == "addon_version_mismatch" else "Blender Bridge: "
-                _HUB.tab.status_message_requested.emit(f"{prefix}{msg_text}", kind != "addon_version_mismatch")
+            elif kind == "addon_version_mismatch":
+                _emit_hub_status(str(event.get("text", "") or ""))
+            elif kind in {"rig_refused", "refused", "request_failed", "faulted"}:
+                _emit_hub_status(f"Blender Bridge: {event.get('text', '') or ''}", is_error=True)
 
     @Slot(int, str)
     def failed(self, _generation, text) -> None:
         if _HUB.shutting_down:
             return
-        if _HUB.tab is not None:
-            _HUB.tab.status_message_requested.emit(f"Blender Bridge hub stopped: {text}", True)
+        _emit_hub_status(f"Blender Bridge cannot reach its files and keeps trying: {text}", is_error=True)
 
     @Slot(object, object, object)
     def _on_mesh_handoff_ready(self, tab, state, text) -> None:
@@ -707,6 +776,16 @@ def ensure_hub_for_window(window, *, workspace=None):
         _HUB.window = main
         refresh_hub_archive_source(main)
         return _HUB.hub
+    from cdmw.services.blender_bridge.link import default_workspace
+
+    _HUB.window = main
+    ws = workspace or getattr(main, "blender_bridge_workspace", None) or default_workspace()
+    return _start_hub(None, ws, _archive_source_from_window(main))
+
+
+def _start_hub(tab, workspace, archive_source):
+    """Create this process's hub and the worker that polls it, for `_HUB.window`."""
+
     from PySide6.QtCore import QCoreApplication
 
     from cdmw.services.blender_bridge.bodies import ArchiveBodies
@@ -715,27 +794,25 @@ def ensure_hub_for_window(window, *, workspace=None):
     from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
     from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
-    from cdmw.services.blender_bridge.link import bridge_roots, default_workspace
+    from cdmw.services.blender_bridge.link import bridge_roots
     from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
     from cdmw.ui.shell.close_controller import register_transient_worker_controller
     from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
     from cdmw.workers.thread_lifetime import release_worker_after_thread
 
-    ws = workspace or getattr(main, "blender_bridge_workspace", None) or default_workspace()
     _HUB.shutting_down = False
-    _HUB.window = main
-    _HUB.bodies = ArchiveBodies(_archive_source_from_window(main), dmm_library=_dmm_library)
+    _HUB.bodies = ArchiveBodies(archive_source, dmm_library=_dmm_library)
     cfg_game, cfg_dmm = read_saved_paths()
     src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
     resolved_game = src_root or (str(cfg_game) if cfg_game else "")
     _HUB.name_resolver = ItemDisplayNameResolver(
-        ws,
+        workspace,
         extra_names=lambda: _display_names_from_window(_HUB.window),
         game_root=resolved_game,
     )
     _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, name_resolver=_HUB.name_resolver)
-    _connect_window_item_names_signal(main)
-    _bridge_pub, bridge_priv = bridge_roots(ws)
+    _connect_window_item_names_signal(_HUB.window)
+    _bridge_pub, bridge_priv = bridge_roots(workspace)
     preview_renderer = BlenderBridgePreviewRenderer(
         _HUB.bodies,
         _HUB.catalog,
@@ -743,8 +820,8 @@ def ensure_hub_for_window(window, *, workspace=None):
         game_root=resolved_game,
     )
     _HUB.hub = BlenderBridgeHub(
-        ws,
-        resolve_body=open_asset_resolver(None, _HUB.bodies),
+        workspace,
+        resolve_body=open_asset_resolver(tab, _HUB.bodies),
         list_targets=_HUB.bodies.targets,
         catalog=_HUB.catalog,
         exporter=BlenderDirectExporter(),
@@ -765,8 +842,8 @@ def ensure_hub_for_window(window, *, workspace=None):
     release_worker_after_thread(thread, worker)
     thread.finished.connect(thread.deleteLater)
     _HUB.worker, _HUB.thread = worker, thread
-    if main is not None:
-        register_transient_worker_controller(main, _HUB)
+    if _HUB.window is not None:
+        register_transient_worker_controller(_HUB.window, _HUB)
     app = QCoreApplication.instance()
     if app is not None and not _HUB.about_to_quit_connected:
         app.aboutToQuit.connect(stop_hub)
@@ -820,74 +897,10 @@ def ensure_hub(tab):
         return _HUB.hub
     if not helper_supports_bridge(tab):
         return None
-    from PySide6.QtCore import QCoreApplication
-
-    from cdmw.services.blender_bridge.bodies import ArchiveBodies
-    from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
-    from cdmw.services.blender_bridge.daemon import read_saved_paths
-    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
-    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
-    from cdmw.services.blender_bridge.item_names import ItemDisplayNameResolver
-    from cdmw.services.blender_bridge.link import bridge_roots
-    from cdmw.services.blender_bridge.preview import BlenderBridgePreviewRenderer
-    from cdmw.ui.shell.close_controller import register_transient_worker_controller
-    from cdmw.workers.blender_bridge_workers import BlenderBridgePollWorker
-    from cdmw.workers.thread_lifetime import release_worker_after_thread
-
-    _HUB.shutting_down = False
     _HUB.tab = tab
     if hasattr(tab, "window"):
         _HUB.window = _unwrap_main_window(tab.window())
-    _HUB.bodies = ArchiveBodies(archive_source_for(tab), dmm_library=_dmm_library)
-    cfg_game, cfg_dmm = read_saved_paths()
-    src_root = str(getattr(_HUB.bodies.source, "package_root", "") or "")
-    ws = workspace_for(tab)
-    resolved_game = src_root or (str(cfg_game) if cfg_game else "")
-    _HUB.name_resolver = ItemDisplayNameResolver(
-        ws,
-        extra_names=lambda: _display_names_from_window(_HUB.window),
-        game_root=resolved_game,
-    )
-    _HUB.catalog = ArchiveMeshCatalog(_HUB.bodies, name_resolver=_HUB.name_resolver)
-    _connect_window_item_names_signal(_HUB.window)
-    _bridge_pub, bridge_priv = bridge_roots(ws)
-    preview_renderer = BlenderBridgePreviewRenderer(
-        _HUB.bodies,
-        _HUB.catalog,
-        bridge_priv / "preview_cache",
-        game_root=resolved_game,
-    )
-    _HUB.hub = BlenderBridgeHub(
-        ws,
-        resolve_body=open_asset_resolver(tab, _HUB.bodies),
-        list_targets=_HUB.bodies.targets,
-        catalog=_HUB.catalog,
-        exporter=BlenderDirectExporter(),
-        preview_renderer=preview_renderer,
-        game_root=resolved_game,
-        dmm_mods_root=str(cfg_dmm) if cfg_dmm else "",
-        on_config_update=_on_hub_config_update,
-        defer_live_preview=True,
-    )
-    _HUB.receiver = _HubReceiver()
-    worker = BlenderBridgePollWorker(_HUB.hub, 1, interval=0.15)
-    thread = QThread()
-    worker.moveToThread(thread)
-    thread.started.connect(worker.run)
-    worker.changed.connect(_HUB.receiver.changed)
-    worker.failed.connect(_HUB.receiver.failed)
-    worker.finished.connect(thread.quit)
-    release_worker_after_thread(thread, worker)
-    thread.finished.connect(thread.deleteLater)
-    _HUB.worker, _HUB.thread = worker, thread
-    if _HUB.window is not None:
-        register_transient_worker_controller(_HUB.window, _HUB)
-    app = QCoreApplication.instance()
-    if app is not None and not _HUB.about_to_quit_connected:
-        app.aboutToQuit.connect(stop_hub)
-        _HUB.about_to_quit_connected = True
-    thread.start(QThread.LowPriority)
-    return _HUB.hub
+    return _start_hub(tab, workspace_for(tab), archive_source_for(tab))
 
 
 def stop_hub() -> None:
@@ -896,8 +909,7 @@ def stop_hub() -> None:
     _HUB.worker = _HUB.thread = _HUB.hub = _HUB.catalog = _HUB.name_resolver = _HUB.bodies = _HUB.receiver = None
     _HUB.tab = None
     _HUB.connected_warmup_ids.clear()
-    _HUB.pending_mesh_handoff.clear()
-    _HUB.cancel_pending_handoff_prep()
+    _HUB.forget_handoffs()
     if worker is not None:
         worker.stop()
     if receiver is not None:
@@ -918,19 +930,20 @@ def stop_hub() -> None:
             pass
 
 
-def _start_new_item_import(page, path) -> str:
+def _start_new_item_import(page, path) -> tuple[bool, str]:
+    """Open the model there. Returns whether it was taken, and what the artist should know."""
+
     from pathlib import Path as _Path
 
     controller = getattr(page, "controller", None)
     if getattr(controller, "busy", False):
-        return "Create New Item is busy; send the model again when it finishes."
+        return False, "Create New Item is busy; send the model again when it finishes."
     model_path = _Path(path)
     draft = getattr(controller, "draft", None)
     if draft is not None and getattr(draft, "template_key", None) is None:
-        open_source = getattr(page, "open_model_source", None)
-        if callable(open_source):
-            open_source(model_path)
-        return "Choose a template first."
+        # The page keeps the model and opens it once a template is chosen.
+        page.open_model_source(model_path)
+        return True, "Choose a template in Create New Item. The model from Blender then opens on it."
     steps = getattr(page, "steps", None)
     if steps is not None and hasattr(steps, "setCurrentRow"):
         steps.setCurrentRow(2)
@@ -940,13 +953,11 @@ def _start_new_item_import(page, path) -> str:
         panel.import_skin_policy.setCurrentIndex(index)
     panel.import_model.setChecked(True)
     panel._start_import(model_path, panel.import_skin_policy.currentData())
-    return ""
+    return True, ""
 
 
 def send_to_create_new_item(window, path, *, on_complete=None) -> str:
     """Open Blender's model in Create New Item with Keep Imported Weights; auto-opens the tab if closed."""
-
-    from PySide6.QtCore import QTimer
 
     from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 
@@ -957,10 +968,10 @@ def send_to_create_new_item(window, path, *, on_complete=None) -> str:
     raw_page = created_tool_widget(tab)
     page = getattr(raw_page, "workflow", raw_page) if raw_page is not None else None
     if page is not None and getattr(page, "_panels_built", False):
-        problem = _start_new_item_import(page, path)
+        accepted, text = _start_new_item_import(page, path)
         if callable(on_complete):
-            on_complete(not problem, problem)
-        return problem
+            on_complete(accepted, text)
+        return "" if accepted else text
 
     _present_window(window)
     activate = getattr(shell, "_activate_tool_key", None)
@@ -974,9 +985,9 @@ def send_to_create_new_item(window, path, *, on_complete=None) -> str:
     def _finish_when_panels_ready(widget, attempts: int = 0) -> None:
         target_widget = getattr(widget, "workflow", widget)
         if getattr(target_widget, "_panels_built", False):
-            problem = _start_new_item_import(target_widget, path)
+            accepted, text = _start_new_item_import(target_widget, path)
             if callable(on_complete):
-                on_complete(not problem, problem)
+                on_complete(accepted, text)
             return
         if attempts >= 200:
             if callable(on_complete):
@@ -1122,11 +1133,13 @@ def _deliver_hub_return_to_tab(tab, event: Mapping[str, Any]) -> None:
     from cdmw.services.blender_bridge.controller import BlenderBridgeController
 
     doc_tab = tab
-    if isinstance(doc_tab, QObject) and not isValid(doc_tab):
-        return
-    session = getattr(doc_tab, "standalone_rust_authoring_session", None)
     hub = _HUB.hub
-    if session is None or hub is None:
+    if hub is None:
+        return
+    alive = not isinstance(doc_tab, QObject) or isValid(doc_tab)
+    session = getattr(doc_tab, "standalone_rust_authoring_session", None) if alive else None
+    if session is None:
+        _answer_mesh_return(event, "refused", "Mesh Editor closed that mesh again. Send it once more.")
         return
     controller = getattr(session, "blender_bridge", None)
     if controller is None:
@@ -1140,10 +1153,10 @@ def _deliver_hub_return_to_tab(tab, event: Mapping[str, Any]) -> None:
 
     def work():
         if isinstance(doc_tab, QObject) and not isValid(doc_tab):
-            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab closed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor was closed before your edit could open there. Send it again."])
             return
         if getattr(doc_tab, "standalone_rust_authoring_session", None) is not session:
-            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab changed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor opened another mesh before your edit could open there. Send it again."])
             return
         try:
             state = controller.adopt_hub_return(
@@ -1244,19 +1257,18 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
             _deliver_hub_return_to_tab(candidate, event)
             return
 
-    def _on_open_fail(pending_key: str, msg: str | None = None) -> None:
-        _HUB.pending_mesh_handoff.pop(pending_key, None)
-        reason = str(msg or "").strip()
-        result_cb = event.get("on_result") or hub.complete_mesh_return
-        result_cb(
-            seq,
-            outcome="refused",
-            reasons=[reason or "Could not open that mesh in Mesh Editor; open it in CDMW first."],
-        )
-        if reason:
-            _emit_hub_status(f"Blender Bridge: {reason}", is_error=True)
-        else:
-            _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
+    key = local_norm or norm
+    if not _HUB.take_handoff_turn(key, dict(event)):
+        return
+
+    def _on_open_fail(msg: object = None) -> None:
+        # A newer send of the same mesh may have taken this one's place.
+        failed = _HUB.end_handoff(key)
+        if failed is None:
+            return
+        reason = str(msg or "").strip() or "Could not open that mesh in Mesh Editor; open it in CDMW first."
+        _answer_mesh_return(failed, "refused", reason)
+        _emit_hub_status(f"Blender Bridge: {reason}", is_error=True)
 
     archive = getattr(shell, "archive", None)
     remote_bridge = getattr(archive, "archive_remote_bridge", None)
@@ -1267,55 +1279,30 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
         and bool(getattr(remote_bridge, "displays_v2", False))
         and getattr(catalogue_service, "current_session", None) is not None
     ):
-        _open_archive_entry_for_hub_return(
-            shell,
-            archive,
-            catalogue_service,
-            norm,
-            event,
-            on_fail=lambda msg=None: _on_open_fail(norm, msg),
-        )
+        _open_archive_entry_for_hub_return(shell, archive, catalogue_service, norm, on_fail=_on_open_fail)
         return
 
     entry = _HUB.bodies.entry(norm) if _HUB.bodies is not None else None
     launcher_fn = getattr(shell, "_launch_archive_mesh_editor_for_entry", None)
-    if entry is not None and callable(launcher_fn):
-        _HUB.pending_mesh_handoff[norm] = dict(event)
-        try:
+    try:
+        if entry is not None and not local_norm and callable(launcher_fn):
             launched = launcher_fn(entry)
-        except Exception as exc:  # noqa: BLE001
-            _HUB.pending_mesh_handoff.pop(norm, None)
-            hub.complete_mesh_return(seq, outcome="refused", reasons=[str(exc)])
-            _emit_hub_status(f"Blender Bridge: {exc}", is_error=True)
-            return
-        if launched is False:
-            _HUB.pending_mesh_handoff.pop(norm, None)
-            hub.complete_mesh_return(seq, outcome="refused",
-                                     reasons=["Could not open that mesh in Mesh Editor; open it in CDMW first."])
-            _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
-        return
-    if local_norm:
-        from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
+        elif local_norm:
+            from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
 
-        _HUB.pending_mesh_handoff[local_norm] = dict(event)
-        _on_local_fail = lambda msg=None: _on_open_fail(local_norm, msg)  # noqa: E731
-
-        try:
-            launched_local = open_local_mesh_file(
+            launched = open_local_mesh_file(
                 shell,
                 _Path(source_path),
-                on_error=_on_local_fail,
-                on_cancelled=_on_local_fail,
+                on_error=_on_open_fail,
+                on_cancelled=_on_open_fail,
             )
-        except Exception as exc:  # noqa: BLE001
-            _on_local_fail(str(exc))
-            return
-        if launched_local is False:
-            _on_local_fail()
+        else:
+            launched = False
+    except Exception as exc:  # noqa: BLE001
+        _on_open_fail(exc)
         return
-    hub.complete_mesh_return(seq, outcome="refused",
-                             reasons=["Could not open that mesh in Mesh Editor; open it in CDMW first."])
-    _emit_hub_status("Blender Bridge: could not open that mesh in Mesh Editor.", is_error=True)
+    if launched is False:
+        _on_open_fail()
 
 
 def _open_archive_entry_for_hub_return(
@@ -1323,9 +1310,8 @@ def _open_archive_entry_for_hub_return(
     archive,
     catalogue_service,
     norm: str,
-    event: Mapping[str, Any],
     *,
-    on_fail: Callable[[str | None], None],
+    on_fail: Callable[[object], None],
 ) -> None:
     """Resolve and open a single archive mesh cleanly in v2 Archive Browser without dragging in Item Sets."""
 
@@ -1334,22 +1320,17 @@ def _open_archive_entry_for_hub_return(
     from cdmw.ui.archive_browser.remote_preview_dependencies import ArchiveRemotePreviewDependencyProvider
     from cdmw.ui.archive_browser.workflow_dependencies import ArchiveWorkflowDependencyContext
 
-    hub = _HUB.hub
-    if hub is None:
-        return
-    seq = int(event["seq"])
     session = getattr(catalogue_service, "current_session", None)
     if session is None:
         on_fail("Load the game archives in CDMW first.")
         return
     blocked_fn = getattr(shell, "_mesh_editor_open_blocked", None)
     if callable(blocked_fn) and blocked_fn():
-        hub.complete_mesh_return(seq, outcome="refused", reasons=["Mesh Editor preflight failed."])
+        on_fail("Mesh Editor cannot open a mesh right now. See the message in CDMW, then send it again.")
         return
 
     _HUB.cancel_pending_handoff_prep()
     prep_seq = _HUB.handoff_request_seq
-    _HUB.pending_mesh_handoff[norm] = dict(event)
 
     def _fail(msg: str | None = None) -> None:
         if prep_seq != _HUB.handoff_request_seq or _HUB.shutting_down:
@@ -1473,7 +1454,7 @@ def deliver_pending_hub_return_on_ready(tab) -> bool:
         keys.append(local_norm)
     event = None
     for key in keys:
-        event = _HUB.pending_mesh_handoff.pop(key, None)
+        event = _HUB.end_handoff(key)
         if event is not None:
             break
     if event is None:
@@ -1628,7 +1609,8 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
             part = int(key_parts[1])
         if row.get("baked_preview_modified"):
             problems.append(
-                f"{role}: painted over a baked layered preview; applying it overrides native layered dyeable shaders with a flat base texture."
+                f"{role}: you painted on a picture CDMW made from several game layers. Applying it replaces those layers "
+                "with one flat texture, and the part may no longer take dye."
             )
         matches = [t for t in targets if str(getattr(t, "channel", "")).lower() in ROLE_CHANNELS.get(role, set())]
         if part is not None and (groups or row.get("part_name") or "source_part_index" in row):
@@ -1640,8 +1622,10 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
                 )
             ]
         if len(matches) != 1:
-            problems.append(f"{role}: open {'that' if not matches else 'only one'} texture in the Texture Editor "
-                            f"before applying a return. The skipped PNG is at {row['path']}.")
+            problems.append(f"{role}: open that texture in Textures before you apply. The PNG that was "
+                            f"skipped is at {row['path']}." if not matches else
+                            f"{role}: this texture is open more than once in Textures. Close all but one "
+                            f"before you apply. The PNG that was skipped is at {row['path']}.")
             continue
         try:
             with Image.open(row["path"]) as image:
@@ -1693,7 +1677,6 @@ def forward_texture_edit(tab, source_sha256: str, image) -> bool:
     same pixels, so the role PNG is made from the edited image, not decoded back.
     """
 
-    from PySide6.QtCore import QTimer
     from shiboken6 import isValid
 
     session = getattr(tab, "standalone_rust_authoring_session", None)

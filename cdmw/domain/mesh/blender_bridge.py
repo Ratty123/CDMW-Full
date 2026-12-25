@@ -15,13 +15,14 @@ from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import (
     SYNC_STATES,
 )
 
-#: Link states that end a link; nothing moves it on except a new Edit in Blender.
+#: Link states without a working Blender behind them. Edit in Blender starts over, and all but a closed
+#: link also recover when Blender says hello again.
 TERMINAL_STATES = frozenset({"blender_missing", "blender_closed", "closed", "faulted"})
 
 LINK_LABELS = {
     "none": "Not linked", "exporting": "Exporting for Blender", "launching": "Starting Blender",
     "waiting_hello": "Waiting for Blender", "connected": "Connected", "blender_missing": "Blender did not answer",
-    "blender_closed": "Blender closed", "closed": "Link closed", "faulted": "Link stopped: protocol error",
+    "blender_closed": "Blender closed", "closed": "Link closed", "faulted": "Link stopped",
 }
 SYNC_LABELS = {
     "in_sync": "In sync", "edited_in_blender": "Edited in Blender", "return_waiting": "Return waiting",
@@ -50,10 +51,18 @@ _EDGES = {
     ("none", "export"): "exporting",
     ("exporting", "launch"): "launching",
     ("exporting", "attach"): "waiting_hello",
+    ("exporting", "hello"): "connected",
     ("launching", "launched"): "waiting_hello",
+    ("launching", "export"): "exporting",
+    ("waiting_hello", "export"): "exporting",
     ("waiting_hello", "hello"): "connected",
     ("connected", "hello"): "connected",
     ("connected", "export"): "connected",
+    # A Blender that was slow to start, or that found its way back after an error.
+    ("none", "hello"): "connected",
+    ("blender_missing", "hello"): "connected",
+    ("blender_closed", "hello"): "connected",
+    ("faulted", "hello"): "connected",
 }
 
 
@@ -81,7 +90,8 @@ def check_liveness(status: LinkStatus, *, now: float, heartbeat_age: float | Non
 
     if status.state == "waiting_hello" and now - status.since > HELLO_TIMEOUT_SECONDS:
         return replace(status, state="blender_missing", since=now,
-                       reason="Blender did not answer within 60 seconds.")
+                       reason="Blender did not answer within 60 seconds. If it is still starting, it connects by "
+                              "itself. If it closed, click Edit in Blender again.")
     if status.state == "connected":
         stale = heartbeat_age is None or heartbeat_age > HEARTBEAT_STALE_SECONDS
         if stale and not pid_alive:

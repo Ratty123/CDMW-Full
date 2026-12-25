@@ -238,6 +238,9 @@ def _native_mesh_session_store_item(submesh: SubMesh, submesh_index: int, prefix
             vertex_origin_weights_binary=_write_f64_binary_payload(prefix.with_name(prefix.name + "_origin_weights.bin"), weights),
         )
         source_face_indices = provenance.face_origins
+    elif len(source_face_indices) != len(submesh.faces):
+        # Unusable rows were left out: a selection still names the rows of the full list.
+        item["source_faces_are_input_rows"] = True
     extra_attrs = {
         attr_name: _snapshot_metadata_value(getattr(submesh, attr_name))
         for attr_name in _EXTRA_SUBMESH_ATTRS

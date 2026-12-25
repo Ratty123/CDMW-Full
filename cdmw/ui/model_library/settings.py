@@ -30,7 +30,7 @@ class ModelLibrarySettingsMixin:
         catalogue_dir = str(self.settings.value("model_library/catalogue_dir", str(default_catalogue_dir)) or str(default_catalogue_dir))
         self.mirror_url_edit.setText(mirror_url)
         self.catalogue_dir_edit.setText(catalogue_dir)
-        self._set_active_results_view(str(self.settings.value("model_library/results_view", "mirror") or "mirror"), persist=False)
+        self._set_active_results_view(str(self.settings.value("model_library/results_view", "local") or "local"), persist=False)
 
     def _settings_path_list(self, key: str) -> list[str]:
         return self._settings_string_list(key)

@@ -325,7 +325,7 @@ def choose_existing_game_material(
     """Open the Existing Game Material picker modal and return `(ref, xml_text)` or None."""
 
     if archive_source is None:
-        raise ValueError("Open game archives in Archive Browser before selecting an Existing Game Material.")
+        raise ValueError("Open game archives in Browse Archives before selecting an Existing Game Material.")
     dialog = ExistingMaterialPickerDialog(
         archive_source,
         target_mesh_path=target_mesh_path,

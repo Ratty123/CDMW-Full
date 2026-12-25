@@ -119,7 +119,7 @@ impl LabApplication {
     pub(crate) fn draw_cdmw_island_colour_option(&mut self, ui: &mut egui::Ui) {
         let mut enabled = self.view_mode == ViewMode::PartId && self.cdmw_island_colours;
         let available = self.cdmw_state["mesh_islands"]["color_faces"].is_array();
-        if ui.add_enabled(available || enabled, egui::Checkbox::new(&mut enabled, crate::localization::tr("Island colors")))
+        if ui.add_enabled(available || enabled, crate::look::tick(&mut enabled, crate::localization::tr("Island colors")))
             .on_hover_text(crate::localization::tr("Give each Mesh Island a different color with matching list swatches. Edit view only; fitting and exports stay unchanged."))
             .changed()
         {
@@ -375,7 +375,7 @@ impl LabApplication {
                                 });
                                 cdmw_list_cell(ui, widths[2], |ui| {
                                     ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                                        if ui.add(egui::Checkbox::without_text(&mut shown)).labelled_by(headers[0])
+                                        if ui.add(crate::look::tick_only(&mut shown)).labelled_by(headers[0])
                                             .on_hover_text(crate::localization::tr("View: viewport only · Include: exported mesh")).changed() {
                                             actions.push(UiAction::SetIslandVisibility { part, faces: faces.clone(), visible: shown });
                                         }
@@ -384,7 +384,7 @@ impl LabApplication {
                                 cdmw_list_cell(ui, widths[3], |ui| {
                                     let mut included = island["included"].as_bool().unwrap_or(true);
                                     ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                                        if ui.add_enabled(row["available"].as_bool().unwrap_or(false), egui::Checkbox::without_text(&mut included))
+                                        if ui.add_enabled(row["available"].as_bool().unwrap_or(false), crate::look::tick_only(&mut included))
                                             .labelled_by(headers[1])
                                             .on_disabled_hover_text(crate::localization::tr(row["reason"].as_str().unwrap_or_default()))
                                             .on_hover_text(crate::localization::tr("Reversible output exclusion across all LODs; keeps the part and material")).changed() {

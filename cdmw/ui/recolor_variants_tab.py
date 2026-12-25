@@ -152,7 +152,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         else:
             root_layout = QVBoxLayout(self)
             root_layout.setContentsMargins(0, 0, 0, 0)
-            root_layout.setSpacing(8)
+            root_layout.setSpacing(6)
 
             self.splitter = QSplitter(Qt.Horizontal)
             self.splitter.setChildrenCollapsible(False)
@@ -161,7 +161,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             controls_widget = QWidget()
             controls_layout = QVBoxLayout(controls_widget)
             controls_layout.setContentsMargins(0, 0, 0, 0)
-            controls_layout.setSpacing(8)
+            controls_layout.setSpacing(6)
             controls_layout.setAlignment(Qt.AlignTop)
             set_sidebar_width_policy(controls_widget, role="workflow")
             controls_scroll = QScrollArea()
@@ -173,7 +173,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             main_widget = QWidget()
             main_layout = QVBoxLayout(main_widget)
             main_layout.setContentsMargins(0, 0, 0, 0)
-            main_layout.setSpacing(8)
+            main_layout.setSpacing(6)
             self.splitter.addWidget(main_widget)
             content_min, _content_pref, _content_max = responsive_sidebar_bounds(self, role="wide")
             main_widget.setMinimumWidth(content_min)
@@ -182,7 +182,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.results_widget.setObjectName("RecolorVariantResultsPane")
             results_layout = QVBoxLayout(self.results_widget)
             results_layout.setContentsMargins(0, 0, 0, 0)
-            results_layout.setSpacing(8)
+            results_layout.setSpacing(6)
             self.results_widget.setMinimumWidth(280)
             self.splitter.addWidget(self.results_widget)
             self.splitter.setStretchFactor(0, 0)
@@ -277,7 +277,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
 
         image_row = QHBoxLayout()
         image_row.setContentsMargins(0, 0, 0, 0)
-        image_row.setSpacing(8)
+        image_row.setSpacing(6)
         self.preview_source_image_label = _RecolorPreviewLabel("Before")
         self.preview_source_image_label.setObjectName("RecolorVariantBeforePreview")
         self.preview_result_image_label = _RecolorPreviewLabel("After")
@@ -289,7 +289,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self.material_preview_widget = QWidget()
         material_layout = QHBoxLayout(self.material_preview_widget)
         material_layout.setContentsMargins(0, 0, 0, 0)
-        material_layout.setSpacing(8)
+        material_layout.setSpacing(6)
         self.material_current_swatch = QLabel("Current")
         self.material_target_swatch = QLabel("Target")
         for label in (self.material_current_swatch, self.material_target_swatch):
@@ -347,7 +347,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         row = QWidget()
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         value_label.setMinimumWidth(42)
         slider.valueChanged.connect(lambda value, label=value_label, unit=suffix: label.setText(f"{value}{unit}"))
@@ -395,10 +395,10 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self.strength_row = self._build_slider_row(self.strength_slider, self.strength_value_label, suffix="%")
         self.preserve_luma_checkbox = QCheckBox("Preserve shading / luminance")
         self.preserve_luma_checkbox.setChecked(True)
-        self.import_template_button = QPushButton("Import")
-        self.export_template_button = QPushButton("Export")
-        self.save_template_button = QPushButton("Save")
-        self.preview_template_button = QPushButton("Review")
+        self.import_template_button = QPushButton("Import Template...")
+        self.export_template_button = QPushButton("Export Template...")
+        self.save_template_button = QPushButton("Save Template")
+        self.preview_template_button = QPushButton("Review Targets")
 
         basic_rows = (
             ("Template", self.template_combo),
@@ -1077,7 +1077,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.status_message_requested.emit("Select a recolor target first.", True)
             return
         if target.target_kind != "texture_slot":
-            self.status_message_requested.emit("Only DDS texture targets can open in Texture Editor.", True)
+            self.status_message_requested.emit("Only DDS texture targets can open in Textures.", True)
             return
         if self.current_preview_image is None or self.current_preview_image.target_id != target.target_id:
             self._open_in_editor_after_preview_target_id = target.target_id
@@ -1109,7 +1109,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             binding,
             self._texture_editor_settings_for_rule(rule),
         )
-        self.status_message_requested.emit("Opened selected recolor target in Texture Editor.", False)
+        self.status_message_requested.emit("Opened selected recolor target in Textures.", False)
 
     def _selected_profiles(self) -> tuple[RecolorVariantOutputProfile, ...]:
         profiles: list[RecolorVariantOutputProfile] = []
@@ -1293,7 +1293,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self.refresh_selected_preview_button.setEnabled(bool(texture_target) and not busy)
         self.open_selected_in_editor_button.setEnabled(bool(texture_target) and not busy)
         if target is not None and target.target_kind == "material_color":
-            self.open_selected_in_editor_button.setToolTip("Material color targets show swatches here; Texture Editor opens DDS images only.")
+            self.open_selected_in_editor_button.setToolTip("Material color targets show swatches here; Textures opens DDS images only.")
         elif target is not None and not target.editable:
             self.open_selected_in_editor_button.setToolTip(target.locked_reason or "This one cannot be recolored.")
         else:

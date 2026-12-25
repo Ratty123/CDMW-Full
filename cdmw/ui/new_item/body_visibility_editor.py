@@ -20,7 +20,7 @@ class BodyVisibilityEditor(QGroupBox):
         self.setObjectName("body_visibility_editor")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(3)
+        layout.setSpacing(4)
         self.setToolTip("A garment's cut rule hides the body near its geometry, even where the garment leaves skin "
                         "uncovered. Left-out components never keep their cut rule. Test in game: the preview does not "
                         "simulate these rules, and other equipment can still hide parts.")
@@ -35,7 +35,7 @@ class BodyVisibilityEditor(QGroupBox):
         self.keep_skin.setToolTip("Stop this component's cut rule from hiding the body and head beneath it. Off uses the template's rule.")
         self.keep_hair.setToolTip("Ask this component to preserve character hair and beard. Helmet-owned item hair keeps its template rules.")
         choices = QHBoxLayout()
-        choices.setSpacing(10)
+        choices.setSpacing(6)
         choices.addWidget(self.keep_skin)
         choices.addWidget(self.keep_hair)
         choices.addStretch(1)

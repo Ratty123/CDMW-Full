@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Dict
 
 from PySide6.QtCore import Qt
@@ -80,7 +81,7 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         upscale_group = QWidget()
         upscale_layout = QVBoxLayout(upscale_group)
         upscale_layout.setContentsMargins(0, 0, 0, 0)
-        upscale_layout.setSpacing(8)
+        upscale_layout.setSpacing(6)
         pump_startup_splash("Preparing processing controls...")
 
         TextureWorkflowUpscaleBackendPanelMixin._build_upscale_backend_selector(self, upscale_layout)
@@ -89,37 +90,69 @@ class TextureWorkflowUpscaleBackendPanelMixin:
 
         TextureWorkflowUpscaleBackendPanelMixin._build_upscale_policy_controls(self)
 
-        TextureWorkflowUpscaleBackendPanelMixin._build_upscale_policy_layout(self, upscale_layout)
+        TextureWorkflowUpscaleBackendPanelMixin._build_upscale_run_row(self, upscale_layout)
+
+        TextureWorkflowUpscaleBackendPanelMixin._build_upscale_policy_layout(
+            self, self.upscale_policy_section.body_layout)
 
         body_layout.addWidget(upscale_group)
         finish_texture_workflow_panel_body(self, "chainner")
         if not any(checkbox.isChecked() for checkbox in self.mod_ready_profile_checkboxes.values()):
             # Saved CDUMM or Field-JSON targets fall back to DMM.
             self.mod_ready_profile_checkboxes["dmm"].setChecked(True)
+        # Set-up that is already done stays folded.
+        program = self.ncnn_exe_path_edit.text().strip()
+        self.ncnn_program_section.set_expanded(not (program and Path(program).expanduser().is_file()))
 
+    def _build_upscale_run_row(self, upscale_layout: QVBoxLayout) -> None:
+        """How large, then Run: the end of the short path."""
+
+        self.upscale_size_row = QWidget()
+        size_layout = QHBoxLayout(self.upscale_size_row)
+        size_layout.setContentsMargins(0, 0, 0, 0)
+        size_layout.setSpacing(6)
+        size_layout.addWidget(QLabel("Size"))
+        self.ncnn_scale_spin.setSuffix("x")
+        size_layout.addWidget(self.ncnn_scale_spin)
+        size_layout.addStretch(1)
+        upscale_layout.addWidget(self.upscale_size_row)
+        run_row = QHBoxLayout()
+        run_row.setSpacing(6)
+        self.run_upscale_button = QPushButton("Run Upscale")
+        self.run_upscale_button.setProperty("primaryAction", True)
+        self.run_upscale_button.setToolTip("Start with these settings and follow the progress.")
+        self.run_upscale_button.clicked.connect(self._run_upscale)
+        self.safe_upscale_wizard_button = QPushButton("Run Summary")
+        self.safe_upscale_wizard_button.setToolTip(
+            "Read what this run would use before you start it: sources, method, texture rules and sizes."
+        )
+        run_row.addWidget(self.run_upscale_button)
+        run_row.addWidget(self.safe_upscale_wizard_button)
+        run_row.addStretch(1)
+        upscale_layout.addLayout(run_row)
+
+    def show_upscale_run_action(self, *, upscaling: bool) -> None:
+        """The button names what the run does: without a method it only makes DDS files."""
+
+        self.run_upscale_button.setText("Run Upscale" if upscaling else "Make DDS Files")
+
+    def _run_upscale(self) -> None:
+        self.show_texture_review(operation="upscale")
+        self.start_button.click()
 
     def _build_upscale_backend_selector(self, upscale_layout: QVBoxLayout) -> None:
         upscale_backend_grid = QVBoxLayout()
-        upscale_backend_grid.setSpacing(8)
+        upscale_backend_grid.setSpacing(6)
         self.upscale_backend_combo = QComboBox()
-        self._add_combo_choice(self.upscale_backend_combo, "Disabled", UPSCALE_BACKEND_NONE)
+        self._add_combo_choice(self.upscale_backend_combo, "No upscaling", UPSCALE_BACKEND_NONE)
         self._add_combo_choice(self.upscale_backend_combo, "chaiNNer", UPSCALE_BACKEND_CHAINNER)
         self._add_combo_choice(self.upscale_backend_combo, "Real-ESRGAN NCNN", UPSCALE_BACKEND_REALESRGAN_NCNN)
-        self.safe_upscale_wizard_button = QPushButton("Run Summary")
-        self.safe_upscale_wizard_button.setToolTip(
-            "Open a read-only summary of the current sources, backend, texture policy, and direct upscale settings before running."
+        self.upscale_backend_combo.setToolTip(
+            "The program that enlarges the textures. Which textures it may change is under Advanced."
         )
-        upscale_backend_grid.addWidget(QLabel("Backend"))
+        upscale_backend_grid.addWidget(QLabel("Method"))
         upscale_backend_grid.addWidget(self.upscale_backend_combo)
-        upscale_backend_grid.addWidget(self.safe_upscale_wizard_button)
         upscale_layout.addLayout(upscale_backend_grid)
-
-        upscale_hint = QLabel(
-            "Choose one optional upscaling backend. Texture Policy below still applies before DDS rebuild, while scale/tile controls only appear for the direct NCNN backend."
-        )
-        upscale_hint.setObjectName("HintLabel")
-        upscale_hint.setWordWrap(True)
-        upscale_layout.addWidget(upscale_hint)
 
         self.upscale_backend_stack = QStackedWidget()
         self.upscale_backend_stack.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
@@ -129,9 +162,9 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         upscale_none_page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         upscale_none_layout = QVBoxLayout(upscale_none_page)
         upscale_none_layout.setContentsMargins(0, 0, 0, 0)
-        upscale_none_layout.setSpacing(8)
+        upscale_none_layout.setSpacing(6)
         no_upscale_hint = QLabel(
-            "Disabled: the app will rebuild DDS from the existing PNG root. If DDS-to-PNG conversion is enabled, Start stops after PNG creation."
+            "Makes DDS files from the PNG files you already have. With DDS-to-PNG conversion on, it stops after making the PNG files."
         )
         no_upscale_hint.setObjectName("HintLabel")
         no_upscale_hint.setWordWrap(True)
@@ -143,11 +176,11 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         chainner_page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         chainner_layout = QVBoxLayout(chainner_page)
         chainner_layout.setContentsMargins(0, 0, 0, 0)
-        chainner_layout.setSpacing(8)
+        chainner_layout.setSpacing(6)
 
         chainner_paths_layout = QGridLayout()
-        chainner_paths_layout.setHorizontalSpacing(10)
-        chainner_paths_layout.setVerticalSpacing(10)
+        chainner_paths_layout.setHorizontalSpacing(6)
+        chainner_paths_layout.setVerticalSpacing(6)
         chainner_paths_layout.setColumnStretch(0, 1)
         self.chainner_exe_path_edit = QLineEdit()
         self.chainner_chain_path_edit = QLineEdit()
@@ -170,7 +203,7 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         chainner_layout.addLayout(chainner_paths_layout)
 
         chainner_actions = QHBoxLayout()
-        chainner_actions.setSpacing(8)
+        chainner_actions.setSpacing(6)
         self.validate_chainner_button = QPushButton("Validate Chain")
         chainner_actions.addStretch(1)
         chainner_actions.addWidget(self.validate_chainner_button)
@@ -186,8 +219,12 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         self.chainner_chain_info_view.setPlainText(
             "Select a .chn file to inspect and validate its Load Images, Save Images, model paths, and upscale nodes."
         )
-        chainner_layout.addWidget(chainner_detected_paths_label)
-        chainner_layout.addWidget(self.chainner_chain_info_view)
+        chain_details = CollapsibleSection("Chain Details", expanded=False)
+        chain_details.toggled.connect(self._queue_upscale_stack_height)
+        chainner_layout.addWidget(chain_details)
+        details_layout = chain_details.body_layout
+        details_layout.addWidget(chainner_detected_paths_label)
+        details_layout.addWidget(self.chainner_chain_info_view)
 
         chainner_hint = QLabel("Optional override JSON. Supports app path tokens.")
         chainner_hint.setObjectName("HintLabel")
@@ -202,8 +239,8 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         )
         self.chainner_override_edit.setMinimumHeight(116)
         self.chainner_override_edit.setMaximumHeight(120)
-        chainner_layout.addWidget(chainner_hint)
-        chainner_layout.addWidget(self.chainner_override_edit)
+        details_layout.addWidget(chainner_hint)
+        details_layout.addWidget(self.chainner_override_edit)
         self.upscale_backend_stack.addWidget(chainner_page)
 
     def _build_upscale_policy_controls(self) -> None:
@@ -283,7 +320,7 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         self.mod_ready_profiles_widget = QWidget()
         mod_ready_profiles_layout = QHBoxLayout(self.mod_ready_profiles_widget)
         mod_ready_profiles_layout.setContentsMargins(0, 0, 0, 0)
-        mod_ready_profiles_layout.setSpacing(10)
+        mod_ready_profiles_layout.setSpacing(6)
         for profile in MOD_PACKAGE_EXPORT_PROFILES:
             checkbox = QCheckBox(MOD_PACKAGE_MANAGER_PROFILE_LABELS.get(profile, profile))
             checkbox.setChecked(profile == "dmm")
@@ -330,10 +367,10 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         )
 
     def _build_upscale_policy_layout(self, upscale_layout: QVBoxLayout) -> None:
-        self.texture_policy_group = QGroupBox("Texture Policy")
+        self.texture_policy_group = QGroupBox("Which Textures")
         policy_layout = QFormLayout(self.texture_policy_group)
-        policy_layout.setHorizontalSpacing(10)
-        policy_layout.setVerticalSpacing(8)
+        policy_layout.setHorizontalSpacing(6)
+        policy_layout.setVerticalSpacing(6)
         policy_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
 
         policy_layout.addRow("Preset", self.upscale_texture_preset_combo)
@@ -342,14 +379,14 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         policy_layout.addRow(self.enable_mod_ready_loose_export_checkbox)
         loose_export_row = QHBoxLayout()
         loose_export_row.setContentsMargins(0, 0, 0, 0)
-        loose_export_row.setSpacing(8)
+        loose_export_row.setSpacing(6)
         loose_export_row.addWidget(self.mod_ready_export_root_edit, stretch=1)
         loose_export_row.addWidget(self.mod_ready_export_browse_button)
         policy_layout.addRow("Mod package parent root", loose_export_row)
         self.mod_ready_package_group = QGroupBox("Mod Package Metadata")
         mod_package_layout = QFormLayout(self.mod_ready_package_group)
-        mod_package_layout.setHorizontalSpacing(10)
-        mod_package_layout.setVerticalSpacing(8)
+        mod_package_layout.setHorizontalSpacing(6)
+        mod_package_layout.setVerticalSpacing(6)
         mod_package_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
         mod_package_layout.addRow("Title", self.mod_ready_package_title_edit)
         mod_package_layout.addRow("Version", self.mod_ready_package_version_edit)
@@ -394,14 +431,12 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         ))
         upscale_layout.addWidget(self.texture_policy_group)
 
-        self.direct_backend_controls_group = QGroupBox("NCNN")
+        self.direct_backend_controls_group = QGroupBox("Real-ESRGAN Options")
         direct_layout = QFormLayout(self.direct_backend_controls_group)
-        direct_layout.setHorizontalSpacing(10)
-        direct_layout.setVerticalSpacing(8)
+        direct_layout.setHorizontalSpacing(6)
+        direct_layout.setVerticalSpacing(6)
         direct_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
 
-        scale_label = QLabel("Scale")
-        direct_layout.addRow(scale_label, self.ncnn_scale_spin)
         self.ncnn_scale_spin.setToolTip("Final PNG scale for direct backends. Keep close to the selected model's intended native scale for predictable output.")
         tile_size_label = QLabel("Tile size")
         direct_layout.addRow(tile_size_label, self.ncnn_tile_size_spin)

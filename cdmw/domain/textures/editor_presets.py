@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Pure Texture Editor DDS preset rules."""
+"""Pure Textures DDS preset rules."""
 
 from dataclasses import dataclass
 from typing import Mapping, Tuple

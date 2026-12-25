@@ -9,7 +9,7 @@ from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
 from cdmw.domain.mesh.authoring_capability import ITEM_SET_REBUILD_ACTIONS
 from cdmw.modding.mesh_native_core import native_mesh_core_available
 from cdmw.modding.mesh_parser import parse_pac
-from cdmw.services import mesh_item_set_editing, mesh_item_set_rebuild
+from cdmw.services import mesh_item_set_rebuild, mesh_single_file_rebuild
 from cdmw.services.mesh_item_set_editing import item_set_snapshots, set_item_set_inclusion
 from cdmw.services.mesh_item_set_rebuild import PART_REBUILD_SERIALIZER_ID
 from tests import test_mesh_item_set_references
@@ -167,7 +167,7 @@ def test_undo_returns_to_the_original_bytes(item_set):
 def test_an_oversized_subdivide_is_refused_before_it_runs(tmp_path, monkeypatch):
     _source, service, key, _context = _set(tmp_path)
     try:
-        monkeypatch.setattr(mesh_item_set_editing, "TOPOLOGY_MAX_PAC_VERTEX_COUNT", 8)
+        monkeypatch.setattr(mesh_single_file_rebuild, "TOPOLOGY_MAX_PAC_VERTEX_COUNT", 8)
         with pytest.raises(ValueError, match="would have 9 vertices.*at most 8"):
             service.apply_command(key, MeshEditCommand("subdivide", selection=_PART, mode="edit"))
         assert service.session_view(key).revision == 0

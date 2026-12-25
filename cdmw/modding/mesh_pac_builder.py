@@ -650,6 +650,34 @@ def _preserve_pac_lower_lod_positions(original_data, mesh, bounds, vertex_update
             vertex_updates[offset] = payload
 
 
+def widen_pac_part_bounds(original_mesh: ParsedMesh, edited_mesh: ParsedMesh, original_data: bytes,
+                          submesh_indices: Sequence[int]) -> bytes:
+    """The same file with room in the named parts' bounds for the edited positions.
+
+    Every stored vertex keeps its place at every LOD, to half a step of the wider
+    range, which is what a same-count edit outside the bounds does as well.
+    """
+    result = bytearray(original_data)
+    updates: dict[int, bytes] = {}
+    changed_bounds = {}
+    for index in submesh_indices:
+        original = original_mesh.submeshes[index]
+        bmin, extent = _pac_in_place_bounds(original, edited_mesh.submeshes[index])
+        _patch_pac_descriptor_bounds(result, original.source_descriptor_offset, bmin, extent)
+        if original.source_lod_count > 1:
+            changed_bounds[original.source_descriptor_offset] = (bmin, extent)
+        for vertex, offset in zip(original.vertices, original.source_vertex_offsets, strict=True):
+            record = bytearray(original_data[offset:offset + original.source_vertex_stride])
+            struct.pack_into("<3H", record, 0, *(
+                _quantize_pac_u16(vertex[axis], bmin[axis], extent[axis]) for axis in range(3)))
+            if updates.setdefault(offset, bytes(record)) != record:
+                raise ValueError("PAC bounds expansion changes a shared vertex record inconsistently.")
+    _preserve_pac_lower_lod_positions(original_data, original_mesh, changed_bounds, updates)
+    for offset, record in updates.items():
+        result[offset:offset + len(record)] = record
+    return bytes(result)
+
+
 def _pac_stored_face_slots(orig_sm: SubMesh, sm_idx: int) -> list[int]:
     """Return the stored triple number of each parsed face of ``orig_sm``.
 
@@ -839,9 +867,20 @@ def _append_pac_cloned_descriptors(
     clone_descriptor_sources: Sequence[int],
     clone_descriptor_names: Sequence[str] = (),
 ) -> list[object]:
+    """Put copies of part records behind the file's last one, and count them.
+
+    The game reads as many records as the count says and takes what follows for other
+    data, so a record at the end of the metadata would never be drawn.
+    """
     if not clone_descriptor_sources:
         return list(descriptors)
     planned = list(descriptors)
+    count_at = 5 + 8 * int(sec0_data[4])
+    if struct.unpack_from("<H", sec0_data, count_at)[0] != len(descriptors):
+        raise ValueError("This .pac file cannot get more parts, because CDMW cannot read its list of parts.")
+    insert_at = max(int(desc.descriptor_offset) - int(sec0_offset) + _pac_descriptor_record_length(desc)
+                    for desc in descriptors)
+    struct.pack_into("<H", sec0_data, count_at, len(descriptors) + len(clone_descriptor_sources))
     for clone_ordinal, raw_source_index in enumerate(clone_descriptor_sources, start=1):
         try:
             source_index = int(raw_source_index)
@@ -869,9 +908,9 @@ def _append_pac_cloned_descriptors(
             material = source_material
         prefix = _length_prefixed_ascii(name, f"clone_{clone_ordinal}")
         prefix += _length_prefixed_ascii(material, f"material_{source_index}")
-        clone_desc_rel_off = len(sec0_data) + len(prefix)
-        sec0_data.extend(prefix)
-        sec0_data.extend(desc_bytes)
+        clone_desc_rel_off = insert_at + len(prefix)
+        sec0_data[insert_at:insert_at] = prefix + desc_bytes
+        insert_at = clone_desc_rel_off + len(desc_bytes)
         cloned_desc = copy.copy(source_desc)
         cloned_desc.name = name
         cloned_desc.material = material

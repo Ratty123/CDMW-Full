@@ -482,3 +482,20 @@ def test_bare_custom_pac_requests_player_pab_fallback_basenames(tmp_path: Path) 
     assert prepared.entry.path == "local/my_custom_armor.pac"
     for basename in FALLBACK_PLAYER_PAB_BASENAMES:
         assert basename in prepared.missing_vanilla_basenames
+
+
+def test_a_new_items_model_in_the_mods_own_archive_is_not_missing(tmp_path: Path) -> None:
+    from cdmw.core.archive_overlay import OverlayFile, build_overlay_archive
+    from cdmw.services.mesh_saved_work_service import mod_brings_its_model
+
+    model = "character/model/1_pc/1_phm/weapon/new_sword.pac"
+    built = build_overlay_archive([OverlayFile(model, b"PAR new model", 13)])
+    group = tmp_path / "mod" / "0036"
+    group.mkdir(parents=True)
+    (group / "0.pamt").write_bytes(built.pamt_bytes)
+    (group / "0.paz").write_bytes(built.paz_bytes)
+    add_built_mod_folder(tmp_path / "drafts", tmp_path / "mod")
+    row = list_saved_work(tmp_path / "drafts")[0]
+    assert row.source_archive_path == model and local_built_mod_mesh_path(row) is None
+    assert mod_brings_its_model(row)
+    assert saved_work_status(row, found=False, local_file_exists=mod_brings_its_model(row)) == STATUS_LOCAL_ONLY

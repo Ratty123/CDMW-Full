@@ -230,3 +230,73 @@ def test_write_error_stays_visible_after_completion_and_clears_on_retry(studio, 
     assert panel._package_root().is_dir()
     assert not panel.export_problem.isVisibleTo(tab)
     assert panel.plan_state.plain_text().startswith("Ready:")
+
+
+@pytest.mark.parametrize("answer", ["no", "yes"])
+def test_writing_an_item_again_asks_before_it_replaces_the_earlier_folder(studio, answer):
+    from PySide6.QtWidgets import QMessageBox
+
+    _fixture, tab, bridge = studio
+    panel = _build_new(studio)
+    first = tab.controller.plan
+    _send(bridge, panel.create_zip, "toggle", True)
+
+    def write(reply):
+        with patch.object(QMessageBox, "information"), patch.object(
+                QMessageBox, "question", return_value=getattr(QMessageBox.StandardButton, reply)) as asked:
+            _send(bridge, panel.export_button, "activate")
+            drain(QApplication.instance(), tab.controller)
+        return [call.args[2] for call in asked.call_args_list]
+
+    assert write("No") == []
+    folder = panel._package_root()
+    # Another item was added to that folder, so replacing it would lose one.
+    leftover = folder / "leftover.txt"
+    leftover.write_text("from the first version")
+    before = {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+    tab.controller.draft.max_stack_count = 3
+    _send(bridge, panel.build_button, "activate")
+    assert tab.controller.has_current_plan
+    asked = write("Yes" if answer == "yes" else "No")
+    assert folder.name in asked[0] and len(asked) == (2 if answer == "yes" else 1)  # the ZIP is asked for too
+    if answer == "no":
+        assert before == {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+        return
+    assert not panel.export_problem.isVisibleTo(tab), panel.export_problem.plain_text()
+    assert not leftover.exists()
+    payloads = mod_folder_payloads(folder)
+    body, head = (payloads[f"{BIN}/iteminfo.{suffix}"].read_bytes() for suffix in ("pabgb", "pabgh"))
+    rows = {row.row_id: parse_iteminfo_row(body[start:end])
+            for row, start, end in parse_pabgh_table(head, payload=body).row_spans(len(body))}
+    assert rows[first.spec.item_key].string_key == "Fresh_Sword" and rows[first.spec.item_key].max_stack_count == 3
+
+
+def test_replacing_a_mod_names_the_other_items_in_it(studio):
+    from PySide6.QtWidgets import QMessageBox
+
+    _fixture, tab, _bridge = studio
+    panel = _build_new(studio)
+    with patch.object(QMessageBox, "information"):
+        panel._export()
+        drain(QApplication.instance(), tab.controller)
+    folder = panel._package_root()
+    with patch("cdmw.services.dmm_send.items_in_mod", return_value=(("Fresh_Sword", "Fresh sword"), ("Old", "Old axe"))), \
+            patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as asked:
+        assert panel._approve_replacement(folder, "Send to DMM") == ""
+    lost = asked.call_args.args[2].partition("\n\n")[2]
+    assert "Old axe" in lost and "Fresh sword" not in lost
+
+
+def test_a_folder_cdmw_did_not_write_is_never_replaced(studio):
+    from PySide6.QtWidgets import QMessageBox
+
+    _fixture, tab, _bridge = studio
+    panel = _build_new(studio)
+    folder = panel._package_root()
+    folder.mkdir(parents=True)
+    (folder / "mine.txt").write_text("keep")
+    with patch.object(QMessageBox, "question") as asked:
+        panel._export()
+        drain(QApplication.instance(), tab.controller)
+    asked.assert_not_called()
+    assert "already exists" in panel.export_problem.plain_text() and [p.name for p in folder.iterdir()] == ["mine.txt"]

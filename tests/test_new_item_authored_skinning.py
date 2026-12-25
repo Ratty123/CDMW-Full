@@ -897,7 +897,7 @@ def test_rigged_glb_and_nonrigid_pac_on_static_and_socket_weapon_templates_clear
         rigid_pac = _rigid_single_slot_no_palette_pac(service, sid)
         w2_path = "character/model/1_pc/1_phm/weapon/rigid_sword.pac"
         w2_snap = _pac_snapshot({w2_path: rigid_pac, phm_pab_path: pab_bytes})
-        with pytest.raises(ValueError, match="no unique matching skeleton"):
+        with pytest.raises(ValueError, match="This template has no skeleton"):
             template_skeleton(w2_snap, w2_path)
         out2, rep2 = prepare_new_item_skin(rigged_mesh, w2_snap, w2_path)
         assert not out2.has_bones and not has_authored_skin(out2) and rep2 == ()
@@ -906,7 +906,7 @@ def test_rigged_glb_and_nonrigid_pac_on_static_and_socket_weapon_templates_clear
         emb_weapon_pac = weapon_fixture()
         w3_path = "character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_swd_0001.pac"
         w3_snap = _pac_snapshot({w3_path: emb_weapon_pac, phm_pab_path: pab_bytes})
-        with pytest.raises(ValueError, match="no unique matching skeleton"):
+        with pytest.raises(ValueError, match="This template has no skeleton"):
             template_skeleton(w3_snap, w3_path)
         out3, rep3 = prepare_new_item_skin(rigged_mesh, w3_snap, w3_path)
         assert not out3.has_bones and not has_authored_skin(out3) and rep3 == ()
@@ -938,14 +938,14 @@ def test_rigged_glb_and_nonrigid_pac_on_static_and_socket_weapon_templates_clear
         # Fail-closed guard 1: multi-bone wearable PAC whose .pab is missing STILL raises!
         missing_armor_path = "character/model/1_pc/1_phm/armor/cd_phm_00_ub_0001.pac"
         missing_armor_snap = _pac_snapshot({missing_armor_path: snapshot.original_data})
-        with pytest.raises(ValueError, match="no unique matching skeleton"):
+        with pytest.raises(ValueError, match="This template has no skeleton"):
             prepare_new_item_skin(rigged_mesh, missing_armor_snap, missing_armor_path)
 
         # Fail-closed guard 2: 1-bone helmet (Bip01 Head) whose .pab is missing STILL raises!
         helmet_pac = _rigid_single_slot_pac(_helmet((_HEAD_HASH,)))
         missing_helmet_path = "character/model/1_pc/2_phw/hel/cd_phw_00_hel_00_0151.pac"
         missing_helmet_snap = _pac_snapshot({missing_helmet_path: helmet_pac})
-        with pytest.raises(ValueError, match="no unique matching skeleton"):
+        with pytest.raises(ValueError, match="This template has no skeleton"):
             prepare_new_item_skin(rigged_mesh, missing_helmet_snap, missing_helmet_path)
     finally:
         loaded.cleanup()

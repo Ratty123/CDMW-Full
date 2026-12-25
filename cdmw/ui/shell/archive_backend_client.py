@@ -678,9 +678,12 @@ class ArchiveBackendClient(QObject):
         self._stdout_timer.stop()
         self._stdout_buffer.clear()
         self._append_diagnostic(message)
+        had_sessions = bool(self._session_fingerprints)
         self._expected_stop = True
         self._set_state(ArchiveBackendClientState.FAILED)
-        if code == "worker_crashed":
+        if had_sessions or code == "worker_crashed":
+            # The next worker knows none of the open archives, so their owner has
+            # to reopen them exactly as it does after a crash.
             self.worker_crashed.emit(self.diagnostics_tail)
         self._fail_all(code, message)
         process = self._process
@@ -770,8 +773,9 @@ class ArchiveBackendClient(QObject):
                        "ui_generation": pending.envelope.ui_generation,
                        "session_id": pending.expected_session_id, "process_generation": self._process_generation,
                        "error_code": error.code, "detail": error.detail or self.diagnostics_tail[-4000:]}
+            level = logging.INFO if error.code in {"cancelled", "client_shutdown"} else logging.ERROR
             try:
-                logging.getLogger(__name__).log(logging.INFO if error.code == "cancelled" else logging.ERROR,
+                logging.getLogger(__name__).log(level,
                     "Archive backend request failed: %s: %s", error.code, error.message,
                     extra={"diagnostic_context": context})
             except Exception:

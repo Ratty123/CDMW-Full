@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cdmw.ui.archive_browser.actions import archive_context_menu_icons
 from cdmw.constants import DEFAULT_UI_PREVIEW_COLOR_SCHEME
 from cdmw.domain.archives.filters import archive_entry_identity_key
 from cdmw.services.archive_query_service import build_archive_asset_family_graph
@@ -86,8 +85,8 @@ class ArchiveReferencePreviewMixin:
         dialog.resize(1040, 760)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         title_label = QLabel(result.title or entry.basename)
         title_label.setObjectName("SectionTitle")
@@ -99,12 +98,12 @@ class ArchiveReferencePreviewMixin:
         layout.addWidget(meta_label)
 
         action_row = QHBoxLayout()
-        action_row.setSpacing(8)
+        action_row.setSpacing(6)
         export_button = QPushButton("Export DDS..." if entry.extension == ".dds" else "Export...")
         action_row.addWidget(export_button)
         edit_hkx_button: Optional[QPushButton] = None
         if str(entry.extension or "").lower() in {".hkx", ".hkt"}:
-            edit_hkx_button = QPushButton("Edit HKX...")
+            edit_hkx_button = QPushButton("Edit HKX as Text...")
             action_row.addWidget(edit_hkx_button)
         pending_hkx_editor_entry: Dict[str, ArchiveEntry] = {}
         dotnet_reference_package_path = str(getattr(result, "dotnet_preview_package_path", "") or "").strip()
@@ -118,6 +117,7 @@ class ArchiveReferencePreviewMixin:
         action_row.addStretch(1)
         close_button = QPushButton("Close")
         close_button.setDefault(True)
+        dialog.setProperty("noMainButton", True)
         action_row.addWidget(close_button)
         layout.addLayout(action_row)
 
@@ -456,13 +456,12 @@ class ArchiveReferencePreviewMixin:
         menu = QMenu(self)
         if hasattr(menu, "setToolTipsVisible"):
             menu.setToolTipsVisible(True)
-        menu_icons = archive_context_menu_icons()
 
-        def _add_section(kind: str, label: str) -> None:
-            menu.addSection(menu_icons[kind], label)
+        def _add_section(label: str) -> None:
+            menu.addSection(label)
 
-        def _add_action(kind: str, label: str, callback, tooltip: str = ""):
-            action = menu.addAction(menu_icons[kind], label)
+        def _add_action(label: str, callback, tooltip: str = ""):
+            action = menu.addAction(label)
             if tooltip:
                 action.setToolTip(tooltip)
                 action.setStatusTip(tooltip)
@@ -470,65 +469,56 @@ class ArchiveReferencePreviewMixin:
             return action
 
         if isinstance(single_selected_entry, ArchiveEntry):
-            _add_section("view", "View + Inspect")
+            _add_section("View + Inspect")
             _add_action(
-                "view",
                 "Open Preview",
                 lambda _checked=False: self._open_selected_archive_texture_reference(),
                 "Open the selected Asset Family row in a referenced-file preview window.",
             )
             if str(single_selected_entry.extension or "").lower() in {".hkx", ".hkt"}:
-                _add_section("physics", "Physics / HKX")
+                _add_section("Physics / HKX")
                 _add_action(
-                    "physics",
-                    "Edit HKX...",
+                    "Edit HKX as Text...",
                     lambda _checked=False: self._edit_selected_archive_hkx_reference(),
                     "Edit the selected Asset Family row as an HKX/HKT physics file.",
                 )
         if selected_entries:
-            _add_section("file", "Selection")
+            _add_section("Selection")
             _add_action(
-                "file",
                 "Show Selected In Browser",
                 lambda _checked=False: self._scope_selected_archive_texture_references(),
                 "Filter Archive Files to the selected resolved Asset Family rows.",
             )
             _add_action(
-                "file",
                 "Export Selected...",
                 lambda _checked=False: self._export_selected_archive_texture_reference(),
                 "Export the selected resolved Asset Family rows to a folder.",
             )
         all_entries = self._current_archive_asset_set_entries(include_hints=False)
         if all_entries:
-            _add_section("family", "Asset Family")
+            _add_section("Asset Family")
             _add_action(
-                "family",
                 "Filter to Family",
                 lambda _checked=False: self._scope_current_archive_asset_set(include_hints=False),
                 "Filter Archive Files to the required/recommended files in this Asset Family.",
             )
             if any(str(getattr(row, "include_policy", "") or "").casefold() == "manual" for row in self.current_archive_family_member_rows):
                 _add_action(
-                    "family",
                     "Show Family + Hints",
                     lambda _checked=False: self._scope_current_archive_asset_set(include_hints=True),
                 )
             if self.current_archive_used_by_references:
                 _add_action(
-                    "family",
                     "Show Family + Used By",
                     lambda _checked=False: self._scope_current_archive_asset_set(include_used_by=True),
                 )
             _add_action(
-                "family",
                 "Export Family...",
                 lambda _checked=False: self._export_current_archive_asset_set(),
                 "Choose which required/recommended Asset Family files to export, with optional hints.",
             )
-            _add_section("file", "Export")
+            _add_section("Export")
             _add_action(
-                "file",
                 "Export Raw References...",
                 lambda _checked=False: self._export_all_archive_texture_references(),
                 "Export every resolved raw referenced-file row. Use Export Family for the curated Asset Family package.",

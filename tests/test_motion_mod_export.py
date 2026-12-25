@@ -113,6 +113,29 @@ def test_speed_sets_alone_save_as_one_loose_dmm_mod_that_reopens(tmp_path, store
     assert reopened.factors.set == 2.0 and reopened.factors.kinds == {"attack": 3.0}
 
 
+def test_a_saved_mod_records_the_games_own_files_so_an_update_of_the_game_is_noticed(tmp_path, monkeypatch):
+    """Patch Health called every mod from Motion & Combat stale, because nothing was recorded."""
+    from cdmw.core.mod_compatibility import game_identity, read_compatibility
+
+    game = tmp_path / "game"
+    (game / "meta").mkdir(parents=True)
+    (game / "bin64").mkdir()
+    (game / "meta" / "0.paver").write_bytes(b"\x01\x00\x05\x00\x01\x00\x00\x00\x00\x00")
+    (game / "bin64" / "CrimsonDesert.exe").write_bytes(b"MZ")
+    monkeypatch.setenv("CDMW_PS_GAME_ROOT", str(game))
+    bones = "character/binary__/driven.pab"
+    outcome = save_mod.save_mod(
+        None, save_mod.SaveRequest(name="Both", folder=tmp_path / "out",
+                                   include=(SPEED_GROUP_KEY, save_mod.DRIVEN_BONES)),
+        chart_groups=[speed_edit_group([_entry()], SHIPPED.get)],
+        other_files={save_mod.DRIVEN_BONES: {bones: b"MINE"}}, originals={bones: b"SHIPPED"})
+    assert outcome.saved, outcome.problems
+    recorded = read_compatibility(outcome.results[0].root)
+    assert {path.lower(): data for path, data in recorded.originals.items()} == {
+        PATH.lower(): SHIPPED[PATH], bones: b"SHIPPED"}
+    assert recorded.target_game == game_identity(game)
+
+
 def test_leaving_the_speed_line_out_saves_nothing(tmp_path):
     group = speed_edit_group([_entry()], SHIPPED.get)
     outcome = _save(tmp_path, [group], include=())
@@ -431,3 +454,33 @@ def test_carry_retime_and_combat_structural_edit_compose_on_same_chart(tmp_path)
     assert outcome.saved, outcome.problems
     redecoded = decode_action_chart((outcome.results[0].root / CHART).read_bytes(), virtual_path=CHART)
     assert len(redecoded.animations[0].events) == 4
+
+
+def test_the_shown_chart_is_the_same_however_the_edits_came_in(monkeypatch):
+    """`_DraftChartViews` keeps the bytes between edits; adding, undoing and changing one must not show."""
+
+    from cdmw.services import motion_mod_compose as compose
+
+    data = SHIPPED[PATH]
+    edits = [
+        {"type": "value", "field": "event.end", "value": 0.7, "animation": 0, "item": 1},
+        {"type": "value", "field": "event.begin", "value": 0.2, "animation": 0, "item": 1},
+        {"type": "value", "field": "event.begin", "value": 0.4, "animation": 0, "item": 0},
+        {"type": "resource", "animation": 0, "clip": "character/anim/other.paa"},
+        {"type": "value", "field": "event.end", "value": 0.9, "animation": 0, "item": 0},
+    ]
+
+    def fresh(chosen):
+        return compose._combat_step(PATH, chosen)(data)
+
+    views = compose._DraftChartViews()
+    changed = [*edits[:2], dict(edits[2], value=0.5), *edits[3:]]
+    for chosen in ([], edits[:1], edits[:2], edits[:3], edits[:4], edits, edits[:4], edits[:2], changed, edits[1:], edits):
+        assert views.view(data, PATH, tuple(chosen)) == fresh(chosen), len(chosen)
+
+    applied = []
+    apply_group = compose._apply_combat_group
+    monkeypatch.setattr(compose, "_apply_combat_group",
+                        lambda *args: applied.append(len(args[2])) or apply_group(*args))
+    views.view(data, PATH, (*edits, {"type": "resource", "animation": 1, "clip": "character/anim/other.paa"}))
+    assert len(applied) == 2  # the last run, which could have grown, and the new edit; not all before them

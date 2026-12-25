@@ -19,6 +19,7 @@ from cdmw.ui.archive_browser.mesh_import_setup_state import (
     in_game_mesh_swap_banner_cancel_text,
 )
 
+from cdmw.ui.archive_browser.list_empty_state import ArchiveListEmptyState
 from cdmw.ui.archive_browser.model import ArchiveBrowserTreeView
 from cdmw.ui.archive_browser.remote_finder_warmup import RemoteItemFinderWarmupController
 from cdmw.ui.archive_browser.remote_window_bridge import ArchiveRemoteWindowBridge
@@ -34,9 +35,9 @@ class ArchiveFilesPanelMixin:
         self.archive_warmup_overlay.setMinimumWidth(520)
         self.archive_warmup_overlay.setObjectName("ArchiveWarmupOverlay")
         archive_warmup_layout = QVBoxLayout(self.archive_warmup_overlay)
-        archive_warmup_layout.setContentsMargins(16, 12, 16, 12)
+        archive_warmup_layout.setContentsMargins(8, 8, 8, 8)
         archive_warmup_layout.setSpacing(6)
-        self.archive_warmup_title_label = QLabel("Preparing Archive Browser")
+        self.archive_warmup_title_label = QLabel("Preparing Browse Archives")
         self.archive_warmup_title_label.setObjectName("SectionTitle")
         self.archive_warmup_message_label = QLabel("")
         self.archive_warmup_message_label.setObjectName("HintLabel")
@@ -61,8 +62,8 @@ class ArchiveFilesPanelMixin:
         self.archive_swap_banner = QFrame()
         self.archive_swap_banner.setObjectName("ArchiveSwapBanner")
         swap_banner_layout = QHBoxLayout(self.archive_swap_banner)
-        swap_banner_layout.setContentsMargins(10, 6, 10, 6)
-        swap_banner_layout.setSpacing(8)
+        swap_banner_layout.setContentsMargins(8, 6, 8, 6)
+        swap_banner_layout.setSpacing(6)
         self.archive_swap_banner_label = QLabel("")
         self.archive_swap_banner_label.setObjectName("ArchiveSwapBannerLabel")
         self.archive_swap_banner_label.setWordWrap(True)
@@ -76,12 +77,8 @@ class ArchiveFilesPanelMixin:
         archive_files_layout.addWidget(self.archive_swap_banner)
 
     def _build_archive_files_panel(self) -> None:
-        archive_files_group = FlatSectionPanel("Files", body_margins=(0, 0, 6, 0), body_spacing=0)
+        archive_files_group = FlatSectionPanel("Files", body_margins=(4, 4, 4, 4), body_spacing=4)
         archive_files_group.header_widget.setVisible(False)
-        outer_layout = archive_files_group.layout()
-        if outer_layout is not None:
-            outer_layout.setContentsMargins(0, 0, 0, 0)
-            outer_layout.setSpacing(0)
         archive_files_min, _archive_files_pref, _archive_files_max = responsive_sidebar_bounds(self, role="narrow")
         self.archive_files_min_width = archive_files_min
         archive_files_group.setMinimumWidth(archive_files_min)
@@ -90,10 +87,7 @@ class ArchiveFilesPanelMixin:
         archive_files_layout = archive_files_group.body_layout
         archive_files_layout.setSpacing(0)
 
-        self.archive_tree = ArchiveBrowserTreeView(
-            "No archive files loaded",
-            "Scan archive packages to browse, preview, extract, and route files.",
-        )
+        self.archive_tree = ArchiveBrowserTreeView()
         self.archive_tree.setHeaderLabels(["Name", "Item Name", "Role / Type", "Size", "Comp", "Package", "State", "Path"])
         self.archive_tree.set_archive_providers(
             row_provider=self._archive_browser_row_payload,
@@ -136,32 +130,16 @@ class ArchiveFilesPanelMixin:
         archive_header = self.archive_tree.header()
         archive_header.setStretchLastSection(False)
         archive_header.setSectionsClickable(True)
-        archive_header.setSectionResizeMode(0, QHeaderView.Interactive)
-        archive_header.setSectionResizeMode(1, QHeaderView.Interactive)
-        archive_header.setSectionResizeMode(7, QHeaderView.Stretch)
         archive_header.setSectionsMovable(True)
         archive_header.setToolTip("Drag columns to reorder. Right-click the header to show, hide, or reset columns.")
         archive_header.setContextMenuPolicy(Qt.CustomContextMenu)
         archive_header.customContextMenuRequested.connect(self._show_archive_tree_header_context_menu)
         archive_header.sectionClicked.connect(self._handle_archive_tree_header_clicked)
-        archive_header.sectionMoved.connect(self._handle_archive_tree_section_geometry_changed)
-        archive_header.sectionResized.connect(self._handle_archive_tree_section_geometry_changed)
+        archive_header.sectionMoved.connect(self._handle_archive_tree_section_moved)
+        archive_header.sectionResized.connect(self._handle_archive_tree_section_resized)
         with self._archive_tree_header_programmatic():
-            for section in range(self.archive_tree.columnCount()):
-                if section == 7:
-                    archive_header.setSectionResizeMode(section, QHeaderView.Stretch)
-                else:
-                    archive_header.setSectionResizeMode(section, QHeaderView.Interactive)
-            archive_header.resizeSection(0, 480)
-            archive_header.resizeSection(1, 190)
-            archive_header.resizeSection(2, 110)
-            archive_header.resizeSection(3, 72)
-            archive_header.resizeSection(4, 130)
-            archive_header.resizeSection(5, 130)
-            archive_header.resizeSection(6, 122)
-            archive_header.resizeSection(7, 360)
+            archive_header.setSectionResizeMode(QHeaderView.Interactive)
             self._apply_archive_tree_header_settings()
-            for section in range(self.archive_tree.columnCount()):
-                archive_header.setSectionResizeMode(section, QHeaderView.Interactive)
         archive_files_layout.addWidget(self.archive_tree)
+        self.archive_list_empty_state = ArchiveListEmptyState(self)
         self.archive_splitter.addWidget(archive_files_group)

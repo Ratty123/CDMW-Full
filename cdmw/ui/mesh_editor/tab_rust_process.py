@@ -1474,7 +1474,7 @@ class MeshEditorRustProcessMixin:
         target = entry if entry is not None else self._current_target_entry()
         if target is None:
             return None
-        from cdmw.services.mesh_pbr_paint_output import plan_baked_pbr_material_outputs
+        from cdmw.services.mesh_pbr_paint_output import material_file_reader, plan_baked_pbr_material_outputs
 
         combined = dict(self._archive_texture_indexes()[0])
         sidecars = self._archive_sidecar_indexes()[0]
@@ -1490,6 +1490,7 @@ class MeshEditorRustProcessMixin:
             target,
             overrides,
             combined,
+            read_entry=material_file_reader(getattr(self, "standalone_controller", None)),
             parts_in_build=self._parts_in_build(include_body=include_body),
         )
 
@@ -1769,7 +1770,7 @@ class MeshEditorRustProcessMixin:
 
                 args["_archive_source"] = archive_source_for(self)
             event = {**event, "arguments": args}
-        if not preparation_error and event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
+        if not preparation_error and event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_combine", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event
             self._archive_refit_picker_active = True
             try:
@@ -2238,7 +2239,11 @@ class MeshEditorRustProcessMixin:
             return
         self.standalone_rust_terminal_close_pending = False
         self.standalone_rust_close_session_pending = False
-        self.close_standalone_session()
+        show_empty = getattr(self, "show_empty_state", None)
+        if callable(show_empty) and getattr(self, "archive_session_open_pending", None) is None:
+            show_empty()  # closes it, and offers to open a mesh where the closed one was
+        else:
+            self.close_standalone_session()
 
     def _send_rust_error_response(
         self,
@@ -2387,7 +2392,7 @@ class MeshEditorRustProcessMixin:
         show_result = getattr(host, "show_result", None)
         if callable(show_result):
             show_result(
-                "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+                "Your mesh changes passed validation. Build a mod from them, save the mesh, or keep editing."
             )
         self._publish_rust_protocol_status("Mesh Editor finished and CDMW accepted the validated geometry.")
         if getattr(self, "_live_texture_updates", None) is not None:
@@ -2601,7 +2606,7 @@ class MeshEditorRustProcessMixin:
             show_result = getattr(host, "show_result", None)
             if callable(show_result):
                 show_result(
-                    "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+                    "Your mesh changes passed validation. Build a mod from them, save the mesh, or keep editing."
                 )
             self._publish_rust_protocol_status("Mesh Editor finished and CDMW accepted the validated geometry.")
         elif self._rust_finish_protocol_active():

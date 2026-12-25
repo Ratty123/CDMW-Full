@@ -133,3 +133,16 @@ def test_import_wav_as_a_loose_mod(sounds, tmp_path) -> None:
                                                               "sound/windows/one.bnk"]
     assert client.call("files.audio_import", source=str(tmp_path / "missing.wav"),
                        folder=str(mods))["error"]["code"] == "not_found"
+
+
+def test_a_taken_title_is_only_replaced_when_asked_to(sounds, tmp_path) -> None:
+    client, browser, entries, exported, mods = sounds
+    browser.selected = entries[0]
+    tone = _tone(tmp_path / "new.wav")
+    earlier = mods / "New hit" / "modinfo.json"
+    earlier.parent.mkdir()
+    earlier.write_text("{}")
+    refused = client.call("files.audio_import", source=str(tone), folder=str(mods), title="New hit")
+    assert refused["error"]["code"] == "refused"
+    assert "replace_existing" in refused["error"]["message"]
+    assert exported == []

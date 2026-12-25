@@ -66,6 +66,7 @@ class ApprovalPrompt(QDialog):
             button.clicked.connect(lambda _checked=False, answer=answer: self.answer(answer))
             buttons.addWidget(button)
         self.deny_button.setDefault(True)
+        self.setProperty("noMainButton", True)
         layout.addWidget(self.summary_label)
         layout.addWidget(self.class_label)
         layout.addWidget(self.change_label)

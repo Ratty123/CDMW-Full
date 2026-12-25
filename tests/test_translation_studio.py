@@ -32,6 +32,7 @@ from tools.translation_studio.catalogue import (  # noqa: E402
     language_of,
     load_catalogue,
 )
+from tools.translation_studio.table_model import CATEGORY, KEY, REFERENCE, TEXT  # noqa: E402
 
 
 def _table(*rows: tuple[int, str, str]) -> bytes:
@@ -228,31 +229,31 @@ class ModelTests(unittest.TestCase):
         from PySide6.QtCore import Qt
 
         model, _cat = self._model()
-        self.assertTrue(model.flags(model.index(0, 2)) & Qt.ItemIsEditable)
-        for column in (0, 1, 3):
+        self.assertTrue(model.flags(model.index(0, TEXT)) & Qt.ItemIsEditable)
+        for column in (REFERENCE, CATEGORY, KEY):
             self.assertFalse(model.flags(model.index(0, column)) & Qt.ItemIsEditable)
 
     def test_setting_data_records_the_edit(self) -> None:
         from PySide6.QtCore import Qt
 
         model, cat = self._model()
-        self.assertTrue(model.setData(model.index(0, 2), "Changed.", Qt.EditRole))
+        self.assertTrue(model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole))
         self.assertEqual(cat.edit_count, 1)
-        self.assertEqual(model.data(model.index(0, 2), Qt.DisplayRole), "Changed.")
+        self.assertEqual(model.data(model.index(0, TEXT), Qt.DisplayRole), "Changed.")
 
     def test_an_edited_row_is_marked_and_keeps_the_shipped_text_in_reach(self) -> None:
         from PySide6.QtCore import Qt
 
         model, _cat = self._model()
-        model.setData(model.index(0, 2), "Changed.", Qt.EditRole)
+        model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole)
         self.assertIsNotNone(model.data(model.index(0, 0), Qt.BackgroundRole))
-        self.assertIn("Loaded as:", str(model.data(model.index(0, 2), Qt.ToolTipRole)))
+        self.assertIn("Loaded as:", str(model.data(model.index(0, TEXT), Qt.ToolTipRole)))
 
     def test_reverting_a_row_clears_the_mark(self) -> None:
         from PySide6.QtCore import Qt
 
         model, cat = self._model()
-        model.setData(model.index(0, 2), "Changed.", Qt.EditRole)
+        model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole)
         model.revert_row(0)
         self.assertEqual(cat.edit_count, 0)
         self.assertIsNone(model.data(model.index(0, 0), Qt.BackgroundRole))
@@ -262,8 +263,9 @@ class ModelTests(unittest.TestCase):
 
         model, _cat = self._model()
         self.assertEqual(
-            model.data(model.index(0, 3), Qt.DisplayRole), "회색 갈기는 새벽에 달린다."
+            model.data(model.index(0, REFERENCE), Qt.DisplayRole), "회색 갈기는 새벽에 달린다."
         )
+        self.assertEqual(model.headerData(REFERENCE, Qt.Horizontal), "Korean")
 
     def test_filtering_does_not_stack_selection_connections(self) -> None:
         """Reconnecting per keystroke left one duplicate slot per filter change."""
@@ -553,9 +555,13 @@ class RequestShapeTests(unittest.TestCase):
             config = ProviderConfig(preset="anthropic", model=model, api_key="k")
             return json.loads(build_request(config, "S", "U").body)
 
-        self.assertEqual(body("claude-sonnet-5")["thinking"], {"type": "disabled"})
+        for model in ("claude-sonnet-5", "claude-opus-5", "claude-haiku-5-5", "claude-sonnet-4-6",
+                      "claude-haiku-4-5-20251001", "a-model-behind-the-same-address"):
+            self.assertEqual(body(model)["thinking"], {"type": "disabled"}, model)
         self.assertEqual(body("claude-sonnet-5-5")["thinking"], {"type": "between_tools"})
-        for model in ("claude-opus-5-5", "claude-fable-5-1"):
+        # The last one stands for a model that is newer than this list.
+        for model in ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2",
+                      "claude-sonnet-6"):
             self.assertNotIn("thinking", body(model))
             self.assertEqual(body(model)["output_config"], {"effort": "low"})
 
@@ -641,6 +647,27 @@ class ResponseParsingTests(unittest.TestCase):
 
         with self.assertRaises(ProviderError):
             parse_translations("I'm sorry, I can't help with that.")
+
+    def test_a_reply_that_was_cut_off_keeps_its_finished_lines(self) -> None:
+        from tools.translation_studio.ai_translate import parse_translations
+
+        cut = '[{"i": 0, "t": "noll [EMPTY]"}, {"i": 1, "t": "ett {Key:Key_Roll}"}, {"i": 2, "t": "tv'
+        self.assertEqual(parse_translations(cut), {0: "noll [EMPTY]", 1: "ett {Key:Key_Roll}"})
+        self.assertEqual(parse_translations('{"translations": ' + cut), {0: "noll [EMPTY]", 1: "ett {Key:Key_Roll}"})
+
+    def test_a_refusal_is_told_apart_from_an_answer(self) -> None:
+        from tools.translation_studio.ai_translate import refusal
+
+        self.assertEqual(refusal("anthropic", {"stop_reason": "refusal", "stop_details": {"category": "bio"}}), "bio")
+        self.assertTrue(refusal("anthropic", {"stop_reason": "refusal", "stop_details": None}))
+        self.assertEqual(refusal("gemini", {"promptFeedback": {"blockReason": "SAFETY"}}), "SAFETY")
+        self.assertEqual(refusal("gemini", {"candidates": [{"finishReason": "RECITATION"}]}), "RECITATION")
+        self.assertEqual(refusal("openai", {"choices": [{"finish_reason": "content_filter"}]}), "content filter")
+        self.assertEqual(refusal("anthropic", {"stop_reason": "max_tokens"}), "")
+        self.assertEqual(refusal("gemini", {"candidates": [{"finishReason": "STOP"}]}), "")
+        self.assertEqual(refusal("openai", {"choices": [{"finish_reason": "stop", "message": {}}]}), "")
+        for api in ("anthropic", "openai", "gemini"):
+            self.assertEqual(refusal(api, {}), "")
 
     def test_a_providers_own_error_message_is_surfaced(self) -> None:
         from tools.translation_studio.ai_translate import describe_error
@@ -795,6 +822,83 @@ class JobRunTests(unittest.TestCase):
         self.assertEqual(summary.failed_batches, 1)
         self.assertEqual(summary.translated, 0)
         self.assertIn("invalid x-api-key", summary.errors[0])
+
+    def test_a_bad_key_ends_a_long_pass_after_three_requests(self) -> None:
+        from tools.translation_studio.ai_job import run_job
+
+        calls = []
+
+        def _transport(request, timeout):
+            calls.append(request)
+            return 401, b'{"error": {"message": "invalid x-api-key"}}'
+
+        summary = run_job(
+            config=self._config(), brief=self._brief(), lines=self._lines(500), transport=_transport,
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(summary.gave_up)
+        self.assertIn("the other lines were not sent", summary.describe())
+        self.assertIn("Check the API key", summary.errors[0])
+
+    def test_refused_lines_do_not_end_the_pass(self) -> None:
+        import json
+
+        from tools.translation_studio.ai_job import run_job
+
+        def _transport(request, timeout):
+            if b"line 40<" in request.body:
+                return self._reply(request)
+            return 200, json.dumps({"content": [], "stop_reason": "refusal"}).encode("utf-8")
+
+        summary = run_job(
+            config=self._config(), brief=self._brief(), lines=self._lines(50), transport=_transport,
+        )
+        self.assertFalse(summary.gave_up)
+        self.assertEqual((summary.failed_batches, summary.translated), (9, 5))
+        self.assertIn("declined", summary.errors[0])
+
+    def test_lines_missing_from_a_reply_are_asked_for_again(self) -> None:
+        import json
+        import re
+
+        from tools.translation_studio.ai_job import run_job
+
+        asked = []
+
+        def _transport(request, timeout):
+            user = json.loads(request.body)["messages"][-1]["content"]
+            ids = [int(found) for found in re.findall(r'"i": (\d+)', user)]
+            asked.append(ids)
+            answer = json.dumps([{"i": i, "t": f"rad {i}<br/>"} for i in ids])
+            if len(ids) == 5:
+                answer = answer[:answer.index('{"i": 3') + 12]  # the token limit
+            return 200, json.dumps({"content": [{"type": "text", "text": answer}]}).encode("utf-8")
+
+        applied = {}
+        summary = run_job(
+            config=self._config(), brief=self._brief(), lines=self._lines(5), transport=_transport,
+            on_result=lambda result: applied.update(result.accepted),
+        )
+        self.assertEqual(asked, [[0, 1, 2, 3, 4], [3, 4]])
+        self.assertEqual((summary.translated, summary.rejected, len(applied)), (5, 0, 5))
+
+    def test_a_line_the_model_keeps_leaving_out_is_not_asked_for_forever(self) -> None:
+        import json
+
+        from tools.translation_studio.ai_job import run_job
+
+        calls = []
+
+        def _transport(request, timeout):
+            calls.append(request)
+            answer = json.dumps([{"i": 0, "t": "rad 0<br/>"}])
+            return 200, json.dumps({"content": [{"type": "text", "text": answer}]}).encode("utf-8")
+
+        summary = run_job(
+            config=self._config(), brief=self._brief(), lines=self._lines(2), transport=_transport,
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((summary.translated, summary.rejected), (1, 1))
 
     def test_cancelling_stops_queueing_and_keeps_what_landed(self) -> None:
         from tools.translation_studio.ai_job import run_job
@@ -1105,7 +1209,7 @@ class TabAiTests(unittest.TestCase):
         tab._on_loaded(fresh, "")
         self.assertIs(tab._catalogue, fresh)
         self.assertTrue(tab.progress_bar.isHidden())
-        self.assertIn("lines in eng", tab.status_label.text())
+        self.assertIn("lines in English", tab.status_label.text())
 
     def test_a_cold_language_listing_drives_a_determinate_progress_bar(self) -> None:
         tab, _cat = self._tab()
@@ -1121,7 +1225,7 @@ class TabAiTests(unittest.TestCase):
         tab, cat = self._tab()
         labels = [label for label, _lines in tab.ai_scopes()]
         self.assertIn("The lines shown below", labels)
-        self.assertIn(f"Every line in {cat.language}", labels)
+        self.assertIn("Every line in English", labels)
 
     def test_a_search_offers_its_own_matches_as_a_scope(self) -> None:
         tab, _cat = self._tab()
@@ -1129,9 +1233,60 @@ class TabAiTests(unittest.TestCase):
         scopes = dict(tab.ai_scopes())
         self.assertEqual(len(scopes["The lines shown below"]), 2)
 
+    def test_a_stopped_translation_can_go_on_with_the_unchanged_lines(self) -> None:
+        tab, cat = self._tab()
+        self.assertFalse([label for label, _lines in tab.ai_scopes() if "unchanged" in label])
+        cat.set_text(0, "Ny text.")
+        lines = dict(tab.ai_scopes())["Every unchanged line in English"]
+        self.assertEqual([line.index for line in lines], [1, 2])
+
+    def test_closing_the_window_keeps_the_lines_that_are_already_paid_for(self) -> None:
+        import json
+        import threading
+        import time
+        from unittest.mock import patch
+
+        from PySide6.QtWidgets import QApplication
+
+        from tools.translation_studio import ai_panel
+        from tools.translation_studio.ai_provider import ProviderConfig
+        from tools.translation_studio.ai_translate import Line
+
+        asked, answer, applied = threading.Event(), threading.Event(), {}
+
+        def _transport(request, timeout):
+            asked.set()
+            answer.wait(10)
+            text = json.dumps([{"i": 0, "t": "rad 0"}])
+            return 200, json.dumps({"content": [{"type": "text", "text": text}]}).encode("utf-8")
+
+        config = ProviderConfig(preset="anthropic", model="m", api_key="k", batch_size=1, parallel=1)
+        dialog = ai_panel.TranslateDialog(
+            scopes=[("Lines", tuple(Line(index=i, text=f"line {i}") for i in range(3)))],
+            working_language="eng", apply_translations=applied.update, transport=_transport,
+        )
+        dialog.show()
+        try:
+            with patch.object(ai_panel, "load_config", return_value=config):
+                dialog._on_start()
+            self.assertTrue(asked.wait(10))
+            dialog.reject()
+            self.assertTrue(dialog.isVisible())
+            answer.set()
+            deadline = time.monotonic() + 10
+            while dialog.isVisible() and time.monotonic() < deadline:
+                QApplication.processEvents()
+                time.sleep(0.01)
+            self.assertFalse(dialog.isVisible())
+            self.assertEqual(applied, {0: "rad 0"})
+        finally:
+            answer.set()
+            dialog.request_shutdown()
+            dialog.deleteLater()
+
     def test_an_empty_line_is_never_sent_for_translation(self) -> None:
         tab, cat = self._tab()
-        every = dict(tab.ai_scopes())[f"Every line in {cat.language}"]
+        every = dict(tab.ai_scopes())["Every line in English"]
         self.assertEqual(len(every), 3, "the blank fourth line has nothing to translate")
 
     def test_a_line_carries_its_group_as_context(self) -> None:

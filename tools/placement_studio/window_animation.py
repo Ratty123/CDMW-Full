@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -83,9 +84,9 @@ class AnimationTabMixin:
              "borrow body parts, join clips, or work in Blender."),
             ("speed", "Set Speed",
              "Scale playback speed across a whole moveset, per move kind, or in batch."),
-        ))
+        ), pages=True)
         switch_row = kit.row(self._animation_switch, stretch=True)
-        switch_row.layout().setContentsMargins(6, 4, 6, 2)
+        switch_row.layout().setContentsMargins(4, 0, 4, 4)
         layout.addWidget(switch_row)
         self._animation_stack = QStackedWidget()
         self._animation_stack.addWidget(self._build_moves_browser_page())
@@ -258,22 +259,23 @@ class AnimationTabMixin:
             "Rewrites which socket an action chart drives — only possible between names of "
             "the same length, because the file stores them with their length."
         )
-        row = QHBoxLayout(retarget_box)
+        row = QGridLayout(retarget_box)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
-        row.addWidget(kit.caption("Attach point"))
+        row.setColumnStretch(1, 1)
+        row.addWidget(kit.caption("Attach point"), 0, 0)
         self._chart_socket_box = QComboBox()
         self._chart_socket_box.currentIndexChanged.connect(self._refresh_retarget_targets)
         self._chart_socket_box.currentIndexChanged.connect(self._refresh_socket_clips)
-        row.addWidget(self._chart_socket_box, 1)
+        row.addWidget(self._chart_socket_box, 0, 1, 1, 2)
 
-        row.addWidget(kit.caption("Use instead"))
+        row.addWidget(kit.caption("Use instead"), 1, 0)
         self._retarget_box = QComboBox()
-        row.addWidget(self._retarget_box, 1)
+        row.addWidget(self._retarget_box, 1, 1)
 
         self._retarget_button = QPushButton("Apply")
         self._retarget_button.clicked.connect(self._apply_retarget)
-        row.addWidget(self._retarget_button)
+        row.addWidget(self._retarget_button, 1, 2)
 
         # Socket names are long and a combo asks to be as wide as its longest entry; only the
         # combos give way, so the button never leaves the row.

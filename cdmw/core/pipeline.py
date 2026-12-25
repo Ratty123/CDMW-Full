@@ -420,11 +420,11 @@ def overlay_texture_editor_pngs(
         copied += 1
         if on_log is not None:
             on_log(
-                f"Applied Texture Editor PNG override: {source_png.name} -> {destination_png.relative_to(target_root).as_posix()}"
+                f"Applied Textures PNG override: {source_png.name} -> {destination_png.relative_to(target_root).as_posix()}"
             )
 
     if copied > 0 and on_log is not None:
-        on_log(f"Applied {copied} Texture Editor PNG override(s) into {target_root}.")
+        on_log(f"Applied {copied} Textures PNG override(s) into {target_root}.")
     return copied
 
 
@@ -546,7 +546,7 @@ def rebuild_dds_files(
         emit_log(f"Create .no_encrypt file: {'yes' if normalized.mod_ready_create_no_encrypt_file else 'no'}")
     if normalized.texture_editor_png_root is not None:
         emit_log(
-            f"Texture Editor PNG override root: {normalized.texture_editor_png_root} "
+            f"Textures PNG override root: {normalized.texture_editor_png_root} "
             "(matching relative PNGs here take precedence over PNG root)."
         )
     if normalized.enable_dds_staging:

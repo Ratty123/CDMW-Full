@@ -1,7 +1,7 @@
 //! Edit all rows together so choosing an occupied slot can swap both ends.
 
 use crate::localization::tr;
-use egui::{ComboBox, Id, Ui};
+use egui::{Id, Ui};
 use serde_json::Value;
 
 fn target_label(target: &Value, name: &str) -> String {
@@ -141,6 +141,18 @@ fn short_names(sources: &[String], targets: &[String]) -> (Vec<String>, Vec<Stri
     (imported, cut(targets, count))
 }
 
+/// What the imported parts do with the game parts they are mapped to.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum ImportMode {
+    /// Take their place.
+    #[default]
+    Replace,
+    /// Join them, with their material.
+    Add,
+    /// Become parts of their own, each starting as a copy of its game part.
+    NewPart,
+}
+
 /// Which game part each imported part replaces, kept between frames and retries.
 pub(super) struct Mapping {
     id: Id,
@@ -151,6 +163,8 @@ pub(super) struct Mapping {
     swap: bool,
     cloth: bool,
     cloth_required: bool,
+    /// Unless they replace their game parts, any number may share one.
+    pub(super) mode: ImportMode,
 }
 
 impl Mapping {
@@ -190,6 +204,7 @@ impl Mapping {
                 .unwrap_or(sources.len() <= targets.len()),
             cloth: data.get_temp::<bool>(id.with("cloth")).unwrap_or(false),
             cloth_required,
+            mode: ImportMode::Replace,
         })
     }
 
@@ -201,7 +216,7 @@ impl Mapping {
 
     /// A game part with cloth is replaced, and its bindings can be kept or not.
     pub(super) fn asks_about_cloth(&self, targets: &[Value]) -> bool {
-        !self.cloth_required && self.covers_cloth(targets)
+        self.mode == ImportMode::Replace && !self.cloth_required && self.covers_cloth(targets)
     }
 
     pub(super) fn transfers_cloth(&self, targets: &[Value]) -> bool {
@@ -209,6 +224,7 @@ impl Mapping {
     }
 
     pub(super) fn draw(&mut self, ui: &mut Ui, sources: &[Value], targets: &[Value]) {
+        let replaces = self.mode == ImportMode::Replace;
         for (index, source) in sources.iter().enumerate() {
             let mut choice = self.choices[index].clone();
             let full = source["name"].as_str().unwrap_or(&self.names[index]);
@@ -234,7 +250,7 @@ impl Mapping {
                             - ui.spacing().item_spacing.x
                             - ui.spacing().button_padding.x * 2.0,
                     );
-                    let response = ComboBox::from_id_salt(self.id.with(index))
+                    let response = crate::look::DropDown::new(self.id.with(index))
                         .selected_text(short)
                         .width(ui.available_width())
                         .truncate()
@@ -249,7 +265,11 @@ impl Mapping {
                             }
                         })
                         .response;
-                    let about = tr("Replaces game part");
+                    let about = tr(match self.mode {
+                        ImportMode::Replace => "Replaces game part",
+                        ImportMode::Add => "Joins game part",
+                        ImportMode::NewPart => "Starts as a copy of",
+                    });
                     response.on_hover_text(
                         match chosen.and_then(|at| targets[at]["name"].as_str()) {
                             Some(full) => format!("{about}\n{full}"),
@@ -259,20 +279,20 @@ impl Mapping {
                 },
             );
             if choice != self.choices[index] {
-                assign(&mut self.choices, index, choice, self.swap);
+                assign(&mut self.choices, index, choice, self.swap && replaces);
             }
         }
-        if sources.len() > 1 && targets.len() > 1 {
-            ui.checkbox(&mut self.swap, tr("Swap assigned targets"))
+        if replaces && sources.len() > 1 && targets.len() > 1 {
+            crate::look::checkbox(ui, &mut self.swap, tr("Swap assigned targets"))
                 .on_hover_text(tr(
                     "Turn off to map multiple imported parts to the same game part.",
                 ));
         }
-        if self.covers_cloth(targets) {
+        if self.mode != ImportMode::Add && self.covers_cloth(targets) {
             let mut transfer = self.cloth || self.cloth_required;
             ui.add_enabled(
                 !self.cloth_required,
-                egui::Checkbox::new(&mut transfer, tr("Transfer original cloth bindings")),
+                crate::look::tick(&mut transfer, tr("Transfer original cloth bindings")),
             )
             .on_hover_text(tr(
                 "Uses the original cloth surface at each LOD. Incompatible geometry will stop Apply.",

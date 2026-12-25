@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSplitter,
-    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -31,6 +30,7 @@ from cdmw.ui.new_item.effect_placement_dialog_support import (
     BACKDROP_GREY,
     remembered_backdrop,
 )
+from cdmw.ui.advanced_tabs import AdvancedTabs
 from cdmw.ui.mesh_editor.icons import mesh_editor_action_icon
 from cdmw.ui.wrapping_layout import WrappingLayout
 
@@ -51,7 +51,9 @@ class EffectPlacementGuidedMixin:
         splitter.setChildrenCollapsible(False)
         self.preview_splitter = splitter
         splitter.addWidget(self._guided_viewport_panel(splitter))
-        splitter.addWidget(self._guided_inspector_panel(splitter))
+        inspector = self._guided_inspector_panel(splitter)
+        inspector.setProperty("paneWidth", 380)
+        splitter.addWidget(inspector)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
         splitter.setSizes([650, 380])
@@ -63,7 +65,7 @@ class EffectPlacementGuidedMixin:
         viewport.setObjectName("effect_viewport_panel")
         viewport.setMinimumWidth(480)
         layout = QVBoxLayout(viewport)
-        layout.setContentsMargins(12, 8, 0, 8)
+        layout.setContentsMargins(8, 8, 0, 8)
         layout.setSpacing(4)
 
         toolbar_panel = QWidget(viewport)
@@ -85,7 +87,6 @@ class EffectPlacementGuidedMixin:
             self.scale_button,
             *self.view_buttons[:3],
             self.frame_button,
-            self.pause_button,
         )
         toolbar_keys = (
             "transform_move",
@@ -97,12 +98,14 @@ class EffectPlacementGuidedMixin:
             "frame",
             "pause",
         )
-        for button, key in zip(self._guided_toolbar_buttons, toolbar_keys):
+        for button, key in zip((*self._guided_toolbar_buttons, self.pause_button), toolbar_keys):
             button.setIcon(mesh_editor_action_icon(key, self.palette()))
             button.setProperty("effectToolbarButton", True)
             button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
             button.setIconSize(QSize(14, 14))
-            toolbar.addWidget(button)
+            if button is not self.pause_button:
+                toolbar.addWidget(button)
+        toolbar.addWidget(self.gizmo_visible)
         self.guided_toolbar_panel = toolbar_panel
         self.guided_toolbar_layout = toolbar
         self._guided_toolbar_columns = len(self._guided_toolbar_buttons)
@@ -110,11 +113,20 @@ class EffectPlacementGuidedMixin:
         layout.addWidget(toolbar_panel)
         from cdmw.ui.new_item.effect_playback import EffectPlaybackControls
         self.playback_controls = EffectPlaybackControls(self)
+        # Playing the effect is one row of its own under the view, as on a video player.
+        self.playback_panel = QWidget(viewport)
+        self.playback_panel.setObjectName("effect_playback_bar")
+        playback_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        playback_policy.setHeightForWidth(True)
+        self.playback_panel.setSizePolicy(playback_policy)
+        playback = WrappingLayout(self.playback_panel)
+        playback.setContentsMargins(0, 0, 4, 0)
+        playback.setSpacing(4)
+        playback.addWidget(self.pause_button)
         for control in self.playback_controls._controls:
             control.setEnabled(self.playback_controls.isEnabled())
-            toolbar.addWidget(control)
+            playback.addWidget(control)
         self.playback_controls.hide()
-        toolbar.addWidget(self.gizmo_visible)
         self.surface_spawn_banner = QFrame(viewport)
         self.surface_spawn_banner.setObjectName("effect_surface_spawn_banner")
         banner_layout = QHBoxLayout(self.surface_spawn_banner)
@@ -150,10 +162,11 @@ class EffectPlacementGuidedMixin:
             layout.addWidget(self.host, 1)
         elif self.viewport_missing is not None:
             layout.addWidget(self.viewport_missing, 1)
+        layout.addWidget(self.playback_panel)
         self.status.setObjectName("effect_workspace_status")
         # The viewport's camera hint insets its text by these; the status line
         # under it keeps the same edge rather than starting on the pane's border.
-        self.status.setContentsMargins(6, 3, 6, 3)
+        self.status.setContentsMargins(6, 4, 6, 4)
         layout.addWidget(self.status)
         return viewport
 
@@ -198,13 +211,14 @@ class EffectPlacementGuidedMixin:
         panel_layout = QVBoxLayout(panel)
         panel_layout.setContentsMargins(0, 0, 0, 0)
         panel_layout.setSpacing(0)
-        self.inspector_tabs = QTabWidget(panel)
+        # Layers, emitters and the stage are for tuning an effect: they open on request.
+        self.inspector_tabs = AdvancedTabs(panel, tooltip="Layers, emitters and the preview stage.")
         self.inspector_tabs.setObjectName("effect_recipe_tabs")
         panel_layout.addWidget(self.inspector_tabs, 1)
         inspector = QWidget()
         inspector.setObjectName("effect_inspector")
         layout = QVBoxLayout(inspector)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         self.inspector_widget = inspector
         self._add_inspector_tab(inspector, self.tr("Placement"), "effect_inspector_scroll")
@@ -246,7 +260,7 @@ class EffectPlacementGuidedMixin:
         layout.addStretch(1)
         look = QWidget()
         look_layout = QVBoxLayout(look)
-        look_layout.setContentsMargins(10, 8, 10, 8)
+        look_layout.setContentsMargins(8, 8, 8, 8)
         look_layout.setSpacing(6)
         self._add_guided_look_controls(look_layout)
         look_layout.addStretch(1)
@@ -254,7 +268,7 @@ class EffectPlacementGuidedMixin:
         action_bar = QWidget(panel)
         action_bar.setObjectName("effect_action_bar")
         actions = QVBoxLayout(action_bar)
-        actions.setContentsMargins(12, 8, 12, 8)
+        actions.setContentsMargins(8, 8, 8, 8)
         self.staging_state = QLabel("No unapplied changes")
         self.staging_state.setObjectName("effect_staging_state")
         actions.addWidget(self.staging_state)
@@ -270,6 +284,8 @@ class EffectPlacementGuidedMixin:
         panel_layout.addWidget(action_bar)
         return panel
 
+    ADVANCED_TABS = frozenset({"Layers", "Emitters", "Stage"})
+
     def _add_inspector_tab(self, widget: QWidget, title: str, name: str = "") -> None:
         scroll = QScrollArea()
         scroll.setObjectName(name)
@@ -277,7 +293,10 @@ class EffectPlacementGuidedMixin:
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(widget)
-        self.inspector_tabs.addTab(scroll, title)
+        if title in self.ADVANCED_TABS:
+            self.inspector_tabs.add_advanced_tab(scroll, title)
+        else:
+            self.inspector_tabs.addTab(scroll, title)
 
     @staticmethod
     def _add_guided_section_heading(layout: QVBoxLayout, title: str) -> None:
@@ -286,64 +305,58 @@ class EffectPlacementGuidedMixin:
         layout.addWidget(label)
 
     def _add_guided_transform_controls(self, layout: QVBoxLayout) -> None:
-        scale_row = QHBoxLayout()
-        scale_row.addWidget(QLabel("Scale"))
-        scale_row.addStretch(1)
-        self.scale_spin.setMinimumWidth(182)
-        self.scale_spin.setMaximumWidth(182)
-        scale_row.addWidget(self.scale_spin)
-        layout.addLayout(scale_row)
-
-        self._add_guided_axis_row(layout, "Position", self.offset_spins)
-        self._add_guided_axis_row(layout, "Rotation", self.rotation_spins)
-
-        anchor_row = QHBoxLayout()
-        anchor_row.addWidget(QLabel("Anchor"))
+        # Names in one column, values in three: every line of the panel stands on the same edges.
+        grid = self._guided_grid(layout)
+        grid.addWidget(QLabel("Scale"), 0, 0)
+        self.scale_spin.setMinimumWidth(56)
+        grid.addWidget(self.scale_spin, 0, 1)
+        self._add_guided_axis_row(grid, 1, "Position", self.offset_spins)
+        self._add_guided_axis_row(grid, 2, "Rotation", self.rotation_spins)
+        grid.addWidget(QLabel("Anchor"), 3, 0)
         self.anchor_choice = QComboBox()
         self.anchor_choice.addItem("Origin", "origin")
         self.anchor_choice.addItem("Center", "center")
         self.anchor_choice.addItem("End", "end")
         self.anchor_choice.currentIndexChanged.connect(self._guided_anchor_changed)
         self.anchor_choice.activated.connect(self._guided_anchor_changed)
-        anchor_row.addWidget(self.anchor_choice, 1)
-        layout.addLayout(anchor_row)
+        grid.addWidget(self.anchor_choice, 3, 1, 1, 3)
         self.anchor_choice.setToolTip("Sets the effect's reference point.")
 
     @staticmethod
-    def _add_guided_axis_row(layout: QVBoxLayout, title: str, spins) -> None:
-        row = QGridLayout()
-        row.setHorizontalSpacing(4)
+    def _guided_grid(layout: QVBoxLayout) -> QGridLayout:
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(4)
+        for column in (1, 2, 3):
+            grid.setColumnStretch(column, 1)
+        layout.addLayout(grid)
+        return grid
+
+    @staticmethod
+    def _add_guided_axis_row(grid: QGridLayout, row: int, title: str, spins) -> None:
         caption = QLabel(title)
-        caption.setFixedWidth(56)
         caption.setToolTip(title)
         caption.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-        row.addWidget(caption, 0, 0)
-        for index, (axis, spin) in enumerate(zip(("X", "Y", "Z"), spins)):
-            axis_column = index * 2 + 1
-            value_column = axis_column + 1
-            row.addWidget(QLabel(axis), 0, axis_column)
+        grid.addWidget(caption, row, 0)
+        for column, (prefix, spin) in enumerate(zip(("X: ", "Y: ", "Z: "), spins), start=1):
+            spin.setPrefix(prefix)
+            spin.setAccessibleName(f"{title} {prefix[0]}")
             spin.setMinimumWidth(56)
-            spin.setMaximumWidth(100)
             spin.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            row.addWidget(spin, 0, value_column)
-            row.setColumnStretch(value_column, 1)
-        layout.addLayout(row)
+            grid.addWidget(spin, row, column)
 
     def _add_guided_scene_controls(self, layout: QVBoxLayout) -> None:
         self.show_particles.setText("Show effect")
         layout.addWidget(self.show_particles)
         self.show_reach.setText("Show bounds")
         layout.addWidget(self.show_reach)
-        fit_row = QHBoxLayout()
-        fit_row.addWidget(QLabel("Fit to item"))
-        fit_row.addStretch(1)
+        grid = self._guided_grid(layout)
+        grid.addWidget(QLabel("Fit to item"), 0, 0)
         self.fit_button.setText("Fit")
-        self.fit_button.setMinimumWidth(94)
-        fit_row.addWidget(self.fit_button)
-        layout.addLayout(fit_row)
+        self.fit_button.setMinimumWidth(56)
+        grid.addWidget(self.fit_button, 0, 1)
 
-        backdrop_row = QHBoxLayout()
-        backdrop_row.addWidget(QLabel("Backdrop"))
+        grid.addWidget(QLabel("Backdrop"), 1, 0)
         remembered = remembered_backdrop()
         self.backdrop_choice.blockSignals(True)
         self.backdrop_choice.clear()
@@ -355,15 +368,11 @@ class EffectPlacementGuidedMixin:
                 self.backdrop_choice.setCurrentIndex(index)
                 break
         self.backdrop_choice.blockSignals(False)
-        backdrop_row.addWidget(self.backdrop_choice, 1)
-        layout.addLayout(backdrop_row)
+        grid.addWidget(self.backdrop_choice, 1, 1, 1, 3)
         self.show_character.setText("Character")
-        character_row = QHBoxLayout()
-        character_row.addWidget(self.show_character)
-        character_row.addStretch(1)
+        grid.addWidget(self.show_character, 2, 0)
         if self._character_fit_control is not None:
-            character_row.addWidget(self._character_fit_control)
-        layout.addLayout(character_row)
+            grid.addWidget(self._character_fit_control, 2, 1, 1, 3)
 
     def _add_guided_look_controls(self, layout: QVBoxLayout) -> None:
         self.colour_as_shipped = QCheckBox("Colour as shipped")
@@ -378,13 +387,18 @@ class EffectPlacementGuidedMixin:
 
         self.look_sliders: dict[str, QSlider] = {}
         self.look_spins: dict[str, QDoubleSpinBox] = {}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(4)
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
         for key, label in (
             ("intensity", "Brightness"),
             ("particle_size", "Particle size"),
             ("spawn_rate", "Spawn rate"),
             ("lifetime", "Lifetime"),
         ):
-            self._add_guided_look_row(layout, key, label)
+            self._add_guided_look_row(grid, key, label)
 
         self.decoder_reason = QLabel("")
         self.decoder_reason.setObjectName("new_item_warning")
@@ -395,9 +409,9 @@ class EffectPlacementGuidedMixin:
         self.guided_restore_button.clicked.connect(self.restore_defaults)
         layout.addWidget(self.guided_restore_button)
 
-    def _add_guided_look_row(self, layout: QVBoxLayout, key: str, label: str) -> None:
-        row = QHBoxLayout()
-        row.addWidget(QLabel(label))
+    def _add_guided_look_row(self, grid: QGridLayout, key: str, label: str) -> None:
+        row = grid.rowCount()
+        grid.addWidget(QLabel(label), row, 0)
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setRange(-1000, 1000)
         slider.setSingleStep(25)
@@ -412,9 +426,8 @@ class EffectPlacementGuidedMixin:
         spin.setMaximumWidth(100)
         slider.valueChanged.connect(lambda value, name=key: self._guided_look_slider_changed(name, value))
         spin.valueChanged.connect(lambda value, name=key: self._guided_look_spin_changed(name, value))
-        row.addWidget(slider, 1)
-        row.addWidget(spin)
-        layout.addLayout(row)
+        grid.addWidget(slider, row, 1)
+        grid.addWidget(spin, row, 2)
         self.look_sliders[key] = slider
         self.look_spins[key] = spin
 

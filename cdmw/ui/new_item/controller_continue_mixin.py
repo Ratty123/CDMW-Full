@@ -113,6 +113,7 @@ class NewItemContinueControllerMixin:
         self.continued_package_path = Path(launch.package_path) if launch.package_path else None
         self.continued_package_revision = (launch.identity, launch.digest) if launch.package_path else None
         self.continued_icon_data = launch.icon_data
+        self._mark_work_start()
         self.invalidate_plan()
         self.template_changed.emit(self.draft.template_key)
         if self._active_variant is not None:

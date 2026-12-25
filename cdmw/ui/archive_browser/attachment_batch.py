@@ -35,7 +35,7 @@ class ArchiveAttachmentBatchMixin:
             QMessageBox.information(
                 self,
                 "Weapon Placement Batch",
-                "Select two or more weapon/model/prefab/HKX/socket rows in Archive Browser first.",
+                "Select two or more weapon/model/prefab/HKX/socket rows in Browse Archives first.",
             )
             return
         self._open_archive_bulk_attachment_placement_dialog(targets)
@@ -63,8 +63,8 @@ class ArchiveAttachmentBatchMixin:
         dialog.setWindowTitle(f"Weapon Placement Batch - {len(targets):,} target(s)")
         dialog.resize(1240, 760)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Weapon Placement Batch runs the same per-target placement-copy package plan that the single workflow uses. "
             "Each row is a target to change; choose one placement source for that row, then build one combined mod folder."

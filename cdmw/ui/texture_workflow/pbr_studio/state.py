@@ -372,6 +372,24 @@ class PbrStudioState:
         self._wireframe_cache = None
         self._new_uv_layout()
 
+    def open_texture_set(self, loaded_maps: Mapping[str, Tuple[Path, np.ndarray]]) -> None:
+        """Start over on one texture's maps: no demo layers, and no demo UVs without a mesh."""
+        if not loaded_maps:
+            raise ValueError("Select at least one albedo, material, or normal texture map.")
+        self.end_stroke()
+        self.document = TextureSetDocument(width=1, height=1)
+        self.is_demo = False
+        if self.mesh_path is None:
+            self.uvs, self.faces = [], []
+        # Roughness and metalness are painted into the material map; opening one turns them on.
+        self.brush.paint_roughness = self.brush.paint_metalness = False
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.apply_loaded_maps(loaded_maps)
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.mark_saved()
+
     def _new_paint_layer(self, number: int, name: Optional[str] = None) -> TextureSetLayer:
         return TextureSetLayer(
             layer_id=f"paint-{uuid4().hex[:8]}",

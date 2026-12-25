@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Brush preset state helpers for the standalone Texture Editor UI."""
+"""Brush preset state helpers for the standalone Textures UI."""
 
 import json
 from dataclasses import dataclass

@@ -7,18 +7,18 @@ new models back to CDMW. No Mesh Editor session needs to be open upfront.
 
 from __future__ import annotations
 
-import re
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Mapping, Sequence
 
+from . import launcher
 from .link import CdmwLink, pid_alive, prune_stale_bridge_links
 from .package import write_package
 from .returns import ReturnRefused, StagedReturn, stage_return
 
 #: The rig and body presets the panel offers, plus the open Mesh Editor asset.
-BODY_TARGETS = ("Kliff 1_phm", "Damiane 2_phw", "Oongka 14_ptm")
+BODY_TARGETS = ("Kliff 1_phm", "Damiane 2_phw", "Oongka 5_pom")
 OPEN_ASSET = "open_asset"
 HUB_STEM = "CDMW"
 _KEPT_SCENE_REPORTS = 32
@@ -84,6 +84,7 @@ class BlenderBridgeHub:
         self._scene_reports: dict[int, dict[str, Any]] = {}
         self._scene_requests = 0
         self.message = ""
+        self.version_note = ""
         self.package: dict[str, Any] = {"generation": 0, "assets": [], "parts": []}
         # The fixed targets now; installed DMM bodies on the first poll, off the UI thread.
         self._extra_targets: list[str] | None = None
@@ -250,10 +251,10 @@ class BlenderBridgeHub:
         with self._lock:
             self._refresh_targets()
             if self._archives_dirty:
-                self._archives_dirty = False
                 self._advertise()
                 if self.link.status.state == "connected":
                     self._send_hub_status()
+                self._archives_dirty = False
             events = self.link.poll()
         last_search_idx = -1
         last_preview_idx = -1
@@ -270,54 +271,11 @@ class BlenderBridgeHub:
                 continue
             if kind == "preview_request" and idx != last_preview_idx:
                 continue
-            if kind == "hello":
-                with self._lock:
-                    self._send_hub_status()
-                    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-
-                    remote_ver = str(event.get("addon_version", "") or getattr(self.link.status, "remote_addon_version", "") or "").strip()
-                    bundled_ver = str(protocol.ADDON_VERSION)
-                    r_parts = tuple(int(p) for p in re.findall(r"\d+", remote_ver)) if remote_ver else ()
-                    b_parts = tuple(int(p) for p in re.findall(r"\d+", bundled_ver))
-                    if not r_parts or r_parts < b_parts:
-                        ver_warning = (
-                            f"Connected Blender Hub add-on is outdated (v{remote_ver or '3.0.0'} vs v{bundled_ver}). "
-                            "Click Install / Update Bridge in Blender and restart Blender."
-                        )
-                        self.version_note = ver_warning
-                        out.append({"kind": "addon_version_mismatch", "remote_version": remote_ver, "bundled_version": bundled_ver, "text": ver_warning})
-                    else:
-                        self.version_note = ""
-                out.append(event)
-            elif kind in {"rig_pull_request", "asset_pull_request", "local_import_request"}:
-                out.append(self._answer_pull(kind, event["seq"], event["body"]))
-            elif kind == "search_request":
-                out.append(self._answer_search(event["seq"], event["body"]))
-            elif kind == "preview_request":
-                with self._lock:
-                    out.append(self._answer_preview_request(event["seq"], event["body"]))
-            elif kind == "export_request":
-                out.append(self._answer_export_request(event["seq"], event["body"]))
-            elif kind == "config_update":
-                handler = self.on_config_update
-                if callable(handler):
-                    try:
-                        handler(dict(event["body"]))
-                    except Exception as exc:
-                        out.append({"kind": "config_failed", "text": str(exc) or type(exc).__name__})
-                        continue
-                out.append({"kind": "config_updated"})
-            elif kind == "scene_report":
-                with self._lock:
-                    self._scene_reports[int(event["body"]["request_id"])] = dict(event["body"])
-                    for stale in sorted(self._scene_reports)[:-_KEPT_SCENE_REPORTS]:
-                        del self._scene_reports[stale]
-                out.append({"kind": "scene_report", "action": event["body"]["action"]})
-            elif kind == "return_ready":
-                with self._lock:
-                    out.append(self._take_return(event["message"]))
-            else:
-                out.append(event)
+            sent_before = self.link.mailbox.last_sent
+            try:
+                out.extend(self._answer(event))
+            except Exception as exc:  # noqa: BLE001 - one request that fails must not end the bridge
+                out.append(self._answer_failed(event, exc, sent_before=sent_before))
         with self._lock:
             if self.link.status.state in {"blender_missing", "blender_closed"}:
                 # The hub outlives any one Blender: wait, without a deadline, for the next hello.
@@ -325,6 +283,84 @@ class BlenderBridgeHub:
 
                 self.link.status = replace(self.link.status, state="waiting_hello", since=self.link.clock(), reason="")
         return out
+
+    def _answer(self, event: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """Do what one message from Blender asks for; return what CDMW's window should know."""
+
+        kind = event.get("kind")
+        if kind == "hello":
+            with self._lock:
+                self._send_hub_status()
+                note = self._addon_note(str(event.get("addon_version", "") or ""))
+            return [*note, dict(event)]
+        if kind in {"rig_pull_request", "asset_pull_request", "local_import_request"}:
+            return [self._answer_pull(kind, event["seq"], event["body"])]
+        if kind == "search_request":
+            return [self._answer_search(event["seq"], event["body"])]
+        if kind == "preview_request":
+            with self._lock:
+                return [self._answer_preview_request(event["seq"], event["body"])]
+        if kind == "export_request":
+            return [self._answer_export_request(event["seq"], event["body"])]
+        if kind == "config_update":
+            if callable(self.on_config_update):
+                try:
+                    self.on_config_update(dict(event["body"]))
+                except Exception as exc:  # noqa: BLE001 - told to the user
+                    return [{"kind": "config_failed", "text": str(exc) or type(exc).__name__}]
+            return [{"kind": "config_updated"}]
+        if kind == "scene_report":
+            with self._lock:
+                self._scene_reports[int(event["body"]["request_id"])] = dict(event["body"])
+                for stale in sorted(self._scene_reports)[:-_KEPT_SCENE_REPORTS]:
+                    del self._scene_reports[stale]
+            return [{"kind": "scene_report", "action": event["body"]["action"]}]
+        if kind == "return_ready":
+            with self._lock:
+                return [self._take_return(event["message"])]
+        return [dict(event)]
+
+    def _addon_note(self, remote: str) -> list[dict[str, Any]]:
+        """An older add-on in Blender: remember it for the panel and tell the user."""
+
+        self.version_note = launcher.addon_version_note(remote)
+        if not self.version_note:
+            return []
+        return [{"kind": "addon_version_mismatch", "remote_version": remote.strip(),
+                 "bundled_version": launcher.addon_version(), "text": self.version_note}]
+
+    def _answer_failed(self, event: Mapping[str, Any], exc: Exception, *, sent_before: int) -> dict[str, Any]:
+        """Blender waits for an answer to every request, so a request that broke gets a refusal."""
+
+        kind = str(event.get("kind") or "")
+        body = event.get("body") or {}
+        reason = str(exc) or type(exc).__name__
+        failed = {"kind": "request_failed", "request": kind, "text": reason}
+        reply = {
+            "rig_pull_request": "package_ready", "asset_pull_request": "package_ready",
+            "local_import_request": "package_ready", "search_request": "search_results",
+            "preview_request": "preview_ready", "export_request": "export_result", "return_ready": "return_result",
+        }.get(kind, "")
+        try:
+            with self._lock:
+                mailbox = self.link.mailbox
+                if not reply or self._preview_closed or mailbox.was_sent(reply, after=sent_before):
+                    return failed
+                if reply == "package_ready":
+                    self._refuse_pull(self.generation, str(body.get("target") or body.get("path") or kind), reason)
+                elif reply == "return_result":
+                    self.link.send_result("refused", seq=int(event["seq"]), reasons=[reason])
+                elif reply == "search_results":
+                    mailbox.send(reply, {"request_id": body.get("request_id", int(event["seq"])), "total": 0,
+                                         "query": str(body.get("query", "") or ""), "results": [], "error": reason})
+                else:
+                    mailbox.send(reply, {"request_id": body.get("request_id", int(event["seq"])), "ok": False,
+                                         "mode": str(body.get("mode", "") or ""), "path": str(body.get("path", "") or ""),
+                                         "kind": str(body.get("kind", "") or ""), "output_path": "", "files": [],
+                                         "message": reason, "error": reason, "warnings": []})
+        except OSError as problem:
+            failed["text"] = f"{reason} ({problem})"
+        return failed
 
     # -- the scene in Blender, for AI connections ----------------------------------
     def request_scene(self, action: str, arguments: Mapping[str, Any] | None = None) -> int:
@@ -399,26 +435,11 @@ class BlenderBridgeHub:
         return {"kind": "search_answered", "query": query, "total": int(payload.get("total", 0) or 0)}
 
     def _answer_pull(self, kind: str, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Reply to a failed import so Blender can continue its queue."""
-        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-        from cdmw.models import RunCancelled
-
-        try:
-            if kind == "rig_pull_request":
-                return self._answer_rig_pull(seq, body)
-            if kind == "local_import_request":
-                return self._answer_local_import(seq, body)
-            return self._answer_asset_pull(seq, body)
-        except (protocol.ProtocolError, RunCancelled):
-            raise
-        except (OSError, ValueError, RuntimeError) as exc:
-            with self._lock:
-                # publish_package advances the generation before writing its reply.
-                # Never turn an error after publication into a second package_ready.
-                if self._preview_closed or self.link.generation == self.generation:
-                    raise
-                target = str(body.get("target") or body.get("path") or kind)
-                return self._refuse_pull(self.generation, target, str(exc) or type(exc).__name__)
+        if kind == "rig_pull_request":
+            return self._answer_rig_pull(seq, body)
+        if kind == "local_import_request":
+            return self._answer_local_import(seq, body)
+        return self._answer_asset_pull(seq, body)
 
     def _answer_asset_pull(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         kind = str(body.get("kind", "mesh") or "mesh")
@@ -443,8 +464,6 @@ class BlenderBridgeHub:
                 return self._refuse_pull(generation, path or kind, f"Unknown asset kind: {kind}.")
         try:
             resolved = catalog.resolve_mesh_for_bridge(path, work_dir=private_root, options=options)
-        except TypeError:
-            resolved = catalog.resolve_mesh_for_bridge(path, work_dir=private_root)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
                 return self._refuse_pull(generation, path or "mesh", str(exc))
@@ -501,6 +520,10 @@ class BlenderBridgeHub:
             extras["display_name"] = str(resolved["display_name"])
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
+        if resolved.get("rig_missing"):
+            extras["rig_missing"] = True
+        if int(resolved.get("models_in_file") or 1) > 1:
+            extras["models_in_file"] = int(resolved["models_in_file"])
         with self._lock:
             link_root = self.link.root
             private_root = self.link.private_root
@@ -557,8 +580,6 @@ class BlenderBridgeHub:
             link_root = self.link.root
         try:
             resolved = catalog.resolve_character_for_bridge(path, work_dir=private_root, options=opts)
-        except TypeError:
-            resolved = catalog.resolve_character_for_bridge(path, work_dir=private_root)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
                 return self._refuse_pull(generation, path or "character", str(exc))
@@ -594,6 +615,8 @@ class BlenderBridgeHub:
             extras["display_name"] = str(resolved["display_name"])
         if resolved.get("poses") is not None:
             extras["test_poses"] = resolved["poses"]
+        if resolved.get("rig_missing"):
+            extras["rig_missing"] = True
         reply = write_package(
             link_root,
             private_root,
@@ -835,10 +858,12 @@ class BlenderBridgeHub:
                     self._active_preview_stop = None
                 if self._preview_closed or req_id != self._latest_preview_request_id:
                     continue
-                try:
-                    self._publish_preview_result(request_id=req_id, kind=kind, path=path, result=result)
-                except OSError:
-                    pass
+                for answer in (result, {"ok": False, "error": "The preview picture could not be saved."}):
+                    try:
+                        self._publish_preview_result(request_id=req_id, kind=kind, path=path, result=answer)
+                        break
+                    except (OSError, ValueError):
+                        continue
 
     def _answer_preview_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         request_id = int(body.get("request_id", int(seq)) or int(seq))
@@ -896,7 +921,7 @@ class BlenderBridgeHub:
 
     def _answer_export_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-        from .exporter import BlenderDirectExporter
+        from .exporter import BlenderDirectExporter, mod_pieces
 
         mode = str(body.get("mode", "game_file") or "game_file")
         request_id = body.get("request_id", int(seq))
@@ -999,7 +1024,8 @@ class BlenderBridgeHub:
                 if s_entry is not None:
                     skeleton = catalog.bodies.parse_cached_skeleton(s_entry) if hasattr(catalog.bodies, "parse_cached_skeleton") else parse_pab(catalog.bodies.read(s_entry), str(s_entry.path))
             if skeleton is None and catalog is not None:
-                skeleton = catalog._find_skeleton_for_animation(source_path.replace("\\", "/").strip("/").lower())
+                skeleton = catalog._find_skeleton_for_animation(source_path.replace("\\", "/").strip("/").lower(),
+                                                                template_clip)
             try:
                 rebuilt_bytes, _used_route, warnings = exporter.export_animation_bytes(
                     glb_path=glb_path, skeleton=skeleton, template_clip=template_clip,
@@ -1118,8 +1144,13 @@ class BlenderBridgeHub:
                     output_root=Path(out_root),
                     mod_title=title,
                     game_root=Path(game_root) if game_root else None,
+                    entry_for=catalog.bodies.entry if catalog is not None else None,
                 )
-                return _send_result(True, str(mod_dir), f"Built DMM mod in {mod_dir.name}.", [*warnings, *dmm_warns])
+                count = len(mod_pieces(mod_dir))
+                message = f"Built DMM mod in {mod_dir.name}."
+                if count > 1:
+                    message = f"Built DMM mod in {mod_dir.name}. It holds {count} pieces."
+                return _send_result(True, str(mod_dir), message, [*warnings, *dmm_warns])
         except Exception as exc:  # noqa: BLE001
             return _send_result(False, "", str(exc))
         return _send_result(False, "", f"Unknown export mode: {mode!r}.")
@@ -1174,6 +1205,24 @@ class BlenderBridgeHub:
         self.message = f"Could not send {target}: {reason}"
         return {"kind": "rig_refused", "target": target, "text": reason}
 
+    def _pull_behind(self, asset_id: str, generation: int) -> dict[str, Any]:
+        """The pull a return was made from.
+
+        Adding a piece again sends it again, but Blender keeps the one it has when it was edited
+        or the import failed. Its edits then belong to the earlier package.
+        """
+
+        latest = self.pulled_assets[asset_id]
+        if generation <= 0 or generation == int(latest.get("generation", 0) or 0):
+            return latest
+        try:
+            package = self.link.load_package_json(generation)
+        except (OSError, ValueError):
+            return latest
+        if not any(str(asset.get("asset_id")) == asset_id for asset in package.get("assets", ())):
+            return latest
+        return {**latest, "generation": generation, "package": package, "sidecar": ""}
+
     def _take_return(self, message: Mapping[str, Any]) -> dict[str, Any]:
         import shutil
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
@@ -1197,7 +1246,8 @@ class BlenderBridgeHub:
             asset_ids = [str(ref.get("asset_id", "")) for ref in files if ref.get("role", "asset") != "texture"]
             if any(aid not in self.pulled_assets for aid in asset_ids):
                 self._load_pulled_index()
-            matched = [self.pulled_assets[aid] for aid in asset_ids if aid in self.pulled_assets]
+            made_from = int(body.get("generation", 0) or 0)
+            matched = [self._pull_behind(aid, made_from) for aid in asset_ids if aid in self.pulled_assets]
             if not matched:
                 src_hint = str(body.get("source_path") or "").strip()
                 norm_hint = src_hint.replace("\\", "/").strip("/").lower()
@@ -1241,9 +1291,10 @@ class BlenderBridgeHub:
                     self.message = f"Blender sent edits for {fallback_stem}."
                     return {"kind": "hub_mesh_return_ready", **record}
                 reason = (
-                    f"No pulled package record matched {src_hint}; re-import it via Browse Archives or open it in Mesh Editor first."
+                    f"CDMW no longer has the original of {PurePosixPath(src_hint.replace(chr(92), '/')).name}. "
+                    "Add it to Blender again, then send your edit."
                     if src_hint
-                    else "Open the mesh in CDMW or import it via Browse & Import first."
+                    else "CDMW did not send this mesh to Blender. Add the piece from the CDMW panel first."
                 )
                 self.link.send_result("refused", seq=seq, reasons=[reason])
                 return {"kind": "refused", "text": "No pulled mesh matched this return."}
@@ -1304,8 +1355,8 @@ class BlenderBridgeHub:
             files = body.get("files") or ()
             asset_ref = next((ref for ref in files if ref.get("role") == "asset"), None) or (files[0] if files else None)
             if asset_ref is None:
-                self.link.send_result("refused", seq=seq, reasons=["No animation GLB file was attached."])
-                return {"kind": "refused", "text": "No animation GLB file was attached."}
+                self.link.send_result("refused", seq=seq, reasons=["Blender sent no animation. Send it again."])
+                return {"kind": "refused", "text": "Blender sent no animation. Send it again."}
             try:
                 resolved_glb = protocol.resolve_payload(self.link.root, asset_ref)
             except protocol.ProtocolError as exc:

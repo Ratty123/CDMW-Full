@@ -12,8 +12,9 @@ from cdmw.models import ModPackageInfo
 
 # Every top-level folder the installed archives use (2026-11-02), plus older roots
 # kept for existing packages. A payload path is cut back to the first of these, so
-# a root missing here flattens its files to bare names.
-_KNOWN_MOD_CONTENT_ROOTS = {
+# a root missing here flattens its files to bare names. Every reader of mod folders
+# uses this one list, so a mod's files are found by all of them or by none.
+KNOWN_MOD_CONTENT_ROOTS = frozenset({
     "actionchart",
     "aiscript",
     "character",
@@ -35,7 +36,7 @@ _KNOWN_MOD_CONTENT_ROOTS = {
     "ui",
     "vehicle",
     "world",
-}
+})
 
 
 def sanitize_mod_package_folder_name(name: str) -> str:
@@ -76,10 +77,10 @@ def normalize_mod_package_payload_path(path_value: str | Path) -> PurePosixPath:
     if parts and re.fullmatch(r"\d{4}", parts[0]):
         parts = parts[1:]
         lowered_parts = lowered_parts[1:]
-    if len(parts) >= 2 and lowered_parts[0] == "gamedata" and lowered_parts[1] in _KNOWN_MOD_CONTENT_ROOTS:
+    if len(parts) >= 2 and lowered_parts[0] == "gamedata" and lowered_parts[1] in KNOWN_MOD_CONTENT_ROOTS:
         parts = parts[1:]
         lowered_parts = lowered_parts[1:]
-    while len(parts) > 1 and lowered_parts and lowered_parts[0] not in _KNOWN_MOD_CONTENT_ROOTS:
+    while len(parts) > 1 and lowered_parts and lowered_parts[0] not in KNOWN_MOD_CONTENT_ROOTS:
         parts = parts[1:]
         lowered_parts = lowered_parts[1:]
     return PurePosixPath(*parts)
@@ -128,6 +129,7 @@ def safe_mod_package_files_dir(value: str) -> str:
 
 
 __all__ = [
+    "KNOWN_MOD_CONTENT_ROOTS",
     "is_mod_package_payload_path",
     "normalize_mod_package_new_path_prefixes",
     "normalize_mod_package_payload_path",

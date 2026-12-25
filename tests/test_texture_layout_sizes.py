@@ -4,7 +4,7 @@ Each test builds the shell's own window once per window size and changes the tex
 size through the shell's own font path, as Settings does, then checks:
 - Upscale: the controls never scroll sideways; when they cannot fit beside the
   preview the sidebar moves above it, and back when there is room again.
-- Replace: the queue's "Selected file:" row stays on one line.
+- Replace: the queue's buttons for its selected file stay on one line.
 """
 from __future__ import annotations
 
@@ -21,12 +21,6 @@ from cdmw.constants import UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN
 
 WINDOW_SIZES = [(1280, 900), (1920, 1080)]
 TEXT_SIZES = range(UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX + 1)
-#: Known limit (REPORT-4 section 7): at 1280 px and 15 or 16 pt a few labels ("Workflow
-#: Profiles, Rules & Matches", "Allow unique basename fallback") are wider than the whole
-#: stacked page, and display_scaling.protect_control_text keeps every control at its full
-#: one-line text width. Letting them elide or wrap loops that layout today. These sizes must
-#: still be stacked (the most room there is); they may scroll sideways, by no more than this.
-KNOWN_TOO_NARROW = {(1280, 15), (1280, 16)}
 
 
 @pytest.fixture
@@ -83,7 +77,7 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
     textures = window.textures
     textures.set_texture_mode("upscale")
     _settle(app)
-    for name in ("settings", "asset_authoring", "dds_output", "filters", "chainner"):
+    for name in ("upscale_advanced", "settings", "asset_authoring", "dds_output", "filters", "chainner"):
         section = getattr(textures, f"{name}_section")
         if not section.toggle_button.isChecked():
             section.toggle_button.click()
@@ -93,10 +87,6 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
         _apply_text_size(app, window, size)
         scroll = textures.upscale_controls
         viewport = scroll.viewport()
-        if (width, size) in KNOWN_TOO_NARROW:
-            if not textures.upscale_sidebar_stacked():
-                failures.append(f"{size} pt: too narrow, yet not stacked above the preview")
-            continue
         if scroll.horizontalScrollBar().maximum() != 0:
             failures.append(f"{size} pt: scrolls sideways by {scroll.horizontalScrollBar().maximum()}")
         if textures.left_panel.width() > viewport.width():
@@ -116,7 +106,7 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
             failures.append(f"{size} pt: stacked though the controls fit beside the preview")
         if not textures.upscale_sidebar_stacked() and needed > splitter.width():
             failures.append(f"{size} pt: beside the preview though the controls do not fit")
-    assert failures == []
+    assert not failures, "\n".join(failures)
     # Leaving Upscale puts the sidebar back beside the preview.
     textures.set_texture_mode("edit")
     _settle(app)
@@ -154,8 +144,8 @@ def test_replace_queue_keeps_its_selected_file_row_on_one_line_at_any_text_size(
         sizes = matcher.main_splitter.sizes()
         room = matcher._queue_sizing_minimum(max(1, matcher.width() - 32), (160, matcher.settings_scroll.minimumWidth()))
         if matcher.queue_row_one_line_width() <= room and len(tops) != 1:
-            failures.append(f"{size} pt: the Selected file row wraps onto {len(tops)} lines though it fits "
+            failures.append(f"{size} pt: the selected file's row wraps onto {len(tops)} lines though it fits "
                             f"(queue {sizes[0]}, row needs {matcher.queue_row_one_line_width()}, room {room})")
         if sum(matcher.main_splitter.sizes()) > matcher.main_splitter.width():
             failures.append(f"{size} pt: Replace's panes are wider than the page")
-    assert failures == []
+    assert not failures, "\n".join(failures)

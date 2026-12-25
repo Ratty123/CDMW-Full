@@ -69,7 +69,7 @@ def table_kind(path: str) -> str:
 class GameTableEditPanel(QWidget):
     """`GameTablesEditor` with a mod name and a Write button; the owner does the work.
 
-    Speed & Prefabs shows one in its Game tables page; `GameTableEditDialog` wraps one for
+    Prefab Speeds shows one in its Game tables page; `GameTableEditDialog` wraps one for
     tables opened from Browse Archives. With ``bulk`` (the speed tables only) a row under the
     rows list multiplies one speed value on every row the filter matches. With ``general_bulk``,
     any loaded table gets an inline Set / Multiply / Add bar with Min/Max bounds and preview.
@@ -690,7 +690,7 @@ class ArchiveGameTableActionsMixin:
 
     def _load_game_table(self, dialog: GameTableEditDialog, table: str, *,
                          experimental: bool | None = None) -> None:
-        # Reading a table waits its turn behind another task (such as Speed & Prefabs reading
+        # Reading a table waits its turn behind another task (such as Prefab Speeds reading
         # the action charts or searching prefabs) instead of refusing; writing still refuses, below.
         from cdmw.domain.cancellation import RunCancelled
         from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
@@ -709,12 +709,23 @@ class ArchiveGameTableActionsMixin:
 
         def _load(_log, stop_event):
             files = open_files(stop_event)
-            scan = None if files is None else (lambda _root: files)
-            layers = archive_table_layers(root, table, scan=scan, stop_event=stop_event)
+            scanned: list[tuple] = [files] if files else []
+
+            def scan_once(folder):
+                # One scan serves the table and its names.
+                if not scanned:
+                    from cdmw.core.archive_scan_cache import scan_archive_entries
+
+                    scanned.append(tuple(scan_archive_entries(folder)))
+                return scanned[0]
+
+            layers = archive_table_layers(root, table, scan=scan_once, stop_event=stop_event)
             if full_editor:
+                decoded: dict[str, object] = {}
                 try:
                     names = load_table_display_names(
-                        root, table, layers, entries=files, stop_event=stop_event
+                        root, table, layers, entries=scanned[0] if scanned else None, stop_event=stop_event,
+                        decoded_layers=decoded, experimental=want_exp,
                     )
                 except RunCancelled:
                     raise
@@ -727,6 +738,7 @@ class ArchiveGameTableActionsMixin:
                     experimental=want_exp,
                     display_names=names,
                     include_readonly=True,
+                    decoded_layers=decoded,
                 )
             else:
                 index = load_table_index(table, layers, stop_event=stop_event, experimental=want_exp)

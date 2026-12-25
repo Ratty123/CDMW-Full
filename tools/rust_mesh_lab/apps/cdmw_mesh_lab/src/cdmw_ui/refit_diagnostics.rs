@@ -399,6 +399,15 @@ impl LabApplication {
         }
     }
 
+    /// The colour of a part in the view, while the view shows those.
+    pub(crate) fn cdmw_part_swatch(&self, part: u32) -> Option<Color32> {
+        self.cdmw_part_colours_active()
+            .then(|| {
+                let [red, green, blue, _] = viewport::part_colour(part);
+                Color32::from(egui::Rgba::from_rgb(red, green, blue))
+            })
+    }
+
     pub(crate) fn cdmw_part_name_atoms<'a>(
         &self,
         part: u32,
@@ -724,7 +733,7 @@ impl LabApplication {
                         }
                     }
                 });
-                ui.checkbox(&mut highlight, crate::localization::tr("Highlight in viewport"))
+                crate::look::checkbox(ui, &mut highlight, crate::localization::tr("Highlight in viewport"))
                     .on_hover_text(crate::localization::tr("Highlights the affected garments on the retained preview, including obscured areas."));
                 if ui.add_enabled(can_select, Button::new(crate::localization::tr("Select affected parts")))
                     .on_hover_text(crate::localization::tr("Select these Parts to adjust their fitting. Hidden Parts are shown."))

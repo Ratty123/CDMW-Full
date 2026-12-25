@@ -216,7 +216,7 @@ def validate_mesh_export(
                 issues,
                 "blocker",
                 "empty_part",
-                "Mesh part has no vertices.",
+                "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.",
                 "topology",
                 submesh_index=submesh_index,
                 expected=">=1",
@@ -747,7 +747,7 @@ def _validate_skinning(
                     else "skinning_data_changed"
                 ),
                 (
-                    "Safe skin-weight replacement is available only for exact PAC LOD 0 output."
+                    "Weights can only be changed on the full model (LOD 0) of a .pac file."
                     if safe_replacement_authorized
                     else "Bone indices and weights must match the original asset unless an explicit safe skinning operation exists."
                 ),
@@ -970,7 +970,7 @@ def _validate_safe_skin_weight_replacement(
             issues,
             "blocker",
             "skin_weight_layout_unproven",
-            "Safe skin-weight replacement requires the proven 40-byte pac_slot_u10x6 layout.",
+            "This part stores its weights in a form CDMW cannot change.",
             "skeleton",
             submesh_index=submesh_index,
             expected={"layout": "pac_slot_u10x6", "stride": 40},
@@ -1263,7 +1263,7 @@ def _validate_original_compatibility(issues: list[MeshExportValidationIssue], me
             issues,
             "blocker",
             f"unsupported_{mesh_format}_topology_change",
-            f"{mesh_format.upper()} export cannot use this topology change safely yet.",
+            f"CDMW cannot write these added or removed vertices and faces into a .{mesh_format} file.",
             "format",
             expected=_topology_signature(original_mesh),
             actual=_topology_signature(mesh),
@@ -1800,7 +1800,7 @@ def _validate_edit_operations(
             issues,
             "blocker",
             "missing_edit_operations",
-            "Imported OBJ sidecar rebuild requires explicit Mesh Editor v2 edit operations.",
+            "The imported file does not say what was changed in it. Export the mesh again and edit that file.",
             "operations",
             expected=">=1",
             actual=0,

@@ -60,6 +60,7 @@ def png_of(pixmap, max_side: int = MAX_PICTURE_SIDE) -> tuple[bytes, int, int]:
 # ----- app.state ----------------------------------------------------------------------------
 def _tools_on_rail(shell) -> list[dict[str, object]]:
     from cdmw.ui.shell.compact.registry import COMPACT_TOOL_SPECS
+    from cdmw.ui.shell.optional_tools import tool_is_listed
 
     widgets = getattr(shell, "_tool_widgets_by_key", {}) or {}
     rows = []
@@ -70,6 +71,8 @@ def _tools_on_rail(shell) -> list[dict[str, object]]:
                                   "available": available}
         if not available:
             row["reason"] = str(widget.toolTip() or "")
+        if not tool_is_listed(shell, spec.key):
+            row["hidden"] = True  # opening it shows its entry again until CDMW closes
         rows.append(row)
     return rows
 
@@ -128,6 +131,8 @@ def _state(call) -> dict[str, object]:
         from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 
         view = created_tool_widget(getattr(shell, "mesh_editor_tab", None))
+        # While True, one task (its text is in status) holds the pages that need the whole app.
+        state["busy"] = bool(getattr(shell, "_shell_busy", False))
         state["mesh_documents"] = len(tuple(getattr(view, "documents", ()) or ())) if view is not None else 0
     status = getattr(window, "statusBar", None)
     try:
@@ -232,12 +237,13 @@ def _root(call, name: str = "widget"):
     if modal is not None:
         return modal
     window = _window(call.context)
-    # Create New Item is drawn by a helper from Qt controls that are not shown themselves.
-    shell = getattr(window, "shell", None)
-    if str(getattr(getattr(shell, "compact_workspace", None), "_active_tool_key", "") or "") == "new_item_studio":
-        from cdmw.mcp.ui_tree import mirrored_page
+    # Create New Item and Mod Management are drawn by a helper from Qt controls not shown themselves.
+    from cdmw.mcp.ui_tree import MIRRORED_TOOLS, mirrored_page
 
-        workflow, dialogs = mirrored_page(window)
+    shell = getattr(window, "shell", None)
+    tool = str(getattr(getattr(shell, "compact_workspace", None), "_active_tool_key", "") or "")
+    if tool in MIRRORED_TOOLS:
+        workflow, dialogs = mirrored_page(window, tool)
         if workflow is not None:
             return dialogs[-1] if dialogs else workflow
     return window
@@ -362,7 +368,8 @@ def control_tools() -> list[Tool]:
     return [
         Tool(name="app.state", family="app", title="App state",
              description="What CDMW shows now: the tool that is open, the tools on the rail and whether each can "
-                         "open, whether the archives are loaded, the dialog that waits for an answer (if any), "
+                         "open (hidden: its entry is off in Settings > General, app_open_tool still opens it), "
+                         "whether the archives are loaded, the dialog that waits for an answer (if any), "
                          "other open windows, and what AI tools may do without asking. Start here.",
              input_schema=object_schema(), effect=READ, route="ui:MainWindow", handler=_state, runs_on=ON_UI),
         Tool(name="app.open_tool", family="app", title="Open a tool",
@@ -404,7 +411,8 @@ def control_tools() -> list[Tool]:
                          "with every rule it has. A button that builds, exports, saves or deletes has that "
                          "class and may ask the user. Choosers and questions are answered from 'answers'. "
                          "'menu' reads the menu a right-click on the control (on 'row' of a list, table or "
-                         "tree) or its drop-down button would show, without showing it: without 'menu' it "
+                         "tree; row 'headings' is its column headings, whose menu shows and hides columns) "
+                         "or its drop-down button would show, without showing it: without 'menu' it "
                          "returns the entries, with 'menu' (an entry's text, or a path such as 'Export > "
                          "Export File') it picks that entry, with the entry's own class. In a list, table or tree: "
                          "select 'rows' (several, or 'extend' to add), check or uncheck a row's box ('row', "

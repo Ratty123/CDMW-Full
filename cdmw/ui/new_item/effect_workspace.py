@@ -152,6 +152,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.library_panel = library
         library.setObjectName("effect_library_panel")
         library.setMinimumWidth(300)
+        library.setProperty("paneWidth", 400)
         self.library_toggle.toggled.connect(library.setVisible)
         library_layout = QVBoxLayout(library)
         library_layout.setContentsMargins(8, 4, 8, 4)
@@ -236,7 +237,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.caution.setContentsMargins(8, 2, 8, 2)
         self.caution.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         status_row = QHBoxLayout()
-        status_row.setSpacing(8)
+        status_row.setSpacing(6)
         status_row.addWidget(self.caution)
         status_row.addWidget(self.compatibility_label, 1)
         layout.addLayout(status_row)
@@ -301,7 +302,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.character_fit_choice.setAccessibleName("Character")
         self.character_fit_choice.addItem("Auto", 0)
         self.character_fit_choice.addItem("Kliff", 1)
-        self.character_fit_choice.addItem("Damian", 2)
+        self.character_fit_choice.addItem("Damiane", 2)
         self.character_fit_choice.setToolTip(
             "The game's own character provides a size reference for the item and effect."
         )

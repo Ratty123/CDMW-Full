@@ -396,7 +396,8 @@ def island_host(tmp_path, monkeypatch, request):
     source, owners = (_record_island_pac(vary_masks=scenario == 'decoded-records') if scenario in {'retained-records', 'decoded-records'}
                       else _island_pac(_island_lods(count=scenario)))
     monkeypatch.setattr('tests.test_mesh_rust_authoring_exact_output._pac_fixture', lambda **kw: source)
-    _, service, host = _open_exact_session(tmp_path / 'session')
+    # In a folder, as game files are: a mod's history leaves files beside its folders out.
+    _, service, host = _open_exact_session(tmp_path / 'session', mesh_path='character/owned-rust-exact.pac')
     snapshot = service.capture_export_snapshot(host.authoritative_session_id)
     assert snapshot.mesh.submeshes[0].faces == pac_cloth_lods(source)[0].submeshes[0].faces
     original_path = tmp_path / 'source.pac'
@@ -608,6 +609,23 @@ def test_island_mod_topology_restriction_tracks_delete_and_undo(island_host):
     assert not restored['reason']
     changed = command(host, 'replacement_islands', {**arguments, 'faces': [0, 1]})['state']
     assert not changed['mesh_islands']['parts'][0]['islands'][0]['included']
+
+
+def test_a_part_with_left_out_islands_refuses_geometry_commands_until_they_are_back(island_host):
+    from tests.test_mesh_rust_replacement import command
+
+    _, _, _, host, _, arguments = island_host
+    faces = host.state_payload()["mesh_islands"]["parts"][0]["islands"][0]["faces"]
+    arguments = {**arguments, "faces": faces}
+    command(host, "replacement_islands", arguments)
+    chosen = {"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"0": faces}, "source_indices": []}
+    split = {"action": "subdivide", "params": {}, "selection": chosen}
+    before = host.shadow_service.session_view(host.shadow_session_id).revision
+    with pytest.raises(ValueError, match="are left out of the mod. Include them again"):
+        command(host, "topology", split)
+    assert host.shadow_service.session_view(host.shadow_session_id).revision == before
+    command(host, "replacement_islands", {**arguments, "included": True})
+    command(host, "topology", split)
 
 
 def test_island_mod_free_edit_reason_explains_obj_output(island_host, tmp_path):

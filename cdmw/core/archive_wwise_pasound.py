@@ -729,7 +729,7 @@ class WwiseNameIndexCache:
 
 
 SHARED_WWISE_NAME_INDEX = WwiseNameIndexCache()
-"""The process-wide cache Browse Archives, Audio Studio and the bank editor share."""
+"""The process-wide cache Browse Archives, Audio & Voiceover and the bank editor share."""
 
 
 def current_wwise_name_index() -> WwiseNameIndex | None:

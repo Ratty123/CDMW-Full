@@ -50,6 +50,7 @@ from cdmw.services.pab_skeleton_edit_service import (
     quaternion_to_euler_degrees,
     read_pab_edit_json,
 )
+from cdmw.ui.page_header import set_tone
 
 _SELECTED_COLOUR = QColor("#ff9f1c")
 _DIRECTIONS = ("down", "back", "forward", "left", "right", "up")
@@ -275,7 +276,7 @@ class PabBoneEditorDialog(QDialog):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         steps = QHBoxLayout()
         self.step_labels = [QLabel(self.tr("1. Choose where the new bones attach"), self),
                             QLabel(self.tr("2. Add a child bone or a chain"), self),
@@ -448,7 +449,7 @@ class PabBoneEditorDialog(QDialog):
     def _warning_label(parent: QWidget) -> QLabel:
         label = QLabel(parent)
         label.setWordWrap(True)
-        label.setStyleSheet(f"color: {_SELECTED_COLOUR.name()};")
+        set_tone(label, "warning")
         label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         label.hide()
         return label
@@ -538,13 +539,13 @@ class PabBoneEditorDialog(QDialog):
         total = len(self._source.bones) + len(self._rows)
         if self._error:
             self.status_label.setText(self._error)
-            self.status_label.setStyleSheet(f"color: {_SELECTED_COLOUR.name()};")
+            set_tone(self.status_label, "warning")
         elif self._rows:
             self.status_label.setText(f"{len(self._source.bones):,} game bones + {len(self._rows):,} added = {total:,}.")
-            self.status_label.setStyleSheet("")
+            set_tone(self.status_label)
         else:
             self.status_label.setText("Select a bone, then use Add Child Bone or Add Chain.")
-            self.status_label.setStyleSheet("")
+            set_tone(self.status_label)
         self.save_mod_button.setEnabled(bool(self._rows) and not self._error)
         self.save_draft_button.setEnabled(bool(self._rows))
         self._update_steps()

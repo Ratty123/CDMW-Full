@@ -167,8 +167,8 @@ class ArchiveReferenceExportMixin:
         dialog.resize(900, 520)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro_label = QLabel(intro_text)
         intro_label.setWordWrap(True)
@@ -243,7 +243,7 @@ class ArchiveReferenceExportMixin:
         layout.addWidget(tree, stretch=1)
 
         controls_row = QHBoxLayout()
-        controls_row.setSpacing(8)
+        controls_row.setSpacing(6)
         select_all_button = QPushButton("Select All")
         select_none_button = QPushButton("Select None")
         controls_row.addWidget(select_all_button)
@@ -252,8 +252,8 @@ class ArchiveReferenceExportMixin:
         cancel_button = QPushButton("Cancel")
         confirm_button = QPushButton(confirm_button_text)
         confirm_button.setDefault(True)
-        controls_row.addWidget(cancel_button)
         controls_row.addWidget(confirm_button)
+        controls_row.addWidget(cancel_button)
         layout.addLayout(controls_row)
 
         result: List[ArchiveEntry] = []

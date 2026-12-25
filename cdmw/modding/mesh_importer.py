@@ -511,7 +511,7 @@ def _build_prepared_mesh_bytes(
     if _has_topology_contract(mesh) and (fmt != "pac" or _only_identity_contracts(mesh, original_mesh)):
         # An identity contract (left by a same-count native edit such as a
         # numeric transform) is served by the same-count builder, as a viewport
-        # move is. The topology writer never widens the source bounds.
+        # move is.
         mesh = _same_count_mesh_from_identity_contracts(fmt, mesh, original_mesh)
     if _has_topology_contract(mesh):
         if original_mesh is None:
@@ -881,7 +881,7 @@ def _validate_mesh_rebuild_operations(mesh: ParsedMesh, *, original_mesh: Parsed
     operations = mesh_edit_operations_from_dicts(getattr(mesh, "_cdmw_edit_operations", ()) or ())
     if not operations:
         if bool(getattr(mesh, "_cdmw_imported_from_obj", False)) and bool(getattr(mesh, "_cdmw_obj_sidecar_present", False)):
-            raise ValueError("Imported OBJ sidecar rebuild requires explicit Mesh Editor v2 edit operations.")
+            raise ValueError("The imported file does not say what was changed in it. Export the mesh again and edit that file.")
         return
     allowed_operations = getattr(mesh, "_cdmw_sidecar_allowed_edit_operations", None)
     issues = validate_mesh_edit_operations(

@@ -12,11 +12,11 @@ import weakref
 from time import monotonic
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QRegion, QWindow
+from PySide6.QtGui import QFontMetrics, QRegion, QWindow
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDockWidget, QFrame,
+    QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget, QFrame,
     QLabel, QLayout, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSizePolicy,
-    QStackedWidget, QStyle, QStyleOptionButton, QStyleOptionToolButton,
+    QStackedWidget, QStyle, QStyleOptionButton, QStyleOptionComboBox, QStyleOptionToolButton, QStylePainter,
     QToolButton, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
@@ -42,11 +42,34 @@ def _button_signature(widget: QAbstractButton, text: str) -> tuple:
     )
 
 
+def _mark_button_kind(widget: QPushButton | QToolButton) -> None:
+    """Tell the style sheet which buttons open a menu, and which are the title of a part that folds."""
+
+    kinds = {"hasMenu": widget.menu() is not None}
+    if isinstance(widget, QToolButton) and widget.arrowType() != Qt.ArrowType.NoArrow:
+        kinds["foldHeader"] = True
+    changed = [name for name, value in kinds.items() if value != bool(widget.property(name))]
+    for name in changed:
+        widget.setProperty(name, kinds[name])
+    if changed:
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
 def protect_control_text(widget: QWidget) -> None:
     """Remove pixel caps that are smaller than the current styled text hint."""
+    if isinstance(widget, QLineEdit) and isinstance(widget.parent(), (QAbstractSpinBox, QComboBox)):
+        return  # The box around it keeps the height; a taller inner field would push the text down.
     is_button = isinstance(widget, QAbstractButton)
+    if is_button and widget.property("helpMark"):
+        return  # A small round "?" whose size never depends on the font.
     button_text = widget.text() if is_button else ""
     text_button = is_button and bool(button_text)
+    if text_button and isinstance(widget, (QPushButton, QToolButton)):
+        from cdmw.ui.button_icons import dress_button
+
+        dress_button(widget)
+        _mark_button_kind(widget)
     if text_button and isinstance(widget, QToolButton) and widget.toolButtonStyle() == Qt.ToolButtonIconOnly:
         text_button = False
     if text_button or isinstance(widget, (QComboBox, QLineEdit, QAbstractSpinBox)):
@@ -68,7 +91,13 @@ def protect_control_text(widget: QWidget) -> None:
                 if value != previous[1][index]:
                     base[index] = value  # An owning feature changed its constraint.
         hint = widget.sizeHint()
-        height = max(base[1], hint.height(), widget.fontMetrics().height() + 12)
+        text_height = widget.fontMetrics().height()
+        if base[1] == base[3] and base[1] >= text_height + 6:
+            # The style sheet gives the exact height, with room for the text. Qt's hint for a
+            # number box or a tool button asks for a few pixels more than the box it draws.
+            height = base[1]
+        else:
+            height = max(base[1], hint.height(), text_height + 8)
         width = base[0]
         if text_button:
             text_width = widget.fontMetrics().size(Qt.TextShowMnemonic, button_text).width()
@@ -247,6 +276,44 @@ def fit_window_to_screen(window: QWidget, available: QRect | None = None) -> Non
             window.move(x, y)
 
 
+#: The empty space between a drop-down's text and its arrow that a slightly longer text may use.
+COMBO_ARROW_SPARE = 5
+
+
+def _combo_text_in(metrics: QFontMetrics, text: str, room: int) -> str:
+    """The text a drop-down shows. A box at its natural width can be a few pixels short of its text,
+    more so at 125 or 150 %: the text takes them from the space before the arrow, and stays whole."""
+
+    if metrics.horizontalAdvance(text) <= room + COMBO_ARROW_SPARE:
+        return text
+    is_path = "/" in text and " " not in text  # The file name at its end says more than the middle of its folder.
+    return metrics.elidedText(text, Qt.ElideMiddle if is_path else Qt.ElideRight, room + COMBO_ARROW_SPARE)
+
+
+def _paint_shortened_combo(combo: QComboBox) -> bool:
+    """Draw a choice that is longer than its box with an ellipsis. Qt cuts it in the middle of a letter."""
+
+    text = combo.currentText()
+    if combo.isEditable() or not text or type(combo).paintEvent is not QComboBox.paintEvent:
+        return False
+    option = QStyleOptionComboBox()
+    combo.initStyleOption(option)
+    style = combo.style()
+    room = style.subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo).width() - 2
+    if not option.currentIcon.isNull():
+        room -= option.iconSize.width() + 4
+    metrics = combo.fontMetrics()
+    if metrics.horizontalAdvance(text) <= room:
+        return False
+    option.currentText = _combo_text_in(metrics, text, room)
+    painter = QStylePainter(combo)
+    painter.drawComplexControl(QStyle.CC_ComboBox, option)
+    option.rect = option.rect.adjusted(0, 0, COMBO_ARROW_SPARE, 0)
+    painter.drawControl(QStyle.CE_ComboBoxLabel, option)
+    painter.end()
+    return True
+
+
 class DisplayScalingPolicy(QObject):
     """One application filter also covers late-created tools and owned dialogs."""
 
@@ -352,6 +419,8 @@ class DisplayScalingPolicy(QObject):
             return False
         kind = event.type()
         if kind == QEvent.Paint:
+            if isinstance(watched, QComboBox) and isValid(watched):
+                return _paint_shortened_combo(watched)
             if not isinstance(watched, QAbstractButton) or not isValid(watched):
                 return False
             text = watched.text()
@@ -387,6 +456,10 @@ class DisplayScalingPolicy(QObject):
             if isinstance(watched, (QAbstractButton, QComboBox, QLineEdit, QAbstractSpinBox, QLabel)):
                 self._controls.add(watched)
                 self._schedule()
+            if isinstance(watched, QDialog):
+                from cdmw.ui.window_look import even_window
+
+                even_window(watched)
             if watched.isWindow() and _normal_window(watched):
                 self.schedule_window_fit(watched)
         elif kind == QEvent.LayoutRequest:
@@ -425,6 +498,8 @@ class DisplayScalingPolicy(QObject):
             for widget in controls:
                 if isValid(widget):
                     protect_control_text(widget)
+                    if isinstance(widget, QLineEdit) and not widget.hasFocus():
+                        widget.home(False)  # A text longer than its field shows its start, not its end.
         finally:
             self._busy = False
 

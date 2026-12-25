@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from cdmw.ui.page_header import cell_tint
 
 def _dialog_step_0053(_state):
     def _hkx_preview_placement_status_suffix() -> str:
@@ -104,7 +105,7 @@ def _dialog_step_0058(_state):
         picker.resize(960, 560)
         picker_layout = _state.QVBoxLayout(picker)
         picker_layout.setContentsMargins(12, 12, 12, 12)
-        picker_layout.setSpacing(8)
+        picker_layout.setSpacing(6)
         picker_hint = _state.QLabel(
             "Choose the .pac, .pam, or .pamlod model that should be used for this HKX preview. "
             "Rows are ranked by same-stem, package, role, and path-token evidence; use the filter when the automatic match is weak."
@@ -175,11 +176,11 @@ def _dialog_step_0058(_state):
                 )
                 item.setData(0, _state.Qt.UserRole, candidate)
                 if strength == "strong":
-                    item.setBackground(0, _state.QBrush(_state.QColor("#4886efac")))
+                    item.setBackground(0, cell_tint("ready"))
                 elif strength == "inferred":
-                    item.setBackground(0, _state.QBrush(_state.QColor("#48fbbf24")))
+                    item.setBackground(0, cell_tint("warning"))
                 else:
-                    item.setBackground(0, _state.QBrush(_state.QColor("#48fca5a5")))
+                    item.setBackground(0, cell_tint("error"))
                 picker_tree.addTopLevelItem(item)
             if picker_tree.topLevelItemCount() > 0:
                 picker_tree.setCurrentItem(picker_tree.topLevelItem(0))

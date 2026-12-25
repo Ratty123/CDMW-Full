@@ -88,6 +88,9 @@ def inspect_effect_targets(snapshot: NewItemSnapshot, spec: NewItemSpec, *, stop
         model_source=spec.model_source,
         sheathed_model=spec.sheathed_model,
     )
+    if not any(item.exists for item in family.files_for("pac")):
+        # The effect sits in a copy of the template's model files, and there is none to copy (ship parts).
+        targets = ()
     if not targets:
         return EffectTargetCompatibility(
             False,

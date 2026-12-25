@@ -9,7 +9,7 @@ def _dialog_step_0001(_state):
 
     _state.layout = _state.QVBoxLayout(_state.dialog)
     _state.layout.setContentsMargins(12, 12, 12, 12)
-    _state.layout.setSpacing(8)
+    _state.layout.setSpacing(6)
 
     _state.hint = _state.QLabel(
         "CDMW HKX patch view. Only blue patchable numeric rows are import-safe; Havok-style XML remains read-only."
@@ -26,9 +26,9 @@ def _dialog_step_0001(_state):
     _state.browser_panel = _state.QWidget()
     _state.browser_layout = _state.QVBoxLayout(_state.browser_panel)
     _state.browser_layout.setContentsMargins(4, 2, 8, 4)
-    _state.browser_layout.setSpacing(7)
+    _state.browser_layout.setSpacing(6)
     _state.browser_title = _state.QLabel("HKX Views")
-    _state.browser_title.setStyleSheet("font-weight: 600;")
+    _state.browser_title.setProperty("pageTitle", True)
     _state.browser_layout.addWidget(_state.browser_title)
     _state.browser_summary_label = _state.QLabel(
         "Focused views first. Advanced decoded rows are hidden below."
@@ -140,8 +140,8 @@ def _dialog_step_0002(_state):
 
     _state.right_panel = _state.QWidget()
     _state.right_layout = _state.QVBoxLayout(_state.right_panel)
-    _state.right_layout.setContentsMargins(10, 2, 8, 4)
-    _state.right_layout.setSpacing(7)
+    _state.right_layout.setContentsMargins(12, 2, 8, 4)
+    _state.right_layout.setSpacing(6)
     _state.section_row = _state.QGridLayout()
     _state.section_row.setContentsMargins(0, 0, 0, 0)
     _state.section_row.setHorizontalSpacing(6)
@@ -157,7 +157,7 @@ def _dialog_step_0002(_state):
     )
     _state.section_combo.setVisible(False)
     _state.section_current_label = _state.QLabel("Modding Workspace")
-    _state.section_current_label.setStyleSheet("font-weight: 600;")
+    _state.section_current_label.setProperty("pageTitle", True)
     _state.section_current_label.setSizePolicy(_state.QSizePolicy.Policy.Ignored, _state.QSizePolicy.Policy.Fixed)
     _state.preview_toggle_button = _state.QPushButton("Show 3D")
     _state.preview_toggle_button.setCheckable(True)
@@ -226,7 +226,7 @@ def _dialog_step_0002(_state):
     _state.workspace_values_layout.setSpacing(6)
     _state.workspace_toolbar = _state.QGridLayout()
     _state.workspace_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.workspace_toolbar.setHorizontalSpacing(8)
+    _state.workspace_toolbar.setHorizontalSpacing(6)
     _state.workspace_toolbar.setVerticalSpacing(4)
     _state.workspace_task_label = _state.QLabel("Task")
     _state.workspace_task_label.setObjectName("HintLabel")
@@ -357,7 +357,7 @@ def _dialog_step_0003(_state):
     _state.tuning_layout.addWidget(_state.tuning_hint)
     _state.tuning_toolbar = _state.QGridLayout()
     _state.tuning_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.tuning_toolbar.setHorizontalSpacing(8)
+    _state.tuning_toolbar.setHorizontalSpacing(6)
     _state.tuning_toolbar.setVerticalSpacing(4)
 
 def _dialog_step_0004(_state):
@@ -404,7 +404,7 @@ def _dialog_step_0004(_state):
     _state.collision_layout.addWidget(_state.collision_hint)
     _state.collision_toolbar = _state.QGridLayout()
     _state.collision_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.collision_toolbar.setHorizontalSpacing(8)
+    _state.collision_toolbar.setHorizontalSpacing(6)
     _state.collision_toolbar.setVerticalSpacing(4)
     _state.edit_collision_value_button = _state.QPushButton("Edit Selected Value...")
     _state.collision_filter_edit = _state.QLineEdit()
@@ -534,7 +534,7 @@ def _dialog_step_0005(_state):
     _state.editable_catalog_layout.addWidget(_state.editable_catalog_hint)
     _state.editable_catalog_toolbar = _state.QGridLayout()
     _state.editable_catalog_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.editable_catalog_toolbar.setHorizontalSpacing(8)
+    _state.editable_catalog_toolbar.setHorizontalSpacing(6)
     _state.editable_catalog_toolbar.setVerticalSpacing(4)
     _state.editable_catalog_filter_edit = _state.QLineEdit()
     _state.editable_catalog_filter_edit.setPlaceholderText("Filter editable catalog")
@@ -573,7 +573,7 @@ def _dialog_step_0005(_state):
     _state.byte_map_layout.addWidget(_state.byte_map_hint)
     _state.byte_map_toolbar = _state.QGridLayout()
     _state.byte_map_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.byte_map_toolbar.setHorizontalSpacing(8)
+    _state.byte_map_toolbar.setHorizontalSpacing(6)
     _state.byte_map_toolbar.setVerticalSpacing(4)
     _state.byte_map_filter_edit = _state.QLineEdit()
     _state.byte_map_filter_edit.setPlaceholderText("Filter byte map")
@@ -609,7 +609,7 @@ def _dialog_step_0006(_state):
     _state.connected_layout.addWidget(_state.connected_hint)
     _state.connected_toolbar = _state.QGridLayout()
     _state.connected_toolbar.setContentsMargins(0, 0, 0, 0)
-    _state.connected_toolbar.setHorizontalSpacing(8)
+    _state.connected_toolbar.setHorizontalSpacing(6)
     _state.connected_toolbar.setVerticalSpacing(4)
     _state.connected_open_button = _state.QPushButton("Open Linked Value")
     _state.connected_highlight_button = _state.QPushButton("Highlight 3D")

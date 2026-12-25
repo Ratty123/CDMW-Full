@@ -47,7 +47,6 @@ class SettingsAutosaveMixin:
                 "groups_splitter",
                 "unknown_splitter",
                 "reference_splitter",
-                "analysis_splitter",
                 "notes_splitter",
             ),
         )
@@ -97,7 +96,7 @@ class SettingsAutosaveMixin:
         }
         handler = handlers.get(panel)
         if handler is None:
-            raise ValueError(f"Unknown Texture Workflow panel: {panel}")
+            raise ValueError(f"Unknown Textures > Upscale panel: {panel}")
         handler(self)
         connected.add(panel)
 

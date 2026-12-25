@@ -4,13 +4,36 @@ from dataclasses import replace
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout,
-                              QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
+                              QLabel, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from cdmw.domain.textures.editor_brush import apply_texture_editor_stroke
 from cdmw.domain.textures.transparency_mask import TransparencyMask
 from cdmw.models import TextureEditorDocument, TextureEditorLayer, TextureEditorToolSettings
 from cdmw.ui.texture_workflow.editor_canvas import TextureEditorCanvas
+from cdmw.ui.wrapping_layout import WrappingLayout
+
+
+def _tool_row(layout: QVBoxLayout) -> WrappingLayout:
+    """A row of tools under the earlier ones in ``layout``."""
+
+    row = WrappingLayout()
+    layout.addLayout(row)
+    return row
+
+
+def _named(title: str, control: QWidget) -> QWidget:
+    """``control`` with its name before it. The two stay together when the row wraps."""
+
+    pair = QWidget()
+    row = QHBoxLayout(pair)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(6)
+    label = QLabel(title)
+    label.setBuddy(control)
+    row.addWidget(label)
+    row.addWidget(control)
+    return pair
 
 
 class TransparencyPaintDialog(QDialog):
@@ -43,8 +66,8 @@ class TransparencyPaintDialog(QDialog):
         self.document = TextureEditorDocument("Transparency mask", prepared.mask.width, prepared.mask.height,
             active_layer_id="mask", layers=(TextureEditorLayer("mask", "Mask", "", alpha_locked=True),))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(4)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
         if glass:
             note = QLabel("Paint lighter for more transparency and darker for less. White reduces absorption; black uses the selected absorption strength. Reflections can remain.")
         elif self._mode == "cutout":
@@ -53,17 +76,18 @@ class TransparencyPaintDialog(QDialog):
             note = QLabel("White fades; black retains. Choose colour, surface or both. Switching targets keeps your work.")
             note.setToolTip("Surface response means normal/material contribution, independent of colour. Linked fade edits both masks in one undo step. This does not guarantee an invisible surface.")
         note.setWordWrap(True)
+        note.setObjectName("HintLabel")
         layout.addWidget(note)
         self.target = QComboBox()
         self.target.addItems(["Colour coverage", "Surface response", "Linked fade"])
         self.target.setVisible(self._dual)
         self.view = QComboBox()
         self.view.addItems(["Texture + mask", "Mask only"])
-        display = QHBoxLayout()
-        display.addWidget(self.target)
-        display.addWidget(self.view)
-        layout.addLayout(display)
-        toolbar = QGridLayout()
+        # The brush in the first row and what changes the whole mask in the second; each row
+        # goes on below in a narrow window.
+        brush_row = _tool_row(layout)
+        brush_row.addWidget(self.target)
+        brush_row.addWidget(self.view)
         self.value = QSpinBox()
         self.value.setRange(0, 255)
         self.value.setValue(255)
@@ -72,13 +96,8 @@ class TransparencyPaintDialog(QDialog):
         for control, maximum, initial in ((self.brush_size, 1024, 64), (self.hardness, 100, 50), (self.opacity, 100, 50)):
             control.setRange(1 if control is self.brush_size else 0, maximum)
             control.setValue(initial)
-        for column, (title, control) in enumerate((("Value", self.value), ("Brush", self.brush_size), ("Hardness", self.hardness), ("Opacity", self.opacity))):
-            form = QFormLayout()
-            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-            form.addRow(title, control)
-            toolbar.addLayout(form, 0, column)
-        layout.addLayout(toolbar)
-        actions = QGridLayout()
+        for title, control in (("Value", self.value), ("Brush", self.brush_size), ("Hardness", self.hardness), ("Opacity", self.opacity)):
+            brush_row.addWidget(_named(title, control))
         self.more = QPushButton("More transparent")
         self.less = QPushButton("Less transparent")
         self.more.clicked.connect(lambda: self.value.setValue(255))
@@ -92,12 +111,11 @@ class TransparencyPaintDialog(QDialog):
         self.fit_button = QPushButton("Fit")
         for button in (self.more, self.less, self.undo_button, self.redo_button, self.reset_button, self.fit_button):
             button.setAutoDefault(False)
-        actions.addWidget(self.more, 0, 0, 1, 2)
-        actions.addWidget(self.less, 0, 2, 1, 2)
-        for column, button in enumerate((self.undo_button, self.redo_button, self.reset_button, self.fit_button)):
-            actions.addWidget(button, 1, column)
-        layout.addLayout(actions)
-        utilities = QGridLayout()
+        brush_row.addWidget(self.more)
+        brush_row.addWidget(self.less)
+        mask_row = _tool_row(layout)
+        for button in (self.undo_button, self.redo_button, self.reset_button, self.fit_button):
+            mask_row.addWidget(button)
         self.fill_button, self.invert_button = QPushButton("Fill"), QPushButton("Invert")
         self.gradient_button = QPushButton("Gradient")
         self.gradient_direction = QComboBox()
@@ -105,22 +123,19 @@ class TransparencyPaintDialog(QDialog):
         self.fill_button.clicked.connect(lambda: self._edit(lambda pixels, _mask, _channel: bytes([self.value.value()]) * len(pixels)))
         self.invert_button.clicked.connect(lambda: self._edit(lambda pixels, _mask, _channel: pixels.translate(bytes(reversed(range(256))))))
         self.gradient_button.clicked.connect(self._gradient)
-        for column, control in enumerate((self.fill_button, self.invert_button, self.gradient_button, self.gradient_direction)):
-            utilities.addWidget(control, column // 2, column % 2)
+        for control in (self.fill_button, self.invert_button, self.gradient_button, self.gradient_direction):
+            mask_row.addWidget(control)
             if isinstance(control, QPushButton):
                 control.setAutoDefault(False)
-        layout.addLayout(utilities)
         self.import_button, self.export_button = QPushButton("Import PNG…"), QPushButton("Export PNG…")
         self.import_channel = QComboBox()
         self.import_channel.addItems(["Gray", "R", "G", "B", "A"])
         self.import_channel.setToolTip("Imported image channel. Gray requires a grayscale PNG. Dimensions and orientation must match; no stretching or flipping.")
         self.import_button.clicked.connect(self._import_mask)
         self.export_button.clicked.connect(self._export_mask)
-        file_row = QGridLayout()
-        for column, control in enumerate((self.import_button, self.import_channel, self.export_button)):
-            file_row.addWidget(control, 0, column)
+        for control in (self.import_button, self.import_channel, self.export_button):
+            mask_row.addWidget(control)
             control.setVisible(run_file_task is not None)
-        layout.addLayout(file_row)
         self.canvas = TextureEditorCanvas()
         scroll = QScrollArea()
         scroll.setWidget(self.canvas)
@@ -136,6 +151,7 @@ class TransparencyPaintDialog(QDialog):
         layout.addWidget(scroll, 1)
         self.message = QLabel(f"Mask: {prepared.mask.width} × {prepared.mask.height}. The mask is resized to the material texture on export. Red overlay shows the painted transparency. Scroll to zoom; middle-drag to pan.")
         self.message.setWordWrap(True)
+        self.message.setObjectName("HintLabel")
         layout.addWidget(self.message)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self._apply)

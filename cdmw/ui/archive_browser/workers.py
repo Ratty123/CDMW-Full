@@ -86,20 +86,6 @@ def _release_warmups_for_archive_preview(archive: object) -> None:
             pass
 
 
-class ArchiveWorkerLifecycleMixin:
-    """Small archive-browser worker stop helpers owned outside the shell window."""
-
-
-    def _stop_archive_sidecar_worker(self) -> None:
-        if self.archive_sidecar_worker is not None:
-            _record_archive_worker_lifecycle(self, "archive_worker_cancelled", reason="cancelled_by_shutdown", worker="sidecar")
-            try:
-                self.archive_sidecar_worker.stop()
-            except Exception as exc:
-                _record_archive_worker_lifecycle(self, "archive_worker_failed", reason="worker_failed", worker="sidecar", error=str(exc))
-
-
-
 def _preview_request_origin(depth: int = 6) -> str:
     """Name the call sites that asked for a preview, for the session trail.
 
@@ -1124,4 +1110,4 @@ class ArchivePreviewWorkerMixin:
         self._flush_scheduled_archive_preview_request()
 
 
-__all__ = ["ArchivePreviewWorkerMixin", "ArchiveWorkerLifecycleMixin"]
+__all__ = ["ArchivePreviewWorkerMixin"]

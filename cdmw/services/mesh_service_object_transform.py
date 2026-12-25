@@ -180,6 +180,8 @@ class MeshObjectTransformServiceMixin:
             snapshot.history_action = "object_transform"
             snapshot.history_label = str(label or "Object Transform")
             snapshot.object_transform = previous
+            # Before the core closes: it forgets the steps of the commands made so far.
+            snapshot.morph_session_state = self._native_history_state_locked(session, snapshot)
             snapshot.retained_bytes = _service_call("_history_snapshot_retained_bytes", snapshot)
             _service_call("_close_native_editor_session", session)
             reopened_for_autosave = False

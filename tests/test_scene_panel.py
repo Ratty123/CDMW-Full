@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication
 
 from cdmw.ui.archive_browser.item_set_components import OPEN_TICKED_LABEL, ScenePanel
@@ -15,6 +15,19 @@ from tests.test_archive_item_set_components import _Preview
 _APP = QApplication.instance() or QApplication([])
 SWORD = "character/model/cd_phm_02_sword_0015.pac"
 SCABBARD = "character/model/cd_phm_02_sword_0015_in.pac"
+
+
+@pytest.fixture(autouse=True)
+def _close_what_the_test_opened():
+    """Widgets left open here are measured by later files that look at every window."""
+
+    before = set(map(id, QApplication.topLevelWidgets()))
+    yield
+    for widget in QApplication.topLevelWidgets():
+        if id(widget) not in before:
+            widget.close()
+            widget.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def _sword_batches():
@@ -264,6 +277,79 @@ def test_the_panel_width_is_dragged_and_remembered(tmp_path) -> None:
     splitter.deleteLater()
 
 
+def test_the_panel_stands_under_the_view_where_there_is_no_room_beside_it(tmp_path) -> None:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFrame, QSplitter
+
+    from cdmw.ui.archive_browser.item_set_components import WIDTH_KEY, remember_scene_panel_width
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    settings.setValue(WIDTH_KEY, 300)
+    splitter = QSplitter(Qt.Horizontal)
+    view = QFrame()
+    splitter.addWidget(view)
+    panel = ScenePanel()
+    splitter.addWidget(panel)
+    panel.show()
+    splitter.resize(436, 700)
+    remember_scene_panel_width(splitter, panel, settings)
+    splitter.show()
+
+    def settle() -> None:
+        for _ in range(5):
+            _APP.processEvents()
+
+    settle()
+    assert splitter.orientation() == Qt.Vertical and view.width() == 436 and view.height() > panel.height()
+    splitter.moveSplitter(300, 1)
+    settle()
+    assert int(settings.value(WIDTH_KEY)) == 300  # A height is not kept as the panel's width.
+    splitter.resize(1100, 700)
+    settle()
+    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == 300
+    splitter.deleteLater()
+
+
+def test_the_panel_is_as_wide_and_as_high_as_its_list_needs(tmp_path) -> None:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFrame, QSplitter
+
+    from cdmw.ui.archive_browser.item_set_components import DEFAULT_WIDTH, remember_scene_panel_width
+    from cdmw.ui.layout_utils import scaled_px
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    splitter = QSplitter(Qt.Horizontal)
+    splitter.addWidget(QFrame())
+    panel = ScenePanel()
+    splitter.addWidget(panel)
+    panel.show()
+    splitter.resize(1400, 700)
+    remember_scene_panel_width(splitter, panel, settings)
+    splitter.show()
+
+    def settle() -> None:
+        for _ in range(5):
+            _APP.processEvents()
+
+    def parts(count: int, name: str) -> list[dict]:
+        return [{"editor_identity": {"source_model_path": "a/b.pac", "source_submesh_index": i,
+                                     "source_local_submesh_index": i, "part_name": f"{name}_{i}"}}
+                for i in range(count)]
+
+    panel.set_parts(parts(3, "cd_phm_00_ub_00_0001_a_long_name_that_ends_past_the_widest_the_list_gets"))
+    settle()
+    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == scaled_px(DEFAULT_WIDTH, panel)
+    splitter.resize(600, 700)
+    settle()
+    assert splitter.orientation() == Qt.Vertical
+    few = splitter.sizes()[1]
+    panel.set_parts(parts(40, "blade"))
+    settle()
+    many = splitter.sizes()[1]
+    assert few < many <= int(700 * 0.38) + 1  # Three rows need less than forty; forty scroll.
+    splitter.deleteLater()
+
+
 def test_parts_are_named_as_the_mesh_editor_names_them() -> None:
     """Fredric's set (2026-11-15): the panel showed material names (Cloak, Foot,
     texturelayer) where the Parts list shows the PAC's part names."""
@@ -304,6 +390,14 @@ def test_nothing_is_selected_until_a_hover_or_a_click() -> None:
     panel.select_part(1)
     panel.select_part(-1)  # empty space clicked in the view
     assert panel.tree.currentItem() is None and highlights[-1] == ()
+    # The next model does not take over the wire of the part chosen in the one before.
+    panel.select_part(1)
+    panel.set_parts([{**batch, "editor_identity": {**batch["editor_identity"], "source_model_path": SCABBARD}}
+                     for batch in _sword_batches()])
+    assert panel.tree.currentItem() is None and highlights[-1] == ()
+    panel.hover_part(1)
+    panel.set_parts(_sword_batches())
+    assert highlights[-1] == ()
 
 
 def test_files_are_listed_in_the_set_s_order_as_the_parts_list_lists_them() -> None:

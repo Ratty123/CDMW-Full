@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Layer operation coordination for the standalone Texture Editor tab."""
+"""Layer operation coordination for the standalone Textures tab."""
 
 import dataclasses
 from typing import Dict, List

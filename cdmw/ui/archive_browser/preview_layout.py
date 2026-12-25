@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
@@ -11,20 +11,19 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTabWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from cdmw.ui.archive_browser.actions import archive_context_menu_icons
 from cdmw.ui.archive_browser.item_set_components import ItemSetComponentsWidget
 from cdmw.ui.archive_browser.preview_state import archive_model_preview_refresh_tooltip
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.facts_label import FactsLabel
 from cdmw.ui.preview import DotNetPreviewProfile, RustPreviewHostFrame
 from cdmw.ui.widgets import (
     ArchiveDetailsEditor,
@@ -56,18 +55,13 @@ class ArchivePreviewLayoutMixin:
         self.archive_isolated_renderer_button.setVisible(False)
 
     def _build_archive_preview_panel(self) -> None:
-        archive_preview_group = FlatSectionPanel("Preview", body_margins=(6, 0, 0, 0), body_spacing=4)
+        archive_preview_group = FlatSectionPanel("Preview")
         archive_preview_group.header_widget.setVisible(False)
-        outer_layout = archive_preview_group.layout()
-        if outer_layout is not None:
-            outer_layout.setContentsMargins(0, 0, 0, 0)
-            outer_layout.setSpacing(0)
         archive_preview_min, _archive_preview_pref, _archive_preview_max = responsive_sidebar_bounds(self, role="wide")
         self.archive_preview_min_width = archive_preview_min
         archive_preview_group.setMinimumWidth(archive_preview_min)
         self.archive_preview_group = archive_preview_group
         archive_preview_container_layout = archive_preview_group.body_layout
-        archive_preview_container_layout.setSpacing(4)
         archive_preview_main_widget = QWidget()
         archive_preview_main_widget.setMinimumWidth(0)
         archive_preview_main_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -78,15 +72,15 @@ class ArchivePreviewLayoutMixin:
         self.character_context_service = None
 
         archive_preview_header = QVBoxLayout()
-        archive_preview_header.setSpacing(3)
+        archive_preview_header.setSpacing(4)
         archive_preview_title_row = QHBoxLayout()
-        archive_preview_title_row.setSpacing(8)
-        self.archive_preview_title_label = QLabel("Select an archive file")
-        self.archive_preview_title_label.setWordWrap(False)
-        self.archive_preview_title_label.setMinimumWidth(0)
+        archive_preview_title_row.setSpacing(6)
+        self.archive_preview_title_label = ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)
+        self.archive_preview_title_label.setObjectName("SectionTitle")
+        self.archive_preview_title_label.setText("Select an archive file")
         self.archive_preview_title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.archive_preview_role_badge = QLabel("")
-        self.archive_preview_role_badge.setObjectName("WarningBadge")
+        self.archive_preview_role_badge.setObjectName("ActiveBadge")
         self.archive_preview_role_badge.setToolTip("Recovered archive role for the selected file.")
         self.archive_preview_role_badge.setVisible(False)
         self.archive_preview_warning_badge = QLabel("")
@@ -95,9 +89,6 @@ class ArchivePreviewLayoutMixin:
         self.archive_preview_loose_toggle_button = QPushButton("Loose File")
         self.archive_preview_loose_toggle_button.setToolTip("Switch between the archive preview and the matching loose file preview.")
         self.archive_preview_loose_toggle_button.setVisible(False)
-        self.archive_preview_loose_toggle_button.setMinimumWidth(86)
-        self.archive_preview_loose_toggle_button.setMinimumHeight(24)
-        self.archive_preview_loose_toggle_button.setMaximumHeight(28)
         self.archive_preview_loose_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_edit_game_table_button = QPushButton("Edit Table...")
         self.archive_edit_game_table_button.setObjectName("ArchiveEditGameTableButton")
@@ -107,14 +98,11 @@ class ArchivePreviewLayoutMixin:
         )
         self.archive_edit_game_table_button.setVisible(False)
         self.archive_edit_game_table_button.setEnabled(False)
-        self.archive_edit_game_table_button.setMinimumWidth(96)
-        self.archive_edit_game_table_button.setMinimumHeight(24)
-        self.archive_edit_game_table_button.setMaximumHeight(28)
         self.archive_edit_game_table_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_edit_game_table_button.clicked.connect(
             lambda _checked=False: self._open_current_archive_game_table_editor()
         )
-        self.archive_preview_zoom_out_button = QPushButton("-")
+        self.archive_preview_zoom_out_button = QPushButton("\u2212")
         self.archive_preview_zoom_out_button.setToolTip("Zoom out.")
         self.archive_preview_zoom_fit_button = QPushButton("Fit")
         self.archive_preview_zoom_fit_button.setToolTip("Fit the preview to the available space.")
@@ -154,20 +142,12 @@ class ArchivePreviewLayoutMixin:
         self.archive_model_preview_settings_button.setToolTip(
             "Open Preview camera input settings for orbit, pan, and inversion."
         )
-        self.archive_model_preview_settings_button.setMinimumWidth(142)
-        self.archive_model_preview_settings_button.setMaximumWidth(180)
-        self.archive_model_preview_settings_button.setMinimumHeight(24)
-        self.archive_model_preview_settings_button.setMaximumHeight(28)
         self.archive_model_preview_settings_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_asset_family_button = QPushButton("Asset Family")
         self.archive_asset_family_button.setCheckable(True)
         self.archive_asset_family_button.setToolTip(
             "Load and show the recovered file family for this selection without reducing the initial preview width."
         )
-        self.archive_asset_family_button.setMinimumWidth(110)
-        self.archive_asset_family_button.setMaximumWidth(150)
-        self.archive_asset_family_button.setMinimumHeight(24)
-        self.archive_asset_family_button.setMaximumHeight(28)
         self.archive_asset_family_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_asset_family_button.setVisible(False)
         self.archive_asset_family_button.setEnabled(False)
@@ -192,7 +172,7 @@ class ArchivePreviewLayoutMixin:
         self.archive_action_extract_file_button.setToolTip("Extract the selected archive file through the Archive Extract workflow.")
         self.archive_action_extract_file_button.setEnabled(False)
         self.archive_action_show_only_file_button = QPushButton("Show Only This File")
-        self.archive_action_show_only_file_button.setToolTip("Scope the Archive Browser to only the selected file.")
+        self.archive_action_show_only_file_button.setToolTip("Scope Browse Archives to only the selected file.")
         self.archive_action_show_only_file_button.setEnabled(False)
         self.archive_action_asset_family_button = QPushButton("Asset Family...")
         self.archive_action_asset_family_button.setToolTip(
@@ -269,12 +249,12 @@ class ArchivePreviewLayoutMixin:
             "Apply fixed-size numeric edits from a CDMW HKX XML patch and write a mod-ready loose HKX package."
         )
         self.archive_hkx_import_xml_button.setEnabled(False)
-        self.archive_hkx_edit_button = QPushButton("Edit HKX...")
+        self.archive_hkx_edit_button = QPushButton("Edit HKX as Text...")
         self.archive_hkx_edit_button.setToolTip(
             "Open a documented editable HKX XML patch in-app, then write supported edits as a mod-ready loose HKX package."
         )
         self.archive_hkx_edit_button.setEnabled(False)
-        self.archive_hkx_placement_button = QPushButton("Edit HKX...")
+        self.archive_hkx_placement_button = QPushButton("Edit HKX Placement...")
         self.archive_hkx_placement_button.setToolTip(
             "Edit the selected HKX/HKT, or a related HKX/HKT found from the selected model family, directly on the Placement view."
         )
@@ -312,165 +292,23 @@ class ArchivePreviewLayoutMixin:
         self.archive_import_loose_mod_button.setToolTip(
             "Load a whole loose mod folder, match files by virtual path, review asset families, and write selected replacements as one loose package."
         )
-        self.archive_model_action_menu_groups = []
-        archive_action_menu_icons = archive_context_menu_icons()
+        from cdmw.ui.archive_browser.file_menu import FileGroupButton
 
-        def _make_archive_action_menu_button(
-            title: str,
-            items: Sequence[Tuple[Optional[str], QPushButton]],
-        ) -> QToolButton:
-            button = QToolButton()
-            button.setObjectName("ArchiveActionMenuButton")
-            button.setText(title)
-            button.setPopupMode(QToolButton.InstantPopup)
-            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            button.setMinimumWidth(86)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            menu = QMenu(button)
-            menu.setObjectName("ArchiveActionMenu")
-            if hasattr(menu, "setToolTipsVisible"):
-                menu.setToolTipsVisible(True)
-            action_pairs = []
-            for label, source_button in items:
-                action_text = self._archive_action_menu_text(source_button, label, source_button.isEnabled())
-                action = menu.addAction(action_text)
-                action.setToolTip(source_button.toolTip())
-                action.setStatusTip(source_button.toolTip())
-                action.setWhatsThis(source_button.toolTip())
-                action.setEnabled(source_button.isEnabled())
-                action.triggered.connect(lambda _checked=False, target=source_button: target.click())
-                action_pairs.append((action, source_button, label))
-            button.setMenu(menu)
-            button.setEnabled(any(source_button.isEnabled() for _label, source_button in items))
-            self.archive_model_action_menu_groups.append((button, title, action_pairs))
-            return button
-
-        def _make_sectioned_archive_action_menu_button(
-            title: str,
-            sections: Sequence[Tuple[str, str, Sequence[Tuple[Optional[str], QPushButton]]]],
-        ) -> QToolButton:
-            button = QToolButton()
-            button.setObjectName("ArchiveActionMenuButton")
-            button.setText(title)
-            button.setPopupMode(QToolButton.InstantPopup)
-            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            button.setMinimumWidth(86)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            menu = QMenu(button)
-            menu.setObjectName("ArchiveActionMenu")
-            if hasattr(menu, "setToolTipsVisible"):
-                menu.setToolTipsVisible(True)
-            action_pairs = []
-            for kind, section_label, items in sections:
-                icon = archive_action_menu_icons.get(kind)
-                if icon is None:
-                    menu.addSection(section_label)
-                else:
-                    menu.addSection(icon, section_label)
-                for label, source_button in items:
-                    action_text = self._archive_action_menu_text(source_button, label, source_button.isEnabled())
-                    action = menu.addAction(icon, action_text) if icon is not None else menu.addAction(action_text)
-                    action.setToolTip(source_button.toolTip())
-                    action.setStatusTip(source_button.toolTip())
-                    action.setWhatsThis(source_button.toolTip())
-                    action.setEnabled(source_button.isEnabled())
-                    action.triggered.connect(lambda _checked=False, target=source_button: target.click())
-                    action_pairs.append((action, source_button, label))
-            button.setMenu(menu)
-            button.setEnabled(any(source_button.isEnabled() for _action, source_button, _label in action_pairs))
-            self.archive_model_action_menu_groups.append((button, title, action_pairs))
-            return button
-
-        self.archive_export_menu_button = _make_archive_action_menu_button(
-            "Export",
-            (
-                ("Export File", self.archive_action_export_file_button),
-                ("Extract File", self.archive_action_extract_file_button),
-                ("Export This Model as GLB", self.archive_model_export_glb_button),
-                ("Export This Model as FBX", self.archive_model_export_fbx_button),
-                ("Export This Model as OBJ", self.archive_model_export_obj_button),
-                ("Batch Export Selected Models as GLB", self.archive_model_batch_glb_button),
-                ("Batch Export Selected Models as FBX", self.archive_model_batch_fbx_button),
-                ("Batch Export Selected Models as OBJ", self.archive_model_batch_obj_button),
-                ("Export Family", self.archive_action_export_family_button),
-                ("Export Character and Related Game Files", self.archive_action_character_dependency_button),
-                ("Export Sidecar JSON", self.archive_sidecar_export_json_button),
-                ("Export HKX JSON", self.archive_hkx_export_json_button),
-                ("Export HKX XML", self.archive_hkx_export_xml_button),
-                ("Export Havok XML View", self.archive_hkx_export_havok_xml_view_button),
-            ),
-        )
-        self.archive_import_menu_button = _make_archive_action_menu_button(
-            "Import",
-            (
-                ("Import Loose Mod Folder", self.archive_import_loose_mod_button),
-                ("Import HKX JSON", self.archive_hkx_import_json_button),
-                ("Import HKX XML", self.archive_hkx_import_xml_button),
-            ),
-        )
-        self.archive_tools_menu_button = _make_sectioned_archive_action_menu_button(
-            "Tools",
-            (
-                (
-                    "view",
-                    "View + Inspect",
-                    (
-                        ("Preview", self.archive_action_preview_button),
-                        ("Open Preview Window", self.archive_action_open_preview_window_button),
-                        ("Copy Filename", self.archive_action_copy_filename_button),
-                    ),
-                ),
-                (
-                    "family",
-                    "Asset Family",
-                    (
-                        ("Asset Family", self.archive_action_asset_family_button),
-                        ("Filter to Family", self.archive_action_filter_to_family_button),
-                    ),
-                ),
-                (
-                    "mesh",
-                    "Mesh Edit",
-                    (
-                        ("Open in Mesh Editor", self.archive_model_open_mesh_editor_button),
-                    ),
-                ),
-                (
-                    "physics",
-                    "Physics / HKX",
-                    (
-                        ("Edit HKX Physics", self.archive_hkx_physics_editor_button),
-                    ),
-                ),
-                (
-                    "data",
-                    "Structured Data",
-                    (
-                        ("Edit Game Table Values...", self.archive_edit_game_table_button),
-                        ("Inspect Selected Sidecar", self.archive_sidecar_inspect_button),
-                        ("Scan Sidecar Corpus", self.archive_sidecar_corpus_button),
-                    ),
-                ),
-                (
-                    "maintenance",
-                    "Maintenance",
-                    (
-                        ("Restore Backup", self.archive_restore_patch_backup_button),
-                        ("Remove What an Older CDMW Installed", self.archive_remove_old_install_button),
-                    ),
-                ),
-            ),
-        )
+        # The same groups as the file list's right-click menu; each fills when it opens.
+        self.archive_open_menu_button = FileGroupButton(self, "open")
+        self.archive_export_menu_button = FileGroupButton(self, "export")
+        self.archive_related_menu_button = FileGroupButton(self, "related")
+        self.archive_advanced_menu_button = FileGroupButton(self, "advanced")
+        for button in (self.archive_open_menu_button, self.archive_export_menu_button,
+                       self.archive_related_menu_button, self.archive_advanced_menu_button):
+            button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         archive_preview_title_row.addWidget(self.archive_preview_title_label, stretch=1)
         archive_preview_title_row.addWidget(self.archive_preview_role_badge)
         archive_preview_title_row.addWidget(self.archive_preview_warning_badge)
         archive_preview_title_row.addWidget(self.archive_edit_game_table_button)
         archive_preview_title_row.addWidget(self.archive_preview_loose_toggle_button)
         archive_preview_title_row.addWidget(self.archive_asset_family_button)
+        archive_preview_title_row.addWidget(self.archive_isolated_renderer_button)
         archive_preview_title_row.addWidget(self.archive_model_preview_settings_button)
 
         archive_preview_toolbar = QWidget()
@@ -479,55 +317,59 @@ class ArchivePreviewLayoutMixin:
         archive_preview_toolbar_layout = QVBoxLayout(archive_preview_toolbar)
         archive_preview_toolbar_layout.setContentsMargins(0, 0, 0, 0)
         archive_preview_toolbar_layout.setSpacing(4)
-        archive_view_controls_layout = QHBoxLayout()
-        self.archive_view_controls_layout = archive_view_controls_layout  # hidden while editing (P4 V3)
-        archive_view_controls_layout.setContentsMargins(0, 0, 0, 0)
-        archive_view_controls_layout.setSpacing(6)
-        for button, width in (
-            (self.archive_preview_zoom_out_button, 30),
-            (self.archive_preview_zoom_fit_button, 42),
-            (self.archive_preview_zoom_100_button, 52),
-            (self.archive_preview_zoom_in_button, 30),
-            (self.archive_model_preview_refresh_button, 72),
-            (self.archive_isolated_renderer_button, 136),
+        # Zoom and Refresh stand on the row of the Preview and Details tabs, so the view starts higher.
+        view_controls = QWidget()
+        view_controls_layout = QHBoxLayout(view_controls)
+        view_controls_layout.setContentsMargins(0, 0, 0, 4)
+        view_controls_layout.setSpacing(4)
+        # The temporary choices of the older model preview; this row takes no room without them.
+        archive_model_overrides_layout = QHBoxLayout()
+        archive_model_overrides_layout.setSpacing(6)
+        for button in (
+            self.archive_preview_zoom_out_button,
+            self.archive_preview_zoom_fit_button,
+            self.archive_preview_zoom_100_button,
+            self.archive_preview_zoom_in_button,
+            self.archive_model_preview_refresh_button,
+            self.archive_isolated_renderer_button,
         ):
-            button.setMinimumWidth(width)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
             button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_preview_zoom_value.setAlignment(Qt.AlignCenter)
-        self.archive_preview_zoom_value.setFrameShape(QFrame.StyledPanel)
-        self.archive_preview_zoom_value.setMinimumWidth(52)
-        self.archive_preview_zoom_value.setMaximumWidth(62)
-        self.archive_preview_zoom_value.setMinimumHeight(24)
-        self.archive_preview_zoom_value.setMaximumHeight(26)
-        self.archive_preview_zoom_value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.archive_preview_zoom_value.setMinimumWidth(
+            self.archive_preview_zoom_value.fontMetrics().horizontalAdvance("1600%") + 4
+        )
+        self.archive_preview_zoom_value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         self.archive_preview_zoom_value.setToolTip("Current preview zoom.")
-        self.archive_model_preview_flip_v_checkbox.setMinimumWidth(66)
         self.archive_model_preview_flip_v_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_model_preview_disable_support_checkbox.setMinimumWidth(126)
         self.archive_model_preview_disable_support_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_model_preview_reset_overrides_button.setMinimumWidth(62)
-        self.archive_model_preview_reset_overrides_button.setMinimumHeight(24)
-        self.archive_model_preview_reset_overrides_button.setMaximumHeight(26)
         self.archive_model_preview_reset_overrides_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_character_context_button.setMinimumWidth(126)
-        self.archive_character_context_button.setMinimumHeight(24)
-        self.archive_character_context_button.setMaximumHeight(26)
         self.archive_character_context_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_out_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_fit_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_100_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_in_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_value)
-        archive_view_controls_layout.addSpacing(8)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_refresh_button)
-        archive_view_controls_layout.addWidget(self.archive_isolated_renderer_button)
-        archive_view_controls_layout.addWidget(self.archive_character_context_button)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_reset_overrides_button)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_flip_v_checkbox)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_disable_support_checkbox)
-        archive_view_controls_layout.addStretch(1)
+        for widget in (
+            self.archive_preview_zoom_value,
+            self.archive_preview_zoom_out_button,
+            self.archive_preview_zoom_fit_button,
+            self.archive_preview_zoom_100_button,
+            self.archive_preview_zoom_in_button,
+            self.archive_model_preview_refresh_button,
+        ):
+            view_controls_layout.addWidget(widget)
+        for widget in (
+            self.archive_character_context_button,
+            self.archive_model_preview_reset_overrides_button,
+            self.archive_model_preview_flip_v_checkbox,
+            self.archive_model_preview_disable_support_checkbox,
+        ):
+            archive_model_overrides_layout.addWidget(widget)
+        archive_model_overrides_layout.addStretch(1)
+        # Hidden while editing (P4 V3).
+        self.archive_view_controls = (
+            view_controls,
+            self.archive_isolated_renderer_button,
+            self.archive_character_context_button,
+            self.archive_model_preview_reset_overrides_button,
+            self.archive_model_preview_flip_v_checkbox,
+            self.archive_model_preview_disable_support_checkbox,
+        )
         for button in (
             self.archive_model_export_glb_button,
             self.archive_model_export_obj_button,
@@ -565,33 +407,31 @@ class ArchivePreviewLayoutMixin:
             self.archive_import_loose_mod_button,
         ):
             button.setMinimumWidth(0)
-            button.setMinimumHeight(23)
-            button.setMaximumHeight(28)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         archive_model_actions_layout = QHBoxLayout()
         archive_model_actions_layout.setContentsMargins(0, 0, 0, 0)
         archive_model_actions_layout.setSpacing(6)
         archive_model_action_menus = (
+            self.archive_open_menu_button,
             self.archive_export_menu_button,
-            self.archive_import_menu_button,
-            self.archive_tools_menu_button,
+            self.archive_related_menu_button,
+            self.archive_advanced_menu_button,
         )
         for button in archive_model_action_menus:
             archive_model_actions_layout.addWidget(button)
-        archive_preview_toolbar_layout.addLayout(archive_view_controls_layout)
+        archive_model_actions_layout.addStretch(1)
         archive_preview_toolbar_layout.addLayout(archive_model_actions_layout)
+        archive_preview_toolbar_layout.addLayout(archive_model_overrides_layout)
         archive_preview_header.addLayout(archive_preview_title_row)
         archive_preview_header.addWidget(archive_preview_toolbar)
         archive_preview_main_layout.addLayout(archive_preview_header)
 
-        self.archive_preview_meta_label = QLabel("Select an archive file to preview it here.")
+        self.archive_preview_meta_label = FactsLabel()
         self.archive_preview_meta_label.setObjectName("HintLabel")
-        self.archive_preview_meta_label.setWordWrap(True)
         archive_preview_main_layout.addWidget(self.archive_preview_meta_label)
-        self.archive_preview_health_label = QLabel("")
+        self.archive_preview_health_label = FactsLabel()
         self.archive_preview_health_label.setObjectName("ArchivePreviewHealthLabel")
         self.archive_preview_health_label.setProperty("attention", False)
-        self.archive_preview_health_label.setWordWrap(True)
         self.archive_preview_health_label.setVisible(False)
         self.archive_preview_cancel_button = QPushButton("Cancel")
         self.archive_preview_cancel_button.setObjectName("ArchivePreviewCancelButton")
@@ -714,7 +554,11 @@ class ArchivePreviewLayoutMixin:
         archive_details_tab_layout.addWidget(self.archive_preview_details_edit, stretch=1)
         self.archive_preview_tabs.addTab(archive_preview_tab, "Preview")
         self.archive_preview_tabs.addTab(archive_details_tab, "Details")
+        self.archive_preview_tabs.setCornerWidget(view_controls, Qt.Corner.TopRightCorner)
+        # The tab row is as high as the tools in it and the gap under them.
+        self.archive_preview_tabs.setProperty("cornerTools", True)
         self.archive_preview_stack.currentChanged.connect(self._update_archive_preview_text_tools_visibility)
+        self.archive_preview_stack.currentChanged.connect(lambda _index: self._show_archive_scene_panel_with_its_view())
         self._update_archive_preview_text_tools_visibility()
         archive_preview_main_layout.addWidget(self.archive_preview_tabs, stretch=1)
         self.archive_character_context_panel = QFrame(self.archive_preview_group)

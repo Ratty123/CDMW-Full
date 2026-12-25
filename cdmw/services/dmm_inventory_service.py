@@ -141,6 +141,21 @@ def _safe_child(base: Path, entry: str) -> Optional[Path]:
     return candidate
 
 
+def loadout_stamp(game_root: Path | str | None, dmm_folder: str = "") -> tuple:
+    """What a scan of the loadout depends on: the two folders, and when DMM last wrote its
+    manifest and settings. A page compares it to tell whether its results are out of date."""
+
+    game, dmm = str(game_root or "").strip(), str(dmm_folder or "").strip()
+    stamps = []
+    for path in ((Path(game) / "bin64" / "dmm" / "manifest.tsv") if game else None,
+                 (Path(dmm) / "config.json") if dmm else None):
+        try:
+            stamps.append(path.stat().st_mtime_ns if path is not None else 0)
+        except OSError:
+            stamps.append(0)
+    return (game, dmm, *stamps)
+
+
 def scan_mod_files(folder: Path, *, stop_event: Optional[threading.Event] = None, budget: list[int] | None = None
                    ) -> tuple[dict[str, ModFile], bool]:
     """{game path: file} for a mod folder's loose files (links skipped, never followed),
@@ -361,4 +376,5 @@ def read_dmm_inventory(game_root: Path | str | None, *, dmm_folder: str = "", in
                         skipped, mounted_at, fingerprint, language, config_ok, mounted_ok, tuple(banners), truncated)
 
 
-__all__ = ["DmmInventory", "InventoryMod", "ModFile", "packed_mod_files", "read_dmm_inventory", "scan_mod_files"]
+__all__ = ["DmmInventory", "InventoryMod", "ModFile", "loadout_stamp", "packed_mod_files", "read_dmm_inventory",
+           "scan_mod_files"]

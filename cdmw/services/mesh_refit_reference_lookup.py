@@ -182,7 +182,7 @@ def _skeleton(asset, dependencies, read) -> _ResolvedSkeleton | str:
         read_entry_data=read,
     )
     if entry is None and str(getattr(report, "confidence", "")).startswith("ambiguous"):
-        entry = _authored_rig(asset, report, dependencies, read)
+        entry = authored_skeleton_entry(asset.entry, report, dependencies.entries_by_normalized_path, read)
     if entry is None:
         detail = str(getattr(report, "reason", "") or "").strip()
         return f"no skeleton was found for {name}" + (f" ({detail})" if detail else "")
@@ -234,25 +234,8 @@ def _tied_skeletons(report) -> set[str]:
     return {_normalized(candidate.path) for candidate in report.candidates if top > 0 and candidate.palette_hits == top}
 
 
-def character_skeleton_entry(entry, report, entries_by_normalized_path, read):
-    """The skeleton an ambiguous ``report`` left open, when the model's own character settles it.
-
-    Only the character's own nude prefab counts here, never its family or a guess:
-    of the 79 characters with one in game 1.0.0.4090, none names two skeletons.
-    """
-    if not str(getattr(report, "confidence", "")).startswith("ambiguous"):
-        return None
-    character, _family = character_prefab_folders(entry.path)
-    tied = _tied_skeletons(report)
-    if not tied or not character:
-        return None
-    dependencies = _MergedArchiveDependencies(entries_by_normalized_path or {}, {})
-    chosen = _named_skeletons(character, tied, dependencies, read)
-    return dependencies.entry_for_path(chosen) if chosen else None
-
-
-def _authored_rig(asset, report, dependencies, read):
-    """Of the skeletons that tie on the bone palette, the one the garment's character is built on.
+def authored_skeleton_entry(entry, report, entries_by_normalized_path, read):
+    """Of the skeletons that tie on the bone palette, the one the model's character is built on.
 
     Humanoid characters share bone names, so a boss outfit's palette matches the
     player rigs and its family's boss skeletons equally (the resolver refuses).
@@ -264,13 +247,16 @@ def _authored_rig(asset, report, dependencies, read):
     picked the bulkier PTM rig and fitted worse. Without one clear answer the tie
     stays refused.
     """
+    if not str(getattr(report, "confidence", "")).startswith("ambiguous"):
+        return None
     tied = _tied_skeletons(report)
-    character, family = character_prefab_folders(asset.entry.path)
+    character, family = character_prefab_folders(entry.path)
     if not tied or not character:
         return None
+    dependencies = _MergedArchiveDependencies(entries_by_normalized_path or {}, {})
     chosen = _named_skeletons(character, tied, dependencies, read)
     if not chosen:
-        tokens = set(_normalized(asset.entry.path).replace("/", "_").split("_"))
+        tokens = set(_normalized(entry.path).replace("/", "_").split("_"))
         player = [path for path in tied if path.startswith("character/model/1_pc/")
                   and PurePosixPath(path).parent.name.split("_", 1)[-1] in tokens]
         chosen = player[0] if len(player) == 1 else _named_skeletons(family, tied, dependencies, read)

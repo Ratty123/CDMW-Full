@@ -32,11 +32,32 @@ from cdmw.domain.packages.export_policy import (
     MOD_PACKAGE_MANAGER_PROFILE_LABELS,
     MOD_PACKAGE_METADATA_ARTIFACTS_BY_KEY,
     ModPackageExportOptions,
+    mod_package_expanded_export_options,
     mod_package_export_options_for_profiles,
 )
+from cdmw.domain.packages.layout import resolve_mod_package_profile_root
 from cdmw.services.texture_workflow_service import resolve_default_mod_ready_export_root
 from cdmw.models import ModPackageInfo
 from cdmw.services.workspace_layout import workspace_paths
+
+
+def existing_mod_folders(
+    export_root: Path, package_info: ModPackageInfo, export_options: ModPackageExportOptions
+) -> Tuple[Path, ...]:
+    """The folders this export would write that already hold files, one per chosen mod manager."""
+
+    found = []
+    for profile, options in mod_package_expanded_export_options(export_options):
+        suffix = str(options.output_profile_suffix or "")
+        folder = resolve_mod_package_profile_root(
+            export_root, package_info, suffix or profile, multi_profile=bool(suffix)
+        )
+        try:
+            if any(folder.iterdir()):
+                found.append(folder)
+        except OSError:
+            continue
+    return tuple(found)
 
 
 class ArchiveModReadyExportMixin:
@@ -61,6 +82,13 @@ class ArchiveModReadyExportMixin:
         remember_title: bool = True,
         parent: Optional[QWidget] = None,
     ) -> Optional[Tuple[Path, ModPackageInfo, bool, bool, ModPackageExportOptions]]:
+        # Only exports that rebuild a model offer these options.
+        rebuilds_mesh = (
+            show_include_related_files_option
+            or show_texture_resolution_manifest_option
+            or show_material_authority_report_option
+            or show_active_file_authority_audit_option
+        )
         dialog_parent = parent if parent is not None else self
         dialog = QDialog(dialog_parent)
         dialog.setObjectName("layout_cdmw_ui_archive_browser_mod_ready_export__prompt_archive_mod_ready_export_target_dialog")
@@ -68,19 +96,12 @@ class ArchiveModReadyExportMixin:
         dialog.setModal(True)
         dialog.resize(
             860,
-            500
-            if (
-                show_include_related_files_option
-                or show_texture_resolution_manifest_option
-                or show_material_authority_report_option
-                or show_active_file_authority_audit_option
-            )
-            else 420,
+            500 if rebuilds_mesh else 420,
         )
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro_label = QLabel(
             "Choose target mod managers. The app will write the right folders and metadata for each selected manager."
@@ -95,8 +116,8 @@ class ArchiveModReadyExportMixin:
         layout.addWidget(intro_label)
 
         form_layout = QGridLayout()
-        form_layout.setHorizontalSpacing(8)
-        form_layout.setVerticalSpacing(8)
+        form_layout.setHorizontalSpacing(6)
+        form_layout.setVerticalSpacing(6)
 
         export_root_edit = QLineEdit(str(initial_export_root))
         browse_button = QPushButton("Browse...")
@@ -108,7 +129,7 @@ class ArchiveModReadyExportMixin:
         profile_checks_widget = QWidget()
         profile_checks_layout = QHBoxLayout(profile_checks_widget)
         profile_checks_layout.setContentsMargins(0, 0, 0, 0)
-        profile_checks_layout.setSpacing(10)
+        profile_checks_layout.setSpacing(6)
         profile_checkboxes: Dict[str, QCheckBox] = {}
         for profile in MOD_PACKAGE_EXPORT_PROFILES:
             checkbox = QCheckBox(MOD_PACKAGE_MANAGER_PROFILE_LABELS.get(profile, profile))
@@ -185,16 +206,17 @@ class ArchiveModReadyExportMixin:
         )
         hint_label.setWordWrap(True)
         hint_label.setObjectName("HintLabel")
+        hint_label.setVisible(rebuilds_mesh)
         layout.addWidget(hint_label)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         cancel_button = QPushButton("Cancel")
         continue_button = QPushButton("Continue")
         continue_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(continue_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         result: List[object] = []
@@ -234,6 +256,18 @@ class ArchiveModReadyExportMixin:
                 if show_active_file_authority_audit_option
                 else False,
             )
+            taken = existing_mod_folders(export_root, package_info, export_options)
+            if taken and QMessageBox.question(
+                dialog,
+                "Replace Existing Mod?",
+                f"This folder already holds a mod with that title:\n{taken[0]}\n\n"
+                "Yes replaces it with the new mod. No goes back, so that you can choose another title.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                title_edit.setFocus()
+                title_edit.selectAll()
+                return
             result[:] = [
                 export_root,
                 package_info,
@@ -325,7 +359,7 @@ class ArchiveModReadyExportMixin:
                 show_texture_resolution_manifest_option=show_texture_resolution_manifest_option,
                 show_material_authority_report_option=show_material_authority_report_option,
                 show_active_file_authority_audit_option=show_active_file_authority_audit_option,
-                # A title that names this one edit is not the title of the next mod.
+                # A title suggested for this one mod must not become the next mod's title.
                 remember_title=not str(initial_package_title or "").strip(),
                 parent=parent,
             )

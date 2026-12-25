@@ -26,7 +26,7 @@ class DmmMountedModsDialog(QDialog):
         self.setMinimumSize(780, 480)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(12, 12, 12, 12)
         self.page = DmmMountedModsPage(
             archive,
             self,

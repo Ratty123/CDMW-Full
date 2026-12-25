@@ -17,8 +17,9 @@ Which characters load a chart comes from the game's own package table,
 names a main chart and its slot charts. Oongka has no chart folder of his own under `1_pc`;
 `Player_Oongka` loads Kliff's `1_phm` upper charts and the `2_phw` rapier and pistol charts,
 like `Player_Yahn`, `Player_Nairah` and `Player_Witch`, and there is no `Player_Oongka_Lower`.
-His rig, `14_ptm`, plays in the troll NPC charts (`2_mon/ntm_*`, `common_troll_*`). Each
-entry lists the characters whose package loads the chart directly (`characters`).
+His own appearance file wears the `5_pom` head and body with Kliff's armour, so `14_ptm`, the
+rig of the troll NPC charts (`2_mon/ntm_*`, `common_troll_*`), is not his. Each entry lists
+the characters whose package loads the chart directly (`characters`).
 
 Reads archives: build the catalogue on a worker.
 """
@@ -33,7 +34,6 @@ from cdmw.core.action_chart_binary import ANIMATION_TABLE, BLEND_TABLE, ActionCh
 
 #: Chart folders (under actionchart/bin__/<upper|lower>action/) of the playable characters.
 PLAYABLE_FOLDERS = {"1_pc/1_phm": "Kliff", "1_pc/2_phw": "Damiane"}
-PLAYABLE_RIGS = {"1_phm": "Kliff", "2_phw": "Damiane", "14_ptm": "Oongka"}
 NO_SKELETON = "No skeleton: this chart names no blend space with a skeleton and no clip folder with a matching .pab."
 
 
@@ -199,7 +199,6 @@ __all__ = [
     "PLAYABLE_FOLDERS",
     "chart_characters",
     "package_character",
-    "PLAYABLE_RIGS",
     "chart_catalog",
     "chart_group",
     "read_chart_catalog",

@@ -20,7 +20,6 @@ class NavigationControllerMixin:
         if hasattr(self.settings_tab, "show_settings_section"):
             self.settings_tab.show_settings_section("paths")
         self.archive.archive_locations_section.set_expanded(True)
-        self.textures.setup_section.set_expanded(False)
         self.textures.paths_section.set_expanded(False)
         self.archive.archive_package_root_edit.setFocus()
 
@@ -58,7 +57,9 @@ class NavigationControllerMixin:
         if saved_key == "new_item_rust_studio":
             saved_key = "new_item_studio"
         saved_widget = self._tool_widgets_by_key.get("mod_management" if saved_key == "mod_package_retrofit" else saved_key)
-        if saved_widget is not None and not saved_widget.isEnabled():
+        from cdmw.ui.shell.optional_tools import tool_is_listed
+
+        if (saved_widget is not None and not saved_widget.isEnabled()) or not tool_is_listed(self, saved_key):
             saved_key = "archive_browser"
         if saved_key == "dashboard":
             self._activate_tool_key("archive_browser")
@@ -81,8 +82,9 @@ class NavigationControllerMixin:
                 "settings",
             ]
             if 0 <= legacy_index < len(legacy_keys):
-                self._activate_tool_key(legacy_keys[legacy_index])
-                return
+                if tool_is_listed(self, legacy_keys[legacy_index]):
+                    self._activate_tool_key(legacy_keys[legacy_index])
+                    return
         self._activate_tool_key("archive_browser")
 
     def _register_detachable_tool(
@@ -95,11 +97,13 @@ class NavigationControllerMixin:
         self._tool_tab_home_index_by_key[key] = index
 
     def _build_window_tool_menu_actions(self) -> None:
-        for key in self._detachable_tool_order:
+        from cdmw.ui.shell.compact.registry import COMPACT_TOOL_SPECS, compact_tool_label
+
+        # Every tool, in the order of the navigation, whether or not it can have a window of its own.
+        rail = [spec.key for spec in COMPACT_TOOL_SPECS if spec.key in self._tool_widgets_by_key]
+        for key in (*rail, *(key for key in self._tool_widgets_by_key if key not in rail)):
             title = self._tool_titles_by_key[key]
             if getattr(self, "is_compact_shell", False):
-                from cdmw.ui.shell.compact.registry import compact_tool_label
-
                 title = compact_tool_label(key, title)
             action = self.window_menu.addAction(as_label(f"Show {title}"))
             widget = self._tool_widgets_by_key[key]
@@ -131,7 +135,7 @@ class NavigationControllerMixin:
         detail_label.setWordWrap(True)
         detail_label.setAlignment(Qt.AlignCenter)
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         show_button = QPushButton("Show Window")
         attach_button = QPushButton("Reattach Tool")
@@ -421,6 +425,9 @@ class NavigationControllerMixin:
         return self._current_navigation_widget() is widget
 
     def _handle_tool_activated(self, widget: QWidget) -> None:
+        from cdmw.ui.shell.optional_tools import list_opened_tool
+
+        list_opened_tool(self, self._tool_key_for_widget(widget))
         if self.classic_navigation is not None:
             self.classic_navigation.set_active_tool(self._tool_key_for_widget(widget))
         if isinstance(widget, LazyToolTab) and widget.widget_if_created() is None:

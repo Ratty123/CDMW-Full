@@ -2,6 +2,9 @@
 
 from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from cdmw.ui.page_header import PANEL_PADDING
+from cdmw.ui.panel_widgets import FlatSectionPanel
+
 
 class SharedRecolorModeMixin:
     def _capture_shared_recolor_preview(self):
@@ -22,10 +25,10 @@ class SharedRecolorModeMixin:
     def _build_shared_recolor_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        body = QWidget()
+        body = self.controls_body = QWidget()
         controls = QVBoxLayout(body)
-        controls.setContentsMargins(0, 0, 0, 0)
-        controls.setSpacing(6)
+        controls.setContentsMargins(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)
+        controls.setSpacing(8)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
@@ -40,6 +43,10 @@ class SharedRecolorModeMixin:
         controls.addWidget(self.summary_label)
         self._build_source_section(controls)
         self._build_template_section(controls)
+        for part in body.findChildren(FlatSectionPanel):
+            # The page's panel keeps the distance to its edge, for these and for the rows below.
+            part.header_widget.layout().setContentsMargins(0, 4, 0, 4)
+            part.body_layout.setContentsMargins(0, 0, 0, 0)
         self.preview_summary_label = QLabel()
         self.preview_summary_label.setObjectName("HintLabel")
         self.preview_summary_label.setWordWrap(True)

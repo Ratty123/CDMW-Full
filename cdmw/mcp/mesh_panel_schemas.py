@@ -383,6 +383,9 @@ PART: dict[str, dict] = {
     "islands": shape({"part_id": NAME, "faces": {"type": "array", "minItems": 1, "maxItems": 200000, "items": INT},
                       "included": BOOL}, ["part_id", "faces", "included"], "whole islands only"),
     "include": shape({"part_ids": PART_IDS, "included": BOOL}, ["part_ids", "included"]),
+    "combine": shape({"keep": _d(NAME, "The id of the part that stays, with its material and cloth."),
+                      "part_ids": PART_IDS}, ["keep", "part_ids"],
+                     "part_ids move into keep and are freed for another import"),
     "fit": shape(text="Import Replacement's Fit"),
     "compare": shape({"mode": {"type": "string", "enum": ["edit", "original", "output"]}}, (),
                      "what the view shows"),
@@ -394,7 +397,7 @@ _UV2 = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number
 TOPOLOGY: dict[str, dict] = {
     **{name: NONE for name in ("subdivide", "duplicate", "edge_split", "split", "dissolve", "bridge", "fill",
                                "merge", "separate")},
-    "delete": shape({"delete_parts": _d(BOOL, "Delete whole selected parts (Free Edit only).")}),
+    "delete": shape({"delete_parts": _d(BOOL, "Delete whole selected parts. In Exact output only parts made while editing.")}),
     "refine_smooth": shape({"smooth_strength": _UNIT,
                             "smooth_iterations": {"type": "integer", "minimum": 1, "maximum": 12}}),
     "extrude": shape({"offset": VEC3}),

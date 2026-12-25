@@ -223,7 +223,7 @@ def _plan(call):
             "left_out": list(plan.left_out) if plan else []}
 
 
-#: The typed tools that do what each page of Review & Export offers.
+#: The typed tools that do what each page of the Export window offers.
 REVIEW_EXPORT_TOOLS = {
     "edit": ["textures_export"],
     "replacement": ["textures_replace_state", "textures_replace_build"],
@@ -284,7 +284,7 @@ def file_tools():
         Tool("textures.output_plan", "textures", "Read the Build Mod texture plan, or the rail job's selected assets and targets.",
              texture_schema({"include_body": {"type": "boolean"}}), READ, "ui:MeshEditor._live_texture_plan", _plan, ON_UI),
         Tool("textures.workflow", "textures", "With editor=tool, add texture files, select a mod folder or ZIP, or open "
-             "Review & Export for the chosen operation; export_with names the tools that export it.", texture_schema({
+             "the Export window for the chosen operation; export_with names the tools that export it.", texture_schema({
                  "action": choices("add_textures", "add_mod", "review_export"),
                  "paths": {"type": "array", "items": PATH, "minItems": 1, "maxItems": 256},
                  "operation": choices("edit", "replacement", "recolor", "upscale")}, ["action"]),

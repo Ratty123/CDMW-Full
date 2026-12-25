@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
@@ -44,6 +44,7 @@ from cdmw.services.texture_workflow_service import discover_realesrgan_ncnn_mode
 from cdmw.services.texture_workflow_service import get_texture_preset_definition
 from cdmw.ui.safe_upscale_wizard import SafeUpscaleWizard
 from cdmw.ui.shell.theme_controller import build_monospace_font
+from cdmw.ui.widgets import CollapsibleSection
 
 
 class TextureWorkflowSetupPanelMixin:
@@ -63,6 +64,11 @@ class TextureWorkflowSetupPanelMixin:
         target_height = max(0, current_page.sizeHint().height())
         self.upscale_backend_stack.setMinimumHeight(target_height)
         self.upscale_backend_stack.setMaximumHeight(target_height)
+
+    def _queue_upscale_stack_height(self, _expanded: bool = False) -> None:
+        """A fold in the method's page changed: give the page its new height once laid out."""
+
+        QTimer.singleShot(0, self, self._sync_upscale_backend_stack_height)
 
     def _apply_upscale_backend_state(self) -> None:
         if not self.chainner_section.is_body_built():
@@ -94,6 +100,8 @@ class TextureWorkflowSetupPanelMixin:
         direct_backend_enabled = backend == UPSCALE_BACKEND_REALESRGAN_NCNN
         self.texture_policy_group.setVisible(True)
         self.direct_backend_controls_group.setVisible(direct_backend_enabled)
+        self.upscale_size_row.setVisible(direct_backend_enabled)
+        self.show_upscale_run_action(upscaling=backend != UPSCALE_BACKEND_NONE)
         self.ncnn_scale_spin.setEnabled(direct_backend_enabled)
         self.ncnn_tile_size_spin.setEnabled(direct_backend_enabled)
         self.upscale_post_correction_combo.setEnabled(direct_backend_enabled)
@@ -117,11 +125,11 @@ class TextureWorkflowSetupPanelMixin:
         ncnn_page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         ncnn_layout = QVBoxLayout(ncnn_page)
         ncnn_layout.setContentsMargins(0, 0, 0, 0)
-        ncnn_layout.setSpacing(8)
+        ncnn_layout.setSpacing(6)
 
         ncnn_paths_layout = QGridLayout()
-        ncnn_paths_layout.setHorizontalSpacing(10)
-        ncnn_paths_layout.setVerticalSpacing(10)
+        ncnn_paths_layout.setHorizontalSpacing(6)
+        ncnn_paths_layout.setVerticalSpacing(6)
         ncnn_paths_layout.setColumnStretch(0, 1)
         self.ncnn_exe_path_edit = QLineEdit()
         self.ncnn_model_dir_edit = QLineEdit()
@@ -141,10 +149,12 @@ class TextureWorkflowSetupPanelMixin:
             self.shell._browse_ncnn_model_dir,
             stacked=True,
         )
-        ncnn_layout.addLayout(ncnn_paths_layout)
+        self.ncnn_program_section = CollapsibleSection("Program && Model Folder", expanded=False)
+        self.ncnn_program_section.toggled.connect(self._queue_upscale_stack_height)
+        self.ncnn_program_section.body_layout.addLayout(ncnn_paths_layout)
 
         ncnn_options_layout = QVBoxLayout()
-        ncnn_options_layout.setSpacing(8)
+        ncnn_options_layout.setSpacing(6)
 
         self.ncnn_model_combo = QComboBox()
         self.ncnn_model_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -156,7 +166,7 @@ class TextureWorkflowSetupPanelMixin:
         )
         model_row = QHBoxLayout()
         model_row.setContentsMargins(0, 0, 0, 0)
-        model_row.setSpacing(8)
+        model_row.setSpacing(6)
         model_row.addWidget(self.ncnn_model_refresh_button)
         model_row.addWidget(self.ncnn_model_catalog_button)
 
@@ -164,6 +174,7 @@ class TextureWorkflowSetupPanelMixin:
         ncnn_options_layout.addWidget(self.ncnn_model_combo)
         ncnn_options_layout.addLayout(model_row)
         ncnn_layout.addLayout(ncnn_options_layout)
+        ncnn_layout.addWidget(self.ncnn_program_section)
         return ncnn_page
 
     def _create_guidance_panel(self, rows: Sequence[Tuple[str, str]]):
@@ -179,7 +190,7 @@ class TextureWorkflowSetupPanelMixin:
             row_frame.setProperty("guidanceRole", role)
             row_layout = QVBoxLayout(row_frame)
             row_layout.setContentsMargins(6, 4, 6, 4)
-            row_layout.setSpacing(8)
+            row_layout.setSpacing(6)
 
             chip = QLabel()
             chip.setObjectName("GuidanceChip")
@@ -226,12 +237,12 @@ class TextureWorkflowSetupPanelMixin:
         row.setObjectName("DdsFlowRow")
         row.setProperty("flowRole", role)
         layout = QVBoxLayout(row)
-        layout.setContentsMargins(8, 7, 8, 7)
-        layout.setSpacing(5)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(4)
 
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(8)
+        title_row.setSpacing(6)
 
         chip = QLabel()
         chip.setObjectName("DdsFlowChip")
@@ -439,7 +450,7 @@ class TextureWorkflowSetupPanelMixin:
                 "png_root": config.png_root,
                 "output_root": config.output_root,
                 "staging_png_root": config.dds_staging_root,
-                "notes": "This dialog is read-only. Model paths and all editable backend or texture-policy controls remain in the main Texture Workflow panel.",
+                "notes": "This dialog is read-only. Model paths and all editable backend or texture-policy controls remain in the main Textures > Upscale panel.",
             }
         )
         dialog.exec()
@@ -518,8 +529,8 @@ class TextureWorkflowSetupPanelMixin:
         dialog.resize(780, 540)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Browse NCNN model categories on the left, then expand a category to review its recommended models. "
@@ -549,7 +560,7 @@ class TextureWorkflowSetupPanelMixin:
         layout.addWidget(sources_label)
 
         content_row = QHBoxLayout()
-        content_row.setSpacing(10)
+        content_row.setSpacing(6)
         layout.addLayout(content_row, 1)
 
         catalog_tree = QTreeWidget()
@@ -633,7 +644,7 @@ class TextureWorkflowSetupPanelMixin:
                     first_model_item = item
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         open_source_button = QPushButton("Open Source")
         use_selected_button = QPushButton("Use Selected")
         open_download_urls_button = QPushButton("Open Model Pages")

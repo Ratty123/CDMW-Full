@@ -545,6 +545,9 @@ class ArchiveBrowserTreeView(QTreeView):
         super().setModel(self._archive_model)
         self._flat_table = RemoteArchiveFlatTableView(self.viewport())
         self._flat_table.hide()
+        for view in (self, self._flat_table):
+            # File names and paths often differ only in their last letters.
+            view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.setUniformRowHeights(True)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
@@ -583,6 +586,11 @@ class ArchiveBrowserTreeView(QTreeView):
             self._activate_remote_flat_view()
         else:
             self._activate_tree_model(model)
+
+    def rows_view(self) -> QAbstractItemView:
+        """The view that shows the rows now: the flat table that covers the tree, or the tree."""
+
+        return self._flat_table if self.remote_flat_view_active else self
 
     def archive_model(self) -> QAbstractItemModel:
         return self._active_archive_model

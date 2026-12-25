@@ -126,7 +126,7 @@ def test_upscale_settings_profiles_rules_preview_and_start(tmp_path):
         assert all((dds / name).read_bytes() == _fake_dds_bytes(64, 64, mips=7) for name in NAMES)
         assert client.call("textures.upscale_start", output_root=str(tmp_path / "missing"))["error"]["code"] == (
             "invalid_arguments")
-        # Review & Export names the tool that exports what its chosen page shows.
+        # The Export window names the tool that exports what its chosen page shows.
         reviewed = client.ok("textures.workflow", editor="tool", action="review_export", operation="upscale")
         assert reviewed["export_with"] == ["textures_upscale_state", "textures_upscale_start"]
         assert textures._review_dialog.isVisible() and textures.export_operation.currentData() == "upscale"

@@ -97,6 +97,13 @@ class AppToolContext:
             raise ToolError(UNAVAILABLE, str(refused) or NO_ARCHIVES) from None
         return wait_for(self, waiting, request_id, cancel, timeout)
 
+    def archive_source(self, root: str):
+        """The archives loaded from ``root``, for a service that opens them itself; None when none are."""
+
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+        return self.ui_call(lambda: ResidentArchiveSource.capture(self.catalogue_service(), root))
+
     def resident_index(self, cancel: threading.Event | None = None):
         """The loaded archives' index (a memory map of the worker's index), opened on this thread."""
 

@@ -29,7 +29,6 @@ from cdmw.services.action_chart_edit_service import (
     change_summary,
     character_rows_from_index,
     chart_archive_index,
-    chart_scan,
     chart_users,
     clip_info,
     compare_charts,
@@ -41,6 +40,7 @@ from cdmw.services.action_chart_edit_service import (
     write_action_chart_mod,
 )
 from cdmw.services.archive_read_service import read_archive_entry_data
+from cdmw.services.chart_scan_cache import cached_chart_scan
 from cdmw.ui.archive_browser.action_chart_editor_dialog import ActionChartEditorDialog, ActionChartEditorResult
 from cdmw.ui.archive_browser.action_chart_export_dialog import SEND_TO_DMM, ActionChartExportDialog
 from cdmw.ui.archive_browser.action_chart_finder_dialog import ActionChartFinderDialog
@@ -59,7 +59,7 @@ def _current_root(browser, expected: str | None = None) -> str:
     """Keep the picker, game copy and mod comparison on the same game folder."""
     root = browser._action_chart_root()
     if not root:
-        browser.shell.set_status_message("Set the game folder in Archive Browser first.", error=True)
+        browser.shell.set_status_message("Set the game folder in Browse Archives first.", error=True)
     elif expected is not None and Path(root) != Path(expected):
         browser.shell.set_status_message("The game folder changed. Open the chart again.", error=True)
     else:
@@ -183,7 +183,7 @@ class ArchiveActionChartActionsMixin:
                 rows = ()
             log("Finding which charts play each clip (the first time takes a few seconds)")
             try:
-                scan = chart_scan(index, _read, stop_event=stop)
+                scan = cached_chart_scan(index, _read, stop_event=stop)
                 clip_uses, includes = dict(scan.clip_uses), dict(scan.includes)
             except (ActionChartError, OSError, ValueError):
                 clip_uses = includes = None
@@ -281,7 +281,7 @@ class ArchiveActionChartActionsMixin:
         self.textures._set_combo_by_value(self.archive_extension_filter_combo, "*")
         self.archive_filter_edit.setText(name)
         self.archive_path_search_button.click()
-        self.shell.set_status_message(f"Searching the Archive Browser for {name}.")
+        self.shell.set_status_message(f"Searching Browse Archives for {name}.")
 
     # --- export -------------------------------------------------------------------------
 
@@ -391,7 +391,7 @@ class ArchiveActionChartActionsMixin:
             log("Reading the character action packages")
             rows = character_rows_from_index(index, _read)
             log("Finding which charts each slot chart includes (the first time takes a few seconds)")
-            includes = chart_scan(index, _read, stop_event=stop).includes
+            includes = cached_chart_scan(index, _read, stop_event=stop).includes
             return rows, {path.lower() for path in index.paths_by_extension.get(".paac", ())}, includes
 
         def _show_action_chart_finder(result: object) -> None:

@@ -722,7 +722,7 @@ def create_alignment_transform_row_callbacks(context: dict[str, object]) -> Simp
         original_widget.setToolTip(original_text)
         value_row = QHBoxLayout()
         value_row.setContentsMargins(0, 0, 0, 0)
-        value_row.setSpacing(5)
+        value_row.setSpacing(4)
         axis_labels = (alignment_transform_control_text['axis_x'], alignment_transform_control_text['axis_y'], alignment_transform_control_text['axis_z'])
         for axis_label, widget in zip(axis_labels, widgets):
             # Prefixing the value keeps X/Y/Z unambiguous without spending a

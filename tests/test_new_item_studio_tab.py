@@ -40,6 +40,7 @@ from tests.new_item_studio_tab_authoring_tests import _TabAuthoringMixin  # noqa
 from tests.new_item_studio_tab_lifecycle_tests import InstallReportTests, _TabLifecycleMixin  # noqa: E402
 from tests.new_item_studio_tab_output_tests import _TabOutputMixin  # noqa: E402
 from tests.new_item_studio_tab_shop_tests import _TabShopPickerMixin  # noqa: E402
+from tests.new_item_studio_tab_step_tests import _TabStepsMixin  # noqa: E402
 
 
 class StateTests(unittest.TestCase):
@@ -78,7 +79,8 @@ class StateTests(unittest.TestCase):
             spec_from_draft(NewItemDraft(), None)
 
 
-class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShopPickerMixin, unittest.TestCase):
+class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShopPickerMixin, _TabStepsMixin,
+               unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         from PySide6.QtWidgets import QApplication
@@ -193,6 +195,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         mesh = SimpleNamespace(submeshes=[SimpleNamespace(name="part_0", material="Blade")])
         source = SimpleNamespace(preview_mesh=mesh)
         tab.controller.model_import = source
+        tab.controller.draft.model_source = ModelSource.IMPORTED
         try:
             with patch.object(tab.controller, "material_parts", return_value=(("Blade", "Blade"),)), \
                  patch.object(type(panel.preview), "showing_placement", new_callable=PropertyMock, return_value=True), \
@@ -794,7 +797,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         self.assertEqual(panel.matches.columnCount(), 5)
         self.assertEqual(
             [panel.matches.headerItem().text(column) for column in range(panel.matches.columnCount())],
-            ["Internal name:", "Item Name", "Key", "Type", "Authoring"],
+            ["Internal Name", "Item Name", "Key", "Type", "Authoring"],
         )
         for column in range(panel.matches.columnCount()):
             self.assertEqual(panel.matches.header().sectionResizeMode(column), QHeaderView.ResizeMode.Interactive)
@@ -1251,6 +1254,8 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
             (0.0, 0.0, -1.0),
             "the body moves into item space while the established placement axes stay authoritative",
         )
+        self.assertEqual(scene.upright_turn, quarter_turn, "the view stands both upright again")
+        self.assertEqual(scene.body_parts, 1)
         self.assertIs(material_scene.character, scene.character)
         self.assertEqual(len(held_calls), 1, "geometry and material stages share one assembled character")
         self.assertIsInstance(held_calls[0], threading.Event)
@@ -1293,7 +1298,11 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         self.assertIs(imported_token[5], True, "the token records that the character is shown")
         self.assertIs(imported_scene.template, item)
         self.assertIs(imported_scene.model, item)
-        self.assertIs(imported_scene.character, body)
+        self.assertEqual([part.name for part in imported_scene.character.submeshes], ["effect_character_0"])
+        self.assertEqual(imported_scene.character.submeshes[0].vertices, body.submeshes[0].vertices)
+        self.assertIsNone(imported_scene.upright_turn)
+        self.assertEqual(imported_scene.body_parts, 1)
+        self.assertFalse(hasattr(body.submeshes[0], "preview_color"), "the shared body keeps its own colours")
         tab.close()
         tab.deleteLater()
 
@@ -1393,17 +1402,25 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         tab.prefill_template(TEMPLATE)
         self.assertTrue(panel.show_character.isEnabled())
         routed = []
+        panel.view_mode.setCurrentIndex(panel.view_mode.count() - 1)
+        view = panel.view_mode.currentData()
 
         with patch.object(
             tab.controller,
             "item_preview_source",
             side_effect=lambda *, include_character=False, editable_template=False, **_: routed.append(include_character),
         ), patch.object(panel, "isVisible", return_value=True):
+            tab.show_step(2)
+            routed.clear()
             panel.show_character.setChecked(True)
+            self.assertEqual(routed, [True])
+            tab.show_step(0)
+            self.assertEqual(routed[-1], False, "the steps before show the item alone")
+            tab.show_step(2)
+            self.assertEqual(routed[-1], True)
 
         self.assertTrue(panel.show_character.isChecked())
-        self.assertEqual(panel.view_mode.currentData(), "overlay")
-        self.assertEqual(routed, [True])
+        self.assertEqual(panel.view_mode.currentData(), view, "every view shows the character")
         tab.close()
         tab.deleteLater()
 

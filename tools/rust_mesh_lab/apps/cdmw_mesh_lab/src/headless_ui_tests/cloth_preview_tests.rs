@@ -265,7 +265,7 @@ mod profiles {
                 let rect = text.visual_bounding_rect();
                 (text.galley.job.text.parse::<f64>() == Ok(20.0)
                     && (rect.center().y - gravity_label.center().y).abs() < 4.0
-                    && rect.right() < gravity_label.left())
+                    && rect.left() > gravity_label.right())
                 .then_some(rect)
             })
             .ok_or("preview gravity should display positive 20 in the actual numeric control")?;
@@ -996,7 +996,7 @@ fn cloth_precision_controls_type_scroll_and_step_without_editing_mesh() -> TestR
                         .is_ok()
                         && (text.visual_bounding_rect().center().y - label.center().y).abs()
                             < 4.0
-                        && text.visual_bounding_rect().right() < label.left() =>
+                        && text.visual_bounding_rect().left() > label.right() =>
                 {
                     Some(text.visual_bounding_rect().center())
                 }

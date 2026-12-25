@@ -68,7 +68,9 @@ class MeshRefitRecoveryMixin:
         from cdmw.domain.cancellation import raise_if_cancelled
         from cdmw.services.mesh_service_morph_authoring import _strict_indices
         from cdmw.services.mesh_service_morph import native_mesh_editor_session_command, _report_error
-        from cdmw.modding.mesh_native_core import _native_preview_delta_output_dir, last_native_mesh_core_job_error
+        from cdmw.modding.mesh_native_core import (
+            _native_preview_delta_output_dir, last_native_mesh_core_job_error, last_native_mesh_core_job_rejection,
+        )
 
         session = self._session(session_id)
         with session.export_lock:
@@ -179,9 +181,11 @@ class MeshRefitRecoveryMixin:
             try:
                 report = native_mesh_editor_session_command("morph_restore_shape", session.session_id,
                     {"restored_positions": restored, "suppress_history": True, "include_edit_report": True,
-                     "delta_output_dir": _native_preview_delta_output_dir()}, timeout_seconds=90.)
+                     "delta_output_dir": _native_preview_delta_output_dir()}, timeout_seconds=120.)
                 if not isinstance(report, dict) or str(report.get("status") or "").lower() != "ok":
-                    raise RuntimeError(_report_error(report, last_native_mesh_core_job_error() or "Restore fitting shape failed."))
+                    raise RuntimeError(_report_error(
+                        report, last_native_mesh_core_job_rejection() or last_native_mesh_core_job_error()
+                        or "Restore fitting shape failed."))
                 session.morph_session_revision += 1
                 self._refit_shape_recoveries[session.session_id] = _RefitShapeRestorePreview(
                     history, before_revision, session.revision, source_path.name, hashlib.sha256(raw).hexdigest(),

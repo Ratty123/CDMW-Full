@@ -114,7 +114,7 @@ impl RuntimeRoute {
             }
             RuntimeRouteKind::PointerGesture => {
                 all_anchors_present(MAIN_SOURCE, self.target)
-                    && CDMW_UI_SOURCE.contains("draw_cdmw_viewport(root_ui)")
+                    && CDMW_UI_SOURCE.contains("draw_cdmw_viewport(root_ui, Some(behind))")
             }
             RuntimeRouteKind::ReadOnlyState => all_anchors_present(CDMW_UI_SOURCE, self.target),
             RuntimeRouteKind::Unavailable => disabled_button_present(CDMW_UI_SOURCE, self.target),
@@ -912,6 +912,9 @@ replacement.mapping|import_output_export|"replacement_apply"|UiAction::CdmwComma
 replacement.weights|import_output_export|"Transfer from Original"|UiAction::CdmwCommand
 replacement.export_rig|import_output_export|ChooseCdmwRigExport|choose_cdmw_rig_export
 replacement.inclusion|parts|"replacement_include"|UiAction::CdmwCommand
+replacement.add_to_part|import_output_export|"add_to_part"|UiAction::CdmwCommand
+replacement.new_parts|import_output_export|"new_parts"|UiAction::CdmwCommand
+replacement.combine|parts|"replacement_combine"|UiAction::CdmwCommand
 islands.selection|parts|"Mesh islands"|UiAction::SelectIsland
 islands.visibility|parts|"View"|UiAction::SetIslandVisibility
 islands.isolate|parts|"Isolate"|UiAction::IsolateIsland

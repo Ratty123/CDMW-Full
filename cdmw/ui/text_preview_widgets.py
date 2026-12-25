@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QSyntaxHighlighter, QTextChar
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 from cdmw.ui.themes import get_theme
+from cdmw.ui.unified_style import RADIUS
 from cdmw.constants import TEXT_PREVIEW_FONT_SIZE_MAX, UI_FONT_SIZE_MIN
 
 def _theme_is_light(theme_key: str) -> bool:
@@ -602,17 +603,17 @@ class CodePreviewEditor(QPlainTextEdit):
             return
         self.theme_key = theme_key
         theme = get_theme(theme_key)
-        self._gutter_background = QColor(theme["surface_alt"])
+        self._gutter_background = QColor(theme["preview_bg"])
         self._line_number_color = QColor(theme["text_muted"])
         self._line_number_active_color = QColor(theme["accent"])
-        self._current_line_color = QColor(theme["accent_soft"])
+        self._current_line_color = QColor(theme["button_disabled"])
         self._search_match_color = QColor(theme["warning_text"])
         self._search_match_color.setAlpha(100)
         self._search_current_match_color = QColor(theme["accent"])
         self._search_current_match_color.setAlpha(150)
         self.syntax_highlighter.set_theme(theme_key)
         self.setStyleSheet(
-            f"QPlainTextEdit {{ background: {theme['preview_bg']}; color: {theme['text']}; border: 1px solid {theme['border_strong']}; border-radius: 4px; selection-background-color: {theme['accent']}; selection-color: {theme['accent_text']}; }}"
+            f"QPlainTextEdit {{ background: {theme['preview_bg']}; color: {theme['text']}; border: none; border-radius: {RADIUS}px; selection-background-color: {theme['accent']}; selection-color: {theme['accent_text']}; }}"
         )
         self.viewport().update()
         self.line_number_area.update()

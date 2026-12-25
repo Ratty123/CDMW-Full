@@ -60,7 +60,7 @@ def cdmw(tmp_path):
     hub.close()
 
 
-def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None:
+def in_blender(root: Path, code: str, *, hub=None, beside=None, startup_scene=False, **names) -> None:
     """Run `code` in a background Blender, with CDMW answering when the test has a hub."""
 
     script, job, log = root / "scene.py", root / "job.json", root / "blender.log"
@@ -68,6 +68,7 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
     job.write_text(json.dumps({
         "addon_parent": str(ADDON_PARENT), "script": str(script), "names": names,
         "link_root": str(hub.link.root) if hub else "", "link_id": hub.link.link_id if hub else "",
+        "startup_scene": startup_scene,
     }), encoding="utf-8")
     with log.open("wb") as output:
         process = subprocess.Popen([blender_executable(), "--background", "--factory-startup", "--python-exit-code",
@@ -78,8 +79,8 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
             while process.poll() is None and time.monotonic() < deadline:
                 if hub is not None:
                     hub.poll()
-                    if beside is not None:
-                        beside()
+                if beside is not None:
+                    beside()
                 time.sleep(0.02)
         finally:
             if process.poll() is None:
@@ -90,6 +91,35 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
 
 
 # -- pieces from the game ---------------------------------------------------------------
+
+def test_the_cube_of_an_empty_blender_is_never_the_artists_work(tmp_path, cdmw):
+    in_blender(tmp_path, """
+        cube = bpy.data.objects["Cube"]
+        assert blender_io.is_startup_cube(cube)
+        pull(UPPER)
+        assert [row.kind for row in pieces.rows()] == ["game"], [row.label for row in pieces.rows()]
+
+        # Select All takes the cube along; it is still no part of the piece.
+        select(cube, *parts())
+        pieces.refresh(force=True)
+        assert [(row.kind, row.extras) for row in pieces.rows()] == [("game", ())]
+        select(cube)
+        assert hub.own_models() == [] and hub.detect_export_context()["kind"] == "mesh_edit"
+
+        # Changed, or added by hand, it counts like any other mesh.
+        cube.location.z = 1.0
+        bpy.context.view_layer.update()
+        assert hub.own_models() == [cube]
+        cube.location.z = 0.0
+        cube.data.vertices[0].co.z += 0.5
+        bpy.context.view_layer.update()
+        pieces.refresh(force=True)
+        assert [row.kind for row in pieces.rows()] == ["game", "model"]
+        bpy.data.objects.remove(cube)
+        bpy.ops.mesh.primitive_cube_add()
+        assert not blender_io.is_startup_cube(bpy.context.object)
+    """, hub=cdmw, startup_scene=True, UPPER=UPPER)
+
 
 def test_pieces_share_one_rig_and_an_edit_survives_the_same_import(tmp_path, cdmw):
     in_blender(tmp_path, """
@@ -143,7 +173,7 @@ def test_a_rig_is_shared_only_when_every_bone_matches(tmp_path):
         assert not shared_rig.same_rig(first, rig_with("Hip", "Spine", "Neck"))
         first["cdmw_reference"] = True
         assert shared_rig.find_match(rig_with("Hip", "Spine")) is None, "a reference body's rig is not the artist's"
-        assert shared_rig.rig_name("character/model/1_pc/14_ptm/nude/x.pac") == "Oongka Rig"
+        assert shared_rig.rig_name("character/model/1_pc/5_pom/nude/x.pac") == "Oongka Rig"
         assert shared_rig.rig_name("object/cd_door_01.pac") == "cd_door_01 Rig"
     """)
 
@@ -159,6 +189,10 @@ def test_an_outfit_arrives_piece_by_piece_under_its_item_names(tmp_path, cdmw):
         assert sorted(row["display_name"] for row in hub.pulled_assets.values()) == [
             "Solas Plate Armor", "Solas Plate Gloves"]
         assert len(rigs()) == 1 and len({obj.users_collection[0].name for obj in parts()}) == 2
+        # Build Mod offers one name for the whole outfit, so its pieces go into one mod.
+        from cdmw_blender_bridge import ui
+        names = {ui._mod_name(hub.detect_export_context(piece)) for piece in hub.pulled_assets}
+        assert names == {"Solas Plate"}, names
         pull("outfit:1+99", kind="outfit")
         assert "no longer" in hub.last_error and len(hub.pulled_assets) == 2
     """, hub=cdmw)

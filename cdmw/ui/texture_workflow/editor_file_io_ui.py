@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""File, project, export, and handoff UI coordination for the Texture Editor."""
+"""File, project, export, and handoff UI coordination for Textures."""
 
 import dataclasses
 import os
@@ -9,6 +9,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from cdmw.constants import APP_TITLE
+from cdmw.core.filesystem import logical_path, resolve_logical_path
 from cdmw.domain.textures.editor_presets import (
     MATCH_ORIGINAL_DDS_FORMAT,
     texture_editor_dds_format_label,
@@ -328,7 +329,7 @@ class TextureEditorFileIoUiMixin:
     def open_file_dialog(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open image or DDS for Texture Editor",
+            "Open image or DDS for Textures",
             self._last_open_dir,
             "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp *.tif *.tiff);;All files (*.*)",
         )
@@ -340,9 +341,9 @@ class TextureEditorFileIoUiMixin:
     def open_project_dialog(self) -> None:
         project_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open Texture Editor project",
+            "Open Textures project",
             self._last_open_dir,
-            "Texture Editor projects (*.ctfedit.json);;JSON files (*.json);;All files (*.*)",
+            "Textures projects (*.ctfedit.json);;JSON files (*.json);;All files (*.*)",
         )
         if not project_path:
             return
@@ -355,7 +356,9 @@ class TextureEditorFileIoUiMixin:
         if not raw:
             return ""
         try:
-            return os.path.normcase(os.path.abspath(os.path.expanduser(raw)))
+            # The preview cache hands out extended-length Windows paths, an open document
+            # keeps the plain one: both are the same file.
+            return os.path.normcase(os.path.abspath(os.path.expanduser(str(logical_path(raw)))))
         except Exception:
             return ""
 
@@ -489,7 +492,7 @@ class TextureEditorFileIoUiMixin:
                 return None
             for existing_path in existing_session_paths:
                 try:
-                    if Path(existing_path).expanduser().resolve() == resolved_source:
+                    if resolve_logical_path(existing_path) == resolve_logical_path(resolved_source):
                         return ("existing", request_id, resolved_source, texture_binding)
                 except Exception:
                     continue
@@ -580,9 +583,9 @@ class TextureEditorFileIoUiMixin:
         initial = texture_editor_project_default_path(self.document, self._last_save_dir)
         project_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Texture Editor project",
+            "Save Textures project",
             str(initial),
-            "Texture Editor projects (*.ctfedit.json)",
+            "Textures projects (*.ctfedit.json)",
         )
         if not project_path:
             return

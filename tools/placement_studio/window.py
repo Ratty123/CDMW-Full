@@ -18,16 +18,17 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont
+from PySide6.QtGui import QAction, QFont, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
     QSplitter,
     QStatusBar,
-    QTabWidget,
+    QStackedWidget,
     QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
@@ -37,6 +38,8 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
+from cdmw.ui.list_columns import ListBesideView, ListColumns
+from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, cell_tint, panel
 
 from .corpus import Baseline
 from .layout_util import fit_popup as _fit_popup, let_header_shrink
@@ -138,10 +141,6 @@ _REVERSE_ORBIT = "placement_studio/reverse_view_drag"
 _ROLE_SOCKET = Qt.UserRole + 1
 _ROLE_PART = Qt.UserRole + 2
 
-_USED = QColor(120, 190, 245, 72)
-_UNUSED = QColor(150, 150, 155, 72)
-_DANGLING = QColor(235, 140, 120, 72)
-_CHILD = QColor(190, 170, 235, 72)
 
 
 #: Which tab builds each attribute that is created only when that tab is built. Reading one
@@ -164,22 +163,26 @@ _LAZY_TAB_NAMES = {
         "_combat_friendly_layout _combat_friendly_widgets _combat_inspector_page _combat_mirror "
         "_combat_only_this _combat_play_button _combat_raw_section _combat_shared "
         "_combat_sound_apply_button _combat_sound_combo _combat_sound_picker _combat_sound_search "
-        "_combat_start_spin _combat_status _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
+        "_combat_start_spin _combat_status _combat_blend_timing _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
         "_duration_sync_bar _duration_sync_dismiss_button _duration_sync_end_button "
         "_duration_sync_label _duration_sync_scale_button "
         "_timeline_hscroll _timeline_show_empty_box _timeline_unit_switch _timeline_zoom_in "
         "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out _timeline_collapse_button"
     ),
     "edit": (
+        "_clip_blend_note _facial_add _facial_browse_button _facial_browse_path _facial_clip_combo "
+        "_facial_duration _facial_ease _facial_fade _facial_list _facial_play_motion _facial_remove "
+        "_facial_start _facial_strength _mocap_fit_contacts_box _mocap_joint_limits_box "
+        "_reach_joint_limits _reach_spine_give "
         "_advanced_edit_layers _advanced_edit_section _animation_editor_page _bridge_apply_blender_button _bridge_blender_status "
         "_bridge_edit_blender_button _clip_edit_add_button _clip_edit_body "
         "_clip_edit_export_button _clip_edit_picker_combo _clip_edit_picker_load_button "
         "_clip_edit_picker_search _clip_edit_picker_status _clip_edit_reset_button _clip_edit_scope_combo "
         "_clip_edit_status _clip_edit_target_button _clip_edit_target_label _clip_edit_title "
-        "_clip_edit_undo_button _edit_distance _edit_hold _edit_mirror _edit_playing_button "
+        "_clip_edit_undo_button _edit_distance _edit_hold _edit_mirror "
         "_edit_reverse _edit_show_ghosts _edit_show_paths _edit_speed _edit_trim_end "
-        "_edit_trim_start _edit_yaw _export_blender_button "
-        "_import_blender_button _join_add _join_blend _join_chain_strip _join_clip_combo "
+        "_edit_trim_start _edit_yaw _export_animation_button _export_animation_menu "
+        "_get_animation_actions _get_animation_button _get_animation_menu _join_add _join_blend _join_chain_strip _join_clip_combo "
         "_join_clip_search _join_list _join_move_down _join_move_up _join_remove _key_timeline "
         "_live_mocap_apply_button _live_mocap_calibrate_button _live_mocap_camera_combo "
         "_live_mocap_countdown_combo _live_mocap_detach_button _live_mocap_download_button "
@@ -190,10 +193,10 @@ _LAZY_TAB_NAMES = {
         "_live_mocap_smooth_label _live_mocap_smooth_slider _live_mocap_socket_hint _live_mocap_status "
         "_live_mocap_toggle_button _live_mocap_trim_summary _live_mocap_trim_widget "
         "_live_mocap_upper_box _live_mocap_weapon_combo "
-        "_mocap_capture_button _mocap_cleanup_widget _mocap_foot_lock_box _mocap_import_button "
+        "_mocap_cleanup_widget _mocap_foot_lock_box "
         "_mocap_in_place_box _mocap_loop_spin _mocap_preserve_grip_box _mocap_smooth_label "
         "_mocap_smooth_slider _mocap_upper_body_box "
-        "_new_anim_button _new_anim_menu _new_from_pose_button _new_length _pose_bone_box "
+        "_new_length _pose_bone_box "
         "_pose_clear_bone _pose_copy_button _pose_gizmo_switch _pose_keys _pose_mirror_button "
         "_pose_move _pose_paste_button _pose_remove_key _pose_smooth _pose_turn "
         "_reach_clear _reach_end_box _reach_keep_angle _reach_keys _reach_move _reach_plant "
@@ -209,9 +212,10 @@ _LAZY_TAB_NAMES = {
         "_start_over_button"
     ),
     "advanced": (
+        "_blend_advice _blend_durations _blend_space _blend_window "
         "_advanced_mode_buttons _advanced_page_box _advanced_tabs _behaviour_apply "
         "_blend_add_button _blend_box _blend_data _blend_path _blend_read_button _blend_rows "
-        "_blend_status _blend_table "
+        "_blend_status _blend_table _blend_columns "
         "_behaviour_badge _behaviour_disabled _behaviour_guide_button _behaviour_header "
         "_behaviour_page _behaviour_pending _behaviour_reset _behaviour_rig _behaviour_scalers "
         "_behaviour_section _behaviour_table _behaviour_value _behaviour_what _chain_detail "
@@ -397,7 +401,7 @@ class PlacementStudioWindow(
 
         self._tree = QTreeWidget()
         self._tree.setHeaderLabels(["Attach point / Slot", "Detail"])
-        self._tree.setColumnWidth(0, 300)
+        ListColumns(self._tree, "attach_points", (0, 1), least={0: 20, 1: 16}, spare=1)
         self._tree.currentItemChanged.connect(self._on_tree_selection)
 
         self._viewport = SkeletonViewport()
@@ -420,32 +424,33 @@ class PlacementStudioWindow(
         # Rich text, not plain: these two panels are read by scanning, and colour carrying
         # meaning is what makes a socket name or a warning findable in them.
         self._inspector = QTextBrowser()
-        self._inspector.setFont(mono)
-        self._inspector.setProperty("_cdmw_global_font_managed", False)
 
         self._diff_view = QTextBrowser()
-        self._diff_view.setFont(mono)
-        self._diff_view.setProperty("_cdmw_global_font_managed", False)
 
         self._build_edit_controls()
         header = self._build_header()
 
         # Under the view: GapPlot (Carry & Fit > Timing).
         self._view_footer = QVBoxLayout()
-        self._view_footer.setContentsMargins(8, 4, 8, 0)
+        self._view_footer.setContentsMargins(0, 0, 0, 0)
 
         # Full-left-pane bottom Sequencer Dock for Moves & Animation (CombatTimeline + KeyTimeline).
         self._sequencer_dock = QWidget()
         self._sequencer_dock.setObjectName("sequencerDock")
         self._sequencer_layout = QVBoxLayout(self._sequencer_dock)
-        self._sequencer_layout.setContentsMargins(6, 2, 6, 2)
-        self._sequencer_layout.setSpacing(2)
+        self._sequencer_layout.setSpacing(4)
+        panel(self._sequencer_dock)
         self._sequencer_dock.setMinimumHeight(110)
         self._sequencer_dock.setVisible(False)
 
-        self._lower = QTabWidget()
+        from .task_start import StudioTabs, TaskPages, TaskStartPage
+
+        self._lower = StudioTabs()
         self._lower.setObjectName("MotionCombatInspectorTabs")
         self._lower.setDocumentMode(True)
+        self._lower.setProperty("pageTabs", True)
+        self._lower.tabBar().setProperty("pageTabs", True)
+        self._lower.tabBar().setDrawBase(False)
         # First, so every later listener on a tab change finds the page it is about built.
         self._lower.currentChanged.connect(self._realise_current_tab)
         self._lower.currentChanged.connect(lambda _index: self._sync_header_context())
@@ -470,12 +475,13 @@ class PlacementStudioWindow(
              "Where the weapon hangs, fine-tuning its attach point, dressing in gear, replacing "
              "draws, and fixing hand-off timing."),
             (self._lazy_tab("animations", self._build_animation_tab), "Moves && Animation",
-             "Browse playable movesets, all 558 charts or raw clips, edit timeline events and "
+             "Browse playable movesets, all charts or raw clips, edit timeline events and "
              "speed, and pose or create animations."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),
-            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Rig && Charts",
-             "Attach points, Driven bones, Rig behaviour, action charts, blend spaces and file changes."),
+            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Advanced",
+             "Rig and charts: attach points, driven bones, rig behaviour, action charts, blend spaces "
+             "and file changes."),
         )
         for index, (widget, label, tooltip) in enumerate(tabs):
             self._lower.addTab(widget, label)
@@ -487,7 +493,36 @@ class PlacementStudioWindow(
         help_button.setToolTip("Open the manual at Motion & Combat.")
         help_button.clicked.connect(self._open_manual)
         self._help_button = help_button
-        self._lower.setCornerWidget(help_button, Qt.TopRightCorner)
+        # Beside Undo: the side panel's own row has room for its tabs only.
+        self._header_guide_layout.addWidget(help_button)
+        question = "What do you want to do?"
+        self._task_start = TaskStartPage(question, (
+            ("carry", "Carry a weapon differently",
+             "Choose where a weapon hangs, try it with armour, and match its draws and timing.",
+             "sword", self.show_carry_page),
+            ("speed", "Change how fast moves are",
+             "One factor for a whole set, or one for each kind of move.", "speed", self.show_speed_page),
+            ("animate", "Edit or record an animation",
+             "Change a clip, or make one from a webcam, a video, a motion capture file or Blender.",
+             "motion", self.show_animate_page),
+            ("events", "Edit a move's events",
+             "Pick a move, then change its hits, parry windows, sounds and effects on the timeline.",
+             "timeline", self.show_moves_page),
+        ), more=(
+            ("advanced", "Advanced: rig and charts",
+             "Attach points, driven bones, rig behaviour, action charts, blend spaces and file changes.",
+             "settings", self.show_advanced_page),
+        ))
+        # The tasks come first; opening any page, from here or from another tool, shows the tabs.
+        self._side_stack = QStackedWidget()
+        self._side_stack.setObjectName("motionCombatSide")
+        self._side_stack.addWidget(self._task_start)
+        self._task_pages = TaskPages(question, self._lower)
+        self._task_pages.back_button.clicked.connect(lambda _checked=False: self.show_tasks())
+        self._side_stack.addWidget(self._task_pages)
+        panel(self._side_stack, padding=None)
+        self._side_stack.setContentsMargins(4, 6, 4, 0)
+        self._lower.page_opened.connect(lambda: self._side_stack.setCurrentWidget(self._task_pages))
 
         # Both rig panels need a four-second archive walk, so they load when first opened
         # rather than at startup, and re-target whenever the character changes. Their pages
@@ -500,20 +535,19 @@ class PlacementStudioWindow(
         # The view, what it draws, and the clip playing in it, stacked in one column.
         centre = QWidget()
         centre_layout = QVBoxLayout(centre)
-        centre_layout.setContentsMargins(0, 0, 0, 0)
-        centre_layout.setSpacing(0)
+        centre_layout.setSpacing(6)
+        panel(centre)
         centre_layout.addWidget(self._build_view_tools())
         centre_layout.addWidget(self._build_centre_view(self._viewport), 1)
         centre_layout.addLayout(self._view_footer)
         playback = self._build_playback_row()
         playback.layout().addWidget(self._build_show_button())
-        playback.setContentsMargins(8, 2, 8, 4)
         centre_layout.addWidget(playback)
 
         # Minimum widths, not just initial sizes: without them the panes collapsed into
         # unreadable slivers whenever the window was resized.
         centre.setMinimumWidth(400)
-        self._lower.setMinimumWidth(430)
+        self._side_stack.setMinimumWidth(430)
 
         self._main_splitter = QSplitter(Qt.Vertical)
         self._main_splitter.setObjectName("motionCombatMainSplitter")
@@ -527,16 +561,18 @@ class PlacementStudioWindow(
         self._body_splitter = QSplitter(Qt.Horizontal)
         self._body_splitter.setObjectName("motionCombatBodySplitter")
         self._body_splitter.addWidget(self._main_splitter)
-        self._body_splitter.addWidget(self._lower)
+        self._body_splitter.addWidget(self._side_stack)
         self._body_splitter.setChildrenCollapsible(False)
         self._body_splitter.setSizes([820, 500])
-        self._body_splitter.setStretchFactor(0, 3)
-        self._body_splitter.setStretchFactor(1, 2)
+        self._body_splitter.setStretchFactor(0, 1)
+        self._body_splitter.setStretchFactor(1, 0)
+        # The pages' forms and lists fit in this width; a wider window is for the view.
+        self._pages_beside_view = ListBesideView(self._body_splitter, 1, lambda: 500, view=0, share=0.38)
 
         central = QWidget()
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(4, 4, 4, 2)
-        layout.setSpacing(3)
+        layout.setContentsMargins(PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN, 0)
+        layout.setSpacing(PANEL_GAP)
         layout.addWidget(header)
         self._workflow_guide = QLabel("")
         self._workflow_guide.setObjectName("HintLabel")
@@ -550,6 +586,7 @@ class PlacementStudioWindow(
         self._sync_header_context()
 
         self.setStatusBar(QStatusBar())
+        self.statusBar().setSizeGripEnabled(False)
 
         self._show_bones.toggled.connect(self._viewport.set_show_bones)
         self._show_labels.toggled.connect(self._viewport.set_show_labels)
@@ -625,9 +662,9 @@ class PlacementStudioWindow(
              "Give the weapon another weapon's draws and put-aways, to match where it hangs."),
             ("timing", "Timing",
              "When each draw and put-away swaps the weapon between the body and the hand."),
-        ))
+        ), pages=True)
         switch_row = kit.row(self._carry_fit_switch, stretch=True)
-        switch_row.layout().setContentsMargins(6, 4, 6, 2)
+        switch_row.layout().setContentsMargins(4, 0, 4, 4)
         layout.addWidget(switch_row)
         self._carry_fit_stack = QStackedWidget()
         self._carry_fit_stack.addWidget(self._build_position_tab())
@@ -687,7 +724,7 @@ class PlacementStudioWindow(
             )
         else:
             guide.setText(
-                "Rig & Charts — Advanced inspection and tools: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
+                "Advanced — Rig and charts: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
             )
         help_button = self.__dict__.get("_help_button")
         if help_button is not None:
@@ -709,6 +746,22 @@ class PlacementStudioWindow(
         self._lower.setCurrentWidget(self._carry_tab_page)
         self._carry_fit_switch.set_value(value)
         self._on_carry_fit_page(value)
+
+    def show_tasks(self) -> None:
+        """The first page again: what do you want to do?"""
+
+        self._side_stack.setCurrentWidget(self._task_start)
+
+    def show_moves_page(self) -> None:
+        """Moves & Animation > Moves, where a move is picked before its events are edited."""
+
+        self._ensure_tab("animations")
+        self._lower.setCurrentWidget(self._tab_page("animations"))
+        self._show_animation_page("moves")
+
+    def show_advanced_page(self) -> None:
+        self._ensure_tab("advanced")
+        self._lower.setCurrentWidget(self._tab_page("advanced"))
 
     def show_armour_page(self) -> None:
         self.show_carry_page("armour")
@@ -895,6 +948,9 @@ class PlacementStudioWindow(
         model = self._model_box.currentData()
         if not model:
             return
+        if getattr(self, "_pending_chart_play", None) is None:
+            # Picked by hand. A move that brings its own character along keeps its set open.
+            self._show_character_movesets()
         if self._background_loading:
             self._request_model(model)
             return
@@ -968,7 +1024,7 @@ class PlacementStudioWindow(
                 route += f" / {socket_label(part.out_socket)}"
                 raw_route += f" / {part.out_socket}"
             self._part_box.addItem(
-                f"{part_label(binding.part_name)}   →   {route}", binding.part_name
+                f"{part_label(binding.part_name)} → {route}", binding.part_name
             )
             self._part_box.setItemData(
                 self._part_box.count() - 1,
@@ -1788,7 +1844,7 @@ class PlacementStudioWindow(
         if self._session is None:
             return
         message = (
-            "Start under Carry & Fit to place gear, edit combat moves/timelines/clips under Moves & Animation, then save under Your mod."
+            "Choose what you want to do on the right. Everything you change is saved together under Your mod."
         )
         note = getattr(self._baseline, "note", "")
         if note:
@@ -1819,7 +1875,6 @@ class PlacementStudioWindow(
 
         for bone_name in sorted(by_bone):
             bone_item = QTreeWidgetItem([bone_name, f"{len(by_bone[bone_name])} socket(s)"])
-            bone_item.setBackground(0, _UNUSED)
             self._tree.addTopLevelItem(bone_item)
 
             for socket_name in sorted(by_bone[bone_name]):
@@ -1833,7 +1888,8 @@ class PlacementStudioWindow(
                 socket_item = QTreeWidgetItem([display_socket, usage.roles()])
                 socket_item.setData(0, _ROLE_SOCKET, socket_name)
                 socket_item.setToolTip(0, socket_name)
-                socket_item.setBackground(0, _USED if not usage.empty else _UNUSED)
+                if usage.empty:
+                    self._mark_unused(socket_item)
                 bone_item.addChild(socket_item)
 
                 for part_name in sorted(set(usage.stowed) | set(usage.held) | set(usage.child_offset)):
@@ -1864,13 +1920,13 @@ class PlacementStudioWindow(
             child_root = QTreeWidgetItem(
                 [f"{weapon.weapon_id}", f"{len(weapon.sockets)} child socket(s)"]
             )
-            child_root.setBackground(0, _CHILD)
             self._tree.addTopLevelItem(child_root)
             for socket in sorted(weapon.sockets.values(), key=lambda s: s.name):
                 usage = self._session.usage(socket.name)
                 item = QTreeWidgetItem([socket.name, usage.roles()])
                 item.setData(0, _ROLE_SOCKET, socket.name)
-                item.setBackground(0, _USED if not usage.empty else _CHILD)
+                if usage.empty:
+                    self._mark_unused(item)
                 child_root.addChild(item)
 
         # Rows routed to a socket nothing defines: vanilla really does contain these.
@@ -1879,15 +1935,20 @@ class PlacementStudioWindow(
             dangling = QTreeWidgetItem(
                 ["(undefined sockets)", f"{len(report.missing_body_sockets)} row(s)"]
             )
-            dangling.setBackground(0, _DANGLING)
+            dangling.setBackground(0, cell_tint("warning"))
             self._tree.addTopLevelItem(dangling)
             for part_name, gaps in sorted(report.missing_body_sockets.items()):
                 child = QTreeWidgetItem([part_name, ", ".join(gaps)])
                 child.setData(0, _ROLE_PART, part_name)
-                child.setBackground(0, _DANGLING)
+                child.setBackground(0, cell_tint("warning"))
                 dangling.addChild(child)
 
         self._tree.blockSignals(False)
+
+    def _mark_unused(self, item: QTreeWidgetItem) -> None:
+        """An attach point nothing uses is written in the theme's dimmed text colour."""
+
+        item.setForeground(0, self._tree.palette().brush(QPalette.Disabled, QPalette.Text))
 
     def _on_tree_selection(self, current: Optional[QTreeWidgetItem], _previous) -> None:
         if current is None or self._session is None:

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-"""Canvas widget for the standalone Texture Editor UI."""
+"""Canvas widget for the standalone Textures UI."""
 
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPoint, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QWidget
 
 from cdmw.models import TextureEditorSelection
@@ -937,9 +937,9 @@ class TextureEditorCanvas(QWidget):
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         try:
-            painter.fillRect(self.rect(), QColor("#222733"))
+            painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Base))
             if self._image is None or self._display_image is None:
-                painter.setPen(QColor("#9CA6B8"))
+                painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
                 painter.drawText(
                     self.rect(),
                     Qt.AlignCenter,

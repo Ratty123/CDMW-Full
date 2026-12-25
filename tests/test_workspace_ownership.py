@@ -217,7 +217,8 @@ def test_upscale_sidebar_fits_expanded_controls_without_dragging(
         for _ in range(3):
             app.processEvents()
         window.resize(width, 800)
-        for name in ("settings", "asset_authoring", "dds_output", "filters", "chainner"):
+        for name in ("upscale_advanced", "settings", "asset_authoring", "dds_output", "filters", "chainner",
+                     "upscale_policy"):
             section = getattr(textures, f"{name}_section")
             section.toggle_button.click()
             for _ in range(3):

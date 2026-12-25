@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""UI-constraint candidate rules for Texture Editor source bindings."""
+"""UI-constraint candidate rules for Textures source bindings."""
 
 from dataclasses import dataclass
 from pathlib import PurePosixPath

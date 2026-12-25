@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping
 import bpy
 
 from . import blender_io, clipping, originals, pieces, poses, ui
+from .core.names import STARTER_BODIES
 
 _ON_EXISTING = ("keep", "replace", "copy")
 
@@ -123,9 +124,9 @@ def add(session, arguments: Mapping[str, Any]) -> dict[str, Any]:
     if not session.archives_loaded:
         raise CommandError("CDMW has not loaded the game archives yet.")
     if kind == "body":
-        target = next((name for name, label in ui._STARTER_TARGETS.items() if path.lower() == label.lower()), path)
-        if target not in ui._STARTER_TARGETS and target not in ui._link_targets(session.link_id):
-            raise CommandError(f"A body is one of {', '.join(ui._STARTER_TARGETS.values())}.")
+        target = next((name for name, label in STARTER_BODIES.items() if path.lower() == label.lower()), path)
+        if target not in STARTER_BODIES and target not in ui._link_targets(session.link_id):
+            raise CommandError(f"A body is one of {', '.join(STARTER_BODIES.values())}.")
         session.pull_rig(target)
         return {"importing": session.batch_status()}
     options = ui._pull_options(getattr(bpy.context.scene, "cdmw_bridge", None))

@@ -70,7 +70,7 @@ def theme_change_field(setting_key: object) -> str:
 
 
 def compact_category_expanded_setting(category: str) -> str:
-    return f"ui/compact_rail/categories/{str(category).strip().lower()}/expanded"
+    return f"ui/compact_rail/categories/{str(category).strip().lower().replace(' ', '_')}/expanded"
 
 
 __all__ = [

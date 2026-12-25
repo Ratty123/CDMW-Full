@@ -183,8 +183,10 @@ class RustMeshEditorHostFrame(QFrame):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         content = QWidget(scroll)
+        content.setMaximumWidth(760)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         result_layout = QVBoxLayout(content)
-        result_layout.setContentsMargins(8, 20, 8, 20)
+        result_layout.setContentsMargins(8, 8, 8, 8)
         result_layout.addStretch(1)
         title = QLabel("Mesh edits accepted", content)
         self._result_title = title
@@ -212,20 +214,20 @@ class RustMeshEditorHostFrame(QFrame):
         self._return_button.setVisible(False)
         result_layout.addWidget(self._return_button)
         action_specs = (
-                ("Keep editing", "ReopenEdit", "Resume current edit", self.reopen_edit_requested,
-                 "Reopen the accepted mesh in the current session, keeping its fitting setup, parts and output choices. The original source stays the reference. Undo/Redo starts again when the editor reopens."),
-                ("Keep editing", "Continueeditingmodifiedmesh", "Start next edit pass", self.continue_modified_mesh_requested,
-                 "Rebuild the finished mesh and start a fresh editing pass from it. Your geometry changes, colours and textures carry over. Undo/Redo history and fitting setup start fresh. This is useful after baking a fit, before removing parts or mesh islands."),
                 ("Save and reuse", "BuildMod", "Build Mod...", self.build_mod_requested,
                  "Create a mod package for your chosen mod manager. Choose the mod name, output folder and package format in the next window."),
                 ("Save and reuse", "ExportPac", "Export PAC As…", self.export_pac_requested,
                  "Save only the finished PAC with a new name or path. Remembers the full destination and replaces existing exports. Edits needing companion files require Build Mod."),
-                ("Save and reuse", "AddtoArchiveBrowser", "Add to Archive Browser", self.add_to_archive_browser_requested,
+                ("Save and reuse", "AddtoArchiveBrowser", "Add to Browse Archives", self.add_to_archive_browser_requested,
                  "Add the finished mesh to Browse Archives > Actions > Edited Results... so you can open it there for a fresh editing pass, or choose another mesh from a combined Refit result. Results stay available until you close CDMW. This does not install a mod or change your game archives."),
-                ("Check or install", "RunValidation", "Check mesh", self.run_validation_requested,
+                ("Keep editing", "ReopenEdit", "Resume current edit", self.reopen_edit_requested,
+                 "Reopen the accepted mesh in the current session, keeping its fitting setup, parts and output choices. The original source stays the reference. Undo/Redo starts again when the editor reopens."),
+                ("Keep editing", "Continueeditingmodifiedmesh", "Start next edit pass", self.continue_modified_mesh_requested,
+                 "Rebuild the finished mesh and start a fresh editing pass from it. Your geometry changes, colours and textures carry over. Undo/Redo history and fitting setup start fresh. This is useful after baking a fit, before removing parts or mesh islands."),
+                ("Check", "RunValidation", "Check mesh", self.run_validation_requested,
                  "Check whether this mesh can be rebuilt in its output format. Finish Edit Mesh already checks the accepted edit; use this to run that check again. A passed check does not verify appearance in the game."),
                 ("", "CloseSession", "Close this mesh", self.close_session_requested,
-                 "Close the current mesh editing session. Build a mod or add the finished mesh to Archive Browser first if you want to keep using the result."),
+                 "Close the current mesh editing session. Build a mod or add the finished mesh to Browse Archives first if you want to keep using the result."),
         )
         current_heading = None
         # Save and Check groups belong to an ordinary session; a Create New Item model
@@ -252,6 +254,8 @@ class RustMeshEditorHostFrame(QFrame):
             button.setToolTip(description)
             button.setWhatsThis(description)
             button.clicked.connect(signal.emit)
+            # What an accepted edit is usually for; the rest stays one click away.
+            button.setProperty("primaryAction", action_id == "BuildMod")
             row.addWidget(button, 1)
             help_button = make_help_button(description)
             help_button.setObjectName(button.objectName() + "Help")
@@ -288,7 +292,7 @@ class RustMeshEditorHostFrame(QFrame):
     def _refresh_return_button(self) -> None:
         current = self._return_is_offered()
         self._return_button.setVisible(current)
-        for heading in ("Save and reuse", "Check or install"):
+        for heading in ("Save and reuse", "Check"):
             group = self._result_groups.get(heading)
             if group is not None:
                 group.setVisible(not current)

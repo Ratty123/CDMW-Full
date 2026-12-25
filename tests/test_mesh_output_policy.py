@@ -89,10 +89,10 @@ def test_imported_working_mesh_enters_free_edit_but_waits_for_destination() -> N
 
     assert state.policy is MeshOutputPolicy.FREE_EDIT
     assert not state.authoring_enabled
-    assert "output folder" in state.reason
+    assert "Choose a folder for Free Edit first" in state.reason
     visible = _keys(visible_actions_for_session("obj", 0, state.policy))
     assert {"extrude", "loop_cut", "copy", "paste", "layer_delete"} <= visible
-    assert "output folder" in mesh_editor_action_authoring_blocker(
+    assert "Choose a folder for Free Edit first" in mesh_editor_action_authoring_blocker(
         "extrude",
         mesh_format="obj",
         output_policy=state.policy,
@@ -662,7 +662,7 @@ def test_delete_selection_is_exact_on_pac_only() -> None:
     for mesh_format in ("pam", "pamlod"):
         capability = action_authoring_capability("delete", mesh_format=mesh_format)
         assert capability.support is AuthoringSupport.BLOCKED
-        assert "PAM and PAMLOD" in capability.reason and "Free Edit" in capability.detail
+        assert "Deleted faces cannot be saved" in capability.reason and "Free Edit" in capability.detail
         assert mesh_editor_action_authoring_blocker("delete", mesh_format=mesh_format)
 
 

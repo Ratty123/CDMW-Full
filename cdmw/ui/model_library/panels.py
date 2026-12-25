@@ -1,17 +1,16 @@
 """Panel construction for the Model Library tab.
 
 The tab is a command strip (view, search, filters) above three panes: the
-Sources lane, the results table, and the selection pane. The Sources lane
-shows only the active view's source: mirror catalogue settings or local
-folders. Filters and the Sources lane collapse and remember their state.
+folders lane, the results table, and the selection pane. The folders lane belongs
+to the Local view; the online catalogue is set up in a window of its own. Filters
+and the folders lane collapse and remember their state.
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -30,17 +29,22 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSpinBox,
     QStackedWidget,
     QTreeWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from cdmw.domain.library.models import DEFAULT_MODEL_MIRROR_URL
 from cdmw.models import ModelPreviewRenderSettings, clamp_model_preview_render_settings
+from cdmw.ui.list_columns import ListColumns
+from cdmw.ui.model_library.online_catalogue import build_online_catalogue_dialog
 from cdmw.ui.model_library.settings import MODEL_LIBRARY_FILTER_COLUMNS
-from cdmw.ui.wrapping_layout import WrappingLayout
+from cdmw.ui.page_header import header_bar, new_panel, section
+from cdmw.ui.wrapping_layout import BesideOrBelow, WrappingLayout
+
+# From this width the selected model's preview has its facts beside it instead of under it.
+_PREVIEW_BESIDE_DETAILS = 780
+_DETAILS_WIDTH = 340
 
 SOURCES_LANE_MIN_WIDTH = 256
 SOURCES_LANE_MAX_WIDTH = 300
@@ -153,33 +157,12 @@ class ModelLibraryColumnFilterRow(QWidget):
             self._sync_geometry()
 
 
-class _ViewButton(QPushButton):
-    """Checkable view switch sized for the bold text the theme gives it when checked."""
-
-    def __init__(self, text: str) -> None:
-        super().__init__()
-        self.setCheckable(True)
-        self.setText(text)
-
-    def _bold_extra_width(self) -> int:
-        text = self.text().replace("&&", "\0").replace("&", "").replace("\0", "&")
-        bold = QFont(self.font())
-        bold.setWeight(QFont.Weight.DemiBold)
-        return max(0, QFontMetrics(bold).horizontalAdvance(text) - self.fontMetrics().horizontalAdvance(text))
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        hint = super().sizeHint()
-        return QSize(hint.width() + self._bold_extra_width(), hint.height())
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        hint = super().minimumSizeHint()
-        return QSize(hint.width() + self._bold_extra_width(), hint.height())
-
-
 def _fixed_button(text: str, *, tooltip: str = "", view_switch: bool = False) -> QPushButton:
     # Pass the text straight to a known widget so the localization manifest
     # generator infers this helper as a text sink.
-    button = _ViewButton(text) if view_switch else QPushButton(text)
+    button = QPushButton(text)
+    button.setCheckable(view_switch)
+    button.setProperty("modeButton", view_switch)
     button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     if tooltip:
         button.setToolTip(tooltip)
@@ -195,23 +178,22 @@ def _field_label(text: str) -> QLabel:
 def build_command_strip(tab: object) -> QWidget:
     """View switch, search, and the toggles for the Sources lane and filters."""
 
-    strip = tab._model_library_command_strip = QFrame()
-    strip.setObjectName("ModelLibraryCommandStrip")
-    strip.setFrameShape(QFrame.Shape.NoFrame)
-    strip.setProperty("commandBar", True)
-    layout = QHBoxLayout(strip)
-    layout.setContentsMargins(8, 6, 8, 6)
-    layout.setSpacing(6)
+    strip, layout = header_bar("ModelLibraryCommandStrip")
+    tab._model_library_command_strip = strip
 
     tab._updating_results_query = False
     # The panel toggles are plain buttons so that only the view switch reads as
     # a selected segment; the panels themselves show whether they are open.
-    tab.sources_toggle_button = _fixed_button(
-        "Sources",
-        tooltip="Show or hide mirror catalogue settings and local model folders.",
+    tab.local_results_view_button = _fixed_button(
+        "Local", tooltip="Models in your own folders and the ones you downloaded.", view_switch=True
     )
-    tab.mirror_results_view_button = _fixed_button("Mirror", tooltip="Mirror Catalogue", view_switch=True)
-    tab.local_results_view_button = _fixed_button("Local", tooltip="Local Library", view_switch=True)
+    tab.mirror_results_view_button = _fixed_button(
+        "Online", tooltip="Search a catalogue of models to download.", view_switch=True
+    )
+    tab.sources_toggle_button = _fixed_button("Folders", tooltip="Show or hide your model folders.")
+    tab.online_catalogue_button = _fixed_button(
+        "Set Up…", tooltip="Choose the online catalogue's address, folder and file types, or build its search index."
+    )
     tab.results_view_button_group = QButtonGroup(tab)
     tab.results_view_button_group.setExclusive(True)
     tab.results_view_button_group.addButton(tab.mirror_results_view_button)
@@ -239,10 +221,11 @@ def build_command_strip(tab: object) -> QWidget:
     )
     tab.refresh_results_view_button = _fixed_button("Reload", tooltip="Refresh")
 
-    layout.addWidget(tab.sources_toggle_button)
-    layout.addSpacing(6)
-    layout.addWidget(tab.mirror_results_view_button)
     layout.addWidget(tab.local_results_view_button)
+    layout.addWidget(tab.mirror_results_view_button)
+    layout.addSpacing(6)
+    layout.addWidget(tab.sources_toggle_button)
+    layout.addWidget(tab.online_catalogue_button)
     layout.addSpacing(6)
     layout.addWidget(tab.search_edit, stretch=1)
     layout.addWidget(tab.results_filter_field_combo)
@@ -255,6 +238,7 @@ def build_command_strip(tab: object) -> QWidget:
     tab.sources_toggle_button.clicked.connect(
         lambda _checked=False: tab._set_sources_panel_visible(tab._model_library_controls_panel.isHidden())
     )
+    tab.online_catalogue_button.clicked.connect(lambda _checked=False: tab.open_online_catalogue_setup())
     tab.filters_toggle_button.clicked.connect(lambda _checked=False: tab._set_filters_visible(tab.filters_strip.isHidden()))
     tab.mirror_results_view_button.clicked.connect(lambda _checked=False: tab.show_mirror_catalogue_view())
     tab.local_results_view_button.clicked.connect(lambda _checked=False: tab.show_local_library_view())
@@ -275,7 +259,7 @@ def build_filters_strip(tab: object) -> QWidget:
     strip.setFrameShape(QFrame.Shape.NoFrame)
     strip.setProperty("surfaceCard", True)
     layout = QHBoxLayout(strip)
-    layout.setContentsMargins(8, 6, 8, 6)
+    layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(12)
 
     mirror_fields = tab._mirror_filter_fields = QWidget()
@@ -337,106 +321,17 @@ def build_filters_strip(tab: object) -> QWidget:
 
 
 def build_controls_panel(tab: object) -> QWidget:
-    """The Sources lane: mirror catalogue settings or local folders."""
+    """The folders lane of the Local view, and the online catalogue's window."""
 
     panel = tab._model_library_controls_content = QWidget()
     panel.setMinimumWidth(0)
     panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
     layout = tab._model_library_controls_layout = QVBoxLayout(panel)
-    layout.setContentsMargins(0, 0, 6, 0)
-    layout.setSpacing(8)
-
-    mirror_group = tab.mirror_group = QGroupBox("Mirror Catalogue")
-    mirror_layout = QVBoxLayout(mirror_group)
-    mirror_layout.setContentsMargins(4, 6, 4, 4)
-    mirror_layout.setSpacing(6)
-    tab.mirror_url_edit = QLineEdit()
-    tab.mirror_url_edit.setMinimumWidth(0)
-    tab.mirror_url_edit.setPlaceholderText(DEFAULT_MODEL_MIRROR_URL)
-    mirror_layout.addWidget(_field_label("Mirror URL"))
-    mirror_layout.addWidget(tab.mirror_url_edit)
-    tab.catalogue_dir_edit = QLineEdit()
-    tab.catalogue_dir_edit.setMinimumWidth(0)
-    tab.catalogue_dir_edit.setPlaceholderText("Local catalogue folder")
-    tab.browse_catalogue_dir_button = _fixed_button("Browse")
-    catalogue_row = QHBoxLayout()
-    catalogue_row.setContentsMargins(0, 0, 0, 0)
-    catalogue_row.setSpacing(6)
-    catalogue_row.addWidget(tab.catalogue_dir_edit, stretch=1)
-    catalogue_row.addWidget(tab.browse_catalogue_dir_button)
-    mirror_layout.addWidget(_field_label("Catalogue"))
-    mirror_layout.addLayout(catalogue_row)
-
-    tab.max_shards_spin = QSpinBox()
-    tab.max_shards_spin.setMinimumWidth(0)
-    tab.max_shards_spin.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    tab.max_shards_spin.setRange(0, 100_000)
-    tab.max_shards_spin.setSpecialValueText("All")
-    tab.max_shards_spin.setValue(int(tab.settings.value("model_library/max_shards", 1000) or 1000))
-    tab.max_shards_spin.setKeyboardTracking(False)
-    tab.result_limit_spin = QSpinBox()
-    tab.result_limit_spin.setMinimumWidth(0)
-    tab.result_limit_spin.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    tab.result_limit_spin.setRange(1, 5000)
-    tab.result_limit_spin.setValue(int(tab.settings.value("model_library/result_limit", 100) or 100))
-    tab.result_limit_spin.setKeyboardTracking(False)
-    limits_grid = QGridLayout()
-    limits_grid.setContentsMargins(0, 0, 0, 0)
-    limits_grid.setHorizontalSpacing(6)
-    limits_grid.setVerticalSpacing(4)
-    limits_grid.setColumnStretch(0, 1)
-    limits_grid.setColumnStretch(1, 1)
-    limits_grid.addWidget(_field_label("Index pages"), 0, 0)
-    limits_grid.addWidget(_field_label("Results"), 0, 1)
-    limits_grid.addWidget(tab.max_shards_spin, 1, 0)
-    limits_grid.addWidget(tab.result_limit_spin, 1, 1)
-    mirror_layout.addLayout(limits_grid)
-
-    tab.preferred_format_checks: dict[str, QCheckBox] = {}
-    preferred_file_options = (
-        ("gltf", "glTF ZIP", ""),
-        ("glb", "GLB", ""),
-        ("source", "Source ZIP", "Original source ZIP (OBJ/FBX/etc.)"),
-        ("extra", "Extra ZIP", ""),
-    )
-    selected_preferred_files = set(tab._settings_string_list("model_library/preferred_formats_json", default=("gltf",)))
-    if not selected_preferred_files:
-        selected_preferred_files = {"gltf"}
-    preferred_grid = QGridLayout()
-    preferred_grid.setContentsMargins(0, 0, 0, 0)
-    preferred_grid.setHorizontalSpacing(6)
-    preferred_grid.setVerticalSpacing(4)
-    preferred_grid.setColumnStretch(0, 1)
-    preferred_grid.setColumnStretch(1, 1)
-    for option_index, (format_key, label, tooltip) in enumerate(preferred_file_options):
-        checkbox = QCheckBox(label)
-        checkbox.setMinimumWidth(0)
-        if tooltip:
-            checkbox.setToolTip(tooltip)
-        checkbox.setChecked(format_key in selected_preferred_files)
-        checkbox.toggled.connect(lambda _checked=False: tab._save_preferred_format_settings())
-        tab.preferred_format_checks[format_key] = checkbox
-        preferred_grid.addWidget(checkbox, option_index // 2, option_index % 2)
-    mirror_layout.addWidget(_field_label("Preferred files"))
-    mirror_layout.addLayout(preferred_grid)
-
-    tab.build_index_button = QPushButton("Build Search Index")
-    tab.index_current_search_checkbox = QCheckBox("Current only")
-    tab.index_current_search_checkbox.setChecked(bool(tab.settings.value("model_library/index_current_search", False, type=bool)))
-    tab.index_current_search_checkbox.setToolTip(
-        "Rebuilds the local metadata database with only records matching the Search, License, Creator, Exclude creators, and Format fields. "
-        "Catalogue pages still need to be read, but cached shard files are reused."
-    )
-    mirror_layout.addSpacing(2)
-    mirror_layout.addWidget(tab.build_index_button)
-    mirror_layout.addWidget(tab.index_current_search_checkbox)
-    tab.catalogue_status_label = _PathHintLabel("")
-    mirror_layout.addWidget(tab.catalogue_status_label)
-    layout.addWidget(mirror_group)
+    layout.setContentsMargins(0, 0, 0, 0)
 
     local_group = tab.local_group = QGroupBox("Local Folders")
     local_layout = QVBoxLayout(local_group)
-    local_layout.setContentsMargins(4, 6, 4, 4)
+    local_layout.setContentsMargins(8, 8, 8, 8)
     local_layout.setSpacing(6)
     tab.local_path_edit = QLineEdit()
     tab.local_path_edit.setMinimumWidth(0)
@@ -466,24 +361,15 @@ def build_controls_panel(tab: object) -> QWidget:
     root_buttons_layout.addWidget(tab.open_local_root_button)
     root_buttons_layout.addWidget(tab.remove_local_root_button)
     local_layout.addWidget(root_buttons)
-    layout.addWidget(local_group)
-    layout.addStretch(1)
+    layout.addWidget(local_group, stretch=1)
+
+    build_online_catalogue_dialog(tab, _PathHintLabel)
 
     tab.roots_tree.currentItemChanged.connect(lambda _current, _previous: tab._update_selection_state())
     tab.browse_local_button.clicked.connect(tab.browse_local_folder)
     tab.add_local_root_button.clicked.connect(tab.add_local_root)
     tab.remove_local_root_button.clicked.connect(tab.remove_selected_local_root)
     tab.open_local_root_button.clicked.connect(tab.open_selected_local_root)
-    tab.browse_catalogue_dir_button.clicked.connect(tab.browse_catalogue_dir)
-    tab.build_index_button.clicked.connect(tab.build_mirror_index)
-    tab.index_current_search_checkbox.toggled.connect(
-        lambda value: tab.settings.setValue("model_library/index_current_search", bool(value))
-    )
-    tab.max_shards_spin.valueChanged.connect(lambda value: tab.settings.setValue("model_library/max_shards", value))
-    tab.result_limit_spin.valueChanged.connect(lambda value: tab.settings.setValue("model_library/result_limit", value))
-    tab.mirror_url_edit.editingFinished.connect(tab._save_mirror_settings)
-    tab.mirror_url_edit.textChanged.connect(lambda _value: tab._update_selection_state())
-    tab.catalogue_dir_edit.editingFinished.connect(tab._save_mirror_settings)
 
     scroll = tab._model_library_controls_scroll = QScrollArea()
     scroll.setObjectName("ModelLibraryControlsScroll")
@@ -495,10 +381,7 @@ def build_controls_panel(tab: object) -> QWidget:
 
 
 def build_results_panel(tab: object) -> QWidget:
-    panel = QWidget()
-    layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 6, 0)
-    layout.setSpacing(6)
+    panel, layout = new_panel()
 
     tab.results_tree = QTreeWidget()
     tab.results_tree.setColumnCount(10)
@@ -521,6 +404,9 @@ def build_results_panel(tab: object) -> QWidget:
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
     for column, width in enumerate((34, 260, 95, 110, 105, 90, 90, 150, 150, 280)):
         header.resizeSection(column, width)
+    # What tells one model from another; where it is from and its folder are in its details.
+    tab.results_columns = ListColumns(tab.results_tree, "model_library_results", (1, 3, 4, 5, 6, 8, 7),
+                                      least={1: 24}, fixed={0: 36}, spare=1)
 
     tab.results_column_filter_edits: dict[int, QLineEdit] = {}
     for column, label in MODEL_LIBRARY_FILTER_COLUMNS:
@@ -545,16 +431,18 @@ def build_results_panel(tab: object) -> QWidget:
     results_layout.addWidget(tab.column_filter_row)
     results_layout.addWidget(tab.empty_results_label)
     results_layout.addWidget(tab.results_tree, stretch=1)
-    tab.results_empty_state = ActionEmptyState(MODEL_LIBRARY_NO_INDEX_TEXT, "Build Search Index", run=tab.build_mirror_index)
+    tab.results_empty_state = ActionEmptyState(
+        MODEL_LIBRARY_NO_INDEX_TEXT, MODEL_LIBRARY_SET_UP_TEXT, run=tab.open_online_catalogue_setup
+    )
     tab.results_switch = EmptyStateSwitch(results_area, tab.results_empty_state)
     layout.addWidget(tab.results_switch, stretch=1)
 
     # Checked-row actions; the result counts live in the task row below.
-    footer = QWidget()
+    footer = tab.results_footer = QWidget()
     footer_layout = WrappingLayout(footer)
     footer_layout.setSpacing(6)
-    tab.select_all_button = _fixed_button("All", tooltip="Select All")
-    tab.select_none_button = _fixed_button("None", tooltip="Select None")
+    tab.select_all_button = _fixed_button("Check All")
+    tab.select_none_button = _fixed_button("Check None")
     tab.download_button = _fixed_button("Download Checked")
     footer_layout.addWidget(tab.select_all_button)
     footer_layout.addWidget(tab.select_none_button)
@@ -577,17 +465,15 @@ def build_results_panel(tab: object) -> QWidget:
 def build_preview_panel(tab: object) -> QWidget:
     """The selection pane: name, preview, actions, and details."""
 
-    panel = QWidget()
-    layout = tab._model_library_preview_layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 0, 0)
-    layout.setSpacing(6)
+    panel, layout = new_panel()
+    tab._model_library_preview_layout = layout
 
     tab.details_edit = QLineEdit()
     tab.details_edit.setObjectName("ModelLibrarySelectionTitle")
     tab.details_edit.setReadOnly(True)
     tab.details_edit.setFrame(False)
     tab.details_edit.setMinimumWidth(0)
-    tab.details_edit.setPlaceholderText("Select a local file or mirror result.")
+    tab.details_edit.setPlaceholderText("Select a model.")
     tab.details_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     layout.addWidget(tab.details_edit)
 
@@ -612,7 +498,7 @@ def build_preview_panel(tab: object) -> QWidget:
     inline_render_settings.high_quality_by_default = True
     tab.inline_preview_render_settings = clamp_model_preview_render_settings(inline_render_settings)
     preview_card = QFrame()
-    preview_card.setProperty("surfaceCard", True)
+    preview_card.setProperty("previewWell", True)
     preview_card_layout = QVBoxLayout(preview_card)
     preview_card_layout.setContentsMargins(4, 4, 4, 4)
     preview_card_layout.setSpacing(0)
@@ -644,20 +530,24 @@ def build_preview_panel(tab: object) -> QWidget:
     )
     tab.inline_preview_reset_orientation_button = _fixed_button("Reset")
     tab.inline_preview_reset_orientation_button.setToolTip("Clear temporary Model Library texture orientation overrides.")
-    tab.inline_preview_flip_v_checkbox.setEnabled(False)
-    tab.inline_preview_reset_orientation_button.setEnabled(False)
+    # Shown once a textured model is previewed (_sync_inline_preview_orientation_controls).
+    for control in (tab.inline_preview_flip_v_checkbox, tab.inline_preview_reset_orientation_button):
+        control.setEnabled(False)
+        control.setVisible(False)
     preview_controls.addWidget(tab.auto_preview_checkbox)
     preview_controls.addStretch(1)
     preview_controls.addWidget(tab.inline_preview_flip_v_checkbox)
     preview_controls.addWidget(tab.inline_preview_reset_orientation_button)
     preview_layout.addLayout(preview_controls)
-    tab.inline_preview_status_label = _ElidedLabel(
-        "Local preview resolves glTF/GLB/OBJ/DAE textures into the shared Preview renderer."
-    )
+    tab.inline_preview_status_label = _ElidedLabel("")
     tab.inline_preview_status_label.setObjectName("HintLabel")
     preview_layout.addWidget(tab.inline_preview_status_label)
-    layout.addWidget(preview_group, stretch=3)
 
+    # What to do with the model and its facts: under the preview, or beside it in a wide window.
+    selection_side = QWidget()
+    side_layout = QVBoxLayout(selection_side)
+    side_layout.setContentsMargins(0, 0, 0, 0)
+    side_layout.setSpacing(layout.spacing())
     tab.use_in_new_item_studio_button = QPushButton("Use in Create New Item")
     tab.use_in_new_item_studio_button.setObjectName("EditorPrimaryButton")
     tab.use_in_new_item_studio_button.setToolTip("Open this resolved model in Create New Item's model step.")
@@ -674,19 +564,16 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.delete_local_button = tab.more_actions_menu.addAction("Delete Local")
     tab.delete_no_texture_downloads_button = tab.more_actions_menu.addAction("Delete No-Texture Downloads")
     tab.more_actions_button.setMenu(tab.more_actions_menu)
-    layout.addWidget(tab.use_in_new_item_studio_button)
-    secondary_actions = QWidget()
-    secondary_layout = WrappingLayout(secondary_actions, columns=3)
-    secondary_layout.setSpacing(4)
-    secondary_layout.addWidget(tab.preview_button)
-    secondary_layout.addWidget(tab.generate_icon_button)
-    secondary_layout.addWidget(tab.more_actions_button)
-    layout.addWidget(secondary_actions)
+    side_layout.addWidget(tab.use_in_new_item_studio_button)
+    secondary_row = QHBoxLayout()
+    secondary_row.setSpacing(4)
+    for button in (tab.preview_button, tab.generate_icon_button, tab.more_actions_button):
+        secondary_row.addWidget(button, stretch=1)
+    side_layout.addLayout(secondary_row)
 
     selection_group = tab.selection_group = QGroupBox("Details")
     selection_group.setObjectName("ModelLibrarySelectionGroup")
     selection_layout = QVBoxLayout(selection_group)
-    selection_layout.setContentsMargins(4, 6, 4, 4)
     selection_layout.setSpacing(4)
     tab.details_text = QPlainTextEdit()
     tab.details_text.setObjectName("ModelLibraryDetailsText")
@@ -696,7 +583,11 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.details_text.setMinimumHeight(96)
     tab.details_text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
     selection_layout.addWidget(tab.details_text, stretch=1)
-    layout.addWidget(selection_group, stretch=2)
+    side_layout.addWidget(section(selection_group), stretch=1)
+    layout.addWidget(
+        BesideOrBelow(preview_group, selection_side, beside=_PREVIEW_BESIDE_DETAILS, second_width=_DETAILS_WIDTH),
+        stretch=1,
+    )
 
     tab.status_label = QLabel("")
     tab.status_label.setObjectName("HintLabel")
@@ -781,5 +672,6 @@ __all__ = [
 
 
 #: The results' empty states when nothing is loaded (P11 step 6).
-MODEL_LIBRARY_NO_INDEX_TEXT = "Build the search index under Sources, then search the mirror catalogue."
+MODEL_LIBRARY_NO_INDEX_TEXT = "Set up the online catalogue to search it for models to download."
+MODEL_LIBRARY_SET_UP_TEXT = "Set Up Online Catalogue…"
 MODEL_LIBRARY_NO_LOCAL_TEXT = "Add a folder of your own models to list them here."

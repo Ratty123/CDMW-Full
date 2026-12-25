@@ -106,9 +106,10 @@ PAGE_REFERENCES = {
 }
 MANUAL_GROUPS = (
     ("Start Here", ("Home", "Getting-Started", "Tools-and-Navigation", "FAQ")),
-    ("Assets", ("Archive-Browser", "Create-New-Item", "Model-Library", "Item-Icons")),
-    ("Authoring", ("Mesh-Editor", "Placement-and-Animations", "Speed-and-Prefabs", "Audio-and-Voiceover", "Morph-and-Refit", "Blender-Bridge", "Textures")),
-    ("Utilities", ("Mod-Management", "Projects-and-Conflicts", "Independent-Item-Packages", "Translations-and-Text-Search", "Formats-and-Research")),
+    ("Find", ("Archive-Browser", "Model-Library")),
+    ("Make", ("Create-New-Item", "Mesh-Editor", "Morph-and-Refit", "Blender-Bridge", "Textures", "Item-Icons", "Placement-and-Animations", "Speed-and-Prefabs", "Audio-and-Voiceover")),
+    ("My mods", ("Projects-and-Conflicts", "Mod-Management", "Independent-Item-Packages")),
+    ("Look things up", ("Translations-and-Text-Search", "Formats-and-Research")),
     ("Help", ("Settings-and-Profiles", "AI-Connections", "Troubleshooting-and-Reporting", "Error-Code-Library", "Contributing")),
 )
 _CONTROLS = (
@@ -149,7 +150,7 @@ _CONTROLS = (
     "Set Event Fields", "Replace Everywhere", "Apply and Re-read", "Export DMM Mod...", "Send to DMM",
     "Save Mod Folder...", "Action Charts", "Open Action Chart Mod...", "Use Clip Length", "Show in Archive Browser",
     "Other Charts Playing This Clip...", "Change in Ticked Charts",
-    "Refresh Research", "Extract Selected Set", "Find References", "Scan UI Rect References", "Save Note",
+    "Refresh", "Extract Selected Set", "Find References", "Find Fixed Sizes", "Save Note",
     "Import Replacement", "Apply Replacement", "Keep Imported Weights", "Reduce to Six Influences",
     "Move to Parent Bones", "Add Bones to Model (Experimental)",
     "Imported Materials & Textures",
@@ -174,14 +175,14 @@ _CONTROLS = (
     "Merge the ticked mods", "Remove selected edits", "Remove every edit", "Write Loose Mod...",
     "Check Batch", "Choose Replacement...", "Match Files from Folder...", "Add to Batch Replace",
     "Edit Subtitle in Edit Translations", "Export WAV + Script...", "Cancel Export",
-    "Project workspace (.cdmwproj, experimental)", "Import .cdmwproj.zip...", "Export .cdmwproj.zip...", "Add Recipe...",
-    "Link Selected Work", "Adopt Selected Work", "Add to Active Project (.cdmwproj, experimental)", "Save Preset...", "Check Build",
-    "Build Unified Mod...", "Dry-Run in Conflict Inspector", "Conflict Inspector", "Patch Health", "Scan Loadout",
-    "Include disabled mods", "Deep Scan All", "Copy DMM Steps", "Export Report...", "Audit Loadout", "Preview Rebase",
-    "Apply Rebase", "Blender Bridge", "Edit in Blender", "Edit in Blender (Experimental)",
+    "Combine into one mod (experimental)", "Add Table Recipe...", "Copy Mod Folder into Project...",
+    "Link to Project...", "Copy into Project...", "Choose Which One Wins...", "Clear Choice", "Add to Active Project (.cdmwproj, experimental)", "Save Preset...", "Check Build",
+    "Build Mod...", "Check Against My Mods...", "Conflicts", "After a game update", "Find Conflicts",
+    "Include disabled mods", "Check every file", "Copy DMM Steps", "Export Report...", "Check My Mods", "Preview Update",
+    "Update Mods", "Leave It Out", "Blender Bridge", "Edit in Blender", "Edit in Blender (Experimental)",
     "Install / Update Bridge in Blender", "Fast Apply (clean edits)",
     "Paint Weights in Blender (Experimental)...", "New painting (Experimental)...", "Export loose files (Experimental)",
-    "Review Blender's return", "Apply Blender's version",
+    "Review Blender's return", "Apply Blender's version", "Apply without Textures",
     "Update Blender instead", "Continue in Import Replacement", "Drop old cloth binding", "Choose blender.exe...",
     "Send to Create New Item", "Pull Target Rig & Reference Body from CDMW",
     "Other Body Source", "DMM Body Mod...", "Local .pac File...", "Cross-Body / Port Outfit",
@@ -591,9 +592,9 @@ def _title(page: str, sections: dict, translate) -> str:
     if page == "Independent-Item-Packages":
         return translate("Independent items")
     if page == "Translations-and-Text-Search":
-        return translate("Translations") + " / " + translate("Text Search")
+        return translate("Edit Translations") + " / " + translate("Search File Text")
     if page == "Formats-and-Research":
-        return translate("Format Explorer") + " / " + translate("Research")
+        return translate("Inspect File Formats") + " / " + translate("Asset Research")
     topics = PAGE_TOPICS[page]
     return translate(sections[topics[0]]["title"])
 

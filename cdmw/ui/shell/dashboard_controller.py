@@ -113,8 +113,7 @@ class DashboardControllerMixin:
                 self._set_archive_cache_health("healthy", reason, package_root=root_text)
                 return {"status": "healthy", "reason": reason}
             reason = (
-                "Cache Status: Unknown. It is checked "
-                "when Archive Browser opens."
+                "Cache Status: Unknown. It is checked when Browse Archives opens."
             )
             self._set_archive_cache_health("unknown", reason, package_root=root_text)
             return {"status": "unknown", "reason": reason}

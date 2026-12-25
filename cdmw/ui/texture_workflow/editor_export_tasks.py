@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Synchronous Texture Editor file task bodies run through the UI task worker."""
+"""Synchronous Textures file task bodies run through the UI task worker."""
 
 from pathlib import Path
 from typing import Dict, Mapping, Optional, Tuple

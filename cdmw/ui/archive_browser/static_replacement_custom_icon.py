@@ -53,7 +53,7 @@ def custom_item_icon_control_text() -> dict[str, str]:
         "library_button": "Library...",
         "source_label": "Item icon source",
         "target_label": "Item icon target",
-        "save_generated_to_library": "Save generated preview icon to Icon Creator library",
+        "save_generated_to_library": "Save generated preview icon to Item Icons library",
         "save_generated_to_library_tooltip": (
             "Optional. When Generate Icon is used, also keep the PNG in workspace/libraries/item_icons/edited "
             "with Mesh Editor metadata for the target and source model."
@@ -245,7 +245,7 @@ def custom_item_icon_generated_status(
     saved_to_library: bool,
     has_target: bool,
 ) -> str:
-    library_note = " Saved to Icon Creator library." if saved_to_library else ""
+    library_note = " Saved to Item Icons library." if saved_to_library else ""
     if has_target:
         return f"Generated from replacement preview: {output_name}.{library_note} Final: attached to selected target icon."
     return (
@@ -361,7 +361,7 @@ def custom_item_icon_register_generated_icon(
     except Exception as exc:
         return CustomItemIconRegistrationResult(
             output_path=output_path,
-            error_status=f"Generated icon could not be saved to Icon Creator library: {exc}",
+            error_status=f"Generated icon could not be saved to Item Icons library: {exc}",
         )
     return CustomItemIconRegistrationResult(output_path=Path(stored_path), saved_to_library=True)
 

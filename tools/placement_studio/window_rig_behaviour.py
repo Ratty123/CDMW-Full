@@ -34,7 +34,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QGroupBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -111,19 +111,21 @@ class RigBehaviourMixin:
         self._behaviour_disabled.setVisible(False)
         outer.addWidget(self._behaviour_disabled)
 
-        picker = QHBoxLayout()
-        picker.addWidget(QLabel("Skeleton"))
+        picker = QGridLayout()
+        picker.setSpacing(6)
+        picker.setColumnStretch(1, 1)
+        picker.addWidget(kit.caption("Skeleton"), 0, 0)
         self._behaviour_rig = QComboBox()
         self._behaviour_rig.setMinimumContentsLength(24)
         self._behaviour_rig.currentIndexChanged.connect(self._on_behaviour_rig_changed)
-        picker.addWidget(self._behaviour_rig, 3)
-        picker.addWidget(QLabel("Section"))
+        picker.addWidget(self._behaviour_rig, 0, 1)
+        picker.addWidget(kit.caption("Section"), 1, 0)
         self._behaviour_section = QComboBox()
         # Long enough for "WorldSpaceSpecificBoneModifier"; the default clipped even
         # "All sections" into "All sectio".
         self._behaviour_section.setMinimumContentsLength(18)
         self._behaviour_section.currentIndexChanged.connect(self._refresh_behaviour_table)
-        picker.addWidget(self._behaviour_section, 3)
+        picker.addWidget(self._behaviour_section, 1, 1)
         outer.addLayout(picker)
 
         # Four columns, not five. At the width the Studio gives its tab column, five pushed

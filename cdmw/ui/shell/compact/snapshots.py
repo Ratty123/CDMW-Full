@@ -38,6 +38,16 @@ def _attribute(target: object | None, name: str) -> object | None:
         return None
 
 
+def _built_attribute(target: object | None, name: str) -> object | None:
+    """An attribute `target` already holds.
+
+    Motion & Combat builds a closed page when one of its widgets is read, and that page then
+    starts reading the archives, so the strip must not ask for it with `getattr`.
+    """
+
+    return getattr(target, "__dict__", {}).get(name)
+
+
 def _first_attribute(sources: tuple[object, ...], *names: str) -> object | None:
     for source in sources:
         for name in names:
@@ -192,6 +202,11 @@ def _archive_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     selected = _selected_row_count(tree)
     shown = _collection_count(sources, "archive_filtered_entries")
     total = _collection_count(sources, "archive_entries")
+    if not shown and not total:
+        # The archive index keeps the rows itself; Browse Archives knows how many matched.
+        matches = _first_attribute(sources, "archive_remote_total_matches")
+        if isinstance(matches, int) and matches > 0:
+            shown = total = matches
     count_fact = ""
     if shown is not None:
         count_fact = f"{shown:,}/{total:,} files" if total is not None and total != shown else f"{shown:,} files"
@@ -212,7 +227,7 @@ def _model_library_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
         key,
         f"{rows:,} results" if rows is not None else "",
         f"{selected:,} selected" if selected else "",
-        "Local library" if active_view == "local" else "Mirror catalogue" if active_view else "",
+        "Local library" if active_view == "local" else "Online catalogue" if active_view else "",
     )
 
 
@@ -278,11 +293,11 @@ def _placement_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     mode = ""
     if callable(current_text) and current_index is not None and current_index >= 0:
         try:
-            mode = str(current_text(current_index) or "").strip()
+            mode = str(current_text(current_index) or "").replace("&&", "&").strip()
         except (RuntimeError, TypeError):
             mode = ""
     tree = _attribute(studio, "_tree")
-    clips = _view_row_count(_attribute(studio, "_clip_list"))
+    clips = _view_row_count(_built_attribute(studio, "_clip_list"))
     selected = _selected_row_count(tree)
     return _snapshot(
         key,
@@ -370,7 +385,8 @@ def _textures_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     job = getattr(workspace, "job", None)
     if job is None:
         return _snapshot(key)
-    return _snapshot(key, job.mode.title(), f"{len(job.assets)} assets", f"{len(job.selected)} selected")
+    mode = "PBR Studio" if job.mode == "pbr_studio" else job.mode.title()
+    return _snapshot(key, mode, f"{len(job.assets)} texture{'' if len(job.assets) == 1 else 's'}", f"{len(job.selected)} selected")
 
 
 def _audio_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:

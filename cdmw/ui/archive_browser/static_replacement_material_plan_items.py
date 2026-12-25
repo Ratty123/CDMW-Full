@@ -9,6 +9,7 @@ from html import escape
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidgetItem
+from cdmw.ui.page_header import cell_tint
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,7 +274,7 @@ def donor_material_plan_item(
     )
     item.setData(0, Qt.UserRole, int(target_index))
     item.setData(0, Qt.UserRole + 1, plan)
-    item.setBackground(4, QBrush(QColor("#48facc15" if status == "emissive/glow" else "#4886efac")))
+    item.setBackground(4, cell_tint("warning" if status == "emissive/glow" else "ready"))
     for column in range(5):
         item.setToolTip(column, item.text(column))
     return item
@@ -293,7 +294,7 @@ def donor_part_tree_item(row: object) -> QTreeWidgetItem:
     item.setData(0, Qt.UserRole, bindings_for_part)
     item.setData(0, Qt.UserRole + 1, str(row.get("part_name") or "") if hasattr(row, "get") else "")
     if emissive:
-        item.setBackground(3, QBrush(QColor("#48facc15")))
+        item.setBackground(3, cell_tint("warning"))
     return item
 
 
@@ -325,7 +326,7 @@ def donor_texture_binding_item(
     )
     item.setData(0, Qt.UserRole, binding)
     if state == "emissive/glow":
-        item.setBackground(4, QBrush(QColor("#48facc15")))
+        item.setBackground(4, cell_tint("warning"))
     for column in range(5):
         item.setToolTip(column, texture_path if column == 2 else item.text(column))
     return item

@@ -346,6 +346,18 @@ impl OrbitCamera {
         }
     }
 
+    /// Step back for a model that no longer fits, such as a longer sword imported in place of
+    /// the one shown. A view that someone zoomed or panned, or that has room for it, stays.
+    pub fn step_back_for(&mut self, minimum: Vec3, maximum: Vec3, rectangle: Rect) -> bool {
+        let mut fitted = self.clone();
+        fitted.frame_explicit_bounds_in_viewport(minimum, maximum, rectangle);
+        if !self.is_framed() || fitted.distance <= self.distance * 1.02 {
+            return false;
+        }
+        *self = fitted;
+        true
+    }
+
     pub fn orbit(&mut self, delta: Vec2) {
         if !delta.is_finite() || delta == Vec2::ZERO {
             return;
@@ -461,6 +473,13 @@ impl OrbitCamera {
     #[must_use]
     pub fn fit_target(&self) -> Vec3 {
         self.fit_target
+    }
+
+    /// Whether the view still stands where the last framing put it: neither zoomed nor
+    /// panned since, whatever side it is turned to.
+    #[must_use]
+    pub fn is_framed(&self) -> bool {
+        self.target == self.fit_target && self.distance == self.fit_distance
     }
 
     #[must_use]
@@ -887,6 +906,51 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_framed_sword_stays_whole_when_its_view_gets_narrow_until_someone_zooms() {
+        let mut camera = OrbitCamera::default();
+        let (minimum, maximum) = (Vec3::new(-0.1, -0.25, -2.0), Vec3::new(0.1, 0.25, 2.0));
+        let narrow = rectangle(420.0, 900.0);
+        let tip = Vec3::new(0.0, 0.0, 2.0);
+        assert!(camera.set_semantic_view(Vec3::X, Vec3::Y));
+        camera.frame_explicit_bounds_in_viewport(minimum, maximum, rectangle(900.0, 900.0));
+        assert!(camera.is_framed());
+        assert!(
+            !camera
+                .project(tip, narrow)
+                .is_some_and(|tip| tip.inside_view)
+        );
+
+        camera.frame_explicit_bounds_in_viewport(minimum, maximum, narrow);
+        assert!(camera.project(tip, narrow).unwrap().inside_view);
+        camera.orbit(Vec2::new(30.0, 0.0));
+        assert!(camera.is_framed(), "Turning keeps the whole model in view");
+        camera.set_orbit_state_with_roll(0.0, 0.0, 0.0, None, Some(2.0));
+        assert!(!camera.is_framed());
+    }
+
+    #[test]
+    fn a_longer_model_in_the_same_view_is_shown_whole_and_a_shorter_one_moves_nothing() {
+        let mut camera = OrbitCamera::default();
+        let view = rectangle(900.0, 600.0);
+        let sword = (Vec3::new(-0.1, -0.2, -0.6), Vec3::new(0.1, 0.2, 0.6));
+        let flag = (Vec3::new(-0.1, -0.4, -2.5), Vec3::new(0.1, 0.4, 0.6));
+        assert!(camera.set_semantic_view(Vec3::X, Vec3::Y));
+        camera.frame_explicit_bounds_in_viewport(sword.0, sword.1, view);
+        let before = camera.view_projection(view);
+        assert!(!camera.step_back_for(sword.0 * 0.5, sword.1 * 0.5, view));
+        assert_eq!(camera.view_projection(view), before);
+
+        assert!(camera.step_back_for(flag.0, flag.1, view));
+        let tip = Vec3::new(0.0, 0.0, -2.5);
+        assert!(camera.project(tip, view).unwrap().inside_view);
+
+        camera.zoom(400.0);
+        let zoomed = camera.view_projection(view);
+        assert!(!camera.step_back_for(flag.0 * 2.0, flag.1 * 2.0, view));
+        assert_eq!(camera.view_projection(view), zoomed);
     }
 
     #[test]

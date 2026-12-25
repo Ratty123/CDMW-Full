@@ -27,6 +27,8 @@ class ItemPackageLaunch:
     #: True when the draft is the one kept at export, False when rebuilt from the recipe
     from_saved_draft: bool = False
     digest: str = ""
+    #: The Recent items entry this came from (``RecentItem``), instead of a package.
+    recent: object = None
 
 
 def prepare_item_package_launch(draft_root, row_id: str, *, stop_event=None) -> ItemPackageLaunch:

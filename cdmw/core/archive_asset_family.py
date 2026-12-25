@@ -680,7 +680,7 @@ def build_archive_asset_family_graph(
             confidence="Exact",
             source_evidence="Selected",
             include_policy="required",
-            reason="The file currently selected in Archive Browser.",
+            reason="The file currently selected in Browse Archives.",
             resolved_entry=source_entry,
         )
     )

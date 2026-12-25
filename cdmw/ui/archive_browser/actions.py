@@ -6,59 +6,18 @@ import copy
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Tuple
 
-from PySide6.QtCore import QItemSelectionModel, QTimer, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QPushButton
+from PySide6.QtCore import QItemSelectionModel, QTimer
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QPushButton
 
-from cdmw.domain.archives.constants import (
-    ARCHIVE_AUDIO_EXPORT_EXTENSIONS,
-    ARCHIVE_AUDIO_PATCH_EXTENSIONS,
-    ARCHIVE_MESH_EXTENSIONS,
-)
-from cdmw.services.action_chart_edit_service import is_editable_action_chart_path
+from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.services.material_sidecar_service import is_material_sidecar_entry
 from cdmw.models import ArchiveEntry
 from cdmw.ui.archive_browser.workflow_dependencies import (
     ArchiveWorkflowDependenciesUnavailable,
     archive_workflow_dependency_context,
 )
-
-
-ARCHIVE_CONTEXT_MENU_ICON_COLORS = {
-    "view": "#6AA9FF",
-    "file": "#7BD88F",
-    "workflow": "#F6C85F",
-    "family": "#B58CFF",
-    "mesh": "#FF8A65",
-    "texture": "#45D4C8",
-    "physics": "#D1D5DB",
-    "data": "#9CA3AF",
-    "audio": "#F472B6",
-    "maintenance": "#94A3B8",
-}
-
-
-def archive_context_menu_icon(color: str) -> QIcon:
-    pixmap = QPixmap(12, 12)
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    try:
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(color))
-        painter.drawRoundedRect(1, 1, 10, 10, 2, 2)
-    finally:
-        painter.end()
-    return QIcon(pixmap)
-
-
-def archive_context_menu_icons() -> dict[str, QIcon]:
-    return {
-        key: archive_context_menu_icon(color)
-        for key, color in ARCHIVE_CONTEXT_MENU_ICON_COLORS.items()
-    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +28,6 @@ class ArchiveBrowserAction:
 
 class ArchiveBrowserActionMixin:
     """Archive browser button action handlers."""
-
-    @staticmethod
-    def _archive_action_menu_text(source_button: QPushButton, label: Optional[str], enabled: bool) -> str:
-        base_text = str(label or source_button.text()).replace("...", "").strip() or "Action"
-        return base_text if enabled else f"{base_text} (unavailable)"
 
     @staticmethod
     def _set_action_button_state(
@@ -96,54 +50,17 @@ class ArchiveBrowserActionMixin:
         else:
             button.setToolTip(f"Unavailable: {reason_text}")
 
-    @staticmethod
-    def _first_unavailable_tooltip(tooltips: Sequence[str]) -> str:
-        for tooltip in tooltips:
-            text = str(tooltip or "").strip()
-            if text.startswith("Unavailable:"):
-                return text
-        for tooltip in tooltips:
-            text = str(tooltip or "").strip()
-            if text:
-                return text
-        return "No action is available for the current selection."
-
     def _sync_archive_model_action_menu_buttons(self) -> None:
-        for menu_group in getattr(self, "archive_model_action_menu_groups", ()):
-            if len(menu_group) == 3:
-                menu_button, title, action_pairs = menu_group
-            else:
-                menu_button, action_pairs = menu_group
-                title = str(getattr(menu_button, "text", lambda: "Action")())
-            any_enabled = False
-            enabled_labels: List[str] = []
-            disabled_tooltips: List[str] = []
-            for action, source_button, label in action_pairs:
-                enabled = source_button.isEnabled()
-                action.setText(self._archive_action_menu_text(source_button, label, enabled))
-                tooltip = source_button.toolTip()
-                action.setToolTip(tooltip)
-                action.setStatusTip(tooltip)
-                action.setWhatsThis(tooltip)
-                action.setEnabled(enabled)
-                any_enabled = any_enabled or enabled
-                if enabled:
-                    enabled_labels.append(action.text())
-                else:
-                    disabled_tooltips.append(tooltip)
-            menu_button.setEnabled(any_enabled)
-            if any_enabled:
-                enabled_text = ", ".join(enabled_labels[:4])
-                suffix = f" Available now: {enabled_text}." if enabled_text else ""
-                menu_button.setToolTip(
-                    f"{title} actions for the current Archive Preview selection.{suffix} "
-                    "Unavailable rows are greyed out; hover a menu row for the reason."
-                )
-            else:
-                menu_button.setToolTip(
-                    f"No {title} actions are available for the current Archive Preview selection.\n\n"
-                    f"{self._first_unavailable_tooltip(disabled_tooltips)}"
-                )
+        """The group buttons above the preview work as soon as a file is selected."""
+
+        from cdmw.ui.archive_browser.file_menu import GROUP_TOOLTIPS
+
+        selected = isinstance(self._current_archive_entry(), ArchiveEntry)
+        for key in GROUP_TOOLTIPS:
+            button = getattr(self, f"archive_{key}_menu_button", None)
+            if button is not None:
+                button.setEnabled(selected)
+                button.setToolTip(GROUP_TOOLTIPS[key] if selected else "Select an archive file first.")
 
     @staticmethod
     def _archive_family_context_extensions() -> set[str]:
@@ -339,10 +256,7 @@ class ArchiveBrowserActionMixin:
         menu = QMenu(self)
         if hasattr(menu, "setToolTipsVisible"):
             menu.setToolTipsVisible(True)
-        menu_icons = archive_context_menu_icons()
-
-        menu.addSection(menu_icons["file"], "Folder")
-        export_folder_action = menu.addAction(menu_icons["file"], "Export Folder...")
+        export_folder_action = menu.addAction("Export Folder...")
         export_folder_action.setToolTip(
             "Extract every file in this folder and the folders under it, keeping their structure."
         )
@@ -406,290 +320,14 @@ class ArchiveBrowserActionMixin:
         self._schedule_archive_selection_state_update()
 
         menu = QMenu(self)
-        open_mesh_editor_action = None
-        continue_work_action = None
         if hasattr(menu, "setToolTipsVisible"):
             menu.setToolTipsVisible(True)
 
-        menu_icons = archive_context_menu_icons()
+        from cdmw.ui.archive_browser.file_menu import file_menu_for, fill_context_menu
 
-        def _add_menu_section(kind: str, label: str) -> None:
-            menu.addSection(menu_icons[kind], label)
-
-        def _copy_archive_filename(current_entry: ArchiveEntry) -> None:
-            QApplication.clipboard().setText(current_entry.basename)
-            self.shell.set_status_message(f"Copied filename to clipboard: {current_entry.basename}")
-
-        _add_menu_section("view", "View + Inspect")
-        preview_action = menu.addAction(menu_icons["view"], "Preview")
-        preview_action.triggered.connect(lambda _checked=False, current_entry=entry: self._render_archive_preview(current_entry))
-        preview_window_action = menu.addAction(menu_icons["view"], "Open Preview Window...")
-        preview_window_action.triggered.connect(
-            lambda _checked=False, current_entry=entry: self._open_archive_reference_preview_entry(current_entry)
-        )
-
-        _add_menu_section("file", "File")
-        copy_filename_action = menu.addAction(menu_icons["file"], "Copy Filename")
-        copy_filename_action.setToolTip("Copy only the archive file name, without folders.")
-        copy_filename_action.triggered.connect(
-            lambda _checked=False, current_entry=entry: _copy_archive_filename(current_entry)
-        )
-        export_file_action = menu.addAction(menu_icons["file"], "Export File...")
-        export_file_action.triggered.connect(
-            lambda _checked=False, current_entry=entry: self._export_archive_reference_entry(current_entry, title="Export Archive File")
-        )
-        extract_file_action = menu.addAction(menu_icons["file"], "Extract File...")
-        extract_file_action.triggered.connect(
-            lambda _checked=False: self._extract_current_archive_file()
-        )
-        extract_selected_action = menu.addAction(menu_icons["file"], "Extract Selected")
-        extract_selected_action.triggered.connect(lambda _checked=False: self.extract_selected_archive_entries())
-        extract_filtered_action = menu.addAction(menu_icons["file"], "Extract Filtered")
-        extract_filtered_action.triggered.connect(lambda _checked=False: self.extract_filtered_archive_entries())
-        scope_file_action = menu.addAction(menu_icons["file"], "Show Only This File")
-        scope_file_action.triggered.connect(lambda _checked=False: self._scope_current_archive_entry_only())
-
-        _add_menu_section("workflow", "Workflow")
-        import_loose_mod_action = menu.addAction(menu_icons["workflow"], "Import Loose Mod Folder...")
-        import_loose_mod_action.triggered.connect(lambda _checked=False: self._open_archive_loose_mod_overlay_dialog())
-
-        if self._archive_entry_supports_family_context_actions(entry):
-            _add_menu_section("family", "Asset Family")
-            family_action = menu.addAction(menu_icons["family"], "Asset Family...")
-            family_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._open_archive_asset_family_workspace_dialog(current_entry)
-            )
-            scope_family_action = menu.addAction(menu_icons["family"], "Filter to Family")
-            scope_family_action.setToolTip("Filter Archive Files to the required/recommended files in this Asset Family.")
-            scope_family_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._scope_archive_asset_family_for_entry(current_entry, include_hints=False)
-            )
-            export_family_action = menu.addAction(menu_icons["family"], "Export Family...")
-            export_family_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._export_archive_asset_family_for_entry(current_entry, include_hints=False)
-            )
-
-        if entry.extension in ARCHIVE_MESH_EXTENSIONS:
-            _add_menu_section("mesh", "Mesh Export")
-            export_glb_action = menu.addAction(menu_icons["mesh"], "Export This Model as GLB...")
-            export_glb_action.triggered.connect(lambda _checked=False, current_entry=entry: self._start_archive_mesh_export(current_entry, "glb"))
-            export_fbx_action = menu.addAction(menu_icons["mesh"], "Export This Model as FBX...")
-            export_fbx_action.triggered.connect(lambda _checked=False, current_entry=entry: self._start_archive_mesh_export(current_entry, "fbx"))
-            export_obj_action = menu.addAction(menu_icons["mesh"], "Export This Model as OBJ...")
-            export_obj_action.setToolTip("Keep the mesh's original vertex positions.")
-            export_obj_action.triggered.connect(lambda _checked=False, current_entry=entry: self._start_archive_mesh_export(current_entry, "obj"))
-            if entry.extension == ".pac":
-                export_neutral_obj_action = menu.addAction(menu_icons["mesh"], "Export This Model as OBJ (Neutral Appearance)...")
-                export_neutral_obj_action.setToolTip("Bake the character's neutral appearance into the OBJ.")
-                export_neutral_obj_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._start_archive_mesh_export(
-                        current_entry, "obj", bake_neutral_appearance=True,
-                    )
-                )
-            menu.addSeparator()
-            batch_glb_action = menu.addAction(menu_icons["mesh"], "Batch Export Selected Models as GLB...")
-            batch_glb_action.triggered.connect(lambda: self._export_selected_archive_models("glb"))
-            batch_fbx_action = menu.addAction(menu_icons["mesh"], "Batch Export Selected Models as FBX...")
-            batch_fbx_action.triggered.connect(lambda: self._export_selected_archive_models("fbx"))
-            batch_obj_action = menu.addAction(menu_icons["mesh"], "Batch Export Selected Models as OBJ...")
-            batch_obj_action.triggered.connect(lambda: self._export_selected_archive_models("obj"))
-            menu.addSeparator()
-            export_character_dependencies_action = menu.addAction(menu_icons["mesh"], "Export Character and Related Game Files...")
-            export_character_dependencies_action.setToolTip(
-                "Collect the selected body/model with its strict appearance, prefab, material, texture, skeleton, physics, and motion dependencies."
-            )
-            export_character_dependencies_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._export_character_dependency_package_for_entry(current_entry)
-            )
-            _add_menu_section("mesh", "Mesh Edit")
-            open_mesh_editor_action = menu.addAction(menu_icons["mesh"], "Open in Mesh Editor")
-            set_bridge = getattr(self, "archive_remote_bridge", None)
-            if callable(getattr(set_bridge, "item_set_contains", None)) and set_bridge.item_set_contains(entry):
-                open_set_action = menu.addAction(menu_icons["mesh"], "Open set in Mesh Editor")
-                from cdmw.ui.mesh_editor.item_set_preparation import prepare_item_set_for_editor
-                def open_set(target=entry) -> None:
-                    # This open takes the Scene panel's unticked parts, and no later one (8.9).
-                    take = getattr(self.shell, "_take_pending_hidden_parts_for_open", None)
-                    if callable(take):
-                        take()
-                    prepare_item_set_for_editor(self.shell, target, edit_set=True)
-
-                open_set_action.triggered.connect(lambda _checked=False, run=open_set: QTimer.singleShot(0, run))
-                preview_file_action = menu.addAction("Preview only this file")
-                preview_file_action.triggered.connect(set_bridge.preview_only_current_file)
-            from cdmw.ui.archive_browser.context_commands import scene_add_reason
-
-            add_scene_action = menu.addAction(menu_icons["mesh"], "Add to scene")
-            add_scene_why = scene_add_reason(self, entry)
-            add_scene_action.setEnabled(not add_scene_why)
-            if add_scene_why:
-                add_scene_action.setToolTip(add_scene_why)
-            else:
-                count = set_bridge.scene_file_count()
-                if count:
-                    add_scene_action.setToolTip(
-                        f"Show this model in the preview with the scene's other models. Models in the scene now: {count}. "
-                        "Open ticked parts in Mesh Editor then edits them together."
-                    )
-                else:
-                    add_scene_action.setToolTip("Start a scene with this model, then add more models to show them together.")
-                add_scene_action.triggered.connect(lambda _checked=False, bridge=set_bridge: bridge.add_to_scene())
-            continue_work_action = menu.addAction(menu_icons["mesh"], "Continue Earlier Work...")
-            continue_work_action.setToolTip("Show your saved drafts and built mods made from this file.")
-
-        if str(entry.extension or "").lower() == ".hkx":
-            _add_menu_section("physics", "Physics / HKX")
-            physics_editor_action = menu.addAction(menu_icons["physics"], "Edit HKX Physics...")
-            physics_editor_action.setToolTip("Change ragdoll joint limits and stiffness, rename physics names, or swap an item's collision, and save a DMM mod. "
-                                              "Experimental: edited physics has not been tested in game.")
-            physics_editor_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._open_hkx_physics_editor_for_entry(current_entry)
-            )
-
-        if entry.extension in {".meshinfo", ".motionblending", ".paa", ".paa_metabin", ".pae", ".paem", ".papr", ".paseq", ".paseqc", ".paschedule", ".paschedulepath", ".pastage", ".prefab", ".pappt", ".pamhc", ".seqmt"}:
-            _add_menu_section("data", "Structured Data")
-            inspect_sidecar_action = menu.addAction(menu_icons["data"], "Inspect Structured Data...")
-            inspect_sidecar_action.triggered.connect(lambda _checked=False: self._inspect_current_archive_binary_sidecar())
-            export_sidecar_json_action = menu.addAction(menu_icons["data"], "Export Decode JSON...")
-            export_sidecar_json_action.triggered.connect(lambda _checked=False: self._export_current_archive_binary_sidecar_json())
-            if entry.extension == ".prefab":
-                inspect_prefab_action = menu.addAction(menu_icons["data"], "Open Prefab Inspector (Quick Dialog)...")
-                inspect_prefab_action.setToolTip(
-                    "Browse the prefab's objects and declared fields, and retarget its asset paths."
-                )
-                inspect_prefab_action.triggered.connect(lambda _checked=False: self._open_current_archive_prefab_inspector())
-                export_prefab_edit_json_action = menu.addAction(menu_icons["data"], "Export Prefab Edit JSON...")
-                export_prefab_edit_json_action.triggered.connect(lambda _checked=False: self._export_current_archive_prefab_edit_json())
-                import_prefab_edit_json_action = menu.addAction(menu_icons["data"], "Import Prefab Edit JSON...")
-                import_prefab_edit_json_action.triggered.connect(lambda _checked=False: self._import_current_archive_prefab_edit_json())
-
-        if entry.extension == ".pab":
-            _add_menu_section("data", "Structured Data")
-            add_bones_action = menu.addAction(menu_icons["data"], "Add Bones...")
-            add_bones_action.setToolTip(
-                "Add child bones for capes, long hair or tails, then save the skeleton as a mod-ready loose package. "
-                "Experimental: a skeleton with added bones has not been tested in game."
-            )
-            add_bones_action.triggered.connect(lambda _checked=False: self._open_current_archive_pab_bone_editor())
-            export_pab_edit_json_action = menu.addAction(menu_icons["data"], "Export Skeleton Edit JSON...")
-            export_pab_edit_json_action.setToolTip(
-                "Write the skeleton's bones as JSON with an empty list for adding child bones."
-            )
-            export_pab_edit_json_action.triggered.connect(lambda _checked=False: self._export_current_archive_pab_edit_json())
-            import_pab_edit_json_action = menu.addAction(menu_icons["data"], "Import Skeleton Edit JSON...")
-            import_pab_edit_json_action.setToolTip(
-                "Add the child bones listed in Skeleton Edit JSON and write the skeleton as a mod-ready loose package."
-            )
-            import_pab_edit_json_action.triggered.connect(lambda _checked=False: self._import_current_archive_pab_edit_json())
-
-        if entry.extension in {".paac", ".paacdesc"}:
-            from cdmw.ui.archive_browser.action_chart_actions import add_chart_speed_action
-
-            _add_menu_section("data", "Action Chart")
-            if is_editable_action_chart_path(entry.path):
-                edit_chart_action = menu.addAction(menu_icons["data"], "Edit Action Chart (Experimental)...")
-                edit_chart_action.setToolTip(
-                    "Change the chart's clips, blend spaces, sockets, effects and timing, then export a DMM mod."
-                )
-                edit_chart_action.triggered.connect(lambda _checked=False: self._open_current_archive_action_chart_editor())
-                add_chart_speed_action(menu, self).setIcon(menu_icons["data"])
-                motion_action = menu.addAction(menu_icons["data"], "Open in Motion & Combat")
-                motion_action.setText(motion_action.text().replace("&", "&&"))
-                motion_action.setToolTip("See this chart's combat events and play its moves on its own skeleton "
-                                         "(Moves & Animation > Moves).")
-                motion_action.triggered.connect(
-                    lambda _checked=False: self._open_current_archive_chart_in_motion_combat())
-            find_chart_action = menu.addAction(menu_icons["data"], "Find Action Chart by Character...")
-            find_chart_action.setToolTip("Pick a character and weapon slot to open the chart it uses.")
-            find_chart_action.triggered.connect(lambda _checked=False: self._open_action_chart_finder())
-
-        if entry.extension == ".paseq":
-            edit_decal_action = menu.addAction(menu_icons["data"], "Edit Skinned Decal...")
-            edit_decal_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._edit_archive_skinned_decal(current_entry)
-            )
-
-        if entry.extension in {".paseq", ".paseqc", ".pastage", ".pabgh"}:
-            edit_structured_action = menu.addAction(menu_icons["data"], "Edit Structured Data Safely...")
-            edit_structured_action.setToolTip(
-                "Create an edited sidecar copy using only fixed-size string edits or validated PABGH table rows."
-            )
-            edit_structured_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._edit_archive_structured_binary_sidecar(current_entry)
-            )
-
-        if is_material_sidecar_entry(entry):
-            _add_menu_section("texture", "Material")
-            edit_material_action = menu.addAction(menu_icons["texture"], "Edit Material Values...")
-            edit_material_action.setToolTip(
-                "Inspect and edit values in this material sidecar and export a DMM loose mod."
-            )
-            edit_material_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._open_material_sidecar_editor(current_entry)
-            )
-
-        if entry.extension in {".staticinfoheader", ".staticinfobody"}:
-            from cdmw.core.static_table_records import DECODED_TABLES
-            from cdmw.ui.archive_browser.game_table_actions import table_kind
-
-            _add_menu_section("data", "Game Data Table")
-            edit_table_action = menu.addAction(menu_icons["data"], "Edit Game Table Values...")
-            if table_kind(entry.path) in DECODED_TABLES:
-                edit_table_action.setToolTip(
-                    "Change values in this table's rows and export a DMM mod or loose files."
-                )
-                edit_table_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._open_game_table_editor(current_entry)
-                )
-            else:
-                edit_table_action.setEnabled(False)
-                edit_table_action.setToolTip(
-                    f"CDMW has no closed record schema to edit {entry.basename} safely yet."
-                )
-
-        if entry.extension == ".pasound":
-            _add_menu_section("audio", "Audio")
-            open_names_action = menu.addAction(menu_icons["audio"], "Open in Audio Studio")
-            open_names_action.setToolTip("Show the Wwise names this file holds in Audio & Voiceover.")
-            open_names_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._open_audio_studio(current_entry.path)
-            )
-
-        if entry.extension in ARCHIVE_AUDIO_EXPORT_EXTENSIONS or entry.extension in ARCHIVE_AUDIO_PATCH_EXTENSIONS:
-            _add_menu_section("audio", "Audio")
-            export_audio_action = menu.addAction(menu_icons["audio"], "Export WAV...")
-            export_audio_action.triggered.connect(
-                lambda _checked=False, current_entry=entry: self._start_archive_audio_export(current_entry)
-            )
-            if entry.extension in ARCHIVE_AUDIO_PATCH_EXTENSIONS:
-                import_audio_action = menu.addAction(menu_icons["audio"], "Import WAV as Loose Mod...")
-                import_audio_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._start_archive_audio_patch(current_entry)
-                )
-            if entry.extension in {".bnk", ".wem"}:
-                open_audio_studio_action = menu.addAction(menu_icons["audio"], "Open in Audio Studio")
-                open_audio_studio_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._open_audio_studio(current_entry.path)
-                )
-            if entry.extension == ".bnk":
-                replace_bank_sound_action = menu.addAction(menu_icons["audio"], "Replace Embedded Sound as Loose Mod...")
-                replace_bank_sound_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._start_archive_bank_media_replace(current_entry)
-                )
-                edit_bank_action = menu.addAction(menu_icons["audio"], "Edit Sound Bank as Loose Mod...")
-                edit_bank_action.triggered.connect(
-                    lambda _checked=False, current_entry=entry: self._start_archive_sound_bank_edit(current_entry)
-                )
-
-        _add_menu_section("data", "Advanced")
-        hex_inspector_action = menu.addAction(menu_icons["data"], "Inspect / Patch Hex (Advanced)...")
-        hex_inspector_action.setToolTip(
-            "Inspect raw bytes with decoded structure highlights and optionally export fixed-size in-place byte patches as a DMM mod. "
-            "Experimental; raw patches are tied to the current game build."
-        )
-        hex_inspector_action.triggered.connect(
-            lambda _checked=False, current_entry=entry: self._open_hex_inspector_for_entry(current_entry)
-        )
+        keyed = fill_context_menu(menu, file_menu_for(self, entry))
+        open_mesh_editor_action = keyed.get("open_mesh_editor")
+        continue_work_action = keyed.get("continue_work")
 
         elapsed_ms = max(0.0, (time.perf_counter() - context_started_at) * 1000.0)
         self.shell.append_archive_log(
@@ -717,10 +355,50 @@ class ArchiveBrowserActionMixin:
 
     def _copy_current_archive_filename(self) -> None:
         entry = self._current_archive_action_entry("Copy Filename")
-        if entry is None:
-            return
+        if entry is not None:
+            self._copy_archive_entry_filename(entry)
+
+    def _copy_archive_entry_filename(self, entry: ArchiveEntry) -> None:
         QApplication.clipboard().setText(entry.basename)
         self.shell.set_status_message(f"Copied filename to clipboard: {entry.basename}")
+
+    def _open_archive_entry_in_textures(self, entry: ArchiveEntry) -> None:
+        """Open one game texture in Textures, at the Edit mode."""
+
+        self.shell.textures._open_archive_entry_in_texture_editor(entry)
+
+    def _open_archive_model_export(self, entry: Optional[ArchiveEntry] = None) -> None:
+        """Export Model: one window for the format and for one or every selected model."""
+
+        from cdmw.ui.archive_browser import mesh_batch_export_controller as batch
+        from cdmw.ui.archive_browser.model_export_dialog import FORMAT_SETTING, ModelExportDialog
+
+        entry = entry or self._current_archive_mesh_entry()
+        if entry is None:
+            self.shell.set_status_message("Select a PAC, PAM or PAMLOD model first.", error=True)
+            return
+        settings = getattr(self.shell, "settings", None)
+        nodes = tuple(self.archive_tree.selectedItems())
+        dialog = ModelExportDialog(
+            entry.basename,
+            selected_count=len(batch.selected_batch_models(self, nodes)),
+            # Rows the flat list has not loaded yet are read when the export starts.
+            selected_more=batch.batch_selection_has_unloaded_rows(self, nodes),
+            can_bake_neutral=str(entry.extension or "").lower() == ".pac",
+            export_format=str(settings.value(FORMAT_SETTING, "glb") if settings is not None else "glb"),
+            parent=self,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        choice = dialog.choice()
+        if settings is not None:
+            settings.setValue(FORMAT_SETTING, choice.export_format)
+        if choice.selected_models:
+            self._export_selected_archive_models(choice.export_format)
+        elif choice.neutral_appearance:
+            self._start_archive_mesh_export(entry, choice.export_format, bake_neutral_appearance=True)
+        else:
+            self._start_archive_mesh_export(entry, choice.export_format)
 
     def _export_current_archive_file(self) -> None:
         entry = self._current_archive_action_entry("Export File")
@@ -780,6 +458,4 @@ class ArchiveBrowserActionMixin:
 __all__ = [
     "ArchiveBrowserAction",
     "ArchiveBrowserActionMixin",
-    "archive_context_menu_icon",
-    "archive_context_menu_icons",
 ]

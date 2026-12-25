@@ -52,7 +52,7 @@ def unified_studio(qt_app, monkeypatch, tmp_path):
         draft=lambda: draft,
         read_file=lambda p: (lambda: files.get(p)),
         sound_names=lambda: (lambda: _Names()),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
     window = _window(monkeypatch, tmp_path, services)
     monkeypatch.setattr(type(window), "_run_combat_job",
@@ -63,10 +63,31 @@ def unified_studio(qt_app, monkeypatch, tmp_path):
     window.deleteLater()
 
 
+def test_first_page_asks_what_to_do_and_each_task_opens_its_page(unified_studio):
+    window, _draft, _path, _boss = unified_studio
+    start = window._task_start
+    assert window._side_stack.currentWidget() is start
+    assert set(start.buttons) == {"carry", "speed", "animate", "events", "advanced"}
+
+    start.buttons["carry"].click()
+    assert window._side_stack.currentWidget() is window._task_pages
+    assert window._lower.currentWidget() is window._carry_tab_page
+    for task, page in (("speed", "speed"), ("animate", "animate"), ("events", "moves")):
+        window._task_pages.back_button.click()
+        assert window._side_stack.currentWidget() is start
+        start.buttons[task].click()
+        assert window._side_stack.currentWidget() is window._task_pages
+        assert window._lower.currentWidget() is window._tab_page("animations")
+        assert window._animation_switch.value() == page
+    window.show_tasks()
+    start.buttons["advanced"].click()
+    assert window._lower.currentWidget() is window._tab_page("advanced")
+
+
 def test_four_tabs_and_carry_subpages_structure(unified_studio):
     window, _draft, _path, _boss = unified_studio
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Rig && Charts"]
+    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Advanced"]
     assert tuple(window._carry_fit_switch.buttons) == ("carry", "armour", "replace", "timing")
 
     window.show_carry_page("replace")
@@ -81,6 +102,7 @@ def test_four_tabs_and_carry_subpages_structure(unified_studio):
 
 def test_sequencer_layout_and_context_aware_header(unified_studio):
     window, _draft, _path, _boss = unified_studio
+    window.show_carry_page()
     assert isinstance(window._main_splitter, QSplitter)
     assert window._main_splitter.orientation() == Qt.Orientation.Vertical
     assert window._main_splitter.widget(1) is window._sequencer_dock
@@ -252,11 +274,12 @@ def test_full_height_inspector_compact_buttons_and_collapsible_timeline(unified_
 
     # Right inspector spans full height beside viewport + sequencer dock.
     assert window._body_splitter.widget(0) is window._main_splitter
-    assert window._body_splitter.widget(1) is window._lower
+    assert window._body_splitter.widget(1) is window._side_stack
+    assert window._side_stack.currentWidget() is window._task_pages
     assert window._lower.height() > window._main_splitter.widget(0).height()
 
     # Primary buttons stay compact rather than stretching across the full inspector width.
-    assert window._live_mocap_toggle_button.width() < window._lower.width() * 0.7
+    assert window._get_animation_button.width() < window._lower.width() * 0.7
     assert window._clip_edit_add_button.width() < window._lower.width() * 0.7
 
     # Timeline collapse button folds/unfolds the timeline while keeping the dock bar visible.

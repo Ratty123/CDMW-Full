@@ -1977,8 +1977,12 @@ def _find_pac_descriptors(
 
     found.sort(key=lambda item: item[0])
     # Re-read each descriptor's names forward from the end of the record before
-    # it; the first descriptor's names follow the per-LOD offset table.
-    gap_start = 5 + max(0, int(region[4]) if len(region) > 4 else 0) * 8
+    # it; the first descriptor's names follow the per-LOD offset table and the u16
+    # part count behind it (older test files have no count).
+    table_end = 5 + max(0, int(region[4]) if len(region) > 4 else 0) * 8
+    gap_start = table_end
+    if found and _pac_names_filling_gap(region, table_end + 2, found[0][0]) is not None:
+        gap_start = table_end + 2
     for desc_start, desc in found:
         desc.name, desc.material = _find_name_strings(region, desc_start, gap_start)
         gap_start = desc_start + _pac_descriptor_record_length(desc.stored_lod_count)
@@ -2589,11 +2593,11 @@ def parse_pac(data: bytes, filename: str = "") -> ParsedMesh:
     if not candidates:
         return _pac_fallback_pam(data, filename)
 
-    # Most faces wins; on a tie the declared LOD0 wins before vertex or part counts.
-    # CDMW-written files can store LOD0 again at a lower LOD beside a part whose
-    # lower LOD has more vertices, which must not make that LOD read as the model.
-    candidates.sort(key=lambda item: (item[0], item[3] == lod0_section_index, item[1], item[2], item[3]),
-                    reverse=True)
+    # The declared LOD0 is the model whenever it holds faces, also when a lower LOD
+    # holds more: an edit can delete most of LOD0, and two shipped files (owlent,
+    # gimmickchain_05_10m) store a denser LOD below it. The counts only choose
+    # between lower LODs when LOD0 has nothing to read.
+    candidates.sort(key=lambda item: (item[3] == lod0_section_index, *item[:4]), reverse=True)
     result = candidates[0][4]
     logger.info(
         "Parsed PAC %s: %d submeshes, %d verts, %d faces",

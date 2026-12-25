@@ -3,7 +3,7 @@ from __future__ import annotations
 import weakref
 from typing import Callable, Optional
 
-from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QTreeWidget
 
 _RENDER_DIAGNOSTIC_MODE_CODES = {
@@ -189,16 +189,34 @@ def make_tree_columns_persistent(
     header = tree.header()
     header.setProperty("cdmwColumnSettingsKey", settings_key)
     header.setSectionsMovable(bool(sections_movable))
+    # A list that fits its columns to the window keeps only the widths the user dragged.
+    fits_itself = getattr(tree, "_cdmw_list_columns", None) is not None
+    dragged_key = f"{str(settings_key or '').strip()}/dragged_column_widths"
+    dragged: set[int] = set()
 
     def _restore() -> None:
-        restore_persistent_tree_column_widths(tree, settings, settings_key, minimum_width=minimum_width)
+        if fits_itself:
+            from cdmw.ui.table_coherence import mark_user_sized_columns
+
+            widths = _persistent_int_list(settings.value(dragged_key, ""))
+            if len(widths) == int(tree.columnCount()):
+                dragged.update(column for column, width in enumerate(widths) if width >= int(minimum_width))
+                for column in dragged:
+                    header.resizeSection(column, widths[column])
+                mark_user_sized_columns(header, dragged)
+        else:
+            restore_persistent_tree_column_widths(tree, settings, settings_key, minimum_width=minimum_width)
         if persist_order:
             restore_persistent_tree_column_order(tree, settings, settings_key)
 
     def _save() -> None:
         column_count = int(tree.columnCount())
-        widths = [str(max(int(minimum_width), int(header.sectionSize(index)))) for index in range(column_count)]
-        settings.setValue(persistent_tree_column_widths_key(settings_key), ",".join(widths))
+        if fits_itself:
+            widths = [str(header.sectionSize(index) if index in dragged else 0) for index in range(column_count)]
+            settings.setValue(dragged_key, ",".join(widths))
+        else:
+            widths = [str(max(int(minimum_width), int(header.sectionSize(index)))) for index in range(column_count)]
+            settings.setValue(persistent_tree_column_widths_key(settings_key), ",".join(widths))
         if persist_order:
             order = [str(int(header.logicalIndex(visual_index))) for visual_index in range(column_count)]
             settings.setValue(persistent_tree_column_order_key(settings_key), ",".join(order))
@@ -223,7 +241,16 @@ def make_tree_columns_persistent(
         QTimer.singleShot(0, tree, _restore)
     else:
         _restore()
-    header.sectionResized.connect(lambda *_args: save_timer.start())
+
+    def _resized(column: int, _before: int, width: int) -> None:
+        if fits_itself:
+            by_hand = QApplication.mouseButtons() & Qt.MouseButton.LeftButton
+            if not by_hand or getattr(header, "_cdmw_programmatic_resize", False) or width <= 0:
+                return
+            dragged.add(int(column))
+        save_timer.start()
+
+    header.sectionResized.connect(_resized)
     header.sectionMoved.connect(lambda *_args: save_timer.start())
 
 

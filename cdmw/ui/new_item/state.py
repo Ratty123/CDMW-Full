@@ -17,7 +17,7 @@ from cdmw.domain.new_item.item_inventory import ItemInventorySettings
 from cdmw.domain.new_item.item_definition import ItemDefinitionSettings
 from cdmw.domain.new_item.item_behavior import ItemBehaviorSettings
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from cdmw.domain.new_item.authoring import (
     SocketSlot, LevelBonuses, RecipeOverride, RewardAcquisition, VariantAppearance,
@@ -276,6 +276,10 @@ class NewItemDraft:
     #: source, placement and appearance stay in the variant state for re-including.
     excluded_bindings: tuple[tuple[str, str], ...] = ()
     independent_identity: str = ""
+    #: What the last build for a mod folder gave this item: (what it was built as, item key,
+    #: model stem, perk copy keys). A save refers to the item by its key, so building the same
+    #: item for the same mod again must not hand out another one.
+    issued_identity: tuple = ()
 
     def reset_for_template(self, template_key: Optional[int]) -> None:
         if self.template_key != template_key:
@@ -310,6 +314,10 @@ class NewItemDraft:
         self.surface_settings = ()
         self.shader_controls = ()
         self.body_visibility = BodyVisibilityChoice()
+        if self.item_groups is ItemGroupsChoice.EXPLICIT:
+            # Hand-picked groups were chosen for the previous template's kind of item.
+            self.item_groups = ItemGroupsChoice.ORDINARY
+        self.explicit_item_groups = ()
         self.excluded_bindings = ()
         self.template_transform = ()
         self.texture_overrides = ()
@@ -667,10 +675,10 @@ def grid_values_from_edits(
     return values, max(0, highest - (grid.level_count - 1)), missing
 
 
-def with_template(draft: NewItemDraft, template_key: Optional[int]) -> NewItemDraft:
-    """A copy of the draft re-pointed at a template, with the per-template fields cleared."""
+def copied_draft(draft: NewItemDraft) -> NewItemDraft:
+    """A draft that later edits to `draft` do not reach."""
 
-    copy = replace(
+    return replace(
         draft,
         grid_values=dict(draft.grid_values),
         price_values=dict(draft.price_values),
@@ -680,8 +688,34 @@ def with_template(draft: NewItemDraft, template_key: Optional[int]) -> NewItemDr
         authoring_errors=dict(draft.authoring_errors),
         socket_items=None if draft.socket_items is None else list(draft.socket_items),
     )
+
+
+def with_template(draft: NewItemDraft, template_key: Optional[int]) -> NewItemDraft:
+    """A copy of the draft re-pointed at a template, with the per-template fields cleared."""
+
+    copy = copied_draft(draft)
     copy.reset_for_template(template_key)
     return copy
+
+
+#: Fields a template change clears without costing the user any authoring.
+_NOT_TEMPLATE_WORK = frozenset({"template_key", "independent_identity", "issued_identity", "stem", "item_key", "authoring_errors"})
+#: Fields a template change keeps, but opening another item replaces.
+ITEM_WORK_FIELDS = ("display_names", "descriptions", "shop_placements", "table_edits", "cdpatch_companions")
+
+
+def has_template_work(draft: NewItemDraft, start: NewItemDraft) -> bool:
+    """Whether another template would clear a choice made since `start`."""
+
+    cleared = with_template(draft, draft.template_key)
+    return any(getattr(draft, item.name) not in (getattr(cleared, item.name), getattr(start, item.name))
+               for item in fields(draft) if item.name not in _NOT_TEMPLATE_WORK)
+
+
+def has_item_work(draft: NewItemDraft, start: NewItemDraft) -> bool:
+    """Whether opening another item would lose a choice made since `start`."""
+
+    return has_template_work(draft, start) or any(getattr(draft, name) != getattr(start, name) for name in ITEM_WORK_FIELDS)
 
 
 def stats_summary(draft: NewItemDraft, grid: Optional[StatGrid], *,
@@ -751,7 +785,10 @@ __all__ = [
     "EFFECT_KIND",
     "MANAGERS",
     "NewItemDraft",
+    "copied_draft",
     "effect_reference",
+    "has_item_work",
+    "has_template_work",
     "StatColumn",
     "StatGrid",
     "flat_grid_values",

@@ -120,7 +120,7 @@ class ArchiveBrowserActionControlsMixin:
         self._set_action_button_state(
             self.archive_action_show_only_file_button,
             has_current_entry,
-            "Scope the Archive Browser to only the selected file.",
+            "Scope Browse Archives to only the selected file.",
             "select an archive file first",
         )
         self._set_action_button_state(

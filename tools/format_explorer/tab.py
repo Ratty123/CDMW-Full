@@ -12,17 +12,14 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTextBrowser,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -30,14 +27,15 @@ from cdmw.services.active_ui_translation import (
     active_ui_localizer,
     translate_active_ui_text,
 )
+from cdmw.ui.list_columns import ListColumns
+from cdmw.ui.page_header import header_bar, new_panel, page_layout, page_title, panel
 
 from .catalogue import NO_REMAINING_NOTE, FormatRow, detail_text_segments, filter_rows, groups, headline, load_rows
 from .workflows import OPERATION_LABELS
 
 _ALL = "All areas"
-_EDITABLE = QColor(63, 143, 69, 72)
-_READ_ONLY = QColor(161, 122, 44, 72)
 _TOOL_LINK_PREFIX = "cdmw-tool:"
+_SHOW_READ_ONLY_LINK = "cdmw-filter:read-only"
 _SHOW_FILES_LINK = "cdmw-files:"
 _TOOL_KEYS = {
     "Browse Archives": "archive_browser",
@@ -45,7 +43,7 @@ _TOOL_KEYS = {
     "Motion & Combat": "placement_studio",
     "Audio & Voiceover": "audio_studio",
     "Texture Upscaling & Editing": "texture_workflow",
-    "Texture Replacer": "replace_assistant",
+    "Textures > Replace": "replace_assistant",
     "Textures": "textures",
     "Edit Translations": "translation_studio",
     "Create New Item": "new_item_studio",
@@ -75,15 +73,13 @@ def _semantic_colors(palette: QPalette) -> dict[str, QColor]:
             "good": QColor("#4ade80"),
             "warn": QColor("#fbbf24"),
             "muted": muted,
-            "good_bg": QColor(63, 143, 69, 64),
-            "warn_bg": QColor(180, 128, 36, 56),
+            "strong": palette.color(QPalette.Text),
         }
     return {
         "good": QColor("#146c32"),
         "warn": QColor("#9a4406"),
         "muted": muted,
-        "good_bg": QColor(22, 130, 56, 32),
-        "warn_bg": QColor(180, 108, 12, 32),
+        "strong": palette.color(QPalette.Text),
     }
 
 
@@ -131,15 +127,27 @@ def linked_tool_location(
     link_color: str = "",
     text_color: str = "",
     bold_links: bool = False,
+    shorten: Optional[Callable[[str, str], str]] = None,
 ) -> str:
-    """Render in-app tool names as links while leaving guidance as plain text."""
+    """Render in-app tool names as links while leaving guidance as plain text.
+
+    ``shorten(before, label)`` may cut a plain name that has too little room
+    after the text before it.
+    """
+
+    before = ""
 
     def linked(alternative: str) -> str:
+        nonlocal before
         source = alternative.strip()
-        label = escape(translate_active_ui_text(source))
+        name = translate_active_ui_text(source)
         tool_key = _TOOL_KEYS.get(source)
         if tool_key is None:
-            return label
+            shown = shorten(before, name) if shorten is not None else name
+            before += name + " > "
+            return escape(shown)
+        before += name + " > "
+        label = escape(name)
         parts: list[str] = []
         if link_color:
             parts.append(f"color: {escape(link_color)}")
@@ -158,6 +166,39 @@ def linked_tool_location(
     return rendered
 
 
+class _ToolLink(QLabel):
+    """Where a format is used: the link stays whole, a long name after it ends in dots."""
+
+    def __init__(self, location: str) -> None:
+        super().__init__(linked_tool_location(location))
+        self._location = location
+        self._look: dict[str, object] = {}
+
+    def set_look(self, **look: object) -> None:
+        self._look = look
+        self._write()
+
+    def resizeEvent(self, event) -> None:  # type: ignore[override]
+        super().resizeEvent(event)
+        self._write()
+
+    def _write(self) -> None:
+        font = QFont(self.font())
+        plain = QFontMetrics(font)
+        if self._look.get("bold_links"):
+            font.setWeight(QFont.Weight.DemiBold)
+        links = QFontMetrics(font)
+        room = self.width() - 16  # the padding of its style
+
+        def shorten(before: str, name: str) -> str:
+            left = room - links.horizontalAdvance(before)
+            return plain.elidedText(name, Qt.ElideRight, left) if left > 0 else name
+
+        text = linked_tool_location(self._location, shorten=shorten, **self._look)  # type: ignore[arg-type]
+        if text != self.text():
+            self.setText(text)
+
+
 class FormatExplorerTab(QWidget):
     """A browsable view of what each game file format can and cannot do."""
 
@@ -174,7 +215,6 @@ class FormatExplorerTab(QWidget):
         self._rows: tuple[FormatRow, ...] = ()
         self._shown: tuple[FormatRow, ...] = ()
         self._natural_column_widths: tuple[int, ...] = ()
-        self._applying_column_widths = False
         self._column_resize_timer = QTimer(self)
         self._column_resize_timer.setSingleShot(True)
         self._column_resize_timer.timeout.connect(self._apply_column_widths)
@@ -224,63 +264,52 @@ class FormatExplorerTab(QWidget):
     # ------------------------------------------------------------------ widgets
 
     def _build_ui(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer = page_layout(self)
 
-        toolbar_card = QFrame()
-        toolbar_card.setProperty("surfaceCard", True)
-        toolbar_layout = QVBoxLayout(toolbar_card)
-        toolbar_layout.setContentsMargins(10, 8, 10, 8)
-        toolbar_layout.setSpacing(6)
-
-        controls = QHBoxLayout()
-        controls.setSpacing(8)
-        controls.addWidget(QLabel("Find"))
+        header, controls = header_bar("FormatExplorerHeader")
+        controls.addWidget(page_title("Inspect File Formats"))
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Extension, area, tool or operation (e.g. texture, mesh, .paa)")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.textChanged.connect(self._refresh)
-        controls.addWidget(self.search_box, 3)
+        controls.addWidget(self.search_box, 1)
         controls.addWidget(QLabel("Area"))
         self.group_box = QComboBox()
+        self.group_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.group_box.setProperty("_i18n_translate_combo_items", True)
         self.group_box.currentIndexChanged.connect(self._refresh)
-        controls.addWidget(self.group_box, 1)
-        self.count_label = QLabel("")
-        self.count_label.setObjectName("HintLabel")
-        controls.addWidget(self.count_label)
-        toolbar_layout.addLayout(controls)
+        controls.addWidget(self.group_box)
+        outer.addWidget(header)
+        # What the list is based on: the count's tooltip; on the page only when it could not be read.
+        self.headline_label = QLabel("")
+        self.headline_label.setObjectName("HintLabel")
+        self.headline_label.setWordWrap(True)
+        self.headline_label.setVisible(False)
+        outer.addWidget(self.headline_label)
 
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter.setChildrenCollapsible(False)
+        outer.addWidget(self.main_splitter, 1)
+
+        table_panel, table_layout = new_panel()
         filter_row = QHBoxLayout()
         filter_row.setSpacing(12)
         self.editable_only = QCheckBox("Only what I can edit")
         self.editable_only.setToolTip(
             "Includes supported bounded edits and working-mesh edits. Import, export or package creation alone does not qualify."
         )
+        # What a modder comes for; the read-only formats are one click away.
+        self.editable_only.setChecked(True)
         self.editable_only.toggled.connect(self._refresh)
         filter_row.addWidget(self.editable_only)
         self.include_absent = QCheckBox("Include application and non-shipped formats")
         self.include_absent.toggled.connect(self._refresh)
         filter_row.addWidget(self.include_absent)
         filter_row.addStretch(1)
-        toolbar_layout.addLayout(filter_row)
-
-        self.headline_label = QLabel("")
-        self.headline_label.setObjectName("HintLabel")
-        self.headline_label.setWordWrap(True)
-        toolbar_layout.addWidget(self.headline_label)
-        outer.addWidget(toolbar_card)
-
-        self.main_splitter = QSplitter(Qt.Horizontal)
-        self.main_splitter.setChildrenCollapsible(False)
-        outer.addWidget(self.main_splitter, 1)
-
-        table_card = QFrame()
-        table_card.setProperty("surfaceCard", True)
-        table_card_layout = QVBoxLayout(table_card)
-        table_card_layout.setContentsMargins(0, 0, 0, 0)
-        table_card_layout.setSpacing(0)
+        self.count_label = QLabel("")
+        self.count_label.setObjectName("HintLabel")
+        filter_row.addWidget(self.count_label)
+        table_layout.addLayout(filter_row)
 
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
@@ -293,11 +322,9 @@ class FormatExplorerTab(QWidget):
         self.table.setWordWrap(False)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(False)
-        self.table.setTextElideMode(Qt.ElideRight)
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.table.setProperty("_cdmwKeepFixedColumns", True)
-        self.table.setProperty("_cdmwKeepElide", True)
         # Interactive with one sizing pass after each fill, not ResizeToContents:
         # auto mode re-measured every column on each of the ~500 setItem calls a
         # refresh makes, which is what the filter checkboxes' lag was.
@@ -305,19 +332,21 @@ class FormatExplorerTab(QWidget):
         header.setStretchLastSection(False)
         for column in range(self.table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.Interactive)
+        self.columns = ListColumns(self.table, "file_formats", (0, 5, 2, 3, 4, 1), least={2: 18, 5: 46}, spare=(2, 5))
         self.table.itemSelectionChanged.connect(self._on_selected)
         self.table.installEventFilter(self)
         self.table.viewport().installEventFilter(self)
-        table_card_layout.addWidget(self.table)
-        self.main_splitter.addWidget(table_card)
+        table_layout.addWidget(self.table, 1)
+        self.main_splitter.addWidget(table_panel)
 
         self.detail = QTextBrowser()
         self.detail.setOpenExternalLinks(False)
         self.detail.setOpenLinks(False)
         self.detail.anchorClicked.connect(
-            lambda url: self._follow_tool_link(self.table.currentRow(), url.toString())
+            lambda url: self._follow_detail_link(url.toString())
         )
         self.detail.setMinimumWidth(250)
+        panel(self.detail, padding=None)
         self.main_splitter.addWidget(self.detail)
         self.main_splitter.setStretchFactor(0, 77)
         self.main_splitter.setStretchFactor(1, 23)
@@ -330,8 +359,10 @@ class FormatExplorerTab(QWidget):
             self._rows = load_rows()
         except Exception as error:  # noqa: BLE001 - never take the window down
             self.headline_label.setText(f"Could not read the capability manifest: {error}")
+            self.headline_label.setVisible(True)
             return
         self.headline_label.setText(headline(self._rows))
+        self.count_label.setToolTip(self.headline_label.text())
         self.group_box.blockSignals(True)
         self.group_box.clear()
         self.group_box.addItem(_ALL, None)
@@ -383,7 +414,7 @@ class FormatExplorerTab(QWidget):
                 tooltip = location + ("\n\n" + guidance if guidance else "")
                 where = QTableWidgetItem("")
                 where.setToolTip(tooltip)
-                link = QLabel(linked_tool_location(row.tool))
+                link = _ToolLink(row.tool)
                 link.setObjectName("FormatExplorerToolLink")
                 link.setStyleSheet("QLabel#FormatExplorerToolLink { background: transparent; padding: 0px 8px; }")
                 link.setTextFormat(Qt.RichText)
@@ -415,38 +446,45 @@ class FormatExplorerTab(QWidget):
             # nothing and the pane would keep describing the previous format.
             self._on_selected()
         else:
-            self.detail.setHtml("<p>Nothing matches that filter.</p>")
+            self.detail.setHtml(self._nothing_found_html())
+
+    def _nothing_found_html(self) -> str:
+        """Say when only the read-only formats match, instead of looking like there is no such format."""
+
+        text = f"<p>{escape(translate_active_ui_text('Nothing matches that filter.'))}</p>"
+        if not self.editable_only.isChecked():
+            return text
+        hidden = filter_rows(
+            self._rows,
+            self.search_box.text(),
+            shipped_only=not self.include_absent.isChecked(),
+            group=self.group_box.currentData(),
+        )
+        if not hidden:
+            return text
+        label = escape(translate_active_ui_text("Show formats CDMW can only read"))
+        return f'{text}<p><a href="{_SHOW_READ_ONLY_LINK}">{label}</a> ({len(hidden)})</p>'
+
+    def _follow_detail_link(self, target: str) -> None:
+        if target == _SHOW_READ_ONLY_LINK:
+            self.editable_only.setChecked(False)
+            return
+        self._follow_tool_link(self.table.currentRow(), target)
 
     def _apply_semantic_colors(self) -> None:
         colors = _semantic_colors(_active_palette(self.table))
-        strong_font = QFont(self.table.font())
-        strong_font.setWeight(QFont.Weight.DemiBold)
-        normal_font = QFont(self.table.font())
         for index, row in enumerate(self._shown):
             ext_item = self.table.item(index, 0)
             if ext_item is not None:
-                if row.moddable:
-                    ext_item.setBackground(colors["good_bg"])
-                    ext_item.setForeground(colors["good"])
-                    ext_item.setFont(strong_font)
-                elif row.shipped and row.decode != "none":
-                    ext_item.setBackground(colors["warn_bg"])
-                    ext_item.setForeground(colors["warn"])
-                    ext_item.setFont(normal_font)
-                else:
-                    ext_item.setData(Qt.ItemDataRole.BackgroundRole, None)
-                    ext_item.setData(Qt.ItemDataRole.ForegroundRole, None)
-                    ext_item.setFont(normal_font)
+                ext_item.setForeground(colors["strong"] if row.moddable else colors["muted"])
             read_item = self.table.item(index, 3)
             if read_item is not None:
                 tone = _read_tone(row)
                 read_item.setForeground(colors[tone])
-                read_item.setFont(strong_font if tone != "muted" else normal_font)
             write_item = self.table.item(index, 4)
             if write_item is not None:
                 tone = _write_tone(row)
                 write_item.setForeground(colors[tone])
-                write_item.setFont(strong_font if tone != "muted" else normal_font)
 
     def _measure_column_widths(self) -> None:
         header = self.table.horizontalHeader()
@@ -455,7 +493,7 @@ class FormatExplorerTab(QWidget):
         bold_font = QFont(self.table.font())
         bold_font.setWeight(QFont.Weight.DemiBold)
         b_metrics = QFontMetrics(bold_font)
-        caps = (120, 86, 210, 116, 120, 320)
+        caps = (120, 86, 280, 116, 120, 320)
         measured: list[int] = []
         for column in range(self.table.columnCount()):
             header_text = self.table.horizontalHeaderItem(column).text() if self.table.horizontalHeaderItem(column) else ""
@@ -477,34 +515,8 @@ class FormatExplorerTab(QWidget):
         self._apply_column_widths()
 
     def _apply_column_widths(self) -> None:
-        if self._applying_column_widths or len(self._natural_column_widths) != self.table.columnCount():
-            return
-        widths = list(self._natural_column_widths)
-        header = self.table.horizontalHeader()
-        h_metrics = header.fontMetrics()
-        where_header = self.table.horizontalHeaderItem(5).text() if self.table.horizontalHeaderItem(5) else "Where to use it"
-        min_where = max(h_metrics.horizontalAdvance(where_header) + 24, 210)
-        widths[5] = max(widths[5], min_where)
-        available = max(0, self.table.viewport().width())
-        slack = available - sum(widths)
-        if slack > 0:
-            what_extra = round(slack * 0.25)
-            widths[2] += what_extra
-            widths[5] += slack - what_extra
-        elif available > 0 and slack < 0:
-            deficit = -slack
-            shrink_what = min(deficit, max(0, widths[2] - 140))
-            widths[2] -= shrink_what
-            deficit -= shrink_what
-            if deficit > 0:
-                shrink_where = min(deficit, max(0, widths[5] - min_where))
-                widths[5] -= shrink_where
-        self._applying_column_widths = True
-        try:
-            for column, width in enumerate(widths):
-                header.resizeSection(column, width)
-        finally:
-            self._applying_column_widths = False
+        if len(self._natural_column_widths) == self.table.columnCount():
+            self.columns.set_needed(self._natural_column_widths)
 
     def _show_files_html(self, row: FormatRow, link_color: str) -> str:
         if self._show_files is None or not row.shipped:
@@ -541,13 +553,12 @@ class FormatExplorerTab(QWidget):
         muted_text = colors["muted"].name()
         for row_index in range(self.table.rowCount()):
             label = self.table.cellWidget(row_index, 5)
-            if not isinstance(label, QLabel):
+            if not isinstance(label, _ToolLink):
                 continue
             location = str(label.property("sourceLocation") or "")
             is_selected = row_index == selected
             if is_selected:
-                html = linked_tool_location(
-                    location,
+                label.set_look(
                     link_color=selected_link,
                     text_color=selected_text,
                     bold_links=True,
@@ -558,12 +569,10 @@ class FormatExplorerTab(QWidget):
                     for seg in location.split(" > ")
                     for alt in seg.split(" / ")
                 )
-                html = linked_tool_location(
-                    location,
+                label.set_look(
                     link_color=normal_link,
                     text_color="" if has_link else muted_text,
                 )
-            label.setText(html)
 
     # ---------------------------------------------------------------- selection
 

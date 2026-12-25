@@ -237,7 +237,7 @@ class ModelLibraryShellBridgeMixin:
             self._activate_tool_widget(self.archive_browser_tab)
             message = (
                 "Import Mesh replaces an existing game mesh. Select a supported .pac, .pam, or .pamlod mesh "
-                "in Archive Browser first, then run Import Mesh from Model Library again."
+                "in Browse Archives first, then run Import Mesh from Model Library again."
             )
             self.set_status_message(message, error=True)
             QMessageBox.information(self, "Import Mesh", message)

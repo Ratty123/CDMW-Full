@@ -157,6 +157,59 @@ def test_pick_one_siblings_enabled_together_are_flagged_with_dmm_steps(loadout):
     assert any("disable the others" in step for step in warning.guidance())
 
 
+def test_ticking_the_package_folder_itself_turns_on_every_variant_in_it(loadout):
+    """DMM loads all mods inside a ticked folder, the ones to pick one of included."""
+    package = loadout.mods / "Weapon Carry"
+    names = ("Core - Back (required, pick ONE)", "Core - Hip (required, pick ONE)")
+    for name in names:
+        write(package / name, {"character/x/carry.xml": name.encode(), "manifest.json": b"{}"})
+    loadout.config["activeBrowserMods"].append("Weapon Carry")
+    loadout.save()
+    (warning,) = conflicts.scan_conflicts(loadout.inventory()).siblings
+    assert warning.package == "Weapon Carry" and set(warning.members) == set(names)
+
+
+@pytest.mark.parametrize("path", (
+    "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", "object/chair.pam", "leveldata/stage.prefab",
+    "sequencer/scene.paseq", "gamedata/binary__/client/bin/iteminfo.pabgb",
+))
+def test_mods_for_every_folder_of_the_game_are_compared(loadout, path):
+    """Speed and combat mods, objects and levels were read as "no game file"."""
+    loadout.mod("One", {path: b"ONE"})
+    loadout.mod("Two", {path: b"TWO"})
+    loadout.save()
+    (conflict,) = conflicts.scan_conflicts(loadout.inventory()).conflicts
+    assert conflict.path == path and conflict.winner.mod == "Two"
+
+
+def test_patches_of_one_file_are_merged_by_dmm_also_before_a_mount(loadout):
+    path = "character/descriptors/phm_01.pab.sockets.xml"
+    loadout.mod("One", {path + ".patch": b"<a/>"})
+    loadout.mod("Two", {path + ".merge": b"<b/>"})
+    loadout.save()
+    (conflict,) = conflicts.scan_conflicts(loadout.inventory()).conflicts
+    assert conflict.path == path and conflict.kind == rules.KIND_DMM_MERGED
+    loadout.mod("Whole", {path: b"<c/>"})
+    loadout.save()
+    (conflict,) = conflicts.scan_conflicts(loadout.inventory()).conflicts
+    assert conflict.kind == rules.KIND_SHADOWED, "a full copy beside them is not merged"
+
+
+def test_the_loadout_stamp_changes_with_the_folders_and_with_what_dmm_writes(loadout):
+    from cdmw.services.dmm_inventory_service import loadout_stamp
+
+    assert loadout_stamp("", "") == loadout_stamp(None)
+    loadout.save()
+    first = loadout_stamp(loadout.game, str(loadout.dmm))
+    assert first == loadout_stamp(str(loadout.game), str(loadout.dmm)) != loadout_stamp(loadout.game, "")
+    for written in (loadout.dmm / "config.json", loadout.game / "bin64" / "dmm" / "manifest.tsv"):
+        info = written.stat()
+        os.utime(written, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
+        second = loadout_stamp(loadout.game, str(loadout.dmm))
+        assert second != first
+        first = second
+
+
 def test_a_missing_config_degrades_to_the_manifest_and_a_folder_scan_with_a_banner(loadout):
     a = loadout.mod("Knight", {PAC: b"KNIGHT"})
     loadout.mod("Rogue", {PAC: b"ROGUE"})
@@ -420,3 +473,24 @@ def test_mod_management_conflict_handoff_routes_ship_merge() -> None:
     )
     ModManagementTab._conflict_handoff(stub, handoff)
     assert called == [handoff]
+
+
+@pytest.mark.parametrize("created", (True, False), ids=("page exists", "page is built later"))
+def test_a_project_named_by_health_or_a_conflict_is_opened_itself(created) -> None:
+    """Drafts & Mods used to come up with whatever project it showed before."""
+    from types import SimpleNamespace
+    from cdmw.ui.tools.mod_management import ModManagementTab
+
+    steps = []
+    page = SimpleNamespace(project_workspace=SimpleNamespace(open_project=lambda folder: steps.append(("open", folder))))
+    container = SimpleNamespace(when_created=lambda show: show(page)) if created else page
+    stub = SimpleNamespace(
+        _window=SimpleNamespace(_open_mesh_editor_saved_work=lambda _path: steps.append(("show", "")),
+                                saved_work_tab=container),
+        _append_activity=lambda _text: None, tr=str)
+    stub._show_project = lambda folder: ModManagementTab._show_project(stub, folder)
+    ModManagementTab._open_project_from_health(stub, "/projects/outfit")
+    ModManagementTab._conflict_handoff(stub, SimpleNamespace(
+        kind=rules.HANDOFF_PROJECT_PRIORITY, targets=("/projects/ships", PAC)))
+    ModManagementTab._conflict_handoff(stub, SimpleNamespace(kind=rules.HANDOFF_PROJECT_PRIORITY, targets=(PAC,)))
+    assert steps == [("show", ""), ("open", "/projects/outfit"), ("show", ""), ("open", "/projects/ships"), ("show", "")]

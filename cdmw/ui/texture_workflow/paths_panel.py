@@ -11,12 +11,12 @@ class TextureWorkflowPathsPanelMixin:
     """Build texture workflow path inputs shared with Settings."""
 
     def _build_texture_workflow_paths_section(self) -> None:
-        self.paths_section = CollapsibleSection("Paths", expanded=False)
+        self.paths_section = CollapsibleSection("Texture folders", expanded=False)
         paths_group = QWidget()
         paths_layout = QGridLayout(paths_group)
         paths_layout.setContentsMargins(0, 0, 0, 0)
-        paths_layout.setHorizontalSpacing(10)
-        paths_layout.setVerticalSpacing(10)
+        paths_layout.setHorizontalSpacing(6)
+        paths_layout.setVerticalSpacing(6)
         paths_layout.setColumnMinimumWidth(0, 136)
         paths_layout.setColumnStretch(1, 1)
 
@@ -31,7 +31,7 @@ class TextureWorkflowPathsPanelMixin:
         self.shell._add_path_row(
             paths_layout,
             2,
-            "Texture Editor PNG root",
+            "Textures PNG root",
             self.texture_editor_png_root_edit,
             self.shell._browse_texture_editor_png_root,
         )

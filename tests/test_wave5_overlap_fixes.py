@@ -115,7 +115,7 @@ def test_exporter_write_game_file_and_dmm_mod_check_writable(tmp_path: Path, mon
         BlenderDirectExporter.build_dmm_mod(entries_payloads=[(None, "x.pac", b"1")], output_root=tmp_path, mod_title="M")
 
 
-def test_controllers_fault_instead_of_wedging_and_daemon_refuses_hub_events(tmp_path: Path, monkeypatch) -> None:
+def test_controllers_recover_from_a_failed_launch_and_daemon_refuses_hub_events(tmp_path: Path, monkeypatch) -> None:
     from cdmw.services.blender_bridge import daemon as bridge_daemon
     from cdmw.services.blender_bridge.animation_controller import (
         AnimationBlenderBridgeController,
@@ -135,7 +135,7 @@ def test_controllers_fault_instead_of_wedging_and_daemon_refuses_hub_events(tmp_
     adapter = _HubReturnLinkAdapter(fake_hub_link, {}, SimpleNamespace(seq=1, route="edit", generation=1), lambda *_a, **_k: None)
     assert adapter.mailbox == "hub-mailbox"
 
-    # Animation controller launch failure faults link cleanly instead of staying in launching.
+    # A failed launch leaves the link as it was, so the next Edit in Blender starts afresh.
     def failing_launch(_cmd):
         raise RuntimeError("boom launch")
 
@@ -146,7 +146,7 @@ def test_controllers_fault_instead_of_wedging_and_daemon_refuses_hub_events(tmp_
     monkeypatch.setattr(paa_gltf, "write_glb", lambda p, *_a, **_kw: Path(p).write_bytes(b"glTF\x02\x00\x00\x00\x0c\x00\x00\x00"))
     with pytest.raises(BlenderBridgeAnimationError, match="boom launch"):
         anim.edit_clip_in_blender(clip, skel, blender="blender.exe", clip_name="test")
-    assert anim.link is not None and anim.link.status.state == "faulted"
+    assert anim.link is not None and anim.link.status.state == "none"
 
     # Daemon loop uses ev["kind"] and complete_*_return methods on hub.
     calls = []

@@ -1681,7 +1681,6 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "Current fit diagnostics",
         "Minimum body distance:",
         "Minimum authored gap retained:",
-        "Workers",
         "Preview Caches",
         "Front",
         "Back",
@@ -1692,7 +1691,6 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "JSON Files",
         "Find matches: {value_0} / {value_1}",
         "Choose Material Color",
-        "Sidecar: Ready",
         "Preview",
         "Reload Preview",
         "Preview disk cache",
@@ -1702,7 +1700,7 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "Replacement source:",
         "Anthropic (Claude)",
         "No unapplied source-part changes.",
-        "Preparing Archive Browser",
+        "Preparing Browse Archives",
         "Disabled - WIP. Placement swap/package flow is paused.",
         "No skeleton loaded",
         "Partial",
@@ -1722,15 +1720,15 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "Compatible  ·  {value_0} target",
         "Compatible  ·  {value_0} targets",
         ", choose the language and shared theme you want.",
-        "Settings > Paths > Archive Locations",
+        "Settings > Paths",
         "Choose output folders outside the game folder. Enable and mount finished mods in DMM.",
         (
             "first run checklist setup appearance language layout archive paths "
             "browser tools safety profile texture policy"
         ),
         (
-            "to the Crimson Desert folder or package root before the first Archive "
-            "Browser scan."
+            "to the Crimson Desert folder or package root before the first archive "
+            "scan."
         ),
         "Use selection, transforms, brushes, topology, cleanup, normals, UVs, layers, and Morph & Refit where enabled. Each disabled control explains its limit.",
         " Placement workspace has {value_0} prefab/socket chain(s).",
@@ -1806,7 +1804,7 @@ def test_generated_manifest_records_expected_origins() -> None:
     assert any(
         origin["path"] == "cdmw/ui/archive_browser/remote_window_bridge.py"
         and origin["sink"] == "_set_archive_warmup_overlay"
-        for origin in entries["Preparing Archive Browser"]["origins"]
+        for origin in entries["Preparing Browse Archives"]["origins"]
     )
     assert any(
         origin["sink"] == "setItemData"
@@ -1855,28 +1853,14 @@ def test_html_manifest_keeps_sentence_after_inline_tag() -> None:
 
 
 def test_first_run_checklist_uses_reviewed_mode_and_navigation_terms() -> None:
-    disabled = {
-        "de": "Deaktiviert",
-        "es-ES": "Desactivado",
-        "es-419": "Desactivado",
-        "fr": "Désactivé",
-        "it": "Disabilitato",
-        "pt-BR": "Desativado",
-        "pl": "Wyłączone",
-        "tr": "Devre dışı",
-        "ja": "無効",
-        "ko": "사용 안 함",
-        "zh-Hans": "已禁用",
-        "zh-Hant": "已停用",
-    }
-    for code, expected in disabled.items():
+    for code in ("de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant"):
         localizer = UiLocalizer(
             language_dir=Path("__unused__"),
             language_code=code,
         )
-        assert localizer.translate("Disabled") == expected
-        assert localizer.translate("Settings > Paths > Archive Locations") != (
-            "Settings > Paths > Archive Locations"
+        assert localizer.translate("No upscaling") != "No upscaling"
+        assert localizer.translate("Settings > Paths") != (
+            "Settings > Paths"
         )
         assert localizer.translate("Real-ESRGAN NCNN") == "Real-ESRGAN NCNN"
         assert localizer.translate("chaiNNer") == "chaiNNer"
@@ -1916,3 +1900,24 @@ def test_russian_is_not_built_in_a_saved_choice_opens_in_english_and_a_file_stil
     assert (code, name, imported.language_code) == ("ru", "Русский", "ru")
     assert imported.translate("Mesh Editor") == "Редактор сетки"
     assert ("ru", "Русский") in imported.available_languages()
+
+
+def test_a_localizer_deleted_without_a_shutdown_is_no_longer_the_applications(tmp_path: Path) -> None:
+    from shiboken6 import delete
+
+    from cdmw.services.active_ui_translation import active_ui_localizer
+
+    app = QApplication.instance() or QApplication([])
+    root = QWidget()
+    gone, kept = (UiLocalizer(language_dir=tmp_path / name, language_code="en") for name in ("a", "b"))
+    gone.activate_runtime_tracking(root, application=app)
+    assert active_ui_localizer() is gone
+    delete(gone)
+    assert app.property("_cdmw_ui_localizer") is None and active_ui_localizer() is None
+
+    earlier = UiLocalizer(language_dir=tmp_path / "c", language_code="en")
+    earlier.activate_runtime_tracking(root, application=app)
+    kept.activate_runtime_tracking(root, application=app)
+    delete(earlier)
+    assert active_ui_localizer() is kept
+    kept.shutdown()

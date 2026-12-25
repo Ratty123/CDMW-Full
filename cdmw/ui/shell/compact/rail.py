@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPalette
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QFrame,
     QMenu,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QStyle,
@@ -26,6 +27,11 @@ from cdmw.ui.shell.compact.registry import (
     compact_specs_for_category,
 )
 from cdmw.ui.shell.lazy_tool_tab import as_label
+from cdmw.ui.shell.optional_tools import setting_lists_tool
+
+
+#: An 18 px icon and the clear space before the row's name.
+ICON_ROOM = QSize(22, 18)
 
 
 def _read_bool(settings: object, key: str, default: bool) -> bool:
@@ -33,10 +39,6 @@ def _read_bool(settings: object, key: str, default: bool) -> bool:
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _rgba(color: QColor, alpha: int) -> str:
-    return f"rgba({color.red()}, {color.green()}, {color.blue()}, {max(0, min(255, alpha))})"
 
 
 class CompactCategoryHeader(QToolButton):
@@ -50,7 +52,7 @@ class CompactCategoryHeader(QToolButton):
         self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setMinimumHeight(29)
+        self.setMinimumHeight(28)
         self.setAccessibleName(f"{title} tools")
         self._refresh_icon()
         self.toggled.connect(lambda _checked: self._refresh_icon())
@@ -119,10 +121,10 @@ class CompactWorkspaceRail(QFrame):
         header.setChecked(expanded)
         layout.addWidget(header)
         body = QWidget()
-        body.setObjectName(f"CompactCategory{category}")
+        body.setObjectName(f"CompactCategory{category.title().replace(' ', '')}")
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(6, 2, 6, 4)
-        body_layout.setSpacing(1)
+        body_layout.setSpacing(0)
         for spec in compact_specs_for_category(category):
             button = QToolButton()
             button.setObjectName(f"CompactTool_{spec.key}")
@@ -134,10 +136,12 @@ class CompactWorkspaceRail(QFrame):
             button.setCheckable(True)
             button.setFocusPolicy(Qt.StrongFocus)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            button.setMinimumHeight(32)
+            button.setMinimumHeight(28)
             button.clicked.connect(
                 lambda _checked=False, tool_key=spec.key: self.tool_requested.emit(tool_key)
             )
+            if not setting_lists_tool(self._settings, spec.key):
+                button.hide()
             self._button_group.addButton(button)
             self._tool_buttons[spec.key] = button
             body_layout.addWidget(button)
@@ -160,7 +164,7 @@ class CompactWorkspaceRail(QFrame):
         footer = QWidget()
         footer.setObjectName("CompactRailFooter")
         layout = QVBoxLayout(footer)
-        layout.setContentsMargins(6, 3, 6, 4)
+        layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(0)
 
         self.settings_button = QToolButton()
@@ -170,7 +174,7 @@ class CompactWorkspaceRail(QFrame):
         self.settings_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.settings_button.setFocusPolicy(Qt.StrongFocus)
         self.settings_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.settings_button.setMinimumHeight(31)
+        self.settings_button.setMinimumHeight(28)
         layout.addWidget(self.settings_button)
 
         self.discord_button = QToolButton()
@@ -182,7 +186,7 @@ class CompactWorkspaceRail(QFrame):
         self.discord_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.discord_button.setFocusPolicy(Qt.StrongFocus)
         self.discord_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.discord_button.setMinimumHeight(31)
+        self.discord_button.setMinimumHeight(28)
         self.discord_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(APP_DISCORD_URL)))
         layout.addWidget(self.discord_button)
 
@@ -195,7 +199,7 @@ class CompactWorkspaceRail(QFrame):
         self.help_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.help_button.setFocusPolicy(Qt.StrongFocus)
         self.help_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.help_button.setMinimumHeight(31)
+        self.help_button.setMinimumHeight(28)
         layout.addWidget(self.help_button)
 
         self.support_button = owner.shell.support_corner_button
@@ -206,7 +210,7 @@ class CompactWorkspaceRail(QFrame):
         self.support_button.setMinimumWidth(0)
         self.support_button.setMaximumWidth(16777215)
         self.support_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.support_button.setMinimumHeight(31)
+        self.support_button.setMinimumHeight(28)
         layout.addWidget(self.support_button)
 
         self.report_problem_button = QToolButton()
@@ -216,7 +220,7 @@ class CompactWorkspaceRail(QFrame):
         self.report_problem_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.report_problem_button.setFocusPolicy(Qt.StrongFocus)
         self.report_problem_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.report_problem_button.setMinimumHeight(31)
+        self.report_problem_button.setMinimumHeight(28)
         layout.addWidget(self.report_problem_button)
 
         self.overflow_button = QToolButton()
@@ -228,7 +232,7 @@ class CompactWorkspaceRail(QFrame):
         self.overflow_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.overflow_button.setFocusPolicy(Qt.StrongFocus)
         self.overflow_button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.overflow_button.setMinimumHeight(31)
+        self.overflow_button.setMinimumHeight(28)
         overflow_menu = QMenu(self.overflow_button)
         overflow_menu.addAction(owner.shell.profile_menu.menuAction())
         overflow_menu.addAction(owner.shell.window_menu.menuAction())
@@ -251,47 +255,20 @@ class CompactWorkspaceRail(QFrame):
             return
         if not button.isChecked():
             button.setChecked(True)
+
+    def set_tool_listed(self, tool_key: str, listed: bool) -> None:
+        button = self._tool_buttons[tool_key]
+        if button.isHidden() == listed:
+            button.setVisible(listed)
+            self.updateGeometry()
+
     def refresh_palette(self) -> None:
         app = QApplication.instance()
         palette = app.palette() if app is not None else self.palette()
-        text = palette.color(QPalette.ColorRole.ButtonText)
-        sidebar_bg = palette.color(QPalette.ColorRole.AlternateBase)
-        highlight = palette.color(QPalette.ColorRole.Highlight)
-        disabled = palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText)
-        self.setStyleSheet(
-            "QFrame#CompactWorkspaceRail { background: %s; border: none; }"
-            "QScrollArea#CompactToolScrollArea, QWidget#CompactToolRailContent { background: transparent; border: none; }"
-            "QToolButton[compactCategoryHeader=\"true\"] { text-align: left; padding: 10px 10px 4px 10px; border: 0; color: %s; background: transparent; font-weight: 600; }"
-            "QToolButton[compactCategoryHeader=\"true\"]:hover { color: %s; background: %s; border-radius: 4px; }"
-            "QToolButton[compactCategoryHeader=\"true\"]:pressed { background: %s; }"
-            "QToolButton[compactCategoryHeader=\"true\"]:focus { outline: none; border: 1px solid %s; border-radius: 4px; }"
-            "QToolButton[compactToolRow=\"true\"] { text-align: left; padding: 4px 9px; margin: 1px 0px; border: 1px solid transparent; border-left: 2px solid transparent; border-radius: 4px; background: transparent; }"
-            "QToolButton[compactFooterRow=\"true\"], QPushButton[compactFooterRow=\"true\"] { text-align: left; padding: 3px 9px; margin: 0px; border: 1px solid transparent; border-left: 2px solid transparent; border-radius: 4px; background: transparent; }"
-            "QToolButton[compactToolRow=\"true\"]:hover, QToolButton[compactFooterRow=\"true\"]:hover, QPushButton[compactFooterRow=\"true\"]:hover { background: %s; }"
-            "QToolButton[compactToolRow=\"true\"]:pressed, QToolButton[compactFooterRow=\"true\"]:pressed, QPushButton[compactFooterRow=\"true\"]:pressed { background: %s; }"
-            "QToolButton[compactToolRow=\"true\"]:checked { border-left: 2px solid %s; background: %s; font-weight: 600; }"
-            "QToolButton[compactToolRow=\"true\"]:focus, QToolButton[compactFooterRow=\"true\"]:focus, QPushButton[compactFooterRow=\"true\"]:focus { border: 1px solid %s; border-left: 2px solid %s; }"
-            "QToolButton[compactToolRow=\"true\"]:disabled, QToolButton[compactFooterRow=\"true\"]:disabled, QPushButton[compactFooterRow=\"true\"]:disabled { color: %s; }"
-            "QWidget#CompactRailFooter { border: 0; border-top: 1px solid %s; background: transparent; }"
-            % (
-                sidebar_bg.name(),
-                _rgba(text, 155),
-                text.name(),
-                _rgba(highlight, 22),
-                _rgba(highlight, 45),
-                _rgba(highlight, 180),
-                _rgba(highlight, 26),
-                _rgba(highlight, 48),
-                highlight.name(),
-                _rgba(highlight, 38),
-                _rgba(highlight, 180),
-                _rgba(highlight, 220),
-                disabled.name(),
-                _rgba(text, 28),
-            )
-        )
         for spec in COMPACT_TOOL_SPECS:
             self._tool_buttons[spec.key].setIcon(compact_line_icon(spec.icon, palette))
+        for button in self._rows():
+            button.setIconSize(ICON_ROOM)
         for header in self._category_headers.values():
             header._refresh_icon()
         self._owner.shell.open_settings_action.setIcon(compact_line_icon("settings", palette))
@@ -300,6 +277,10 @@ class CompactWorkspaceRail(QFrame):
         self.help_button.setIcon(compact_line_icon("book", palette))
         self._owner.shell.report_problem_action.setIcon(compact_line_icon("bug", palette))
         self.overflow_button.setIcon(compact_line_icon("more", palette))
+
+    def _rows(self) -> tuple[QToolButton | QPushButton, ...]:
+        return (*self._tool_buttons.values(), self.settings_button, self.discord_button, self.help_button,
+                self.support_button, self.report_problem_button, self.overflow_button)
 
     def sizeHint(self):
         hint = super().sizeHint()

@@ -76,6 +76,7 @@ impl LabApplication {
                 ui.horizontal(|ui| {
                     let previous_width = ui.spacing().slider_width;
                     ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(60.0);
+                    ui.spacing_mut().interact_size.y = (ui.spacing().interact_size.y * 0.7).round();
                     let saved = ui.visuals().clone();
                     ui.visuals_mut().widgets.inactive.bg_fill = crate::cdmw_ui::cdmw_slider_rail(&saved);
                     ui.visuals_mut().selection.bg_fill = saved.hyperlink_color;
@@ -102,7 +103,7 @@ impl LabApplication {
                         .on_hover_text(crate::localization::tr("Zero speed is static. Scroll moves the glow map only; a solid map cannot show movement. Pulse floor is capped by each pixel's glow. Preview timing is approximate."));
                 }
                 let mut rgb = values[8] > 0.5;
-                ui.checkbox(&mut rgb, crate::localization::tr("Use RGB glow map"))
+                crate::look::checkbox(ui, &mut rgb, crate::localization::tr("Use RGB glow map"))
                     .on_hover_text(crate::localization::tr("Requires the source glow map: RGB colours, alpha intensity, red reveal mask. Uses RGB strength. Reveal 0 is off; 1 shows all. Game brightness may differ."));
                 values[8] = if rgb { 1.0 } else { 0.0 };
                 if rgb {
@@ -111,7 +112,7 @@ impl LabApplication {
                             .text(crate::localization::tr(label)).fixed_decimals(3));
                     }
                     let mut inverse = values[12] > 0.5;
-                    ui.checkbox(&mut inverse, crate::localization::tr("Invert reveal mask"));
+                    crate::look::checkbox(ui, &mut inverse, crate::localization::tr("Invert reveal mask"));
                     values[12] = if inverse { 1.0 } else { 0.0 };
                 }
                 ui.horizontal_wrapped(|ui| {

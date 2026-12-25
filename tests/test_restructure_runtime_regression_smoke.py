@@ -89,7 +89,7 @@ class RestructureRuntimeRegressionSmokeTests(unittest.TestCase):
     def test_shell_exposes_and_activates_all_primary_tools(self) -> None:
         self.assertIsNone(getattr(self.window, "classic_navigation", None))
         rail = self.window.compact_workspace.rail
-        self.assertEqual(["Assets", "Authoring", "Utilities"], list(rail.category_headers))
+        self.assertEqual(["Find", "Make", "My mods", "Look things up"], list(rail.category_headers))
         expected_tools = {
             "archive_browser", "model_library", "item_icons", "new_item_studio",
             "mesh_editor", "saved_work", "placement_studio",

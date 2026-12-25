@@ -156,8 +156,8 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
 - AI connections: `blender_bridge_status` (read) and `blender_bridge_edit`,
   `_review`, `_apply`, `_discard`, `_update_blender`, `_fast_apply` (edit, ask first).
   There is no install tool.
-- Proof limits: tested with Blender 5.1.1 only (recorded in the add-on's
-  `tested_versions.json`), on owned fixtures. Nothing here is in-game proof.
+- Proof limits: tested with the Blender versions recorded in the add-on's
+  `tested_versions.json`, on owned fixtures. Nothing here is in-game proof.
 
 ### Precise numeric controls
 
@@ -615,6 +615,24 @@ at most 65,535 vertices. Removed or excluded sections retain the existing
 hidden-section representation. Deleting all geometry from a file, changing its rig,
 or pasting across file owners is refused. Turn off a file's Include checkbox to
 omit it. Hair Tools and replacement import still require opening one PAC separately.
+
+#### Mesh commands on one file
+
+A single .pac, .pam or .pamlod takes every command in the **Mesh** menu under Exact
+output (`mesh_single_file_rebuild.py`). The exact writer still comes first. When it
+cannot trace a new vertex or face, only that part is rebuilt from its own original
+vertex records, as in a set, with the edited mesh at every detail level. The file keeps
+its own part list: a part made with Duplicate, Mirror, Create Part or Paste is written
+into the game part it came from. A rebuilt part keeps its weights editable, except on
+cloth. A part with left-out islands takes no command that adds or removes geometry until
+its islands are back.
+
+Build Mod can also delete the same faces from every detail level (experimental) instead
+of showing the edited mesh at each. Its notes name the parts that now use the full model
+at every distance.
+
+An edited mesh exported as OBJ, DAE, GLB or FBX can come back through Import Replacement
+(`mesh_package_return.py`), with the vertices and parts the edit added.
 
 Set drafts retain per-file source hashes, source rig metadata, part ownership and
 Include choices; their identity is the sorted list of source hashes. Existing
@@ -1217,6 +1235,51 @@ part** and **Replaces game part**. Entire Mesh includes all original parts; orig
 without a mapped import are excluded from output. Selected Parts keeps originals
 outside that scope unchanged and excludes unmapped parts within it. The mapping
 dropdowns choose destinations for imported geometry.
+
+### New parts
+
+**New part** at the top of the **Import** tab keeps every game part and adds the imported
+model beside them, one new part per imported part, each with a material of its own. The
+**Parts** card then asks which game part each new part starts as a copy of; several can
+start from the same one. That part gives the bone and cloth settings, the shader and, with
+**Original**, the material. **Game item** and **From file** work as they do for Replace.
+
+A PAC lists its parts in the metadata: a u16 count and one record per part, whose length
+depends on the LODs that part stores. `cdmw/modding/pac_part_extension.py` writes the copy
+as the last record and as the last vertices and indices of every LOD, and adds a material
+wrapper to every colour variant of the `.pac_xml` in the same order. The records,
+vertices and indices already in the file keep their bytes. The import then replaces the copy through the normal writers
+(`cdmw/services/mesh_new_parts.py`), so a new part has its full mesh at every LOD.
+
+The session's source bytes and base mesh hold the new parts for as long as
+`MeshReplacementState.part_extension` is set, and `use_replacement_state` moves them
+together, in Undo and in a reopened draft too (replacement draft version 22).
+`archive_source` gives the game file's own bytes. The captured `.pac_xml` holds the new
+wrappers, so read that one, not the archive's (`material_file_reader` for 3D PBR Paint).
+New parts need a PAC outside Hair Tools, its `.pac_xml` and at most 64 parts in total;
+shipped files go up to 69. New parts are experimental and have not been tested in game.
+
+### Adding to a part and combining parts
+
+Two more ways put something new in a model without removing anything, and keep its number
+of parts (`cdmw/services/mesh_part_joining.py`):
+
+- **Add** at the top of the **Import** tab keeps what the target part has. The
+  imported model joins it and uses its material, so no material is asked for and the
+  model's UVs must fit that part's textures. Several imported parts can join one part.
+- **Combine…** below the **Parts** list, shown when two or more parts are selected,
+  moves the others into the part you choose. That part keeps its material and options,
+  so combine parts that share a texture. The others become empty, are left out of the
+  mod and can take another import with a material of its own.
+
+Both work on PAC models outside Hair Tools and are one History step each. The part that
+stays keeps its cloth bindings at every LOD; what joins it follows the bones only
+(`ReplacementPart.kept_vertices`, replacement draft version 21). A part that moves with
+cloth has to be the one that stays, a part with new cloth guides needs its cloth
+restored first, and a part left out of the mod is refused. A joined part uses its full
+mesh at every LOD, like an imported one. **Fit to Original** skips joined parts;
+**Reset Placement** restores them. Combined parts worked in game with one armor (a cloth
+part kept, two parts freed and imported over); **Add** has not been checked in game.
 
 **Import Replacement** requires an original game PAC, PAM or PAMLOD target at LOD0.
 **Free Edit** creates a new OBJ package for geometry editing; OBJ does not retain a
@@ -2267,8 +2330,7 @@ its own parts. All and Invert operate on visible parts, and selection changes up
 viewport immediately.
 
 Duplicate and Delete target only the explicitly selected whole parts. They wait for
-pending selection updates and require Free Edit; the disabled buttons name the reason,
-and **Output** switches the route. Delete keeps at least one part, and successful structural edits
+pending selection updates; the disabled buttons name the reason. Delete keeps at least one part, and successful structural edits
 refresh the list through the same shadow history used by Undo/Redo.
 Whole-Part Delete uses the current document size as a conservative capacity
 bound, avoiding a disposable clone before the native transaction. Capacity
@@ -2592,9 +2654,8 @@ Parts, has edited weights or another material, has faces that are not copies, ho
 vertices without a game record (Loop Cut, Subdivide), or extends outside its game Part's
 stored bounds, which the exact writer never widens. Returning to Exact from Free Edit is
 allowed only while every added Part folds and no source Part was removed. Archive Refit
-and the PAM/PAMLOD formats keep the Free Edit requirement. Cleanup and other
-topology-changing tools remain visibly locked by Exact output with a direct instruction
-to choose Free Edit. Bevel/chamfer, UV1 and a 2D UV workspace, normal-direction or edge
+keeps the Free Edit requirement. In a single .pac, .pam or .pamlod, what the exact
+writer refuses is rebuilt instead (see **Mesh commands on one file** below). Bevel/chamfer, UV1 and a 2D UV workspace, normal-direction or edge
 extrusion, sculpt symmetry, and full layered/dye material composition remain open rather
 than being presented as functional controls. Weight touch-up and a display-only pose test
 are in Rig & Weights; the saved mesh is never posed.
@@ -3628,8 +3689,8 @@ if that original base has changed.
 Archive Refit keeps the original game-file topology, so its Geometry Layers
 organise loaded assets but cannot add or remove geometry. Free Edit is disabled
 before any folder picker opens. For a separate PAC, Exact output accepts pasted
-Geometry Layers by folding each copy into its game Part, and Free Edit permits other
-structural edits and asks for a folder containing a new OBJ package. Finish the
+Geometry Layers by folding each copy into its game Part and rebuilds parts for other
+structural edits. Free Edit asks for a folder containing a new OBJ package. Finish the
 archive refit and open a separate mesh to use either route.
 
 **Finish Edit Mesh** keeps edits to both body and armor. **Build Mod** rebuilds
@@ -4065,11 +4126,11 @@ renderer teardown path. The Rust host remains visible before a session and after
 as a loading, availability, or result page. Opening an archive or file session replaces
 that page with the process-owned child.
 
-An accepted Finish disposes the shadow and groups the next steps into **Keep
-editing**, **Save and reuse**, and **Check or install**. Each action has a clickable
-**?** explaining its result. **Resume current edit** retains the current setup;
+An accepted Finish disposes the shadow and groups the next steps into **Save and
+reuse**, **Keep editing** and **Check**, with **Build Mod...** highlighted. Each
+action has a clickable **?** explaining its result. **Resume current edit** retains the current setup;
 **Start next edit pass** uses rebuilt game-format bytes as a new baseline.
-**Build Mod...**, **Add to Archive Browser**, **Check mesh** and **Close this mesh**
+**Build Mod...**, **Add to Browse Archives**, **Check mesh** and **Close this mesh**
 act on the accepted revision. Overlay installation and restoration are unavailable.
 `native_preview_payloads.py` and the old helper-status
 path remain compatibility code for retained preview consumers; the direct editor does
@@ -4158,7 +4219,7 @@ the final topology and source skin rows must still validate.
 Deliberate weight edits followed by Remove Doubles also finish in either mode;
 Free Edit's OBJ output still omits rig weights. Weight editing itself retains its
 Exact PAC LOD0, resolved skeleton, palette and record-layout requirements.
-Other cleanup actions still require **Free Edit**.
+Other cleanup actions rebuild the part under Exact output.
 
 Distinct lower LODs remain unchanged. Independently stored, byte-identical LOD0
 copies may receive the same verified cleanup only when their descriptor counts and

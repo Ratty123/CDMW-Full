@@ -1,19 +1,51 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, QTimer, Qt
+from PySide6.QtCore import QEvent, QSize, QTimer, Qt
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
-from cdmw.ui.texture_workflow.editor_images import _create_tool_icon
+from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon, texture_tool_icon_size
+from cdmw.ui.texture_workflow.editor_widgets import CollapsibleSection
 from cdmw.ui.layout_utils import build_responsive_splitter_sizes, clamp_splitter_sizes, responsive_sidebar_bounds
+
+
+#: The picture's least width beside the inspector on the Textures page.
+CANVAS_LEAST = 400
 
 
 class TextureEditorUiShellMixin:
     """Owns Texture Editor tab UI shell sizing, font sync, and signal wiring."""
 
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.LayoutRequest and watched is getattr(self, "right_panel", None):
+            self._fit_inspector()
+        return super().eventFilter(watched, event)
+
+    def _inspector_width_bounds(self) -> tuple[int, int]:
+        """The inspector's least and largest width: no control of an unfolded section is cut."""
+        least, _preferred, most = responsive_sidebar_bounds(self, role="narrow")
+        if not self.workspace_embedded:
+            return least, most
+        scroll = self.right_scroll
+        # A folded section counts too, so unfolding one does not move the picture.
+        sections = self.right_panel.findChildren(CollapsibleSection, options=Qt.FindDirectChildrenOnly)
+        margins = self.right_panel.layout().contentsMargins()
+        needed = max([self.right_panel.minimumSizeHint().width()]
+                     + [section.least_width() + margins.left() + margins.right() for section in sections])
+        needed += scroll.verticalScrollBar().sizeHint().width() + 2 * scroll.frameWidth()
+        return max(least, needed), max(most, needed)
+
+    def _fit_inspector(self) -> None:
+        if not self.workspace_embedded or self.right_scroll.maximumWidth() == 0:
+            return  # Not on the page: it has no picture to stand beside.
+        least, most = self._inspector_width_bounds()
+        if (self.right_scroll.minimumWidth(), self.right_scroll.maximumWidth()) != (least, most):
+            self.right_scroll.setMinimumWidth(least)
+            self.right_scroll.setMaximumWidth(most)
+
     def set_workspace_mode(self, mode: str) -> None:
         self.workspace_preview = None
-        self.canvas_panel.setMinimumWidth(240 if mode == "upscale" else 480)
+        self.canvas_panel.setMinimumWidth(240 if mode == "upscale" else CANVAS_LEAST)
         self.canvas.set_editable(mode == "edit")
         for shortcut in self._shortcut_objects:
             shortcut.setEnabled(mode == "edit")
@@ -22,6 +54,7 @@ class TextureEditorUiShellMixin:
         registry = command_registry()
         if registry is not None:
             registry.refresh("texture_editor")  # its commands follow the mode, as its keys do
+        self.set_view_only(mode != "edit")
         self._refresh_canvas()
         self._apply_empty_state_layout(self.document is not None)
 
@@ -128,19 +161,22 @@ class TextureEditorUiShellMixin:
 
     def _apply_font_sensitive_metrics(self, font: QFont) -> None:
         metrics = QFontMetrics(font)
-        tool_button_height = max(22, metrics.height() + 6)
-        tool_icon_size = max(14, min(18, metrics.height() + 2))
+        tool_button_height = texture_tool_icon_size(metrics) + 8
+        tool_icon_size = texture_tool_icon_size(metrics)
 
         self._apply_document_tab_bar_style(font)
         self._refresh_tool_button_icons()
         for button in self.tool_buttons.values():
             button.setMinimumHeight(tool_button_height)
-            button.setIconSize(QSize(tool_icon_size, tool_icon_size))
+            button.setIconSize(QSize(tool_icon_size + 4, tool_icon_size))  # the 4 px stand before the name
+        if self.workspace_embedded:
+            for color_field in (self.paint_color_edit, self.secondary_color_edit):
+                color_field.setFixedWidth(metrics.horizontalAdvance("#DDDDDD") + 28)
 
     def _refresh_tool_button_icons(self) -> None:
         palette = QApplication.palette()
         for tool_key, button in self.tool_buttons.items():
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
 
     def sync_ui_font(self, font: QFont) -> None:
         applied_font = QFont(font)
@@ -169,13 +205,18 @@ class TextureEditorUiShellMixin:
     def _apply_empty_state_layout(self, has_doc: bool) -> None:
         self.canvas_toolbar.setVisible(has_doc)
         self.canvas_status_strip.setVisible(has_doc)
+        if self.workspace_embedded:
+            editing = self.job.mode == "edit"
+            self.edit_bar.setVisible(editing)
+            self.tool_option_strip.setVisible(editing and has_doc)
+            self.status_label.setVisible(editing)
         right_sidebar_was_visible = self.right_scroll.isVisible()
         right_handle = self.main_splitter.handle(1 if self.workspace_embedded else 2)
         show_inspector = has_doc and (not self.workspace_embedded or self.job.mode == "edit")
         self.right_panel.setVisible(show_inspector)
         self.right_scroll.setVisible(show_inspector)
         if show_inspector:
-            editor_inspector_min, _editor_inspector_pref, editor_inspector_max = responsive_sidebar_bounds(self, role="narrow")
+            editor_inspector_min, editor_inspector_max = self._inspector_width_bounds()
             self.right_scroll.setMinimumWidth(editor_inspector_min)
             self.right_scroll.setMaximumWidth(editor_inspector_max)
             right_handle.setVisible(True)

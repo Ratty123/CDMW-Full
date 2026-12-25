@@ -83,7 +83,7 @@ class ArchiveVirtualPathLookupMixin:
             if target is None and entry is not None and candidates:
                 self.shell.set_status_message(
                     f"{display_path} is in the archive, but not the copy this editor opened "
-                    "(its package or offset changed). Refresh the Archive Browser and try again.",
+                    "(its package or offset changed). Refresh Browse Archives and try again.",
                     error=True,
                 )
                 return
@@ -92,16 +92,16 @@ class ArchiveVirtualPathLookupMixin:
                 target = active[0] if active else candidates[0]
             if target is None:
                 self.shell.set_status_message(
-                    f"Archive Browser is open. Could not find {display_path} in the loaded archive catalogue.",
+                    f"Browse Archives is open. Could not find {display_path} in the loaded archive catalogue.",
                     error=True,
                 )
                 return
             basename = display_path.rsplit("/", 1)[-1] or display_path
             if bridge.apply_entry_id_scope((target.entry_id,), label=f"{basename} (target)"):
-                self.shell.set_status_message(f"Revealing {display_path} in Archive Browser...")
+                self.shell.set_status_message(f"Revealing {display_path} in Browse Archives...")
             else:
                 self.shell.set_status_message(
-                    f"Archive Browser could not show {display_path}; the catalogue session changed.",
+                    f"Browse Archives could not show {display_path}; the catalogue session changed.",
                     error=True,
                 )
 

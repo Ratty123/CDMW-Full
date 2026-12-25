@@ -62,6 +62,18 @@ NATIVE_REASON_KEYS = frozenset(
         "Cloth amount and Jiggle amount.",
         # mesh_item_set_physics.py, _jiggle_blocked.
         "Morph & Refit transfers the body's jiggle to this set. Restore the original jiggle there to edit it here.",
+        # mesh_part_joining.py, join_refusal.
+        "Adding to a part and combining parts work on .pac models only.",
+        "Adding to a part and combining parts are not available while Hair Tools is in use.",
+        # mesh_rust_replacement.py, the History steps of Add and New part.
+        "Add to part",
+        "Add new parts",
+        # mesh_new_parts.py, new_parts_refusal, and the files pac_part_extension.py refuses.
+        "New parts work on .pac models only.",
+        "New parts are not available while Hair Tools is in use.",
+        "New parts need this model's material file (.pac_xml).",
+        "A model can hold up to {value_0} parts. This one has {value_1}.",
+        "New parts are not available because CDMW cannot read this .pac file completely.",
     }
 )
 
@@ -586,9 +598,9 @@ MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
         "Save project",
         "Paste centered",
         "Paste layer or selection",
-        "Send to Icon Creator",
-        "Send to Texture Replacer",
-        "Send to Texture Workflow",
+        "Send to Item Icons",
+        "Send to Textures > Replace",
+        "Send to Textures > Upscale",
         "Toggle quick mask overlay",
         "Switch Textures to Edit first.",
         "The Mesh Editor cannot use this key.",
@@ -623,6 +635,9 @@ RETIRED_MANUAL_SOURCE_KEYS = frozenset({
     "Recolor Variants",
     "Try Experimental Replacement",
     "Enable experimental replacement",
+    "Send to Icon Creator",
+    "Send to Texture Replacer",
+    "Send to Texture Workflow",
 })
 
 _MULTI_VALUE_SINKS = {
@@ -630,6 +645,15 @@ _MULTI_VALUE_SINKS = {
     "setHeaderLabels",
     "setHorizontalHeaderLabels",
     "setVerticalHeaderLabels",
+}
+#: Calls whose text arguments are declared: name -> (positions, parameter names).
+_DECLARED_SINK_ARGUMENTS = {
+    "FileMenuItem": ((0, 2), ("text", "run", "tooltip", "enabled", "separated", "key")),
+    "_button_item": ((2,), ("browser", "attribute", "text")),
+    "ContextCommand": ((1, 6), ("name", "label", "effect", "offered", "run", "needs", "menu_label")),
+    "_CurrentPageTabWidget": ((1,), ("parent", "tooltip")),
+    "_deferred_workflow_section": ((1,), ("attribute", "title", "builder_name")),
+    "add_group": ((0, 1), ("title", "tooltip", "pages")),
 }
 _PYTHON_SINKS = {
     "QAction",
@@ -655,6 +679,13 @@ _PYTHON_SINKS = {
     "VirtualSessionStatus",
     "AssetAuthoringHelperSpec",
     "CompactToolSpec",
+    "ContextCommand",
+    "FileMenuItem",
+    "TaskStartPage",
+    "_CurrentPageTabWidget",
+    "_button_item",
+    "_deferred_workflow_section",
+    "add_group",
     "build_region_slider_profile",
     "EmptyStateTreeWidget",
     "Guide",
@@ -1076,6 +1107,20 @@ def _python_candidate_nodes(call: ast.Call, sink: str) -> Iterable[ast.AST]:
         yield from _python_wrapper_candidates(
             call, (1, 2), (("key", "label", "category", "icon"),)
         )
+        return
+    if sink in _DECLARED_SINK_ARGUMENTS:
+        # The other arguments are handlers, state and machine keys.
+        indexes, names = _DECLARED_SINK_ARGUMENTS[sink]
+        yield from _python_wrapper_candidates(call, indexes, (names,))
+        return
+    if sink == "TaskStartPage":
+        # (question, tasks, more): a task is (key, title, description, icon, handler).
+        rows = [*call.args[1:], *(keyword.value for keyword in call.keywords if keyword.arg in {"tasks", "more"})]
+        yield from call.args[:1]
+        for table in rows:
+            for row in table.elts if isinstance(table, (ast.List, ast.Tuple)) else ():
+                if isinstance(row, (ast.List, ast.Tuple)):
+                    yield from row.elts[1:3]
         return
     if sink in {"information", "warning", "critical", "question"}:
         indexes = (1, 2)
@@ -1724,16 +1769,20 @@ def _python_ui_catalogue_sources(
         "cdmw/constants.py": ("UI_LOG_TEXT_STYLE_OPTIONS", "UI_TEXT_COLOR_SCHEME_OPTIONS"),
         "tools/placement_studio/carry.py": ("CARRY_SOCKETS",),
         "tools/placement_studio/clip_names.py": ("_CONTEXT", "_ACTION"),
+        "cdmw/ui/archive_browser/model_export_dialog.py": ("FORMATS",),
+        "cdmw/ui/model_library/online_catalogue.py": ("_FILE_OPTIONS",),
     }
+    #: Rows that also show their third cell, as a tooltip.
+    with_tooltips = {"FORMATS", "_FILE_OPTIONS"}
     for name in tuple_tables.get(relative, ()):
         for table in assignments.get(name, ()):
             if isinstance(table, (ast.Tuple, ast.List)):
                 for row in table.elts:
                     if isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) > 1:
-                        node = row.elts[1]
-                        source = _python_source_value(node)
-                        if source:
-                            yield source, node, f"python-data:{name}"
+                        for node in row.elts[1:3 if name in with_tooltips else 2]:
+                            source = _python_source_value(node)
+                            if source:
+                                yield source, node, f"python-data:{name}"
     if relative == "cdmw/ui/mesh_editor/action_bar.py":
         names = ("_BUTTON_LABELS",)
     elif relative == "cdmw/ui/mesh_editor/actions.py":
@@ -1750,6 +1799,14 @@ def _python_ui_catalogue_sources(
         names = ("MESSAGE_REFERENCE_INTRO", "MESSAGE_AREAS", "RECOVERY_GUIDANCE", "EXTERNAL_ERROR_GUIDE", "WIKI_REFERENCE_FILES", "ARCHIVE_PREVIEW_GUIDANCE")
     elif relative == "cdmw/ui/shell/compact/registry.py":
         names = ("COMPACT_CATEGORY_ORDER",)
+    elif relative == "cdmw/ui/archive_browser/file_menu.py":
+        names = ("GROUP_TITLES", "GROUP_TOOLTIPS")
+    elif relative == "cdmw/ui/audio_studio/replacements.py":
+        names = ("_ROUTE_LABELS",)
+    elif relative == "cdmw/ui/tools/patch_health_page.py":
+        names = ("_KIND", "_STATE")
+    elif relative == "cdmw/ui/speed_prefabs/prefab_speeds_window.py":
+        names = ("WINDOW_PAGES",)
     elif relative == "tools/format_explorer/catalogue.py":
         names = ("TOOLS", "_TEXT_TOOL", "_NO_TOOL", "READ_WORDS", "WRITE_WORDS", "NO_REMAINING_NOTE", "_HEADLINE")
     elif relative == "tools/format_explorer/workflows.py":
@@ -1943,6 +2000,74 @@ def _scan_python() -> dict[str, list[dict[str, object]]]:
 
 
 
+#: Where the Blender Bridge writes what its panel, the Review and the status line show.
+_BLENDER_BRIDGE_MESSAGE_FILES = (
+    "cdmw/blender_addon/cdmw_blender_bridge/core/features.py",
+    "cdmw/blender_addon/cdmw_blender_bridge/textures.py",
+    "cdmw/domain/mesh/blender_bridge.py",
+    "cdmw/services/blender_bridge/animation_controller.py",
+    "cdmw/services/blender_bridge/controller.py",
+    "cdmw/services/blender_bridge/hub.py",
+    "cdmw/services/blender_bridge/launcher.py",
+    "cdmw/services/blender_bridge/link.py",
+    "cdmw/services/blender_bridge/returns.py",
+    "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+)
+
+
+#: Only a program that sends the bridge something it does not know sees these.
+_BLENDER_BRIDGE_INTERNAL = ("Unknown ", "Unsupported ", "A bridge link in ", "The CDMW hub supports ")
+
+
+def _blender_bridge_messages() -> Iterable[tuple[str, int, str]]:
+    """The bridge's sentences as (path, line, text).
+
+    They travel as data (`message`, `reason`, a `text` entry, an exception) through a worker and the
+    typed Rust state before a widget shows them, so the walk over widget calls does not see them.
+    """
+
+    def alternatives(node: ast.AST) -> Iterable[ast.AST]:
+        if isinstance(node, ast.IfExp):
+            yield from alternatives(node.body)
+            yield from alternatives(node.orelse)
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            for item in node.elts:
+                yield from alternatives(item)
+        else:
+            yield node
+
+    for relative in _BLENDER_BRIDGE_MESSAGE_FILES:
+        for node in ast.walk(ast.parse((ROOT / relative).read_text(encoding="utf-8"))):
+            shown: list[ast.AST] = []
+            if isinstance(node, ast.Assign):
+                names = {_python_reference_name(target).rsplit(".", 1)[-1] for target in node.targets}
+                if names & {"message", "text"}:
+                    shown.append(node.value)
+                elif names & {"LINK_LABELS", "SYNC_LABELS"} and isinstance(node.value, ast.Dict):
+                    shown.extend(node.value.values)
+                elif "PAINTED_OVER_LAYERS" in names:
+                    yield relative, node.lineno, _normalized_format_template(ast.literal_eval(node.value))
+            elif isinstance(node, ast.Call):
+                if _python_reference_name(node.func).rsplit(".", 2)[-2:] == ["problems", "append"]:
+                    shown.extend(node.args)
+            elif isinstance(node, ast.Dict):
+                shown.extend(value for key, value in zip(node.keys, node.values)
+                             if isinstance(key, ast.Constant) and key.value in {"message", "text"})
+            elif isinstance(node, ast.keyword) and node.arg in {"reason", "reasons"}:
+                shown.append(node.value)
+            elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                shown.extend(node.exc.args)
+            elif isinstance(node, ast.Return) and node.value is not None:
+                shown.append(node.value)
+            for value in shown:
+                for option in alternatives(value):
+                    text = _python_source_value(option).strip()
+                    label = isinstance(node, ast.Assign) and "_LABELS" in ast.dump(node.targets[0])
+                    if ((label or " " in text) and not text.startswith((".", *_BLENDER_BRIDGE_INTERNAL))
+                            and _looks_like_translatable_text(text)):
+                        yield relative, getattr(option, "lineno", 1), text
+
+
 def _load_existing_manual_sources() -> set[str]:
     manual: set[str] = set(MANUAL_SOURCE_KEYS)
     if MANIFEST_PATH.is_file():
@@ -1998,6 +2123,8 @@ def build_manifest() -> dict[str, object]:
 
     for key, rows in scan_rust(ROOT).items():
         origins.setdefault(key, []).extend(rows)
+    for path, line, text in _blender_bridge_messages():
+        origins.setdefault(text, []).append({"path": path, "line": line, "sink": "rust-presentation"})
     from cdmw.domain.mesh.body_region_sliders import DEFAULT_BODY_REGION_SLIDER_TEMPLATES
     from cdmw.domain.mesh.body_regions import DEFAULT_BODY_REGION_RULES, sided_region_label
     from cdmw.domain.mesh.morph_layers import _MACROS
@@ -2060,6 +2187,13 @@ def build_manifest() -> dict[str, object]:
     ):
         origins.setdefault(text, []).append({
             "path": "cdmw/domain/atmosphere/catalog.py", "line": 1, "sink": "python-data:AtmosphereCatalog",
+        })
+    from cdmw.domain.game_languages import GAME_LANGUAGE_NAMES, VOICE_LANGUAGE_NAMES
+
+    # Edit Translations and Audio & Voiceover list the game's languages by name.
+    for text in sorted({*GAME_LANGUAGE_NAMES.values(), *VOICE_LANGUAGE_NAMES.values()}):
+        origins.setdefault(text, []).append({
+            "path": "cdmw/domain/game_languages.py", "line": 1, "sink": "python-data:GameLanguages",
         })
     # Create New Item studio and the Rig page: choosers and rows the widgets fill from domain tables
     # (a loop variable reaches addItem or addRow, which the syntax walk cannot follow).
@@ -2281,6 +2415,7 @@ def _native_ui_keys(manifest: dict[str, object]) -> list[str]:
                 "cdmw/services/mesh_morph_profiles", "cdmw/services/mesh_service_body_controls",
                 "cdmw/services/mesh_hair_color", "cdmw/services/mesh_skin_import_policy",
                 "cdmw/services/mesh_replacement_skinning", "cdmw/services/mesh_item_set_physics",
+                "cdmw/services/mesh_part_joining", "cdmw/services/mesh_new_parts",
             ))
             for origin in entry["origins"]
         )

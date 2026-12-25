@@ -33,6 +33,8 @@ from .playback import coverage, load_clip
 #: Rows past this are not worth painting; the filter is the way to find a clip, not scrolling.
 _LIST_LIMIT = 800
 
+_INDEXING_MESSAGE = "Indexing animations; the latest selection will open when ready"
+
 
 class ClipBrowserMixin:
     """Clip search and load. Mixed into `PlacementStudioWindow`."""
@@ -246,11 +248,15 @@ class ClipBrowserMixin:
         if pending is None:
             pending = self._clip_ready_requests = {}
         pending[key] = (self._session, action)
-        self.statusBar().showMessage('Indexing animations; the latest selection will open when ready')
+        self.statusBar().showMessage(_INDEXING_MESSAGE)
 
     def _deliver_clip_requests(self):
         requests = getattr(self, '_clip_ready_requests', {})
         self._clip_ready_requests = {}
+        # The wait is over, whichever way it ended. Whatever a request says next replaces this.
+        bar = self.statusBar()
+        if bar is not None and bar.currentMessage() == _INDEXING_MESSAGE:
+            bar.clearMessage()
         current_model = getattr(self._session, "model", None) if self._session is not None else None
         for session, action in requests.values():
             if session is self._session or (

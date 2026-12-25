@@ -1674,6 +1674,8 @@ fn workflow_refit_refusal_shows_targeted_guidance_and_expandable_details() -> Te
         ui.size = egui::vec2(1000.0, 700.0);
         ui.settle_layout();
         ui.scroll_tool_rail(-2_000.0);
+        // The wheel has to come to rest, or it stops the glide to the guidance.
+        ui.settle_layout();
         let settings = ui.application.cdmw_state["morph_refit"]["refit"].clone();
         let mesh = ui
             .application

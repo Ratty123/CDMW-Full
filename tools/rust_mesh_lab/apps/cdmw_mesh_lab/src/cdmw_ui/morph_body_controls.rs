@@ -121,7 +121,7 @@ impl LabApplication {
         ui.push_id("morph-side-controls", |ui| {
             ui.add_enabled_ui(ready, |ui| {
                 let mut linked = state_bool(state, "symmetry_enabled");
-                if ui.checkbox(&mut linked, crate::localization::tr("Link sides"))
+                if crate::look::checkbox(ui, &mut linked, crate::localization::tr("Link sides"))
                     .on_hover_text(crate::localization::tr("Linking shows matching sides and retains your independent values.")).changed() {
                     actions.push(UiAction::CdmwCommand {
                         command: "morph_set_symmetry",
@@ -130,7 +130,7 @@ impl LabApplication {
                     });
                 }
                 let side_label = ui.label(crate::localization::tr("Edit side"));
-                ComboBox::from_id_salt("morph-side-target")
+                crate::look::DropDown::new("morph-side-target")
                     .selected_text(crate::localization::tr(match side.as_str() {
                         "left" => "Left", "right" => "Right", _ => "Both",
                     }))

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+    QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QVBoxLayout,
 )
 
@@ -14,6 +14,7 @@ from cdmw.domain.archives.catalogue_operations import ArchiveExportSelectionKind
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.ui.archive_browser.path_export_controller import ArchivePathExportController
 from cdmw.ui.display_scaling import fit_window_to_screen
+from cdmw.ui.work_progress import WorkProgressBar
 
 _SCOPE_KEYS = ("all", "filtered", "selected", "folder")
 
@@ -67,9 +68,7 @@ class ArchivePathExportDialog(QDialog):
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 1)
-        self.progress.setValue(0)
+        self.progress = WorkProgressBar(self)
         layout.addWidget(self.progress)
         buttons = QHBoxLayout()
         buttons.addStretch(1)

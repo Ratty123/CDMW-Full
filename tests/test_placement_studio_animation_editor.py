@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -533,7 +534,14 @@ def test_clip_editor_one_click_blender_bridge_edit_and_apply(window, monkeypatch
 
     window._poll_animation_bridge()
     assert window._bridge_apply_blender_button.isEnabled()
+    # Another clip plays by now. The one from Blender still builds on the clip that was sent.
+    sent, targets = window._playback.clip, []
+    window._playback.clip = replace(sent, tracks=sent.tracks[:1])
+    monkeypatch.setattr(ctrl, "apply_returned_animation",
+                        lambda skeleton, template, _run=ctrl.apply_returned_animation:
+                        targets.append(template) or _run(skeleton, template))
     window._bridge_apply_blender_button.click()
+    assert targets == [sent]
     assert window._clip_edit is not None
     assert window._clip_edit_label == "bridge_return"
     assert not window._bridge_apply_blender_button.isEnabled()

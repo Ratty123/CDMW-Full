@@ -1,7 +1,6 @@
-//! The headings of sections that fold: a bar across the panel, as in Blender,
-//! instead of a loose line of text between the controls.
+//! The sections that fold: each a card of its own in the panel, with its title on top.
+//! One inside another card is only its title and what is under it.
 
-use super::menu_layout::{CARD_GAP, CARD_MARGIN, CORNER, cdmw_menu_card_frame};
 use super::*;
 use egui::collapsing_header::CollapsingState;
 
@@ -30,44 +29,28 @@ impl CdmwSection {
         ui: &mut egui::Ui,
         body: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::CollapsingResponse<R> {
-        let style = Self::frame_heading(ui);
-        let section = self.0.show(ui, |ui| {
-            ui.set_style(style.clone());
-            body(ui)
-        });
-        ui.set_style(style);
-        section
+        look::section_card(ui, |ui| {
+            let style = Self::write_heading(ui);
+            let section = self.0.show_unindented(ui, |ui| {
+                ui.set_style(style.clone());
+                let shown = body(ui);
+                ui.add_space(look::SECTION_END);
+                shown
+            });
+            ui.set_style(style);
+            section
+        })
     }
 
-    pub(crate) fn show_unindented<R>(
-        self,
-        ui: &mut egui::Ui,
-        body: impl FnOnce(&mut egui::Ui) -> R,
-    ) -> egui::CollapsingResponse<R> {
-        let style = Self::frame_heading(ui);
-        let section = self.0.show_unindented(ui, |ui| {
-            ui.set_style(style.clone());
-            body(ui)
-        });
-        ui.set_style(style);
-        section
-    }
-
-    /// Gives the next heading its bar, and returns the style to go back to after it.
-    fn frame_heading(ui: &mut egui::Ui) -> std::sync::Arc<egui::Style> {
+    /// Gives the next heading the titles' font, and returns the style to go back to.
+    fn write_heading(ui: &mut egui::Ui) -> std::sync::Arc<egui::Style> {
         let style = ui.style().clone();
-        ui.spacing_mut().button_padding.y += 1.5;
-        let visuals = ui.visuals_mut();
-        visuals.collapsing_header_frame = true;
-        let border = visuals.widgets.noninteractive.bg_stroke;
-        visuals.widgets.inactive.weak_bg_fill = visuals.faint_bg_color;
-        for state in [
-            &mut visuals.widgets.inactive,
-            &mut visuals.widgets.hovered,
-            &mut visuals.widgets.active,
-        ] {
-            state.bg_stroke = border;
-        }
+        let title = egui::TextStyle::Heading.resolve(&style);
+        let changed = ui.style_mut();
+        changed.text_styles.insert(egui::TextStyle::Button, title);
+        changed.visuals.collapsing_header_frame = false;
+        let strong = changed.visuals.strong_text_color();
+        changed.visuals.widgets.inactive.fg_stroke.color = strong;
         style
     }
 }
@@ -143,44 +126,34 @@ impl CdmwPanelCard {
             state.openness(ui.ctx())
         };
         let spacing = ui.spacing().item_spacing;
-        let shown = cdmw_menu_card_frame(ui)
-            .inner_margin(0.0)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let heading = ui
-                    .add_enabled_ui(!refused, |ui| self.heading(ui, openness))
-                    .inner;
-                if refused {
-                    return None;
-                }
-                if heading.clicked() {
-                    state.toggle(ui);
-                }
-                state
-                    .show_body_unindented(ui, |ui| {
-                        egui::Frame::NONE
-                            .inner_margin(CARD_MARGIN)
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.spacing_mut().item_spacing = spacing;
-                                body(ui)
-                            })
-                            .inner
-                    })
-                    .map(|body| body.inner)
-            })
-            .inner;
-        ui.add_space(CARD_GAP - spacing.y);
-        shown
+        look::section_card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let heading = ui
+                .add_enabled_ui(!refused, |ui| self.heading(ui, openness))
+                .inner;
+            if refused {
+                return None;
+            }
+            if heading.clicked() {
+                state.toggle(ui);
+            }
+            state
+                .show_body_unindented(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = spacing;
+                    let shown = body(ui);
+                    ui.add_space(look::SECTION_END);
+                    shown
+                })
+                .map(|body| body.inner)
+        })
     }
 
     fn heading(self, ui: &mut egui::Ui, openness: f32) -> egui::Response {
-        let padding = CARD_MARGIN;
         let text = ui.text_style_height(&egui::TextStyle::Button);
         let arrow = (text * 0.6).round();
         let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), (text + 10.0).round()),
+            egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
             egui::Sense::click(),
         );
         let (enabled, title) = (ui.is_enabled(), self.title);
@@ -193,31 +166,20 @@ impl CdmwPanelCard {
             )
         });
         let visuals = ui.visuals();
-        let strip = if response.hovered() {
-            visuals.widgets.hovered.weak_bg_fill
-        } else {
-            visuals.faint_bg_color
-        };
-        let below = if openness > 0.0 { 0 } else { CORNER };
-        let corners = egui::CornerRadius {
-            nw: CORNER,
-            ne: CORNER,
-            sw: below,
-            se: below,
-        };
         let colour = visuals.strong_text_color();
-        ui.painter().rect_filled(rect, corners, strip);
-        if openness > 0.0 {
-            let line = cdmw_soft_line(ui.visuals(), strip);
-            ui.painter().hline(rect.x_range(), rect.bottom(), line);
+        // The bar goes out to the card's edge, so that the arrow stands under its corner.
+        let bar = rect.expand2(egui::vec2(look::GAP - 3.0, 0.0));
+        if response.hovered() {
+            let fill = visuals.faint_bg_color;
+            ui.painter().rect_filled(bar, look::RADIUS, fill);
         }
         if response.has_focus() {
             let focus = egui::Stroke::new(1.0, ui.visuals().hyperlink_color);
             ui.painter()
-                .rect_stroke(rect.shrink(1.0), corners, focus, egui::StrokeKind::Inside);
+                .rect_stroke(bar, look::RADIUS, focus, egui::StrokeKind::Inside);
         }
         let place = egui::Rect::from_center_size(
-            egui::pos2(rect.left() + padding + arrow * 0.5, rect.center().y),
+            egui::pos2(rect.left() + arrow * 0.5, rect.center().y),
             egui::Vec2::splat(arrow),
         );
         egui::collapsing_header::paint_default_icon(
@@ -226,8 +188,8 @@ impl CdmwPanelCard {
             &response.clone().with_new_rect(place),
         );
         let left = place.right() + 6.0;
-        let mut room = rect.right() - padding - left;
-        let wanted = cdmw_text_width(ui, title.clone(), egui::TextStyle::Button);
+        let mut room = rect.right() - left;
+        let wanted = cdmw_text_width(ui, title.clone(), egui::TextStyle::Heading);
         if let Some((tag, warning)) = self.tag {
             let tag_colour = if warning {
                 cdmw_warning_colour(ui)
@@ -239,7 +201,7 @@ impl CdmwPanelCard {
             let used = galley.size().x + 10.0;
             if wanted + used <= room {
                 let at = egui::pos2(
-                    rect.right() - padding - galley.size().x,
+                    rect.right() - galley.size().x,
                     rect.center().y - galley.size().y * 0.5,
                 );
                 ui.painter().galley(at, galley, tag_colour);
@@ -250,7 +212,7 @@ impl CdmwPanelCard {
             ui,
             Some(egui::TextWrapMode::Truncate),
             room,
-            egui::TextStyle::Button,
+            egui::TextStyle::Heading,
         );
         let at = egui::pos2(left, rect.center().y - galley.size().y * 0.5);
         let response = if galley.elided {

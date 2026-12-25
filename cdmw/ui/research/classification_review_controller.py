@@ -232,7 +232,7 @@ def _apply_unknown_current_file_label(self) -> None:
         texture_type,
         semantic_subtype,
         source="unknown_resolver",
-        note=f"Approved from Research -> Classification Review for file {member.path}",
+        note=f"Approved from Asset Research > Review Texture Types for file {member.path}",
     )
     if updated:
         self.archive_snapshot_cache.clear()
@@ -257,7 +257,7 @@ def _apply_unknown_selected_file_label(self) -> None:
         texture_type,
         semantic_subtype,
         source="unknown_resolver",
-        note=f"Approved from Research -> Classification Review for family {group.group_key}",
+        note=f"Approved from Asset Research > Review Texture Types for family {group.group_key}",
     )
     if updated:
         self.archive_snapshot_cache.clear()
@@ -282,7 +282,7 @@ def _apply_unknown_group_label(self) -> None:
         texture_type,
         semantic_subtype,
         source="unknown_resolver",
-        note="Approved from Research -> Classification Review for selected families",
+        note="Approved from Asset Research > Review Texture Types for selected families",
     )
     if updated:
         self.archive_snapshot_cache.clear()
@@ -361,7 +361,7 @@ def _current_unknown_resolver_groups(self) -> object:
 
 def _refresh_classification_review_after_edit(self) -> None:
     # Keep the list the user was working through and their filters. A hand-off (the files
-    # a Textures build is waiting on) stays focused until Refresh Research is pressed, so
+    # a Textures build is waiting on) stays focused until Refresh is pressed, so
     # the remaining files are not buried in the whole queue after the first label.
     self.refresh_research()
 

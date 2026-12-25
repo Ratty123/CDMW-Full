@@ -7,6 +7,8 @@ from typing import List, Optional, Sequence
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QWidget
 
 from cdmw.models import ArchiveEntry, ArchiveModelTextureReference, ArchivePreviewResult
+from cdmw.ui.archive_browser.file_facts import status_facts, status_help
+from cdmw.ui.facts_label import PLAIN
 
 
 class ArchivePreviewTextToolsMixin:
@@ -49,9 +51,7 @@ class ArchivePreviewTextToolsMixin:
                 for dep in (getattr(deps, "entries", None) or ())
             ):
                 parts.append("DMM Companion Files")
-        role = self._archive_entry_role_label(entry)
-        if role:
-            parts.append(role)
+        role = self._archive_entry_role_label(entry)  # The badge beside the file's name shows it.
         reference_roles = {
             self._archive_reference_role_label(reference)
             for reference in references
@@ -70,7 +70,7 @@ class ArchivePreviewTextToolsMixin:
         if "Physics" in reference_roles or "HKX" in reference_roles:
             parts.append("Physics Metadata")
         if self._archive_known_used_by_references(entry):
-            parts.append("Used By Known Index")
+            parts.append("Used by Other Files")
         exact_name, name_hint, _name_reason = self._archive_entry_item_name_match(entry)
         if exact_name:
             parts.append("Name Exact")
@@ -97,7 +97,13 @@ class ArchivePreviewTextToolsMixin:
     ) -> None:
         try:
             label = self.archive_preview_health_label
-            label.setText(message)
+            facts = [] if attention or working else status_facts(message)
+            if any(tone != PLAIN for _text, tone in facts):
+                label.set_facts(facts)
+                label.setToolTip(status_help(facts))
+            else:
+                label.set_message(message)
+                label.setToolTip("")
             label.setVisible(bool(message) if visible is None else bool(visible))
             label.setProperty("attention", bool(attention))
             label.setProperty("working", bool(working))

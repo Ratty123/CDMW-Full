@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QRadioButton,
     QScrollArea,
     QSpinBox,
+    QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -27,7 +28,13 @@ from dataclasses import replace
 from cdmw.domain.new_item.spec import ItemGroupsChoice, Placement, PlacementKind, UNLIMITED_STOCK
 from cdmw.services.new_item_snapshot import NewItemSnapshotError
 from cdmw.ui.new_item.controller import NewItemStudioController
-from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel
+from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel, note
+
+#: What each page needs to stand beside the others: shops, recipes, rewards, item groups.
+_PAGE_WIDTHS = (790, 610, 480, 330)
+#: How wide the shop's form is: in a page by itself, and beside other pages.
+_SHOP_ALONE, _SHOP_BESIDE = 620, 440
+
 
 class PlacementPanel(QGroupBox):
     set_copper_price_requested = Signal()
@@ -144,18 +151,26 @@ class PlacementPanel(QGroupBox):
         # occupies a permanent half-width panel beside the shop controls.
         for widget in (shop, self.shop_routes, groups):
             layout.removeWidget(widget)
-        columns = QHBoxLayout()
-        columns.addWidget(self.shop_routes, 2, Qt.AlignmentFlag.AlignTop)
-        columns.addWidget(shop, 3, Qt.AlignmentFlag.AlignTop)
+        # The shop to choose on the left, the shops chosen so far beside it.
         shop_page = QWidget()
         page_layout = QVBoxLayout(shop_page)
-        page_layout.addLayout(columns, 1)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.addWidget(shop, 0, Qt.AlignmentFlag.AlignTop)
+        page_layout.addStretch(1)
         shop_scroll = QScrollArea()
         shop_scroll.setWidgetResizable(True)
         shop_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        shop_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         shop_scroll.setWidget(shop_page)
+        shop_scroll.setProperty("paneWidth", _SHOP_ALONE)
+        self._shop_scroll = shop_scroll
+        self.shops_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.shops_splitter.setChildrenCollapsible(False)
+        self.shops_splitter.addWidget(shop_scroll)
+        self.shops_splitter.addWidget(self.shop_routes)
+        self.shops_splitter.setSizes((620, 520))
         self.routes_view = QTabWidget()
-        self.routes_view.addTab(shop_scroll, "Shops")
+        self.routes_view.addTab(self.shops_splitter, "Shops")
         from cdmw.ui.new_item.reward_editor import RewardEditor
         self.rewards = RewardEditor(controller)
         self.routes_view.addTab(self.rewards, "Loot and rewards (experimental)")
@@ -180,6 +195,22 @@ class PlacementPanel(QGroupBox):
         self._placement_changed(True)
         controller.snapshot_ready.connect(self._refresh_stores)
         controller.template_changed.connect(self._template_changed)
+        self.shop_routes.refreshed.connect(self._refresh_requirement_note)
+        self.shop_routes.refreshed.connect(self.refresh_price_state)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._share_pages(self.contentsRect().width())
+
+    def _share_pages(self, available: int) -> None:
+        """A wide window shows as many pages as fit beside each other, the shops first."""
+
+        widths = _PAGE_WIDTHS[:self.routes_view.count()]
+        while len(widths) > 1 and sum(widths) + 8 * (len(widths) - 1) > available:
+            widths = widths[:-1]
+        beside = len(widths) > 1
+        self.routes_view.setProperty("pagesBeside", list(widths) if beside else [])
+        self._shop_scroll.setProperty("paneWidth", _SHOP_BESIDE if beside else _SHOP_ALONE)
 
     def mount_recipes(self, recipes: QWidget) -> None:
         """Move the existing recipe editor here; keep its controller and signals."""
@@ -348,18 +379,17 @@ class PlacementPanel(QGroupBox):
             finally:
                 self.store.blockSignals(False)
             self._store_index_changed(-1)
-        if kind is PlacementKind.SWAP:
-            for index in range(self.old_item.count()):
-                if stock_index is not None:
-                    matched = self.old_item.itemData(index, Qt.UserRole + 1) == stock_index
-                elif old_item_name:
-                    matched = self.old_item.itemData(index, Qt.UserRole) == old_item_name
-                else:
-                    matched = False
-                if matched:
-                    self.old_item.setCurrentIndex(index)
-                    self._old_item_changed(index)
-                    break
+        for index in range(self.old_item.count()):
+            if stock_index is not None:
+                matched = self.old_item.itemData(index, Qt.UserRole + 1) == stock_index
+            elif old_item_name:
+                matched = self.old_item.itemData(index, Qt.UserRole) == old_item_name
+            else:
+                matched = False
+            if matched:
+                self.old_item.setCurrentIndex(index)
+                self._old_item_changed(index)
+                break
         self.keep_requirement.setChecked(bool(keep))
         self.unlimited_stock.setChecked(bool(unlimited))
         self.stock_count.setValue(int(count or 0))
@@ -377,7 +407,7 @@ class PlacementPanel(QGroupBox):
         self.shop_routes.refresh()
         self.rewards.refresh()
         if getattr(self, "recipes", None) is not None:
-            self.recipes._choices()
+            self.recipes.show_draft()
 
     def choose_store(self, name: str) -> bool:
         """Select a shop by its table name; False when the tables have no such shop."""
@@ -478,22 +508,28 @@ class PlacementPanel(QGroupBox):
             key = entry.requirement_item_key if entry else None
             row = self._controller.snapshot.rows.get(key)
             requirement = row.string_key if row else str(key or "")
-        if draft.placement_kind is PlacementKind.NONE:
+        if draft.placement_kind is PlacementKind.NONE and draft.shop_placements:
+            self.requirement_note.set_note("The saved shop routes still sell this item. Remove them to keep it out of shops.", WARN)
+        elif draft.placement_kind is PlacementKind.NONE:
             self.requirement_note.set_note("No current shop placement.", WARN)
             self.requirement_note.setToolTip("Saved shop routes, crafting and rewards are reviewed in Output.")
         elif draft.placement_kind is PlacementKind.INSERT:
             self.requirement_note.set_note(f"A new line in {draft.store_name or 'the chosen shop'}: the item sells there freely, next to what the shop already has.", OK)
-        elif not requirement:
-            self.requirement_note.set_note("This shop line sells freely.", OK)
-        elif self.keep_requirement.isChecked():
-            self.requirement_note.set_note(f"Kept: the buyer needs the knowledge of {requirement} first.", WARN)
         else:
-            self.requirement_note.set_note(f"This line normally needs the knowledge of {requirement}; the new item will sell freely instead.", OK)
+            if not requirement:
+                line = note("This shop line sells freely.", OK)
+            elif self.keep_requirement.isChecked():
+                line = note(f"Kept: the buyer needs the knowledge of {requirement} first.", WARN)
+            else:
+                line = note(f"This line normally needs the knowledge of {requirement}; the new item will sell freely instead.", OK)
+            self.requirement_note.set_lines((note(
+                "DMM cannot replace shop entries. For an item that goes to DMM, choose Add a new shop entry.", WARN), line))
 
     def refresh_price_state(self) -> None:
         """Show the ItemInfo price that the selected shop line will consume."""
 
-        selling = self._controller.draft.placement_kind is not PlacementKind.NONE
+        draft = self._controller.draft
+        selling = draft.placement_kind is not PlacementKind.NONE or bool(draft.shop_placements)
         self.price_label.setVisible(selling)
         self.price_value.setVisible(selling)
         if not selling:
@@ -502,7 +538,6 @@ class PlacementPanel(QGroupBox):
             self.set_copper_price_button.setVisible(False)
             return
 
-        draft = self._controller.draft
         grid = self._controller.stat_grid()
         prices = []
         if grid is not None:
@@ -532,37 +567,60 @@ class PlacementPanel(QGroupBox):
     # ------------------------------------------------------------------ groups
 
     def _template_changed(self, _key: object) -> None:
-        from cdmw.domain.new_item.groups import ordinary_group
-        c = self._controller
-        groups = [group for group in c.snapshot.item_groups if c.draft.template_key in group.members] if c.snapshot else []
-        if c.draft.item_groups is ItemGroupsChoice.ORDINARY:
-            groups = [group for group in groups if ordinary_group(group)]
-        elif c.draft.item_groups is ItemGroupsChoice.EXPLICIT:
-            groups = [group for group in c.snapshot.item_groups if group.key in c.draft.explicit_item_groups] if c.snapshot else []
-        names = [group.name for group in groups]
-        if names:
-            shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
-            self.template_groups.setText(f"{len(names)} group(s) selected: {shown}.")
-        else:
-            self.template_groups.setText("No memberships selected. Ordinary equipment/category groups are offered by default.")
+        self._show_group_choice()
         self._refresh_groups()
         self.refresh_price_state()
 
-    def _explicit_changed(self, checked: bool) -> None:
-        self._controller.draft.item_groups = ItemGroupsChoice.EXPLICIT if checked else (ItemGroupsChoice.TEMPLATE if self.inherit_all.isChecked() else ItemGroupsChoice.ORDINARY)
-        self.inherit_all.setEnabled(not checked)
+    def _show_group_choice(self) -> None:
+        """Show the draft's group choice without changing it."""
+
+        choice = self._controller.draft.item_groups
+        explicit = choice is ItemGroupsChoice.EXPLICIT
+        for box, checked in ((self.explicit, explicit), (self.inherit_all, choice is ItemGroupsChoice.TEMPLATE)):
+            if box is self.inherit_all and explicit:
+                continue  # keeps saying what unticking the other box goes back to
+            with QSignalBlocker(box):
+                box.setChecked(checked)
+        self.inherit_all.setEnabled(not explicit)
         # hidden rather than greyed: the group list is tall, and the template's groups are
         # the usual answer, so an unticked step 6 is three lines instead of half a page
         for widget in (self.group_filter, self.group_list):
-            widget.setEnabled(bool(checked))
-            widget.setVisible(bool(checked))
+            widget.setEnabled(explicit)
+            widget.setVisible(explicit)
+        self._refresh_group_summary()
+
+    def _refresh_group_summary(self) -> None:
+        names = [group.name for group in self._controller.applied_item_groups()]
+        if names:
+            shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+            self.template_groups.setText(f"{len(names)} group(s) selected: {shown}.")
+        elif self._controller.draft.template_key is None:
+            self.template_groups.setText("")
+        else:
+            self.template_groups.setText("The item joins no item groups, so shops, recipes and rewards that ask for a group will not find it.")
+
+    def _explicit_changed(self, checked: bool) -> None:
+        draft = self._controller.draft
+        if checked and draft.item_groups is not ItemGroupsChoice.EXPLICIT and not draft.explicit_item_groups:
+            # Choosing by hand starts from what the item would join anyway.
+            draft.explicit_item_groups = tuple(sorted(group.key for group in self._controller.applied_item_groups()))
+        draft.item_groups = ItemGroupsChoice.EXPLICIT if checked else (ItemGroupsChoice.TEMPLATE if self.inherit_all.isChecked() else ItemGroupsChoice.ORDINARY)
         self._controller.invalidate_plan()
         self._template_changed(None)
+
+    def choose_groups(self, keys) -> None:
+        """Select exactly these groups, wherever they are in the list."""
+
+        self._controller.draft.explicit_item_groups = tuple(sorted({int(key) for key in keys}))
+        self._refresh_group_summary()
+        self._refresh_groups()
+        self._controller.invalidate_plan()
 
     def _refresh_groups(self, *_args) -> None:
         from cdmw.services.new_item_panel_search import group_choices
         snapshot, query = self._controller.snapshot, self.group_filter.text()
-        self._group_lookup.request((id(snapshot), query), lambda stop: group_choices(snapshot, query, stop), delay_ms=150)
+        chosen = frozenset(self._controller.draft.explicit_item_groups)
+        self._group_lookup.request((id(snapshot), query), lambda stop: group_choices(snapshot, query, stop, chosen), delay_ms=150)
 
     def _group_lookup_failed(self, _key, message):
         self._controller.status_message.emit(f"Item groups could not be loaded: {message}", True)
@@ -600,7 +658,7 @@ class PlacementPanel(QGroupBox):
         else:
             chosen.discard(key)
         self._controller.draft.explicit_item_groups = tuple(sorted(chosen))
-        self._refresh_template_groups()
+        self._refresh_group_summary()
         self._controller.invalidate_plan()
 
 

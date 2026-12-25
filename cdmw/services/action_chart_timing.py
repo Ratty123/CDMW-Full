@@ -139,7 +139,8 @@ def _blend_references(index, read, stop_event):
 
 def clip_blend_uses(index, clip, read, *, stop_event=None):
     """All readable spaces using this exact clip, including alternatives and spaces with no chart."""
-    from cdmw.services.action_chart_edit_service import CLIP_ROOT, chart_scan
+    from cdmw.services.action_chart_edit_service import CLIP_ROOT
+    from cdmw.services.chart_scan_cache import cached_chart_scan
 
     raise_if_cancelled(stop_event)
     path = clip.replace("\\", "/").strip("/").lower()
@@ -148,5 +149,5 @@ def clip_blend_uses(index, clip, read, *, stop_event=None):
     spaces = _blend_references(index, read, stop_event).get(path, ())
     if not spaces:
         return ()
-    rows = chart_scan(index, read, stop_event=stop_event).blend_rows
+    rows = cached_chart_scan(index, read, stop_event=stop_event).blend_rows
     return tuple((space, rows.get(space, ())) for space in spaces)

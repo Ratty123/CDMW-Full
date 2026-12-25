@@ -156,18 +156,12 @@ def _select_stock(panel, value):
 
 
 def _set_items_group(panel, value):
-    chosen = set(value)
-    items = {panel.group_list.item(i).data(Qt.ItemDataRole.UserRole): panel.group_list.item(i)
-             for i in range(panel.group_list.count())}
-    missing = chosen - items.keys()
-    if missing:
-        raise ValueError(f"Item groups {sorted(missing)} are outside the current search results.")
     available(panel.group_list)
-    existing = set(panel._controller.draft.explicit_item_groups)
-    if existing - items.keys() - chosen:
-        raise ValueError("Search for the previously selected groups before removing them, or clear the filter.")
-    for key in (chosen | existing) & items.keys():
-        items[key].setCheckState(Qt.CheckState.Checked if key in chosen else Qt.CheckState.Unchecked)
+    snapshot = panel._controller.snapshot
+    missing = set(value) - {group.key for group in (snapshot.item_groups if snapshot else ())}
+    if missing:
+        raise ValueError(f"Item groups {sorted(missing)} are not in this game version.")
+    panel.choose_groups(value)
 
 
 def _recipe(editor, value):

@@ -342,7 +342,7 @@ def build_preflight_report_lines(
         f"- DDS files matching filter: {len(dds_files)}",
         f"- Original DDS root: {normalized.original_dds_root}",
         f"- PNG root: {normalized.png_root}",
-        f"- Texture Editor PNG root: {normalized.texture_editor_png_root or '(not configured)'}",
+        f"- Textures PNG root: {normalized.texture_editor_png_root or '(not configured)'}",
         f"- Output root: {normalized.output_root}",
         f"- Upscaling backend: {normalized.upscale_backend}",
         f"- DDS staging: {'enabled' if normalized.enable_dds_staging else 'disabled'}",

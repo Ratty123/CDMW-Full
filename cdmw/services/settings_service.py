@@ -5,7 +5,9 @@ from pathlib import Path
 import shutil
 from typing import Any
 
-from cdmw.constants import APP_NAME, LEGACY_APP_NAMES
+from cdmw.constants import (
+    APP_NAME, DEFAULT_UI_DATA_FONT_SIZE, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_LOG_FONT_SIZE, LEGACY_APP_NAMES,
+)
 from cdmw.domain.archives.discovery import (
     ARCHIVE_IGNORED_FOLDERS_OVERRIDE_SETTING, ARCHIVE_IGNORED_FOLDERS_SETTING,
     BUILTIN_IGNORED_ARCHIVE_FOLDERS,
@@ -15,6 +17,10 @@ from cdmw.core.classification_registry import configure_texture_classification_r
 from cdmw.services.workspace_layout import WORKSPACE_MIGRATION_SETTINGS_KEY, migrate_legacy_workspace_layout
 
 
+TEXT_SIZE_MIGRATION_SETTINGS_KEY = "appearance/text_size_migration_v1"
+#: Interface and list sizes in points that were CDMW's own defaults before 9 and 9.
+EARLIER_DEFAULT_TEXT_SIZES = {(10, 10), (8, 10)}
+EARLIER_DEFAULT_LOG_TEXT_SIZE = 8
 MODEL_TEXTURE_ON_DEMAND_MIGRATION_SETTINGS_KEY = "archive/model_texture_on_demand_migration_v2"
 MESH_EXPORT_TEXTURE_LIMIT = "mesh_export/texture_max_dimension"
 
@@ -72,6 +78,30 @@ def migrate_model_texture_setting_to_on_demand(settings: object) -> bool:
         sync = getattr(settings, "sync", None)
         if callable(sync):
             sync()
+    except Exception:
+        return False
+    return True
+
+
+def migrate_earlier_default_text_sizes(settings: object) -> bool:
+    """Give settings that still hold an earlier default text size the one size of today, once.
+
+    CDMW saves its text sizes even when nobody chose them, so an earlier default stays in every
+    settings file. Every page is laid out for one size of text; any other pair of sizes is
+    someone's own choice and is kept, and so is every size chosen after this.
+    """
+
+    try:
+        if settings.value(TEXT_SIZE_MIGRATION_SETTINGS_KEY, None) is not None:
+            return False
+        settings.setValue(TEXT_SIZE_MIGRATION_SETTINGS_KEY, True)
+        saved = [settings.value(key, None) for key in ("appearance/ui_font_size", "appearance/data_font_size")]
+        if None in saved or tuple(int(size) for size in saved) not in EARLIER_DEFAULT_TEXT_SIZES:
+            return False
+        settings.setValue("appearance/ui_font_size", DEFAULT_UI_FONT_SIZE)
+        settings.setValue("appearance/data_font_size", DEFAULT_UI_DATA_FONT_SIZE)
+        if int(settings.value("appearance/log_font_size", 0) or 0) == EARLIER_DEFAULT_LOG_TEXT_SIZE:
+            settings.setValue("appearance/log_font_size", DEFAULT_UI_LOG_FONT_SIZE)
     except Exception:
         return False
     return True
@@ -160,6 +190,7 @@ def create_settings(
         migrate_legacy_workspace_layout(resolved_path.parent, settings)
     migrate_model_texture_setting_to_on_demand(settings)
     migrate_dmm_mounted_mods_default_off(settings)
+    migrate_earlier_default_text_sizes(settings)
     return settings
 
 
@@ -224,6 +255,7 @@ __all__ = [
     "DMM_MOUNTED_MODS_DEFAULT_OFF_MIGRATION_KEY",
     "MESH_EXPORT_TEXTURE_LIMIT",
     "migrate_dmm_mounted_mods_default_off",
+    "migrate_earlier_default_text_sizes",
     "migrate_model_texture_setting_to_on_demand",
     "MODEL_TEXTURE_ON_DEMAND_MIGRATION_SETTINGS_KEY",
     "prepare_settings_file",

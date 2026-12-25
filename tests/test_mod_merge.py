@@ -176,8 +176,9 @@ def test_archive_merge_keeps_all_shop_and_group_rows_for_one_item(tmp_path, meta
 
     _, _, entries, _, folders = make_mods(tmp_path)
     if metadata:
-        path = folders[1] / metadata
-        path.write_text(json.dumps(dict(json.loads(path.read_text()), requires_dlc=True)), encoding="utf-8")
+        path = folders[1] / metadata  # only mods from older versions hold a modinfo.json
+        details = json.loads(path.read_text()) if path.is_file() else {}
+        path.write_text(json.dumps(dict(details, requires_dlc=True)), encoding="utf-8")
     for folder, key in zip(folders, [6600, 6601]):
         shop = {"op": "array_append", "key": key, "field": "stock_data_list",
                 "new": stock_value(stock(key, 1990000, index=5))}
@@ -260,6 +261,24 @@ def test_selected_parent_mod_supplies_a_recorded_baseline_in_either_order(tmp_pa
         assert {plans[0].spec.item_key, dependent.spec.item_key} <= keys
 
 
+def test_every_item_of_one_sitting_records_the_recipe_tables_it_was_made_from(tmp_path):
+    from cdmw.services.new_item_service import _snapshot_view
+
+    service, snapshot, entries = setup_game(tmp_path, current=True)
+    folders = []
+    for index, name in enumerate(("First", "Second")):
+        # Each request plans on its own view; the second must not lean on what the first one read.
+        item = replace(spec(name), item_key=1990000 + index * 100, recipes=None)
+        plan = service.plan(item, _snapshot_view(snapshot))
+        recorded = {row["path"] for row in plan.manifest["sources"]}
+        assert {request.entry.path for request in plan.patches} <= recorded
+        assert any("dropsetinfo" in path for path in recorded)
+        folders.append(tmp_path / name)
+        service.export_loose(plan, folders[-1], manager="DMM")
+    merged = prepare_mod_merge(folders, tmp_path / "game", entries=entries)
+    assert not merged.conflicts, merged.conflicts
+
+
 def test_missing_or_wrong_recorded_baseline_is_reported(tmp_path):
     _service, _snapshot, entries, _plans, folders = make_mods(tmp_path)
     from cdmw.core.mod_export_history import mod_metadata_path
@@ -270,7 +289,27 @@ def test_missing_or_wrong_recorded_baseline_is_reported(tmp_path):
         edited = dict(manifest, sources=[] if digest is None else [dict(row, sha256=digest) for row in manifest["sources"]])
         manifest_path.write_text(json.dumps(edited))
         plan = prepare_mod_merge(folders, tmp_path / "game", entries=entries)
-        assert any("baseline" in issue for issue in plan.conflicts), plan.conflicts
+        reason = "does not say which version" if digest is None else "was made from another version"
+        assert any(f"{folders[0].name} {reason}" in issue for issue in plan.conflicts), plan.conflicts
+
+
+def test_a_table_only_one_mod_changes_needs_no_recorded_version(tmp_path):
+    _service, _snapshot, entries, _plans, folders = make_mods(tmp_path)
+    from cdmw.core.mod_export_history import mod_metadata_path
+
+    manifest_path = mod_metadata_path(folders[0], "new-item.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_path.write_text(json.dumps(dict(manifest, sources=[])))
+    textures = tmp_path / "textures"
+    (textures / "character/texture").mkdir(parents=True)
+    (textures / "character/texture/other.dds").write_bytes(b"DDS other")
+    before = payloads(folders[0])
+    merged = prepare_mod_merge([folders[0], textures], tmp_path / "game", entries=entries)
+    assert not merged.conflicts, merged.conflicts
+    written = {path: data for path, data, _flags in merged.files}
+    tables = [path for path in before if path.endswith((".staticinfobody", ".staticinfoheader"))]
+    assert tables and all(written[path] == before[path] for path in tables)
+    assert written["character/texture/other.dds"] == b"DDS other"
 
 
 def texture_mod(folder, path, registry):

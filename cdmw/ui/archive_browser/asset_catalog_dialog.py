@@ -117,17 +117,17 @@ class ArchiveAssetCatalogDialogMixin:
                 pass
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         intro = QLabel(
-            "Browse recovered item names, icons, model links, and related files. Selecting an item scopes the Archive Browser through the direct index, without re-filtering every archive row."
+            "Browse recovered item names, icons, model links, and related files. Selecting an item scopes Browse Archives through the direct index, without re-filtering every archive row."
         )
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
         controls = QHBoxLayout()
-        controls.setSpacing(8)
+        controls.setSpacing(6)
         search_edit = QLineEdit()
         search_edit.setPlaceholderText("Search item name, internal ID, model stem, category, texture, or icon path")
         clear_search_button = QPushButton("Clear")
@@ -174,7 +174,7 @@ class ArchiveAssetCatalogDialogMixin:
         item_grid.setSelectionMode(QAbstractItemView.SingleSelection)
         item_grid.setIconSize(QSize(86, 86))
         item_grid.setGridSize(QSize(174, 150))
-        item_grid.setSpacing(10)
+        item_grid.setSpacing(6)
         item_grid.setWordWrap(True)
         item_grid.setWrapping(True)
         item_grid.setUniformItemSizes(True)
@@ -186,9 +186,9 @@ class ArchiveAssetCatalogDialogMixin:
         detail_panel.setObjectName("ItemFinderDetailPanel")
         detail_layout = QVBoxLayout(detail_panel)
         detail_layout.setContentsMargins(12, 0, 0, 0)
-        detail_layout.setSpacing(8)
+        detail_layout.setSpacing(6)
         detail_header = QHBoxLayout()
-        detail_header.setSpacing(10)
+        detail_header.setSpacing(6)
         icon_preview = QLabel("Icon")
         icon_preview.setObjectName("ItemFinderIconPreview")
         icon_preview.setFixedSize(132, 132)
@@ -550,7 +550,7 @@ class ArchiveAssetCatalogDialogMixin:
                 filter_text = selected_category
             limit_note = " First matching rows shown; refine search or choose a category to narrow the result." if hidden else ""
             status_label.setText(
-                f"{shown:,} shown in {filter_text}. Double-click an item, use Show Exact Links, or use Show Related Set to scope the Archive Browser through indexed links.{limit_note}"
+                f"{shown:,} shown in {filter_text}. Double-click an item, use Show Exact Links, or use Show Related Set to scope Browse Archives through indexed links.{limit_note}"
             )
             if item_grid.count() > 0:
                 restored_row = -1

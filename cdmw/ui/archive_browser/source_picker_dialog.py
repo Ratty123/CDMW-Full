@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QThread, QTimer
-from PySide6.QtGui import QBrush, QColor, QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -71,10 +71,10 @@ class ArchiveSourcePickerDialogMixin:
         dialog.resize(1180, 700)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         control_row = QHBoxLayout()
         control_row.setContentsMargins(0, 0, 0, 0)
-        control_row.setSpacing(8)
+        control_row.setSpacing(6)
         search_edit = QLineEdit()
         search_edit.setPlaceholderText(prompt)
         extension_combo = QComboBox()
@@ -234,8 +234,6 @@ class ArchiveSourcePickerDialogMixin:
             item.setData(0, Qt.UserRole, row.get("value"))
             for column in range(tree.columnCount()):
                 item.setToolTip(column, item.text(column))
-            if str(row.get("extension", "") or "").lower() in ARCHIVE_MESH_EXTENSIONS:
-                item.setBackground(1, QBrush(QColor("#4886efac")))
             tree.addTopLevelItem(item)
 
         def _set_source_preview_message(message: str) -> None:
@@ -492,8 +490,9 @@ class ArchiveSourcePickerDialogMixin:
         cancel_button = QPushButton("Cancel")
         select_button = QPushButton("Select")
         select_button.setEnabled(False)
-        button_row.addWidget(cancel_button)
+        select_button.setProperty("primaryAction", True)
         button_row.addWidget(select_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         cancel_button.clicked.connect(dialog.reject)
         select_button.clicked.connect(_accept_current)

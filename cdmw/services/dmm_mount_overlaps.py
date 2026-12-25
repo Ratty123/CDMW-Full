@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Mapping
 
+from cdmw.domain.packages.layout import KNOWN_MOD_CONTENT_ROOTS
 from cdmw.services.dmm_runtime_mount import (
     DMM_MERGED_LABEL,
     DmmRuntimeMount,
@@ -34,25 +35,17 @@ _METADATA_FILENAMES = frozenset({
     "operations.json",
     "info.xml",
 })
-_DEFAULT_GAME_ROOTS = frozenset({
-    "character",
-    "ui",
-    "gamedata",
-    "effect",
-    "sound",
-    "world",
+_DEFAULT_GAME_ROOTS = KNOWN_MOD_CONTENT_ROOTS | {
     "scene",
     "script",
     "shader",
-    "texture",
     "common",
-    "meta",
     "localization",
     "movie",
     "video",
     "font",
     "system",
-})
+}
 _DEFAULT_ROOT_FILES = frozenset({"paconfig.txt"})
 
 

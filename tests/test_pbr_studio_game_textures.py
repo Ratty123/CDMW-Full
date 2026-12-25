@@ -110,6 +110,33 @@ def test_companions_are_found_by_the_names_the_game_uses(tmp_path: Path) -> None
     assert {role: path.name for role, path in found.items()} == {"normal": "vest_01_n.dds", "material": "vest_01_sp.dds"}
 
 
+def test_a_game_texture_opens_with_the_maps_the_archives_have(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import cdmw.services.archive_preview_service as previews
+    from cdmw.ui.texture_workflow.pbr_studio import image_files
+
+    monkeypatch.setattr("cdmw.services.dmm_runtime_mount.entry_as_served", lambda _root, entry: entry)
+    monkeypatch.setattr(previews, "ensure_archive_preview_source", lambda entry: (tmp_path / Path(entry.path).name, ""))
+    in_game = {f"character/texture/vest_01{end}.dds" for end in ("", "_n", "_sp", "_m")}
+    index = SimpleNamespace(active_entry=lambda path: SimpleNamespace(path=path) if path in in_game else None)
+    archives = SimpleNamespace(package_root="C:/game", open=lambda _stop=None: index)
+    look_up = image_files.game_companion_maps
+    game_path = "character/texture/vest_01.dds"
+
+    assert look_up(archives, game_path, {}) == {
+        "normal": tmp_path / "vest_01_n.dds", "material": tmp_path / "vest_01_sp.dds"}
+    # A map that lies beside the opened file is the user's own, so the game's is not taken for it.
+    assert list(look_up(archives, game_path, {"normal": tmp_path / "mine_n.dds"})) == ["material"]
+    assert look_up(archives, "character/texture/other.dds", {}) == {}
+    assert look_up(None, game_path, {}) == look_up(archives, "", {}) == {}
+
+    def changed(_stop=None):
+        raise ValueError("Archive root changed")
+
+    assert look_up(SimpleNamespace(package_root="C:/game", open=changed), game_path, {}) == {}
+
+
 def test_a_data_map_is_resized_without_its_alpha_hiding_the_rest() -> None:
     pixels = np.full((8, 8, 4), (200, 100, 50, 0), dtype=np.uint8)
     assert tuple(match_size_rgba(pixels, 4, 4, straight_alpha=True)[1, 1]) == (200, 100, 50, 0)

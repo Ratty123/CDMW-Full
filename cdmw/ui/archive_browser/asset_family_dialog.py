@@ -328,7 +328,7 @@ class ArchiveAssetFamilyDialogMixin:
         dialog.resize(980, 680)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         summary = QLabel(str(getattr(graph, "summary", "") or "Recovered asset family relationships."))
         summary.setObjectName("HintLabel")
         summary.setWordWrap(True)

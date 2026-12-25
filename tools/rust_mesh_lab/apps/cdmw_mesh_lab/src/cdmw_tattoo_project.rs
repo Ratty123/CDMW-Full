@@ -173,8 +173,7 @@ impl TattooView {
                 png: to_base64(&base.png),
             }),
             designs: self
-                .designs
-                .iter()
+                .listed_designs()
                 .map(|design| DesignEntry {
                     id: design.id,
                     name: design.name.clone(),

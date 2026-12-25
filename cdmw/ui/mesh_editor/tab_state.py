@@ -359,10 +359,17 @@ class MeshEditorStateMixin(
             "Ready: open the selected archive mesh directly in Mesh Editor. "
             "Textures remain available as a read-only Mesh View."
             if has_target
-            else "No mesh target loaded. Select a .pac, .pam, or .pamlod in Archive Browser, then Open in Mesh Editor."
+            else "No mesh target loaded. Select a .pac, .pam, or .pamlod in Browse Archives, then Open in Mesh Editor."
         )
         for button in (self.open_archive_button, self.open_selected_mesh_button):
             button.setEnabled(has_workflow_target)
+        # Without a mesh there is nothing to name, and nothing to find in the archive.
+        for widget in (self.target_label, self.session_label, self.open_archive_button):
+            widget.setVisible(has_target)
+        # The empty page has this button in the middle; the bar offers it beside an open mesh.
+        open_local = getattr(self, "open_local_mesh_button", None)
+        if open_local is not None:
+            open_local.setVisible(self.empty_state.isHidden())
         self.standalone_native_preview_button.setEnabled(False)
         self.action_bar.setVisible(False)
         task_active = self._mesh_editor_task_active(include_package_build=True)

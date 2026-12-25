@@ -1,16 +1,18 @@
 """Save multiple reviewed shop routes from the existing shop controls."""
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout
 from cdmw.domain.new_item.spec import PlacementKind
 
 
-class ShopRoutesEditor(QWidget):
+class ShopRoutesEditor(QGroupBox):
+    #: The saved routes were listed again, after any change to them
+    refreshed = Signal()
+
     def __init__(self, controller, parent=None):
-        super().__init__(parent)
+        super().__init__("Shop routes", parent)
         self.controller = controller
         layout = QVBoxLayout(self)
         self.routes = QListWidget()
-        self.routes.setMaximumHeight(95)
-        layout.addWidget(self.routes)
         row = QHBoxLayout()
         self.add = QPushButton("Add route")
         self.add.setToolTip("Save the current shop controls as another acquisition route.")
@@ -27,6 +29,9 @@ class ShopRoutesEditor(QWidget):
         self.state = QLabel()
         self.state.setWordWrap(True)
         layout.addWidget(self.state)
+        self.routes.setMinimumHeight(95)
+        layout.addWidget(self.routes, 1)
+        layout.addStretch(0)
         self.refresh()
 
     def refresh(self):
@@ -38,6 +43,7 @@ class ShopRoutesEditor(QWidget):
         self.routes.setVisible(selected is not None)
         self.state.setText("The current shop controls define the route." if selected is None else
                            f"{len(selected)} saved routes will be exported. Add the current controls to include another shop.")
+        self.refreshed.emit()
 
     def _add(self):
         from cdmw.domain.new_item.spec import Placement, UNLIMITED_STOCK
@@ -67,7 +73,9 @@ class ShopRoutesEditor(QWidget):
         index = self.routes.currentRow()
         if 0 <= index < len(selected):
             selected.pop(index)
-            self.controller.draft.shop_placements = tuple(selected)
+            # Without a saved route the current shop controls decide again; an empty
+            # list would keep the item out of every shop whatever they show.
+            self.controller.draft.shop_placements = tuple(selected) or None
             self.controller.invalidate_plan()
             self.refresh()
 

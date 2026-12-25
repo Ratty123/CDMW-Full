@@ -709,6 +709,44 @@ struct MeshRefitBandCrossing : std::runtime_error {
         "Fit to body: a waist band still crosses its own surface; previous preview retained") {}
 };
 
+struct MeshRefitTimeLimit : std::runtime_error {
+    MeshRefitTimeLimit() : std::runtime_error(
+        "Fit to body: these parts need more than 75 seconds. "
+        "Set Clearance or Tightness for fewer parts at a time.") {}
+};
+
+// Run independent, read-only work for every index. The caller applies the
+// results in order afterwards, so a fit never depends on the thread count.
+template <typename Work>
+void mesh_editor_refit_parallel_for(std::size_t count, const Work& work) {
+    constexpr std::size_t block = 256;
+    const std::size_t available = std::max(1u, std::thread::hardware_concurrency());
+    const std::size_t helpers = std::min<std::size_t>({available - 1, 7, count / (block * 4)});
+    std::atomic<std::size_t> next{0};
+    std::exception_ptr failure;
+    std::mutex failure_mutex;
+    const auto run = [&] {
+        try {
+            for (std::size_t begin = next.fetch_add(block); begin < count; begin = next.fetch_add(block))
+                for (std::size_t i = begin; i < std::min(count, begin + block); ++i) work(i);
+        } catch (...) {
+            next = count;
+            const std::lock_guard<std::mutex> lock(failure_mutex);
+            if (!failure) failure = std::current_exception();
+        }
+    };
+    std::vector<std::thread> threads;
+    threads.reserve(helpers);
+    try {
+        for (std::size_t i = 0; i < helpers; ++i) threads.emplace_back(run);
+    } catch (const std::system_error&) {
+        // The calling thread also works, so a refused thread only costs time.
+    }
+    run();
+    for (auto& thread : threads) thread.join();
+    if (failure) std::rethrow_exception(failure);
+}
+
 // Fit a wrapping band's circumference without independently moving the near
 // and far skins of its rolled profile. Angular interpolation supports irregular
 // tessellation; area weighting keeps the result independent of vertex density.
@@ -3754,18 +3792,27 @@ void mesh_editor_relieve_refit_surface(
     const auto guard_contact_step = [&](const std::vector<Vec3>& previous) {
     bool guarded = false;
     int guarded_part = clearances.begin()->first;
+    // A triangle stays safe until one of its corners moves again.
+    std::vector<std::size_t> moved(cohorts.size(), 1), checked;
+    std::size_t clock = 1;
     // Neighboring strain projections can oppose one another. Reduce
     // the common step and retry within the same bounded solve.
     for (int backtrack = 0; backtrack < 8 && !guarded; ++backtrack) {
         if (backtrack > 0) for (std::size_t i=0; i<cohorts.size(); ++i)
             cohorts[i].position = add_vec3(previous[i], scale_vec3(sub_vec3(cohorts[i].position, previous[i]), 0.5));
+        checked.clear();
         for (int guard = 0; guard < 24 && !guarded; ++guard) {
             guarded = true;
+            std::size_t triangle = 0;
             for (const auto& item : clearances) {
                 if (refit.garment_settings.at(item.first).mode == "rigid_component") continue;
                 const auto& map = vertex_cohorts.at(item.first);
                 for (const auto& face : submeshes.at(item.first).faces) {
                     const std::array<std::size_t,3> v{map[face[0]],map[face[1]],map[face[2]]};
+                    if (triangle == checked.size()) checked.push_back(0);
+                    auto& last_check = checked[triangle++];
+                    if (last_check >= std::max({moved[v[0]], moved[v[1]], moved[v[2]]})) continue;
+                    last_check = clock;
                     const Vec3 rest_normal = refit_face_normal_native(previous[v[0]],previous[v[1]],previous[v[2]]);
                     if (dot_vec3(rest_normal,rest_normal) < 0.5) continue;
                     Vec3 transport{};
@@ -3821,7 +3868,11 @@ void mesh_editor_relieve_refit_surface(
                         const double middle = (low+high)*0.5;
                         if (safe(middle)) low = middle; else high = middle;
                     }
-                    for (const auto i : v) cohorts[i].position = transported(i, low*0.95);
+                    ++clock;
+                    for (const auto i : v) {
+                        cohorts[i].position = transported(i, low*0.95);
+                        moved[i] = clock;
+                    }
                 }
         }
         }
@@ -3890,6 +3941,10 @@ void mesh_editor_relieve_refit_surface(
     try {
     for (int iteration = 0; !validate_only && iteration < shape_iterations + clearance_iterations; ++iteration) {
         if (refine_openings && std::chrono::steady_clock::now() >= refinement_end) break;
+        // Give up before the caller's own time limit: it stops this helper, and
+        // every setting of the fitting is lost with it.
+        if (opening_deadline && clearance_pose.empty()
+                && std::chrono::steady_clock::now() >= opening_budget_end) throw MeshRefitTimeLimit();
         refresh_detail_frames();
         double detail_correction = 0.0;
         project_details(detail_correction);
@@ -4003,20 +4058,20 @@ void mesh_editor_relieve_refit_surface(
         std::vector<Vec3> contact_delta(fitting_masks ? cohorts.size() : 0);
         std::vector<double> contact_count(fitting_masks ? cohorts.size() : 0, 0.0);
         std::map<std::size_t, std::vector<std::pair<Vec3, double>>> rigid_contacts;
-        for (auto& constraint : body_constraints) {
+        const auto measure_contact = [&](BodyConstraint& constraint, Vec3& normal, double& missing) {
             const double contact_clearance = constraint.clearance
                 + (fitting_masks ? std::max(tolerance*8.0,constraint.clearance*0.2) : 0.0);
             const Vec3 point = sample_point(constraint.sample, false);
             // The nearest-surface distance bounds a collision-free ball around
             // an exterior sample. Reuse it until the sample leaves that ball;
             // the body is fixed throughout this individual fit operation.
-            if (distance_squared_vec3(point, constraint.checked_position) < constraint.free_radius * constraint.free_radius) continue;
+            if (distance_squared_vec3(point, constraint.checked_position) < constraint.free_radius * constraint.free_radius) return;
             long long candidate_tests = 0;
             const auto nearest = closest_refit_binding_native(point, spatial_index, candidate_tests);
-            Vec3 normal = body_contact_normal(nearest, point);
+            normal = body_contact_normal(nearest, point);
             const Vec3 surface = mesh_editor_refit_driver_point(nearest, driver_visible);
             const double height = dot_vec3(sub_vec3(point, surface), normal);
-            double missing = contact_clearance - height;
+            missing = contact_clearance - height;
             BodyExit exit = body_exit(point, normal, contact_clearance);
             // An internal arm/torso face is not an exit from their combined
             // volume. Search nearby directions when that face hides another
@@ -4060,6 +4115,16 @@ void mesh_editor_relieve_refit_surface(
             }
             constraint.checked_position = point;
             constraint.free_radius = missing <= 0.0 ? std::max(0.0, nearest.distance - contact_clearance) : 0.0;
+        };
+        std::vector<std::pair<Vec3, double>> measured(body_constraints.size());
+        if (fitting_masks) mesh_editor_refit_parallel_for(body_constraints.size(), [&](std::size_t i) {
+            measure_contact(body_constraints[i], measured[i].first, measured[i].second);
+        });
+        for (std::size_t contact = 0; contact < body_constraints.size(); ++contact) {
+            auto& constraint = body_constraints[contact];
+            auto& [normal, missing] = measured[contact];
+            // Without masks each contact moves the cloth before the next is measured.
+            if (!fitting_masks) measure_contact(constraint, normal, missing);
             if (missing <= 0.0) continue;
             maximum_correction = std::max(maximum_correction, missing);
             if (fitting_masks && rigid_vertex[constraint.sample.corners[0]]) {

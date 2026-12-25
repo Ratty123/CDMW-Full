@@ -1100,6 +1100,43 @@ def test_selection_change_during_preview_wait_discards_preloaded_session(tmp_pat
     app.processEvents()
 
 
+def test_a_wait_that_connects_to_a_finished_worker_still_opens_the_model(tmp_path: Path) -> None:
+    """The worker's last signal arrives before Browse lets go of the worker and before the
+    3D view has the package. The wait then connected to the finished worker and only the
+    one-minute limit opened the model."""
+
+    import time as _time
+
+    app = _app()
+    entry = _entry(tmp_path)
+    worker = _SignalPreviewWorker()
+    harness = _LaunchHarness(entry, tmp_path / "not there yet")
+    harness.archive_preview_worker = worker
+    harness.archive_preview_request_entry = entry
+    harness.current_archive_preview_result = SimpleNamespace(
+        preview_model="quick", dotnet_preview_package_path="", quality_tier="quick",
+    )
+    opened: list[object] = []
+    harness._launch_archive_mesh_editor_for_entry = lambda item, **_kwargs: opened.append(item)
+    harness._wait_for_full_archive_preview(entry, entry.identity)
+    worker.finished.emit()
+    for _ in range(5):
+        app.processEvents()
+    assert opened == [] and harness._mesh_editor_full_preview_wait is not None
+    harness.current_archive_preview_result = SimpleNamespace(
+        preview_model="full", dotnet_preview_package_path="", quality_tier="full",
+    )
+    harness.archive_preview_worker = None  # Browse lets go of it; nothing is emitted any more
+    deadline = _time.monotonic() + 3
+    while not opened and _time.monotonic() < deadline:
+        app.processEvents()
+        _time.sleep(0.005)
+    assert [item.path for item in opened] == [entry.path]
+    assert harness._mesh_editor_full_preview_wait is None
+    worker.deleteLater()
+    app.processEvents()
+
+
 def test_full_preview_wait_handles_worker_signals_on_the_ui_thread() -> None:
     """The preview worker emits on its own QThread; the wait's handler (which may open
     the Mesh Editor) must still run on the UI thread."""

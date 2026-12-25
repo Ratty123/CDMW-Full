@@ -127,7 +127,8 @@ def test_diagnostic_export_handler_only_snapshots_and_dispatches() -> None:
                 self.logs: list[str] = []
                 self._collect_crash_context = lambda: {}
 
-            def _diagnostic_bundle_request(self, _target: Path) -> DiagnosticBundleRequest:
+            def _diagnostic_bundle_request(self, target: Path) -> DiagnosticBundleRequest:
+                self.target = target
                 return request
 
             def _run_utility_task(self, **kwargs) -> None:
@@ -153,6 +154,13 @@ def test_diagnostic_export_handler_only_snapshots_and_dispatches() -> None:
         assert owner.dispatched["task_accepts_cancel"] is True
         assert callable(owner.dispatched["task"])
         assert request.target.exists() is False
+
+        with patch(
+            "cdmw.ui.shell.profile_controller.QFileDialog.getSaveFileName",
+            return_value=(str(request.target.with_name("My PC 1.0")), "ZIP archive (*.zip)"),
+        ):
+            owner.export_diagnostic_bundle()
+        assert owner.target.name == "My PC 1.0.zip"
 
 
 def test_diagnostic_request_snapshot_does_not_read_source_files() -> None:

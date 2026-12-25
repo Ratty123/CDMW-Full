@@ -79,7 +79,7 @@ def test_a_tie_without_one_family_answer_stays_refused(tied_rigs, descriptors):
     selected, report, _reads = _resolve(GOBLIN_HEAD, descriptors)
 
     assert selected is None and report.confidence == "ambiguous_palette"
-    assert report.blocking_errors == ("Multiple skeleton candidates scored equally; select a skeleton explicitly.",)
+    assert report.blocking_errors == ("Several skeletons fit this model equally well.",)
 
 
 def test_creature_families_keep_their_tie_for_refit_to_settle(tied_rigs):
@@ -263,7 +263,7 @@ def test_a_rig_that_was_not_found_is_not_called_missing(monkeypatch):
     monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda *_a, **_k: (b"", False, ""))
     _selected, detail, _attempted, _report = archive_mesh_export._find_matching_skeleton_entry(_entry(NPC_HUMAN_TOP))
 
-    assert detail.startswith("No candidate skeleton resolves the PAC bone palette.")
+    assert detail.startswith("None of the skeletons found has the bones this model uses.")
     assert "no rig" not in detail
     assert "identityskeleton.pab (lacks 64 of the model's 66 bones)" in detail
 
@@ -279,18 +279,67 @@ def test_a_lookup_that_found_no_rig_file_says_what_it_looked_for():
 @pytest.mark.parametrize("prefabs, expected", [
     ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab")}, PHM),
     ({}, None),
-    # Another character of the family is no answer for this one.
-    ({CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab")}, None),
+    # A character without a nude prefab takes the rig the rest of its family is built on, as Morph & Refit does.
+    ({CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab")}, PHM),
+    # Its own prefab outweighs the family's.
+    ({CREATURE_NUDE: _nude("1_pc/2_phw/phw_01.pab"),
+      CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab"),
+      CREATURE_NUDE.replace("knight", "ogre"): _nude("1_pc/1_phm/phm_01.pab")}, PHW),
     # Two prefabs of the character that name different rigs leave the tie open.
     ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab"),
       CREATURE_NUDE.replace("0001.", "0002."): _nude("1_pc/2_phw/phw_01.pab")}, None),
 ])
 def test_an_opened_mesh_takes_the_rig_its_own_character_is_built_on(tied_rigs, prefabs, expected):
-    from cdmw.services.mesh_refit_reference_lookup import character_skeleton_entry
+    from cdmw.services.mesh_refit_reference_lookup import authored_skeleton_entry
 
     selected, report, _reads = _resolve(CREATURE_HEAD, prefabs)
     assert selected is None
     entries = {path: (_entry(path),) for path in (CREATURE_HEAD, PHM, PHW, *prefabs)}
-    found = character_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
+    found = authored_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
 
     assert (found and found.path) == expected
+
+
+HORSE = "character/model/4_riding/r0002_00_fourfeet/r0002_00_horse/r0002_00_horse.pab"
+GOLEM_HORSE = ("character/model/4_riding/cd_r0002_00_fourfeet/cd_r0002_00_golemhorse/"
+               "cd_r0002_00_golemhorse.pab")
+PIG = "character/model/2_mon/m0002_00_fourfeet/m0002_00_pig/m0002_00_pig.pab"
+HORSE_HELMET = ("character/model/4_riding/cd_r0002_00_fourfeet/cd_r0002_00_horse/armor/hel/"
+                "cd_r0002_00_horse_hel_0008.pac")
+PIG_PREFAB = "character/prefab/4_riding/cd_r0036_pig/cd_r0036_00_pig_0001.prefabdata_xml"
+
+
+@pytest.mark.parametrize("palette_hits", [1, 22])
+def test_horse_armour_takes_the_horse_rig_and_not_another_mount_s(monkeypatch, palette_hits):
+    # Every mount's rig resolves a horse helmet's palette, and the only descriptor that looks
+    # compatible by name is the pig's.
+    palette = tuple(range(1, palette_hits + 1))
+    monkeypatch.setattr(skeleton_resolver, "pac_bone_palette_candidates", lambda _data: (palette,))
+    monkeypatch.setattr(skeleton_resolver, "parse_pab", lambda _data, path: SimpleNamespace(bones=palette, path=path))
+    monkeypatch.setattr(skeleton_resolver, "_skeleton_palette_hits", lambda *_args, **_kwargs: len(palette))
+
+    selected, report = _resolve_among(HORSE_HELMET, (GOLEM_HORSE, HORSE, PIG), {PIG_PREFAB: _nude(PIG)})
+
+    assert selected.path == HORSE
+    assert report.confidence == "palette"
+    assert report.descriptor_path == ""
+
+
+def test_another_family_s_descriptor_still_counts_when_the_own_rig_does_not_fit(monkeypatch):
+    monkeypatch.setattr(skeleton_resolver, "pac_bone_palette_candidates", lambda _data: ((1,),))
+    monkeypatch.setattr(skeleton_resolver, "parse_pab", lambda _data, path: SimpleNamespace(bones=(1,), path=path))
+    monkeypatch.setattr(skeleton_resolver, "_skeleton_palette_hits",
+                        lambda skeleton, *_args, **_kwargs: int(skeleton.path == PIG))
+
+    selected, report = _resolve_among(HORSE_HELMET, (GOLEM_HORSE, HORSE, PIG), {PIG_PREFAB: _nude(PIG)})
+
+    assert selected.path == PIG
+    assert report.descriptor_path == PIG_PREFAB
+
+
+def _resolve_among(model: str, rigs: tuple[str, ...], descriptors: dict[str, bytes]):
+    entries = [_entry(path) for path in (model, *rigs, *descriptors)]
+    return skeleton_resolver.resolve_skeleton_for_model(
+        entries[0], (), archive_entries_by_normalized_path={entry.path: (entry,) for entry in entries},
+        archive_entries_by_basename={Path(entry.path).name: (entry,) for entry in entries},
+        pac_data=b"PAR \x00", read_entry_data=lambda entry: descriptors.get(entry.path, b"PAR "))

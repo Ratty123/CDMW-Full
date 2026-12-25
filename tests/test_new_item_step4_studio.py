@@ -228,11 +228,17 @@ def test_five_visible_tabs_and_settings_pages_follow_their_group(tmp_path, app, 
     try:
         views = panel.views
         assert [views.tabText(i).replace("&&", "&") for i in range(views.count())] == [
-            "Combat Stats & Prices", "Perks, Sockets & Bonuses", "Crafting, Repairs & Extraction",
-            "Item Rules & Advanced", "Game Tables / .cdpatch"]
+            "Stats & Prices", "Perks, Sockets & Bonuses", "Repairs & Extraction", "Item Rules",
+            "Game Tables / .cdpatch"]
         assert not views.tabBar().isHidden()
+        assert [views.isTabVisible(i) for i in range(5)] == [True, True, False, False, False]
+        views.advanced_button.click()
+        assert all(views.isTabVisible(i) for i in range(5))
+        views.advanced_button.click()
+        assert not views.isTabVisible(4) and views.currentWidget() is panel._stats_page
         settings = panel.item_settings
         views.setCurrentWidget(settings)
+        assert views.advanced_shown(), "opening an advanced page shows the advanced tabs"
         assert views.currentWidget() is panel.rules_page and settings.parent() is panel.rules_page
         pages = settings.pages
         visible = [pages.tabText(i) for i in range(pages.count()) if pages.isTabVisible(i)]
@@ -274,6 +280,33 @@ def test_ladder_curve_tool_and_summary_card(tmp_path, app, stat_game):
         panel.refresh_summary()
         text = panel.summary_card.text()
         assert "Item: Step Four" in text and f"Enhancement levels: {levels}" in text
+    finally:
+        panel.deleteLater()
+
+
+def test_adding_a_listed_raw_stat_shows_its_row_instead_of_doing_nothing(tmp_path, app, stat_game):
+    controller, panel = _stats_panel(tmp_path)
+    try:
+        editor = panel.item_settings.stats
+        assert editor.statistics.rowCount(), "the fixture lists raw statistics"
+        listed = editor._display[-1]
+        for combo, value in ((editor.stat_kind, listed.kind), (editor.stat_level, listed.level), (editor.stat_key, listed.key)):
+            combo.setCurrentIndex(combo.findData(value))
+        editor.statistics.clearSelection()
+        editor._add_stat()
+        assert controller.draft.stat_settings is None
+        assert {index.row() for index in editor.statistics.selectionModel().selectedRows()} == {len(editor._display) - 1}
+    finally:
+        panel.deleteLater()
+
+
+def test_the_stats_equipment_carries_are_read_again_for_new_game_data(tmp_path, app):
+    controller, panel = _stats_panel(tmp_path)
+    try:
+        first = controller._equipment_status_keys()
+        assert first and controller._equipment_status_keys() is first
+        controller.snapshot = None
+        assert controller._equipment_status_keys() == frozenset()
     finally:
         panel.deleteLater()
 
@@ -335,6 +368,18 @@ def test_socket_unlock_costs_get_named_pickers_and_a_vanilla_cap(tmp_path, app):
             picker.setCurrentIndex(picker.findData(key))
             picker.activated.emit(picker.currentIndex())
             assert controller.draft.socket_slots[0].material_key == key
+        key_edit = editor.costs.cellWidget(0, 1)
+        rows = picker.count()
+        for typed in ("9", "98", "987654"):  # the Material column follows a key typed beside it
+            key_edit.setText(typed)
+            assert picker.currentData() == controller.draft.socket_slots[0].material_key == int(typed)
+        assert picker.count() == rows + 1
+        key_edit.setText(str(key))
+        assert picker.currentText() == label and picker.count() == rows
+        editor.experimental.setChecked(True)
+        for count in range(2, 8):  # five or fewer slots on the way up do not end experimental mode
+            editor.count.setValue(count)
+            assert editor.experimental.isChecked() and len(controller.draft.socket_slots) == count
         controller.draft.socket_slots = tuple(SocketSlot(1, 100) for _ in range(max(choices.vanilla_max_slots, 0) + 1))
         editor.refresh()
         assert "Shipped items use at most 1 slot(s)" in editor.state.text()

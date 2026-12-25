@@ -289,3 +289,24 @@ def test_worker_routes_before_gui_or_single_instance_startup(tmp_path, monkeypat
     monkeypatch.setattr(bootstrap, "bind_process_tree_to_app_lifetime", lambda: pytest.fail("worker entered GUI bootstrap"))
     assert bootstrap.main(command[command.index("--archive-verification-worker"):]) == 0
     assert calls == [(request, result)]
+
+
+def test_a_file_the_other_process_holds_for_a_moment_is_tried_again(tmp_path):
+    refused = []
+
+    def use():
+        if len(refused) < 3:
+            refused.append(True)
+            raise PermissionError(13, "Access is denied")
+        return "read"
+
+    assert owner._while_shared(use) == "read"
+    assert len(refused) == 3
+
+
+def test_a_file_that_stays_closed_to_us_is_still_a_failure():
+    def use():
+        raise PermissionError(13, "Access is denied")
+
+    with pytest.raises(PermissionError):
+        owner._while_shared(use, wait_s=0.02)

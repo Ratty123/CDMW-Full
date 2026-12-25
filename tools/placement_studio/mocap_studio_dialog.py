@@ -94,7 +94,7 @@ class MocapStudioDialog(QDialog):
         self._preview_label = QLabel(translate_active_ui_text("Load a video or start your webcam to preview tracking."))
         self._preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._preview_label.setMinimumSize(460, 320)
-        self._preview_label.setStyleSheet("background-color: #111317; border: 1px solid #2b303a; border-radius: 6px;")
+        self._preview_label.setProperty("panel", True)
         self._preview_label.setWordWrap(True)
         left.addWidget(self._preview_label, 1)
 
@@ -293,10 +293,10 @@ class MocapStudioDialog(QDialog):
         self._apply_button.setObjectName("EditorPrimaryButton")
         self._apply_button.setEnabled(False)
         self._apply_button.clicked.connect(self._apply_sequence)
-        actions.addWidget(self._cancel_button)
         actions.addStretch(1)
         actions.addWidget(self._track_button)
         actions.addWidget(self._apply_button)
+        actions.addWidget(self._cancel_button)
         right.addLayout(actions)
 
         root.addLayout(right, 2)

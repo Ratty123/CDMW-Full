@@ -8,7 +8,12 @@ import pytest
 
 from cdmw.domain.mesh.authoring_capability import action_authoring_capability
 from cdmw.domain.mesh.topology import validate_topology_operation_history
-from cdmw.modding.mesh_pac_topology_builder import protected_byte_mask, _section_payloads, topology_rebuild_blockers
+from cdmw.modding.mesh_pac_topology_builder import (
+    _section_payloads,
+    build_pac_topology_rebuild,
+    protected_byte_mask,
+    topology_rebuild_blockers,
+)
 from cdmw.modding.mesh_parser import parse_pac
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
 from cdmw.services.mesh_service import MeshService
@@ -227,7 +232,7 @@ def test_exact_cleanup_does_not_authorize_skin_or_source_tampering(exact_cleanup
 
 @pytest.mark.parametrize("damage", ["payload", "split", "missing_operation"])
 @pytest.mark.parametrize("exact_cleanup_session", [True], indirect=True)
-def test_cleanup_refuses_unproven_lower_lod_synchronization(exact_cleanup_session, damage):
+def test_cleanup_leaves_lower_lods_alone_that_are_not_proven_copies(exact_cleanup_session, damage):
     source, _service, session = exact_cleanup_session
     _cleanup(session)
     mesh = session.shadow_service.working_mesh(session.shadow_session_id, clone=True)
@@ -246,4 +251,10 @@ def test_cleanup_refuses_unproven_lower_lod_synchronization(exact_cleanup_sessio
             struct.pack_into("<I", data, split_pointer, struct.unpack_from("<I", data, split_pointer)[0] + 40)
         source = bytes(data)
     original = parse_pac(source)
-    assert "TOPOLOGY_CONTRACT_UNSUPPORTED" in topology_rebuild_blockers(original, mesh, source)
+    report = {}
+    rebuilt = build_pac_topology_rebuild(original, mesh, source, report=report)
+    before, after = _section_payloads(source)[0], _section_payloads(rebuilt)[0]
+    assert len(parse_pac(rebuilt).submeshes[0].vertices) == 3
+    synchronized = {4 - lod for lod in report["synchronized_cleanup_lod_indices"]}
+    assert synchronized == (set() if damage == "missing_operation" else {2, 3})
+    assert all(after[section] == before[section] for section in {1, 2, 3} - synchronized)

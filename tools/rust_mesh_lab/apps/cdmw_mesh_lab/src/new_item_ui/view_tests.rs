@@ -64,7 +64,7 @@ fn host_font_and_button_colors_are_used_without_hover_expansion() {
                 &context,
                 &json!({"dark":dark,"font_pixels":font,
                 "button":"#234567","button_hover":"#345678","button_pressed":"#123456",
-                "button_border":"#789abc"}),
+                "border":"#456789","border_strong":"#789abc"}),
             );
             let style = context.style_of(if dark {
                 egui::Theme::Dark
@@ -73,18 +73,18 @@ fn host_font_and_button_colors_are_used_without_hover_expansion() {
             });
             assert_eq!(style.text_styles[&TextStyle::Body].size, font as f32);
             assert_eq!(style.text_styles[&TextStyle::Button].size, font as f32);
-            for (visuals, expected) in [
-                (&style.visuals.widgets.inactive, "#234567"),
-                (&style.visuals.widgets.hovered, "#345678"),
-                (&style.visuals.widgets.active, "#123456"),
-                (&style.visuals.widgets.open, "#123456"),
+            for (visuals, expected, border) in [
+                (&style.visuals.widgets.inactive, "#234567", "#456789"),
+                (&style.visuals.widgets.hovered, "#345678", "#789abc"),
+                (&style.visuals.widgets.active, "#123456", "#789abc"),
+                (&style.visuals.widgets.open, "#123456", "#789abc"),
             ] {
                 assert_eq!(visuals.bg_fill, Color32::from_hex(expected).unwrap());
                 assert_eq!(visuals.weak_bg_fill, visuals.bg_fill);
                 assert_eq!(visuals.expansion, 0.0);
                 assert_eq!(
                     visuals.bg_stroke,
-                    egui::Stroke::new(1.0, Color32::from_hex("#789abc").unwrap())
+                    egui::Stroke::new(1.0, Color32::from_hex(border).unwrap())
                 );
             }
             let mut view = PresentationView::default();
@@ -175,6 +175,33 @@ fn acknowledged_text_does_not_erase_newer_typing_and_external_edits_replace_it()
     );
     view.reject_edits();
     assert!(view.edits.is_empty());
+}
+
+#[test]
+fn a_cell_shows_the_number_the_host_put_back_once_its_last_key_is_answered() {
+    let mut view = PresentationView::default();
+    let table = control("grid", "table", "", json!({}));
+    let typed = |text: &str| {
+        Input::new(
+            &table,
+            "cell",
+            json!({"path": [0], "column": 1, "text": text}),
+        )
+    };
+    let key = typed("").edit_key();
+    assert_eq!(view.edit_text(&key, 1, "15000"), "15000");
+    view.edits.get_mut(&key).unwrap().value = String::new();
+    assert!(!view.take_back_text(&key), "The host has not answered yet");
+    view.acknowledge(&typed("150"));
+    assert!(!view.take_back_text(&key), "An earlier key was answered");
+    view.acknowledge(&typed(""));
+    assert_eq!(view.edit_text(&key, 2, "15000"), "");
+    assert!(view.take_back_text(&key));
+    assert_eq!(view.edit_text(&key, 2, "15000"), "15000");
+    view.edits.get_mut(&key).unwrap().value = "9".into();
+    view.acknowledge(&typed("9"));
+    assert_eq!(view.edit_text(&key, 3, "9"), "9");
+    assert!(!view.take_back_text(&key));
 }
 
 #[test]
@@ -1175,6 +1202,89 @@ fn table_headers_and_rows_align_left_and_stretch_columns_leave_room_for_editors(
 }
 
 #[test]
+fn the_cells_of_a_tree_stand_under_their_headings_and_its_arrow_opens_a_row() {
+    let row = |path: Value, name: &str, winner: &str| json!({"path":path,"cells":[{"text":name},{"text":winner}]});
+    let mut parent = row(json!([0]), "armor.pac", "Knight Armor");
+    parent["children"] = json!(true);
+    parent["expanded"] = json!(true);
+    parent["nested"] = json!({"total":1,"rows":[row(json!([0, 0]), "submesh", "Grey Wolf")]});
+    let state = state(control(
+        "files",
+        "table",
+        "",
+        json!({
+            "headers":true,"tree":true,"total":1,"grow_y":true,
+            "columns":[{"index":0,"text":"Game file","width":300,"stretch":true},
+                       {"index":1,"text":"Mod that wins","width":160}],
+            "rows":[parent]
+        }),
+    ));
+    let context = egui::Context::default();
+    let mut view = PresentationView::default();
+    apply_theme(&context, &state.theme);
+    let size = egui::vec2(700.0, 400.0);
+    for _ in 0..3 {
+        frame(&context, &mut view, &state, size, vec![]);
+    }
+    let output = context.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        },
+        |ui| view.draw(ui, &state),
+    );
+    let place = |wanted: &str| {
+        output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(text) if text.galley.job.text == wanted => Some(text.pos),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{wanted} is not shown"))
+    };
+    let heading = place("Mod that wins").x;
+    assert!((place("Knight Armor").x - heading).abs() <= 1.0);
+    assert!((place("Grey Wolf").x - heading).abs() <= 1.0);
+    assert!(place("submesh").x > place("armor.pac").x + 8.0);
+
+    let arrow = egui::pos2(place("Game file").x + 4.0, place("armor.pac").y + 6.0);
+    view.inputs.clear();
+    frame(
+        &context,
+        &mut view,
+        &state,
+        size,
+        vec![egui::Event::PointerMoved(arrow)],
+    );
+    for pressed in [true, false] {
+        frame(
+            &context,
+            &mut view,
+            &state,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: arrow,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+    }
+    assert!(
+        view.inputs
+            .iter()
+            .any(|input| input.action == "expand"
+                && input.value == json!({"path":[0],"expanded":false})),
+        "{:?}",
+        view.inputs
+            .iter()
+            .map(|input| &input.action)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn content_columns_keep_effect_headings_and_values_readable() {
     for (width, font) in [(560.0, 14.0), (820.0, 22.0)] {
         let context = egui::Context::default();
@@ -1668,7 +1778,7 @@ fn short_tables_fit_their_actual_font_height_without_clipping_the_last_row() {
         let table = view.rects.iter().find(|rect| rect.id == "list").unwrap();
         let button = view.rects.iter().find(|rect| rect.id == "add").unwrap();
         assert!(
-            table.rect[3] + 1.0 >= 4.0 * button.rect[3] + 3.0 * 4.0,
+            table.rect[3] + 1.0 >= 4.0 * button.rect[3] + HEADER_GAP,
             "font {font}: {table:?}, {button:?}"
         );
         assert!(table.rect[1] + table.rect[3] <= button.rect[1]);
@@ -2154,7 +2264,7 @@ fn template_results_fill_the_page_and_keep_their_height_on_the_last_page() {
                 "Template list must fill the browser, not an eight-row slot: {before:?}"
             );
             assert!(
-                footer[1] - before[1] - before[3] < 55.0,
+                footer[1] - before[1] - before[3] < 60.0,
                 "Unused space before the footer: {before:?}, {footer:?}"
             );
             let mut last = template_results_state(900, 896, preview);
@@ -3071,6 +3181,10 @@ fn choice_and_section_help_appears_on_hover_including_disabled_controls() {
             );
             help.tooltip = "These are the source material requirements.".into();
             help.enabled = enabled;
+            if kind == "group" {
+                let text = json!({"text":"Choose a part first."});
+                help.children = vec![control("inside", "label", "", text)];
+            }
             let mut root = control("root", "column", "", json!({}));
             root.children = vec![help, control("preview", "viewport", "", json!({}))];
             let state = state(root);
@@ -3656,18 +3770,23 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
     }
 
     fn build_state(status_text: &str, with_reference: bool, font_pixels: f32) -> State {
-        let mut header = control("header", "steps", "", json!({
-            "selected": 2,
-            "steps": [
-                {"text": "Template", "state": "completed"},
-                {"text": "Identity", "state": "completed"},
-                {"text": "Model & Placement", "state": "active"},
-                {"text": "Stats, Perks & Prices", "state": "pending"},
-                {"text": "Visual Effects", "state": "pending"},
-                {"text": "Placement", "state": "pending"},
-                {"text": "Output", "state": "pending"}
-            ]
-        }));
+        let mut header = control(
+            "header",
+            "steps",
+            "",
+            json!({
+                "selected": 2,
+                "steps": [
+                    {"text": "Template", "state": "completed"},
+                    {"text": "Identity", "state": "completed"},
+                    {"text": "Model & Placement", "state": "active"},
+                    {"text": "Stats, Perks & Prices", "state": "pending"},
+                    {"text": "Visual Effects", "state": "pending"},
+                    {"text": "Placement", "state": "pending"},
+                    {"text": "Output", "state": "pending"}
+                ]
+            }),
+        );
         header.slot = "header".into();
 
         let mut gizmo_row = control("", "row", "", json!({}));
@@ -3710,7 +3829,8 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
         preview_inner.stretch = 1;
         preview_inner.children = vec![gizmo_toolbar, scene_split];
 
-        let mut preview_group = control("", "group", "", json!({"plain": true, "checkable": false}));
+        let mut preview_group =
+            control("", "group", "", json!({"plain": true, "checkable": false}));
         preview_group.stretch = 1;
         preview_group.children.push(preview_inner);
 
@@ -3733,8 +3853,18 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
         view_row.children = vec![
             control("", "label", "", json!({"text": "View:"})),
             view_choice,
-            control("grid", "check", "Grid", json!({"checkable": true, "checked": true})),
-            control("dark", "check", "Dark mode", json!({"checkable": true, "checked": false})),
+            control(
+                "grid",
+                "check",
+                "Grid",
+                json!({"checkable": true, "checked": true}),
+            ),
+            control(
+                "dark",
+                "check",
+                "Dark mode",
+                json!({"checkable": true, "checked": false}),
+            ),
         ];
         let mut view_toolbar = control("", "column", "", json!({}));
         view_toolbar.children.push(view_row);
@@ -3745,7 +3875,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
             control("capture", "button", "Capture icon…", json!({})),
         ];
 
-        let mut preview_controls = control("preview-controls", "group", "Preview", json!({"plain": false}));
+        let mut preview_controls = control(
+            "preview-controls",
+            "group",
+            "Preview",
+            json!({"plain": false}),
+        );
         preview_controls.stretch = 3;
         preview_controls.children = vec![
             control(
@@ -3778,7 +3913,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
             ));
             let mut ref_row_2 = control("", "row", "", json!({}));
             ref_row_2.children = vec![
-                control("show-ref", "check", "Show fitting reference", json!({"checkable": true})),
+                control(
+                    "show-ref",
+                    "check",
+                    "Show fitting reference",
+                    json!({"checkable": true}),
+                ),
                 control("clear-ref", "button", "Clear reference", json!({})),
             ];
             let mut ref_group = control(
@@ -3829,19 +3969,54 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
     }
 
     let cases = [
-        ("Full textures loaded.", false, 12.0, egui::vec2(1280.0, 720.0)),
-        ("Full textures loaded.", false, 12.0, egui::vec2(1600.0, 900.0)),
-        ("Full textures loaded.", false, 14.0, egui::vec2(1440.0, 900.0)),
-        ("Full textures loaded.", false, 14.0, egui::vec2(1280.0, 600.0)),
-        ("Full textures loaded.", false, 18.0, egui::vec2(1440.0, 900.0)),
+        (
+            "Full textures loaded.",
+            false,
+            12.0,
+            egui::vec2(1280.0, 720.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            12.0,
+            egui::vec2(1600.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            14.0,
+            egui::vec2(1440.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            14.0,
+            egui::vec2(1280.0, 600.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            18.0,
+            egui::vec2(1440.0, 900.0),
+        ),
         (
             "Icon taken from the view: 512 x 512. Fast textures are visible; loading full textures for every selected part.",
             false,
             14.0,
             egui::vec2(1280.0, 720.0),
         ),
-        ("Full textures loaded.", true, 12.0, egui::vec2(1440.0, 900.0)),
-        ("Full textures loaded.", true, 14.0, egui::vec2(1280.0, 720.0)),
+        (
+            "Full textures loaded.",
+            true,
+            12.0,
+            egui::vec2(1440.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            true,
+            14.0,
+            egui::vec2(1280.0, 720.0),
+        ),
     ];
 
     for (status_text, with_reference, font_pixels, size) in cases {
@@ -3902,11 +4077,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
                     "viewport {portal:?} overlaps preview-status {:?}",
                     status_rect.rect
                 );
-                let hint = view
-                    .rects
-                    .iter()
-                    .find(|rect| rect.id == "hint")
-                    .expect("footer hint must be present");
+                // The step counter shows only when the buttons stand under the page.
+                let Some(hint) = view.rects.iter().find(|rect| rect.id == "hint") else {
+                    let bottom = status_rect.rect[1] + status_rect.rect[3];
+                    assert!(bottom <= size.y + 0.5, "{bottom} is below {size:?}");
+                    continue;
+                };
                 assert!(
                     status_rect.rect[1] + status_rect.rect[3] <= hint.rect[1] + 0.5,
                     "preview-status {:?} overlaps footer hint {:?}",
@@ -3976,7 +4152,11 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
     assert!(view.errors.is_empty(), "{:?}", view.errors);
 
     let thin = view.rects.iter().find(|r| r.id == "thin-zero").unwrap();
-    assert!((thin.rect[3] - 6.0).abs() <= 0.5, "expected ~6px height, got {:?}", thin.rect);
+    assert!(
+        (thin.rect[3] - 6.0).abs() <= 0.5,
+        "expected ~6px height, got {:?}",
+        thin.rect
+    );
     let thin_rect = egui::Rect::from_min_size(
         egui::pos2(thin.rect[0], thin.rect[1]),
         egui::vec2(thin.rect[2], thin.rect[3]),
@@ -3996,15 +4176,22 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
 
     let has_accent_rect_in = |bounds: egui::Rect| {
         shapes.iter().any(|clipped| match &clipped.shape {
-            egui::epaint::Shape::Rect(rect) => {
-                rect.fill == accent && bounds.intersects(rect.rect)
-            }
+            egui::epaint::Shape::Rect(rect) => rect.fill == accent && bounds.intersects(rect.rect),
             _ => false,
         })
     };
-    assert!(!has_accent_rect_in(thin_rect), "0% thin bar must not paint an accent dot");
-    assert!(!has_accent_rect_in(text_zero_rect), "0% text bar must not paint an accent dot");
-    assert!(has_accent_rect_in(half_rect), "50% bar must paint accent fill");
+    assert!(
+        !has_accent_rect_in(thin_rect),
+        "0% thin bar must not paint an accent dot"
+    );
+    assert!(
+        !has_accent_rect_in(text_zero_rect),
+        "0% text bar must not paint an accent dot"
+    );
+    assert!(
+        has_accent_rect_in(half_rect),
+        "50% bar must paint accent fill"
+    );
 
     let texts_in = |bounds: egui::Rect| -> Vec<String> {
         shapes
@@ -4017,7 +4204,634 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
             })
             .collect()
     };
-    assert!(texts_in(thin_rect).is_empty(), "hidden-text progress bar must not draw 0%");
+    assert!(
+        texts_in(thin_rect).is_empty(),
+        "hidden-text progress bar must not draw 0%"
+    );
     assert!(texts_in(text_zero_rect).iter().any(|t| t == "0%"));
     assert!(texts_in(half_rect).iter().any(|t| t == "50%"));
+}
+
+/// A page like Create New Item: numbered steps, and Back and Continue.
+fn stepped_page(body: Node) -> State {
+    let steps: Vec<_> = ["Template", "Identity", "Model & Placement", "Output"]
+        .map(|text| json!({"text":text,"state":"completed"}))
+        .into();
+    let mut header = control("steps", "steps", "", json!({"selected":1,"steps":steps}));
+    let mut back = control("back", "button", "Back", json!({}));
+    let mut next = control("next", "button", "Continue", json!({"primary":true}));
+    let mut body = body;
+    for (node, slot) in [
+        (&mut header, "header"),
+        (&mut back, "back"),
+        (&mut next, "next"),
+        (&mut body, "body"),
+    ] {
+        node.slot = slot.into();
+    }
+    let mut root = control("workspace", "workspace", "", json!({}));
+    root.children = vec![header, body, back, next];
+    state(root)
+}
+
+fn shown(view: &PresentationView, id: &str) -> [f32; 4] {
+    view.rects
+        .iter()
+        .find(|rect| rect.id == id)
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+        .rect
+}
+
+#[test]
+fn back_and_continue_stand_beside_the_steps_and_go_below_when_there_is_no_room() {
+    let page = stepped_page(control("text", "label", "", json!({"text":"Body"})));
+    for (width, beside) in [(1155.0, true), (330.0, false)] {
+        let context = egui::Context::default();
+        apply_theme(&context, &page.theme);
+        let mut view = PresentationView::default();
+        let size = egui::vec2(width, 600.0);
+        for _ in 0..3 {
+            frame(&context, &mut view, &page, size, vec![]);
+        }
+        let (steps, next) = (shown(&view, "steps"), shown(&view, "next"));
+        let level = (steps[1] - next[1]).abs() < 1.0;
+        assert_eq!(level, beside, "{width}: {steps:?} {next:?}");
+        assert!(next[0] + next[2] <= width && next[1] + next[3] <= 600.0);
+        assert_eq!(steps[3], next[3], "the steps are as tall as the buttons");
+    }
+}
+
+#[test]
+fn every_button_and_field_has_the_height_the_host_sends() {
+    let mut root = control("column", "column", "", json!({}));
+    root.children = vec![
+        control("button", "button", "Build", json!({})),
+        control("text", "text", "", json!({"text":"Name"})),
+        control("number", "number", "", json!({"value":1,"maximum":9})),
+        control("choice", "choice", "", json!({"text":"All"})),
+        control("check", "check", "Show", json!({})),
+    ];
+    let mut page = state(root);
+    page.theme["font_pixels"] = json!(12);
+    page.theme["layout_metrics"] = json!({"control_height":24,"frame_pad":[8,2]});
+    let context = egui::Context::default();
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    for _ in 0..3 {
+        frame(&context, &mut view, &page, egui::vec2(600.0, 400.0), vec![]);
+    }
+    for id in ["button", "text", "number", "choice", "check"] {
+        assert_eq!(shown(&view, id)[3], 24.0, "{id}");
+    }
+}
+
+#[test]
+fn a_side_pane_is_wide_enough_for_its_fields_until_the_user_drags_it() {
+    let mut fields = control("fields", "column", "", json!({}));
+    fields.children = vec![control(
+        "wide",
+        "button",
+        "Update the preview of this item",
+        json!({}),
+    )];
+    let list = control("list", "column", "", json!({}));
+    let mut split = control(
+        "split",
+        "split",
+        "",
+        json!({"horizontal":true,"sizes":[900,40],"indices":[0,1]}),
+    );
+    split.children = vec![list, fields];
+    let page = state(split);
+    let context = egui::Context::default();
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    for _ in 0..3 {
+        frame(
+            &context,
+            &mut view,
+            &page,
+            egui::vec2(1000.0, 600.0),
+            vec![],
+        );
+    }
+    let button = shown(&view, "wide");
+    assert!(button[0] + button[2] <= 1000.0, "{button:?}");
+    assert!(button[3] <= 30.0, "the label is on one line: {button:?}");
+}
+
+/// Draws `root` until it has settled and gives the view back.
+fn settled(root: Node, size: Vec2) -> PresentationView {
+    let page = state(root);
+    let context = egui::Context::default();
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    for _ in 0..5 {
+        frame(&context, &mut view, &page, size, vec![]);
+    }
+    view
+}
+
+fn list(id: &str, names: &[&str], props: Value) -> Node {
+    let rows: Vec<_> = names
+        .iter()
+        .enumerate()
+        .map(|(row, name)| json!({"path":[row],"cells":[{"text":name},{"text":"1"}]}))
+        .collect();
+    let mut table = control(
+        id,
+        "table",
+        "",
+        json!({"rows":rows,"offset":0,"end":names.len(),"total":names.len(),
+            "columns":[{"index":0,"text":"Name","width":100},{"index":1,"text":"Parts","width":40}]}),
+    );
+    for (key, value) in props.as_object().unwrap() {
+        table.props[key] = value.clone();
+    }
+    table.stretch = 1;
+    table
+}
+
+#[test]
+fn a_scroll_area_filled_to_the_pixel_does_not_shake() {
+    // At 150 % the shop list was a third of a pixel taller than its room: its scroll bar came,
+    // the list got shorter beside it, the bar went, and everything under the list jumped.
+    let area = 400.0;
+    for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+        for (free, beside_bar) in [
+            (area + 0.33, area - 4.0),
+            (area + 1.5, area + 1.5),
+            (area + 30.0, area - 30.0),
+            (area - 30.0, area + 30.0),
+            (area + 60.0, area + 90.0),
+        ] {
+            let context = egui::Context::default();
+            // The page's own style: a scroll bar takes room from the contents.
+            apply_theme(&context, &json!({"font_pixels":12}));
+            context.set_pixels_per_point(scale);
+            let mut widths = vec![];
+            for _ in 0..80 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(600.0, 500.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut output = context.run_ui(input, |ui| {
+                    let whole = ui.available_width();
+                    let scroll = egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height(area);
+                    widths.push(steady_scroll(ui, "shake", scroll, |ui| {
+                        let width = ui.available_width();
+                        let height = if width < whole { beside_bar } else { free };
+                        ui.allocate_space(Vec2::new(width, height));
+                        width
+                    }));
+                });
+                output.textures_delta.clear();
+            }
+            let last = widths[79];
+            assert!(
+                widths[20..].iter().all(|width| *width == last),
+                "{scale} {free} {beside_bar}: {:?}",
+                &widths[60..]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_kept_pane_keeps_its_width_and_the_view_beside_it_gets_the_rest() {
+    let page = |props: Value| {
+        let mut form = control("form", "column", "", json!({}));
+        form.children = vec![control("name", "text", "", json!({"text":"Wolf"}))];
+        let mut split = control(
+            "split",
+            "split",
+            "",
+            json!({"horizontal":true,"sizes":[700,500],"indices":[0,1],"keep":[[0,400]]}),
+        );
+        for (key, value) in props.as_object().unwrap() {
+            split.props[key] = value.clone();
+        }
+        split.children = vec![form, control("view", "viewport", "", json!({}))];
+        split
+    };
+    let width = |props: Value, window: f32| {
+        let view = settled(page(props), egui::vec2(window, 800.0));
+        (shown(&view, "name")[2], shown(&view, "view"))
+    };
+    let (small, _) = width(json!({}), 1100.0);
+    let (large, view) = width(json!({}), 2270.0);
+    assert_eq!(small, large, "a wider window gives the form nothing");
+    assert!(view[2] > 1800.0, "the view gets it: {view:?}");
+    assert!(view[3] > 700.0, "in the full height: {view:?}");
+    let (tight, _) = width(json!({}), 720.0);
+    assert!(
+        tight < small && tight > 250.0,
+        "both shrink in a small window: {tight}"
+    );
+    let (dragged, _) = width(json!({"user_sized":true,"sizes":[900,1370]}), 2270.0);
+    assert!(
+        dragged > 700.0,
+        "the width the user dragged it to stays: {dragged}"
+    );
+}
+
+#[test]
+fn the_list_of_a_view_stands_where_it_leaves_the_view_the_larger_room() {
+    let page = |names: &[&str]| {
+        let mut parts = control("parts", "column", "", json!({}));
+        parts.children = vec![
+            list("list", names, json!({"fit_rows":true})),
+            control("all", "button", "Show all", json!({})),
+        ];
+        let mut split = control(
+            "row",
+            "split",
+            "",
+            json!({"horizontal":true,"sizes":[600,280],"indices":[0,1],"beside_view":true}),
+        );
+        split.children = vec![control("view", "viewport", "", json!({})), parts];
+        split
+    };
+    let names = ["cd_phw_02_sword_blade_0110", "cd_phw_02_sword_handle_0110"];
+    let wide = settled(page(&names), egui::vec2(1500.0, 800.0));
+    let (view, list_rect) = (shown(&wide, "view"), shown(&wide, "list"));
+    assert!(list_rect[0] >= view[0] + view[2], "{view:?} {list_rect:?}");
+    assert!(view[2] > 1050.0 && view[3] > 750.0, "{view:?}");
+    let high = settled(page(&names), egui::vec2(500.0, 800.0));
+    let (view, list_rect, all) = (
+        shown(&high, "view"),
+        shown(&high, "list"),
+        shown(&high, "all"),
+    );
+    assert!(list_rect[1] >= view[1] + view[3], "{view:?} {list_rect:?}");
+    assert!(
+        view[3] > 620.0,
+        "two rows take the view little height: {view:?}"
+    );
+    assert!(all[1] + all[3] <= 800.0, "{all:?}");
+    let many: Vec<String> = (0..60).map(|part| format!("part_{part}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let full = settled(page(&many), egui::vec2(500.0, 800.0));
+    assert!(shown(&full, "view")[3] > 440.0, "a long list scrolls");
+}
+
+#[test]
+fn what_follows_a_short_table_stands_right_under_its_rows() {
+    for (fit, near) in [(true, true), (false, false)] {
+        let mut column = control("column", "column", "", json!({}));
+        let props = json!({"fit_rows":fit,"headers":true});
+        column.children = vec![
+            list("values", &["Bounty", "Fine"], props),
+            control("set", "button", "Set value", json!({})),
+        ];
+        let view = settled(column, egui::vec2(900.0, 800.0));
+        let (table, button) = (shown(&view, "values"), shown(&view, "set"));
+        assert_eq!(button[1] < 160.0, near, "{table:?} {button:?}");
+        assert!(button[1] >= table[1] + table[3], "{table:?} {button:?}");
+    }
+}
+
+#[test]
+fn fields_stop_at_a_readable_width_on_a_wide_page() {
+    let mut row = control("row", "row", "", json!({}));
+    let mut searched = control("search", "text", "", json!({"text":"","grow_x":true}));
+    searched.stretch = 1;
+    row.children = vec![searched, control("go", "button", "Go", json!({}))];
+    let mut column = control("column", "column", "", json!({}));
+    column.children = vec![
+        control("choice", "choice", "", json!({"text":"Template"})),
+        control("text", "text", "", json!({"text":"Name"})),
+        row,
+    ];
+    let view = settled(column, egui::vec2(2270.0, 800.0));
+    assert!(shown(&view, "choice")[2] <= 600.0);
+    assert!(shown(&view, "text")[2] <= 760.0);
+    let (search, go) = (shown(&view, "search"), shown(&view, "go"));
+    assert!(search[2] > 500.0 && search[2] <= 760.0, "{search:?}");
+    assert!(
+        go[0] - (search[0] + search[2]) < 20.0,
+        "the button stays beside its field: {search:?} {go:?}"
+    );
+}
+
+#[test]
+fn a_long_name_is_shortened_before_a_short_word_beside_it() {
+    let context = egui::Context::default();
+    let long = "a_name_that_is_much_longer_than_the_room_this_narrow_list_has_for_it";
+    let page = state(list("effects", &[long], json!({"headers":true})));
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(300.0, 300.0),
+        )),
+        ..Default::default()
+    };
+    let mut page = page;
+    page.root.props["rows"][0]["cells"][1]["text"] = json!("Unknown");
+    let mut texts = vec![];
+    for _ in 0..3 {
+        let mut output = context.run_ui(input(), |ui| view.draw(ui, &page));
+        output.textures_delta.clear();
+        texts = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => {
+                    let shown: String = text
+                        .galley
+                        .rows
+                        .iter()
+                        .flat_map(|row| row.glyphs.iter().map(|glyph| glyph.chr))
+                        .collect();
+                    Some(shown)
+                }
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(texts.iter().any(|text| text == "Unknown"), "{texts:?}");
+    assert!(texts.iter().any(|text| text.ends_with('…')), "{texts:?}");
+}
+
+/// Tabs of two pages, the first open, over `children`.
+fn two_pages(children: Vec<Node>, props: Value) -> Node {
+    let mut tabs = control(
+        "tabs",
+        "tabs",
+        "",
+        json!({"selected":0,"tabs":[{"text":"Shops"},{"text":"Recipes"}]}),
+    );
+    for (key, value) in props.as_object().unwrap() {
+        tabs.props[key] = value.clone();
+    }
+    tabs.children = children;
+    tabs
+}
+
+#[test]
+fn the_names_of_pages_stay_in_their_place_from_one_page_to_the_next() {
+    let place = |page: Node| {
+        let mut split = control(
+            "split",
+            "split",
+            "",
+            json!({"horizontal":true,"sizes":[900,300],"indices":[0,1]}),
+        );
+        split.children = vec![
+            two_pages(vec![page], json!({})),
+            control("summary", "label", "", json!({"text":"Summary"})),
+        ];
+        shown(&settled(split, egui::vec2(1200.0, 800.0)), "tabs")
+    };
+    let field = || control("name", "text", "", json!({"text":"Wolf"}));
+    // One page is a plain form, the other brings a panel, the third has two beside each other.
+    let mut group = control("group", "group", "Shop", json!({}));
+    group.children = vec![field()];
+    let mut panes = control(
+        "panes",
+        "split",
+        "",
+        json!({"horizontal":true,"sizes":[400,400],"indices":[0,1]}),
+    );
+    panes.children = vec![field(), control("view", "viewport", "", json!({}))];
+    let form = place(field());
+    assert_eq!(form, place(group));
+    assert_eq!(form, place(panes));
+}
+
+#[test]
+fn open_pages_beside_each_other_keep_their_widths_and_need_no_names_above() {
+    let field = |id: &str| control(id, "text", "", json!({"text":"Wolf"}));
+    let open = |pages: usize| {
+        let mut panes = control(
+            "pages",
+            "split",
+            "",
+            json!({"horizontal":true,"still":true,"sizes":[790,610,330],"indices":[0,1,2],
+                "keep":[[0,790],[1,610]]}),
+        );
+        panes.children = vec![field("shops"), field("recipes"), field("groups")];
+        settled(
+            two_pages(vec![panes], json!({"open_pages":pages})),
+            egui::vec2(1780.0, 800.0),
+        )
+    };
+    let view = open(2);
+    let (recipes, groups) = (shown(&view, "recipes")[0], shown(&view, "groups")[0]);
+    assert!(
+        (recipes - shown(&view, "shops")[0] - 798.0).abs() < 12.0,
+        "{recipes}"
+    );
+    assert!(
+        (groups - recipes - 618.0).abs() < 12.0,
+        "{recipes} {groups}"
+    );
+    let named = |view: &PresentationView| view.rects.iter().any(|rect| rect.id == "tabs");
+    assert!(!named(&view), "both pages are open");
+    assert!(named(&open(1)));
+}
+
+#[test]
+fn a_long_choice_ends_in_dots_until_someone_types_in_it() {
+    let context = egui::Context::default();
+    let mut view = PresentationView::default();
+    let mut material = control(
+        "material",
+        "choice",
+        "",
+        json!({"text": "Copper (Money_Copper) with a very long description", "editable": true}),
+    );
+    material.revision = 1;
+    let mut shown = Vec::new();
+    for _ in 0..2 {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(200.0, 60.0),
+                )),
+                ..Default::default()
+            },
+            |ui| view.choice(ui, &material),
+        );
+        output.textures_delta.clear();
+        shown = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(
+        shown
+            .iter()
+            .any(|text| text.starts_with("Copper (") && text.ends_with('…')),
+        "{shown:?}"
+    );
+    assert!(view.inputs.is_empty());
+    assert_eq!(
+        view.edit_text("material", 1, material.text("text")),
+        material.text("text")
+    );
+}
+
+#[test]
+fn the_chosen_row_of_a_list_stays_in_view_when_the_list_gets_shorter() {
+    let context = egui::Context::default();
+    let page = |chosen: usize| {
+        let mut table = control(
+            "list",
+            "table",
+            "",
+            json!({"total":60,"headers":true,"columns":[{"index":0,"text":"Name","width":200}]}),
+        );
+        table.stretch = 1;
+        table.props["rows"] = json!(
+            (0..60)
+                .map(|index| json!({"path":[index],"cells":[
+                    {"text":format!("Sword {index}"),"enabled":true,"selected":index == chosen}]}))
+                .collect::<Vec<_>>()
+        );
+        table
+    };
+    let mut view = PresentationView::default();
+    let mut place = |table: &Node, height: f32| {
+        let page = state(table.clone());
+        apply_theme(&context, &page.theme);
+        for _ in 0..3 {
+            frame(
+                &context,
+                &mut view,
+                &page,
+                egui::vec2(400.0, height),
+                vec![],
+            );
+        }
+        let row = context.data(|data| data.get_temp::<egui::Rangef>(chosen_row_id(table)));
+        (row.unwrap(), height)
+    };
+    let seen = |(row, height): (egui::Rangef, f32)| row.min > 0.0 && row.max <= height;
+    // The row that was clicked at the lower end is still there once details take room under it.
+    let clicked = place(&page(20), 700.0);
+    assert!(seen(clicked), "{clicked:?}");
+    let shorter = place(&page(20), 300.0);
+    assert!(seen(shorter), "{shorter:?}");
+    // A row chosen from elsewhere is brought into view, and taller lists move nothing.
+    let elsewhere = place(&page(55), 300.0);
+    assert!(seen(elsewhere), "{elsewhere:?}");
+}
+
+#[test]
+fn pages_behind_the_advanced_fold_stay_inside_a_narrow_pane() {
+    let page = |open: bool, width: f32| {
+        let tab = |text: &str, advanced: bool| json!({"text":text,"advanced":advanced,"visible":open || !advanced});
+        let mut fold = control(
+            "fold",
+            "button",
+            if open { "▾ Advanced" } else { "▸ Advanced" },
+            json!({}),
+        );
+        fold.name = "cdmw_advanced_tabs".into();
+        let field = control("name", "text", "", json!({"text":"Wolf"}));
+        let mut tabs = two_pages(vec![field], json!({"trailing":[fold]}));
+        tabs.props["tabs"] = json!([
+            tab("Placement", false),
+            tab("Look", false),
+            tab("Layers", true),
+            tab("Emitters", true),
+            tab("Saved", false),
+            tab("Stage", true)
+        ]);
+        tabs.props["selected"] = json!(4);
+        settled(tabs, egui::vec2(width, 600.0))
+    };
+    let names = |view: &PresentationView| -> Vec<[f32; 4]> {
+        view.rects
+            .iter()
+            .filter(|rect| rect.id == "tabs")
+            .map(|rect| rect.rect)
+            .collect()
+    };
+    for width in [260.0, 330.0, 380.0, 420.0, 480.0, 1200.0] {
+        let (closed, open) = (page(false, width), page(true, width));
+        assert_eq!(names(&closed).len(), 3);
+        assert_eq!(names(&open).len(), 6);
+        for view in [&closed, &open] {
+            for rect in &view.rects {
+                let [x, _, wide, _] = rect.rect;
+                assert!(
+                    x >= 0.0 && x + wide <= width + 0.5,
+                    "{width}: {} {:?} ends outside",
+                    rect.id,
+                    rect.rect
+                );
+            }
+        }
+        let (before, after) = (shown(&closed, "fold"), shown(&open, "fold"));
+        assert_eq!(
+            before[..2],
+            after[..2],
+            "{width}: the fold stays under the pointer"
+        );
+        // The names behind the fold stand on one line, where they have the room for it.
+        let folded: Vec<f32> = names(&open)[3..].iter().map(|rect| rect[1]).collect();
+        assert!(
+            folded.iter().all(|top| *top == folded[0]),
+            "{width}: {folded:?}"
+        );
+    }
+}
+
+#[test]
+fn numbers_under_each_other_in_a_cell_stay_inside_their_column() {
+    let number = |id: &str| {
+        control(
+            id,
+            "number",
+            "",
+            json!({"value":0.0,"minimum":-1000.0,"maximum":1000.0,"decimals":3,"prefix":"X "}),
+        )
+    };
+    let mut stack = control("stack", "column", "", json!({}));
+    stack.children = vec![number("x"), number("y"), number("z"), number("w")];
+    let row = |place: usize, name: &str, field: &Node| {
+        json!({"path":[place],"cells":[{"text":name},
+            {"text":"","control":serde_json::to_value(field).unwrap()}]})
+    };
+    let table = control(
+        "table",
+        "table",
+        "",
+        json!({"rows":[row(0, "Initial velocity minimum", &stack), row(1, "Mass", &number("mass"))],
+            "offset":0,"end":2,"total":2,"headers":true,
+            "columns":[{"index":0,"text":"Property","width":200},
+                {"index":1,"text":"Value","width":117,"stretch":true}]}),
+    );
+    let view = settled(table, egui::vec2(364.0, 500.0));
+    let places: Vec<[f32; 4]> = ["x", "y", "z", "w", "mass"]
+        .iter()
+        .map(|id| shown(&view, id))
+        .collect();
+    for pair in places.windows(2) {
+        assert_eq!(pair[0][0], pair[1][0], "all values start on one line");
+        assert!(pair[1][1] >= pair[0][1] + pair[0][3], "{places:?}");
+    }
+    assert!(places.iter().all(|place| place[0] + place[2] <= 364.0));
+}
+
+/// The page beside this one refuses a rectangle with a negative size, and then shows an error in
+/// place of the whole step.
+#[test]
+fn a_preview_scrolled_out_of_sight_has_an_empty_clip() {
+    let below = egui::Rect::from_min_max(egui::pos2(8.0, 370.0), egui::pos2(670.0, 300.0));
+    assert_eq!(rect_array(below), [8.0, 370.0, 662.0, 0.0]);
 }

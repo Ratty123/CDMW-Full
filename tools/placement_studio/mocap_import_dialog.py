@@ -245,8 +245,8 @@ class MocapImportDialog(QDialog):
         self._apply_button.setObjectName("EditorPrimaryButton")
         self._apply_button.setEnabled(False)
         self._apply_button.clicked.connect(self._start_import)
-        buttons.addWidget(self._cancel_button)
         buttons.addWidget(self._apply_button)
+        buttons.addWidget(self._cancel_button)
         root.addLayout(buttons)
 
         self._path_edit.textChanged.connect(self._on_path_changed)

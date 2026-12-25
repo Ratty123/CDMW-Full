@@ -82,6 +82,8 @@ class Mailbox:
         (self.root / outbox).mkdir(parents=True, exist_ok=True)
         (self.root / inbox).mkdir(parents=True, exist_ok=True)
         self._last_cursors: dict[str, int] = {}
+        #: CDMW sends from several threads; each message needs its own number.
+        self._send_lock = threading.Lock()
 
     # -- cursors ---------------------------------------------------------
     def _cursor_path(self, kind: str) -> Path:
@@ -123,12 +125,18 @@ class Mailbox:
 
     # -- sending ---------------------------------------------------------
     def send(self, message_type: str, body: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        seq = self.last_sent + 1
-        message = make_message(self.outbox, self.link_id, seq, message_type, body)
-        data = encode_message(message)
-        atomic_write_bytes(self.root / self.outbox / f"{seq:08d}-{message_type}.json", data)
-        self._write_cursor("sent", seq)
-        return message
+        with self._send_lock:
+            seq = self.last_sent + 1
+            message = make_message(self.outbox, self.link_id, seq, message_type, body)
+            data = encode_message(message)
+            atomic_write_bytes(self.root / self.outbox / f"{seq:08d}-{message_type}.json", data)
+            self._write_cursor("sent", seq)
+            return message
+
+    def was_sent(self, message_type: str, *, after: int) -> bool:
+        """Whether a message of this type has gone out since message `after`."""
+
+        return any(seq > after and name == message_type for seq, name, _path in self._listing(self.outbox))
 
     # -- receiving -------------------------------------------------------
     def _listing(self, folder: str) -> list[tuple[int, str, Path]]:
@@ -187,6 +195,25 @@ class Mailbox:
         if delivered:
             self._prune(self.inbox, self.last_received)
         return delivered
+
+    def resume_at(self, message_type: str, *, after: int) -> bool:
+        """Continue reading at the newest message of this type that came after message `after`.
+
+        This is the way past a message that cannot be read: whatever was sent before the
+        chosen message is given up. Returns False, and moves nothing, when there is none.
+        """
+
+        found = [seq for seq, name, _path in self._listing(self.inbox) if name == message_type and seq > after]
+        if not found:
+            return False
+        self._write_cursor("received", max(found) - 1)
+        return True
+
+    def skip_all(self) -> None:
+        """Give up on every message sent so far and read only what comes next."""
+
+        newest = max((seq for seq, _name, _path in self._listing(self.inbox)), default=0)
+        self._write_cursor("received", max(newest, self.last_received))
 
     def _prune(self, folder: str, through: int) -> None:
         for seq, _name, path in self._listing(folder):

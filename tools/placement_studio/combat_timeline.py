@@ -16,12 +16,13 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette, QPen, QWheelEvent
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette, QPen, QPolygonF, QWheelEvent
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
 
 from .combat_tracks import TRACK_GROUPS, TRACKS, Bar, CombatTracks, retime_edit, slide_edits, with_edit
+from .timeline_ruler import FRAME_STEPS, SECOND_STEPS, ruler_step
 
 FPS = 30.0
 LANE_HEIGHT = 20
@@ -45,6 +46,10 @@ _COLOURS = {
     "misc": QColor(150, 155, 165),
 }
 _TRACK_LABELS = dict(TRACKS)
+
+
+def _seconds_text(seconds: float) -> str:
+    return f"{round(seconds, 2):g}s"
 
 
 class CombatTimeline(QWidget):
@@ -99,19 +104,7 @@ class CombatTimeline(QWidget):
             and tracks.animation == prev_tracks.animation
             and tracks.clip == prev_tracks.clip
         ):
-            sel = self._selected
-            matched = next(
-                (
-                    bar for bar in tracks.bars
-                    if (bar.source, bar.item, bar.kind, bar.label) == (sel.source, sel.item, sel.kind, sel.label)
-                ),
-                None,
-            )
-            if matched is None and len(tracks.bars) == len(prev_tracks.bars):
-                matched = next(
-                    (bar for bar in tracks.bars if (bar.source, bar.item, bar.kind) == (sel.source, sel.item, sel.kind)),
-                    None,
-                )
+            matched = self._same_bar(self._selected, tracks, prev_tracks)
             self._selected = matched
         else:
             self._selected = None
@@ -184,6 +177,30 @@ class CombatTimeline(QWidget):
 
     def visible_span(self) -> float:
         return self._length() / max(1.0, self._zoom)
+
+    def follow(self, edits) -> None:
+        """Move the selection to where ``edits`` leave its bar, for the `set_tracks` that comes next."""
+
+        bar = self._selected
+        if bar is None:
+            return
+        own = [edit for edit in edits
+               if edit.get("animation") == bar.animation and edit.get("event", edit.get("item")) == bar.item]
+        self._selected = with_edit(bar, own)
+
+    @staticmethod
+    def _same_bar(bar: Bar, tracks: CombatTracks, before: CombatTracks) -> Optional[Bar]:
+        """``bar`` in rebuilt ``tracks``: events are numbered by their start, so one that moved past
+        another has a new number."""
+
+        alike = [other for other in tracks.bars
+                 if (other.source, other.kind, other.label) == (bar.source, bar.kind, bar.label)]
+        if alike and (len(tracks.bars) >= len(before.bars) or any(other.begin == bar.begin for other in alike)):
+            return min(alike, key=lambda other: (abs(other.begin - bar.begin), abs(other.item - bar.item)))
+        if len(tracks.bars) == len(before.bars):
+            return next((other for other in tracks.bars
+                         if (other.source, other.item, other.kind) == (bar.source, bar.item, bar.kind)), None)
+        return None
 
     def _clamp_scroll(self) -> None:
         max_scroll = max(0.0, self._length() - self.visible_span())
@@ -351,7 +368,9 @@ class CombatTimeline(QWidget):
                 continue
             if bar.begin_field and bar.begin >= start_s - 1e-6 and abs(point.x() - rect.left()) <= edge:
                 return bar, "begin"
-            if bar.end_field and bar.end is not None and bar.end <= end_s + 1e-6 and abs(point.x() - rect.right()) <= edge:
+            # An end past the timeline is held where the bar leaves it, so it can be pulled back in.
+            end_shown = bar.end is not None and min(bar.end, self._length()) <= end_s + 1e-6
+            if bar.end_field and end_shown and abs(point.x() - rect.right()) <= edge:
                 return bar, "end"
             if rect.contains(point):
                 return bar, "body"
@@ -376,8 +395,10 @@ class CombatTimeline(QWidget):
         start_s = self._scroll_seconds
         end_s = start_s + span
         fm = painter.fontMetrics()
+        named_to = 0.0
         if self._time_unit == "frames":
-            step_f = 5 if span * FPS <= 30 else (10 if span * FPS <= 90 else (15 if span * FPS <= 180 else 30))
+            step_f = ruler_step(FRAME_STEPS, span * FPS, end_s * FPS, area.width(), fm.horizontalAdvance,
+                                lambda frame: f"{int(frame)}f")
             f = int(start_s * FPS // step_f) * step_f
             while f / FPS <= end_s + 1e-6:
                 t = f / FPS
@@ -390,10 +411,14 @@ class CombatTimeline(QWidget):
                     tick_text = f"{f}f"
                     tw = fm.horizontalAdvance(tick_text)
                     draw_x = max(area.left(), min(tx + 2, area.right() - tw))
-                    painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4), Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                    # The name at the right edge is moved in; it is left out where it would lie over the one before it.
+                    if draw_x >= named_to:
+                        painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4),
+                                         Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                        named_to = draw_x + tw + 4
                 f += step_f
         else:
-            step = 0.1 if span <= 0.6 else (0.25 if span <= 1.5 else (0.5 if span <= 4.0 else 1.0))
+            step = ruler_step(SECOND_STEPS, span, end_s, area.width(), fm.horizontalAdvance, _seconds_text)
             t = int(start_s / step) * step
             while t <= end_s + 1e-6:
                 if t >= start_s - 1e-6:
@@ -402,10 +427,14 @@ class CombatTimeline(QWidget):
                     painter.drawLine(QPointF(tx, area.top()), QPointF(tx, area.bottom()))
                     painter.setPen(ruler_color)
                     painter.drawLine(QPointF(tx, area.top() - 4), QPointF(tx, area.top()))
-                    tick_text = f"{t:.2g}s"
+                    tick_text = _seconds_text(t)
                     tw = fm.horizontalAdvance(tick_text)
                     draw_x = max(area.left(), min(tx + 2, area.right() - tw))
-                    painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4), Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                    # The name at the right edge is moved in; it is left out where it would lie over the one before it.
+                    if draw_x >= named_to:
+                        painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4),
+                                         Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                        named_to = draw_x + tw + 4
                 t += step
 
         for kind, key, label, rect in self._row_rects():
@@ -444,9 +473,15 @@ class CombatTimeline(QWidget):
             if bar == self._selected:
                 painter.setPen(QPen(text, 1.5))
                 painter.drawRect(rect)
+            runs_on = shown.end is not None and shown.end > self._length() + 1e-6 and rect.width() > 14
+            if runs_on:
+                tip, middle = rect.right() - 2, rect.center().y()
+                painter.setPen(QPen(text, 1.5))
+                painter.drawPolyline(QPolygonF([QPointF(tip - 4, middle - 4), QPointF(tip, middle),
+                                                QPointF(tip - 4, middle + 4)]))
             if rect.width() > 26:
                 painter.setPen(text)
-                inner = rect.adjusted(3, 0, -2, 0)
+                inner = rect.adjusted(3, 0, -10 if runs_on else -2, 0)
                 elided = painter.fontMetrics().elidedText(bar.label, Qt.TextElideMode.ElideRight,
                                                           max(0, int(inner.width())))
                 if elided:
@@ -490,13 +525,13 @@ class CombatTimeline(QWidget):
                 self.setCursor(Qt.ArrowCursor)
             if bar is not None:
                 if self._time_unit == "frames":
-                    end = "instant" if bar.end is None else f"{int(round(bar.end * FPS))}f ({bar.end:.3f}s)"
+                    end = "" if bar.end is None else f" → {int(round(bar.end * FPS))}f ({bar.end:.3f}s)"
                     begin_str = f"{int(round(bar.begin * FPS))}f ({bar.begin:.3f}s)"
                 else:
-                    end = "instant" if bar.end is None else f"{bar.end:.3f}s ({int(round(bar.end * FPS))}f)"
+                    end = "" if bar.end is None else f" → {bar.end:.3f}s ({int(round(bar.end * FPS))}f)"
                     begin_str = f"{bar.begin:.3f}s ({int(round(bar.begin * FPS))}f)"
                 QToolTip.showText(event.globalPosition().toPoint(),
-                                  f"{bar.kind_name or bar.source}: {bar.label}\n{begin_str} → {end}", self)
+                                  f"{bar.kind_name or bar.source}: {bar.label}\n{begin_str}{end}", self)
             return
         bar, part, press_x, orig_begin = self._drag
         if part in ("begin", "end"):

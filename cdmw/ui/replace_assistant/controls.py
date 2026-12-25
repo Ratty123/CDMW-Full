@@ -60,10 +60,14 @@ class ReplaceAssistantControlMixin:
         for item in self.items:
             kind_counts[item.source_kind] = kind_counts.get(item.source_kind, 0) + 1
         kinds_text = ", ".join(f"{kind}:{count}" for kind, count in sorted(kind_counts.items())) if kind_counts else "none"
-        self._set_summary_text(
-            f"{total:,} edited file(s) loaded. Matched: {matched:,}. Unresolved: {unresolved:,}. Failed: {failed:,}. "
-            f"Kinds: {kinds_text}."
-        )
+        parts = [f"{matched:,} matched"]
+        if unresolved:
+            parts.append(f"{unresolved:,} without an original")
+        if failed:
+            parts.append(f"{failed:,} failed")
+        self._set_summary_text(f"{total:,} file(s): {', '.join(parts)}." if total else "")
+        self.summary_label.setVisible(bool(total))
+        self.summary_label.setToolTip(kinds_text)
         if unresolved:
             self.status_label.setText(f"{unresolved:,} item(s) still need an original DDS.")
         elif total and matched == total:
@@ -71,7 +75,7 @@ class ReplaceAssistantControlMixin:
         elif total:
             self.status_label.setText("Run Auto-Match to find the original DDS files.")
         else:
-            self.status_label.setText("Ready.")
+            self.status_label.setText("")
 
     def _sync_build_mode_visibility(self) -> None:
         show_ncnn = self._combo_value(self.build_mode_combo) == "upscale_then_rebuild"
@@ -131,6 +135,10 @@ class ReplaceAssistantControlMixin:
         self.add_folder_button.setEnabled(not busy)
         self.reload_folder_button.setEnabled(not busy and self.last_import_folder is not None)
         self.cancel_import_button.setEnabled(self._active_import_request is not None)
+        if self.workspace is not None:
+            # There while there is a folder to read again, or an import to stop.
+            self.reload_folder_button.setVisible(self.last_import_folder is not None)
+            self.cancel_import_button.setVisible(self._active_import_request is not None)
         self.queue_tree.setEnabled(not busy)
         local_originals = self._combo_value(self.match_source_combo) == "local"
         archive_ready = self._archive_original_source_ready()
@@ -139,10 +147,8 @@ class ReplaceAssistantControlMixin:
         self.match_source_combo.setEnabled(not busy)
         self.originals_folder_widget.setVisible(local_originals)
         self.originals_folder_button.setEnabled(not busy)
-        self.archive_source_hint.setVisible(not local_originals)
-        self.archive_source_hint.setText(
-            "Uses the DDS entries loaded in Archives." if archive_ready else "Load the game archives in Archives first."
-        )
+        self.archive_source_hint.setText("" if archive_ready else "Load the game archives in Browse Archives first.")
+        self.archive_source_hint.setVisible(not local_originals and not archive_ready)
         self.choose_local_original_button.setEnabled(not busy and selected_count == 1)
         self.choose_archive_original_button.setEnabled(
             not busy and selected_count == 1 and archive_ready
@@ -241,5 +247,5 @@ class ReplaceAssistantControlMixin:
             str(getattr(config, "mod_ready_conflict_mode", "")),
         )
         self.package_target_language_edit.setText(str(getattr(config, "mod_ready_target_language", "")))
-        self.append_log("Mirrored Texture Workflow NCNN and policy settings into Texture Replacer.")
+        self.append_log("Copied the Upscale settings to Replace.")
         self._update_controls()

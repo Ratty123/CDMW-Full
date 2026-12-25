@@ -220,6 +220,86 @@ class ItemPreviewFrameTests(unittest.TestCase):
         self.assertEqual(moved, [(ModelPlacement(offset=(1.0, 0.0, 0.0)), True)])
         self.assertEqual(frame.placement.offset, (1.0, 0.0, 0.0))
 
+    def _placement_frame(self, name: str):
+        from cdmw.ui.new_item.item_preview import ItemPreviewFrame
+        from cdmw.ui.new_item.model_import import ModelPlacement
+
+        workspace = tempfile.TemporaryDirectory(prefix=name)
+        self.addCleanup(workspace.cleanup)
+        root = Path(workspace.name)
+        frame = ItemPreviewFrame(output_root=root / "output", host_factory=self._fake_host_class())
+        self.addCleanup(frame.deleteLater)
+        self.assertTrue(frame._ensure_host())
+        with patch.object(ItemPreviewFrame, "_start_package", lambda *_args, **_kwargs: None):
+            frame.show_placement(object(), token="scene", placement=ModelPlacement())
+        frame._package_ready(root / "elsewhere" / "package_scene", token="scene", is_placement=True)
+        frame.host.controller.state_changed.emit("ready", "")
+        return frame
+
+    def test_a_drag_counts_every_step_from_where_it_began(self) -> None:
+        """Numbers written back in the middle of a drag forgot its start. Each step was then
+        added to the one before, and the model ended many times too far away."""
+
+        from cdmw.ui.new_item.model_import import ModelPlacement
+
+        frame = self._placement_frame("cdmw-item-preview-drag-")
+        host = frame.host
+        pushed = lambda: len([name for name, _args, _kwargs in host.calls if name == "set_alignment_preview_transform"])
+        before = pushed()
+        host.alignment_drag_started.emit()
+        for step in range(1, 5):
+            host.alignment_drag_changed.emit(0.1 * step, 0.0, 0.0)
+            frame.set_placement(frame.placement)
+        self.assertEqual(pushed(), before, "the view already draws the drag")
+        host.alignment_drag_finished.emit(0.5, 0.0, 0.0)
+        self.assertEqual(frame.placement, ModelPlacement(offset=(0.5, 0.0, 0.0)))
+        self.assertEqual(pushed(), before + 1)
+        frame.set_placement(ModelPlacement())
+        self.assertEqual(pushed(), before + 2, "after the drag a number moves the model at once")
+        # A drag whose start was never told counts from its first step on.
+        host.alignment_drag_changed.emit(0.2, 0.0, 0.0)
+        host.alignment_drag_changed.emit(0.3, 0.0, 0.0)
+        self.assertEqual(frame.placement.offset, (0.3, 0.0, 0.0))
+        host.controller.state_changed.emit("retrying", "")
+        frame.set_placement(ModelPlacement(offset=(2.0, 0.0, 0.0)))
+        self.assertEqual(pushed(), before + 3, "a drag ends with the viewport it ran in")
+
+    def test_nothing_to_show_takes_the_last_model_away(self) -> None:
+        frame = self._placement_frame("cdmw-item-preview-empty-")
+        said = []
+        frame.status_changed.connect(said.append)
+        frame.show(None)
+        self.assertTrue(frame.host.isHidden() or frame._host_slot.isHidden())
+        self.assertFalse(frame.placeholder.isHidden())
+        self.assertEqual(said[-1], "")
+        with patch.object(type(frame), "_start_package", lambda *_args, **_kwargs: None):
+            frame.show(object(), token="next")
+        self.assertFalse(frame._host_slot.isHidden())
+        self.assertTrue(frame.placeholder.isHidden())
+
+    def test_models_that_move_beside_each_other_are_framed_again(self) -> None:
+        frame = self._placement_frame("cdmw-item-preview-beside-")
+        host = frame.host
+
+        def framed(mode: str) -> list:
+            host.calls.clear()
+            frame.set_view_mode(mode)
+            return [name for name, _args, _kwargs in host.calls if name in {"set_display_mode", "reset_view"}]
+
+        self.assertEqual(framed("replacement_only"), ["set_display_mode"], "nothing moves: the camera stays")
+        self.assertEqual(framed("side_by_side"), ["set_display_mode", "reset_view"])
+        self.assertEqual(framed("side_by_side"), ["set_display_mode"])
+        self.assertEqual(framed("overlay"), ["set_display_mode", "reset_view"])
+
+    def test_an_icon_leaves_the_floor_of_the_scene_out(self) -> None:
+        frame = self._placement_frame("cdmw-item-preview-icon-")
+        frame.host.calls.clear()
+        frame.capture()
+        modes = [(name, args) for name, args, _kwargs in frame.host.calls
+                 if name in {"set_icon_capture_mode", "capture_replacement_icon"}]
+        self.assertEqual(modes[0], ("set_icon_capture_mode", (True,)))
+        self.assertEqual(modes[1][0], "capture_replacement_icon")
+
     def test_reselecting_a_cached_template_frames_it_with_a_grounded_package(self) -> None:
         """Template A, template B, back to A: the warm cache loaded A's Preview Core
         package first with a camera reset. It has bounds but no grounded initial

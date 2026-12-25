@@ -15,6 +15,8 @@ reduced to recorders. The non-refused path, where the runner starts a real
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from cdmw.ui.shell import utility_controller as utility_controller_module
 from cdmw.ui.shell.log_controller import LogControllerMixin
 from cdmw.ui.shell.utility_controller import UtilityControllerMixin
@@ -41,7 +43,6 @@ class _RefusalOwner(UtilityControllerMixin, LogControllerMixin):
         self.archive = self
         self.textures = self
         self.worker_thread = None
-        self.archive_basic_index_thread = None
         self.text_search_tab = None
         self._utility_updates_archive_progress = False
         self.log_messages: list[str] = []
@@ -97,7 +98,7 @@ def test_refused_task_with_archive_progress_also_reaches_the_archive_log() -> No
 
 def test_refusal_that_no_worker_thread_caused_still_reaches_the_log() -> None:
     owner = _RefusalOwner()
-    owner.archive_basic_index_thread = object()
+    owner._texture_export_kind = "dds"  # a texture export runs without the shell's worker thread
 
     owner._run_utility_task(
         status_message="Extracting selected archive entries...",
@@ -136,3 +137,15 @@ def test_refusal_line_is_distinguishable_from_the_deferred_wait_line(monkeypatch
     # differ, and only the dropped one is an error.
     assert set(refused).isdisjoint(deferred)
     assert all(not line.startswith("ERROR: ") for line in deferred), deferred
+
+
+def test_waiting_behind_a_running_task_does_not_use_up_the_attempts() -> None:
+    """Loading a workspace can take minutes; a job queued behind it used to be dropped after some tries."""
+
+    owner = _RefusalOwner()
+    owner.worker_thread = SimpleNamespace(isRunning=lambda: True)
+    assert owner._next_idle_attempt(1) == 1 and owner._next_idle_attempt(5) == 5
+    owner.worker_thread = SimpleNamespace(isRunning=lambda: False)
+    assert owner._next_idle_attempt(5) == 6
+    owner.worker_thread = None
+    assert owner._next_idle_attempt(5) == 6

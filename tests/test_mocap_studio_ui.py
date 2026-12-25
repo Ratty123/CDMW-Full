@@ -54,8 +54,10 @@ def test_animate_creator_layout_and_advanced_collapsed_by_default(monkeypatch, t
     studio = PlacementStudioWindow(corpus.Baseline(base, records), background_loading=False)
     try:
         studio.show_animate_page()
-        assert studio._mocap_capture_button.isEnabled()
-        assert studio._mocap_import_button.isEnabled()
+        actions = studio._get_animation_actions
+        assert studio._get_animation_button.menu().actions()
+        assert actions["video"].isEnabled() and actions["mocap"].isEnabled()
+        assert studio._live_mocap_toggle_button.isHidden()  # only while the puppet runs
         assert not studio._advanced_edit_section.expanded()
         assert not studio._mocap_cleanup_widget.isVisible()
     finally:
@@ -188,7 +190,7 @@ def test_mocap_studio_dialog_tracks_video_and_triggers_move_only_and_duration_sy
     services = MotionServices(
         draft=lambda: draft,
         read_file=lambda p: (lambda: chart_bytes if p == path else None),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
 
     class _MP:
@@ -363,7 +365,7 @@ def test_live_webcam_puppet_drives_3d_session_scrub_trims_and_applies_custom_paa
     services = MotionServices(
         draft=lambda: draft,
         read_file=lambda p: (lambda: chart_bytes if p == path else None),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
 
     class _MP:
@@ -383,8 +385,9 @@ def test_live_webcam_puppet_drives_3d_session_scrub_trims_and_applies_custom_paa
         studio._live_mocap_tracker_factory = lambda _m, _t: _FakeTracker()
 
         # Attach live webcam straight onto the 3D skeleton!
-        studio._live_mocap_toggle_button.click()
+        studio._get_animation_actions["webcam"].trigger()
         assert studio._live_mocap_active
+        assert not studio._live_mocap_toggle_button.isHidden()
         assert not studio._live_mocap_panel.isHidden()
         _wait(lambda: studio._session.pose_matrices is not None)
 

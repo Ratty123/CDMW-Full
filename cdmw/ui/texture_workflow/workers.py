@@ -23,6 +23,7 @@ from cdmw.workers.texture_workers import BuildWorker, DdsToPngWorker, ScanWorker
 
 
 UNKNOWN_TEXTURES_TITLE = "Texture Type Not Known"
+FOLDER_NEEDED_TITLE = "Folder Needed"
 
 
 def _plan_texture_job(config: AppConfig, originals: Path):
@@ -188,6 +189,8 @@ class TextureWorkflowWorkerMixin:
         if self.shell._background_task_active():
             return
 
+        if not self._ticked_texture_job_inputs() or not self._ask_for_missing_folders():
+            return
         config = self.collect_config()
         if config.enable_dds_staging and config.upscale_backend == UPSCALE_BACKEND_NONE:
             self.start_dds_to_png()
@@ -197,6 +200,36 @@ class TextureWorkflowWorkerMixin:
             self._check_unclassified_files_before_build(config)
             return
         self._begin_build_with_config(config)
+
+    def _missing_folders(self) -> list[tuple[str, Callable[[], None]]]:
+        """The folders a run writes to that are not set: what to ask for, and its chooser."""
+
+        folders = (
+            (self.png_root_edit, "Choose a folder for the PNG files.", self.shell._browse_png_root),
+            (self.output_root_edit, "Choose a folder for the finished DDS files.", self.shell._browse_output_root),
+        )
+        return [(text, browse) for edit, text, browse in folders if not edit.text().strip()]
+
+    def _ask_for_missing_folders(self) -> bool:
+        """Let the user choose each folder that is not set. False when one stays empty."""
+
+        while missing := self._missing_folders():
+            text, browse = missing[0]
+            box = QMessageBox(self)
+            box.setWindowTitle(FOLDER_NEEDED_TITLE)
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setText(text)
+            box.setInformativeText("You can change it later under Settings > Paths.")
+            choose = box.addButton("Choose Folder...", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(choose)
+            box.exec()
+            if box.clickedButton() is not choose:
+                return False
+            browse()
+            if len(self._missing_folders()) == len(missing):
+                return False
+        return True
 
     def _begin_build_with_config(self, config: AppConfig) -> None:
         if self.shell._background_task_active():
@@ -266,7 +299,7 @@ class TextureWorkflowWorkerMixin:
         self.shell._activate_tool_widget(self.shell.research_tab)
         if not path_list:
             self.shell.set_status_message(
-                "Build paused so you can review DDS files that still need a saved local classification in Research -> Classification Review."
+                "Build paused so you can review DDS files that still need a saved local classification in Asset Research > Review Texture Types."
             )
             return
         self.shell.research_tab.focus_classification_review_for_paths(
@@ -275,7 +308,7 @@ class TextureWorkflowWorkerMixin:
             refresh_if_needed=not bool(getattr(self.shell.research_tab, "research_payload", {})),
         )
         self.shell.set_status_message(
-            f"Build paused so you can review/save classification for {len(path_list):,} DDS file(s) in Research -> Classification Review."
+            f"Build paused so you can review/save classification for {len(path_list):,} DDS file(s) in Asset Research > Review Texture Types."
         )
 
     def _review_reference_in_text_search(self, source_path: str, highlight_query: str) -> None:
@@ -375,7 +408,7 @@ class TextureWorkflowWorkerMixin:
             box = QMessageBox(self)
             box.setWindowTitle(UNKNOWN_TEXTURES_TITLE)
             box.setIcon(QMessageBox.Question)
-            box.setText(f"CDMW cannot tell what kind of texture {unknown_total:,} of the ticked file(s) hold.")
+            box.setText(f"CDMW does not know the texture type of {unknown_total:,} ticked file(s).")
             if processed_unknowns <= 0:
                 detail_lines = ["With the current settings they are left unchanged."]
             elif preserved_unknowns <= 0:
@@ -408,7 +441,7 @@ class TextureWorkflowWorkerMixin:
                     if str(path).strip()
                 ]
                 self.shell.append_log(
-                    f"Build paused so Research -> Classification Review can focus on {len(unknown_paths):,} unclassified DDS file(s)."
+                    f"Build paused so Asset Research > Review Texture Types can focus on {len(unknown_paths):,} unclassified DDS file(s)."
                 )
                 QTimer.singleShot(0, lambda paths=unknown_paths: self._open_classification_review_for_paths(paths))
                 return
@@ -569,11 +602,19 @@ class TextureWorkflowWorkerMixin:
             processed_unknowns = int(self._last_build_unknown_review_result.get("processed_unknowns", 0) or 0)
             preserved_unknowns = int(self._last_build_unknown_review_result.get("preserved_unknowns", 0) or 0)
             if unknown_total > 0:
+                from cdmw.ui.shell.optional_tools import tool_is_listed
+
+                review_hint = "Open Asset Research > Review Texture Types if you want to review them."
+                if not tool_is_listed(self.shell, "research"):
+                    review_hint = (
+                        "To review them, turn on Settings > General > Show Asset Research and open "
+                        "Asset Research > Review Texture Types."
+                    )
                 self.shell.append_log(
                     "Note: "
                     f"{unknown_total:,} matched DDS file(s) were still unclassified in this run. "
                     f"Current-policy estimate before start: {processed_unknowns:,} would be processed and {preserved_unknowns:,} would likely be left unchanged. "
-                    "Open Research -> Classification Review if you want to review them."
+                    f"{review_hint}"
                 )
         if summary.log_csv_path:
             self.shell.append_log(f"CSV log saved to {summary.log_csv_path}")

@@ -727,7 +727,7 @@ impl LabApplication {
                     .wrap(),
                 );
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.shortcut_editor.filter)
+                    crate::look::text_field(&mut self.shortcut_editor.filter)
                         .id(egui::Id::new("cdmw-shortcut-search"))
                         .hint_text(crate::localization::tr("Search"))
                         .desired_width(f32::INFINITY),
@@ -925,7 +925,7 @@ impl LabApplication {
     fn draw_modifier_binding(&mut self, ui: &mut egui::Ui, action: ShortcutAction, width: f32) {
         let current = self.shortcut_keymap.modifier(action);
         let mut chosen = current;
-        egui::ComboBox::from_id_salt((
+        crate::look::DropDown::new((
             "cdmw-shortcut-modifier",
             crate::shortcuts::spec_for(action).id,
         ))

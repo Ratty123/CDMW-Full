@@ -86,6 +86,15 @@ class UtilityControllerMixin:
         self.set_busy(True, build_mode=task_accepts_cancel)
         thread.start()
 
+    def _next_idle_attempt(self, attempt: int) -> int:
+        """Count only waits for a finished thread to be cleared: a running task may take minutes."""
+
+        try:
+            running = bool(self.worker_thread.isRunning())
+        except (AttributeError, RuntimeError):
+            running = False
+        return max(1, attempt) if running else attempt + 1
+
     def _run_when_background_idle(
         self,
         callback: Callable[[], None],
@@ -96,6 +105,8 @@ class UtilityControllerMixin:
         if self.worker_thread is None:
             callback()
             return
+        if getattr(self, "_shutting_down", False):
+            return
         if attempt == 0:
             self.append_log(f"Waiting for the current background task to finish before {label}.")
         if attempt >= 100:
@@ -105,7 +116,7 @@ class UtilityControllerMixin:
             return
         QTimer.singleShot(
             50,
-            lambda: self._run_when_background_idle(callback, label=label, attempt=attempt + 1),
+            lambda: self._run_when_background_idle(callback, label=label, attempt=self._next_idle_attempt(attempt)),
         )
 
     def _run_utility_task_when_idle(
@@ -131,6 +142,8 @@ class UtilityControllerMixin:
                 task_accepts_cancel=task_accepts_cancel,
             )
             return
+        if getattr(self, "_shutting_down", False):
+            return
         if attempt == 0:
             self.append_log("Waiting for the current background task to finish before starting the next step.")
             if show_archive_progress:
@@ -154,7 +167,7 @@ class UtilityControllerMixin:
                 show_archive_progress=show_archive_progress,
                 task_accepts_progress=task_accepts_progress,
                 task_accepts_cancel=task_accepts_cancel,
-                attempt=attempt + 1,
+                attempt=self._next_idle_attempt(attempt),
             ),
         )
 
@@ -261,13 +274,6 @@ class UtilityControllerMixin:
         self._utility_error_handler = None
         self._utility_updates_archive_progress = False
         self.set_busy(False, build_mode=False)
-        if (
-            self.archive.archive_sidecar_pending_start
-            and self.archive.archive_sidecar_thread is None
-            and self.archive.archive_entries
-            and self._current_archive_performance_settings().enable_sidecar_indexing
-        ):
-            QTimer.singleShot(0, self.archive._start_archive_sidecar_index_worker)
         if utility_updates_archive_progress:
             detail = str(getattr(self.archive, "_archive_load_progress_detail", "") or "Archive task complete.")
             self.archive._set_archive_load_progress(detail, phase="Ready", percent=100)

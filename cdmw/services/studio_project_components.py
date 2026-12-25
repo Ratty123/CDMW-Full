@@ -110,7 +110,7 @@ def atmosphere_component(edits) -> Make:
     if edits.texture_files:
         raise ProjectServiceError(
             "Replacement DDS files are not part of a project yet: " + ", ".join(sorted(edits.texture_files))
-            + ". Swap the path to another game texture, or edit the texture in the Texture Editor.")
+            + ". Swap the path to another game texture, or edit the texture in Textures.")
     if edits.is_empty:
         raise ProjectServiceError("The atmosphere edits change nothing yet.")
     data = edits.to_data()
@@ -232,7 +232,7 @@ def resolve_project(draft_root: Path | str, project_dir: Optional[Path | str] = 
         return folder
     folder = active_workspace(draft_root)
     if folder is None:
-        raise NoActiveProject("No project is open. Open or create one in Drafts & Mods > Project workspace, "
+        raise NoActiveProject("No project is open. Open or create one in Drafts & Mods > Combine into one mod, "
                               "or choose a project folder.")
     return folder
 

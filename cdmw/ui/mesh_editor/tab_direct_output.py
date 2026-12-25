@@ -59,13 +59,13 @@ class MeshEditorDirectOutputMixin:
             return
         dependencies = self.archive_session_dependencies
         if dependencies is None:
-            self.status_message_requested.emit("Reopen this mesh from Archive Browser to retain its source dependencies.", True)
+            self.status_message_requested.emit("Reopen this mesh from Browse Archives to retain its source dependencies.", True)
             return
         from cdmw.services.local_mesh_source import has_inferred_game_path, is_local_mesh_entry
 
         if is_local_mesh_entry(entry) and not has_inferred_game_path(entry):
             self.status_message_requested.emit(
-                "This loose mesh has no game-relative path, so it cannot be added to Archive Browser Edited Results.",
+                "This loose mesh has no game-relative path, so it cannot be added to Browse Archives Edited Results.",
                 True,
             )
             return
@@ -80,7 +80,7 @@ class MeshEditorDirectOutputMixin:
             source = getattr(asset.preview_lease, "archive_dependencies", None)
             if source is None:
                 if asset.preview_lease is not None:
-                    self.status_message_requested.emit("Reopen every Refit source from Archive Browser to retain its dependencies.", True)
+                    self.status_message_requested.emit("Reopen every Refit source from Browse Archives to retain its dependencies.", True)
                     return
                 # A resumed draft restores each source from its saved bytes, without the
                 # archive context it was opened with. Its edited mesh is all the result
@@ -331,9 +331,10 @@ class MeshEditorDirectOutputMixin:
         )
         stem = Path(str(named.basename or "mesh")).stem or "mesh"
         from cdmw.services.archive_extraction_service import find_available_output_path
-        from cdmw.services.mesh_lod_output import broken_lod_parts, can_transfer_pac_shape
+        from cdmw.services.mesh_lod_output import broken_lod_parts, can_transfer_pac_shape, deletes_pac_faces
         offer_lods = not textures_only and can_transfer_pac_shape(session)
         broken_lods = () if textures_only else broken_lod_parts(session)
+        offer_lod_trim = not textures_only and deletes_pac_faces(session)
         # Read through the module so a replaced MeshModExportDialog (AI tools and
         # automation answer the dialog that way) is the one shown.
         MeshModExportDialog = _mod_export_dialog_class()
@@ -347,6 +348,7 @@ class MeshEditorDirectOutputMixin:
             body_files=tuple(item.basename for item in bodies),
             **({"offer_pac_shape_transfer": True} if offer_lods else {}),
             **({"broken_lod_parts": broken_lods} if broken_lods else {}),
+            **({"offer_lod_trim": True} if offer_lod_trim else {}),
             texture_plan=combined_plan_lines,
             texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
             **({"refit_panels": refit_panels} if (refit_panels := self._refit_output_panels(controller, session_id, entry, bodies)) else {}),
@@ -379,6 +381,7 @@ class MeshEditorDirectOutputMixin:
             shape_box = getattr(dialog, "transfer_pac_shape", None)
             transfer_pac_shape = bool(offer_lods and shape_box is not None and shape_box.isChecked())
             repair_lods = not broken_lods or dialog.repair_lods.isChecked()
+            trim_lods = not offer_lod_trim or dialog.trim_lods.isChecked()
             if getattr(dialog, "jiggle_panel", None) is not None:
                 jiggle_transfer = dialog.jiggle_transfer_settings()
                 jiggle_history = dialog.jiggle_history()
@@ -460,6 +463,7 @@ class MeshEditorDirectOutputMixin:
             keep_layers=keep_layers,
             **({"transfer_pac_shape": True} if transfer_pac_shape and not textures_only else {}),
             **({} if repair_lods else {"repair_lods": False}),
+            **({} if trim_lods else {"trim_lods": False}),
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
             baked_pbr_plan=baked_plan,
             textures_only=textures_only,
@@ -656,6 +660,7 @@ class MeshEditorDirectOutputMixin:
         keep_layers: tuple[str, ...] = (),
         transfer_pac_shape: bool = False,
         repair_lods: bool = True,
+        trim_lods: bool = True,
         texture_outputs: tuple = (),
         baked_pbr_plan: object | None = None,
         textures_only: bool = False,
@@ -692,6 +697,8 @@ class MeshEditorDirectOutputMixin:
             extra["transfer_pac_shape"] = True
         if not repair_lods:
             extra["repair_lods"] = False
+        if not trim_lods:
+            extra["trim_lods"] = False
         has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
         if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder
@@ -808,7 +815,7 @@ class MeshEditorDirectOutputMixin:
                 self._continue_from_prepared_archive_result(request_id, prepared)
                 return
             self.archive_result_ready.emit(replace(prepared, draft_lineage=dict(self.mesh_editor_draft_lineage or {})))
-            self.status_message_requested.emit("Edited meshes added to Archive Browser with their source dependencies.", False)
+            self.status_message_requested.emit("Edited meshes added to Browse Archives with their source dependencies.", False)
             return
         output = str(result.output_path or "")
         self.status_message_requested.emit(

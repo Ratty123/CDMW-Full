@@ -1191,9 +1191,13 @@ def imported_surface_start(pending):
 
 def target_sidecar(pending):
     """The target's captured game ``.pac_xml``, or None."""
-    target = pending.state.target_path.replace("\\", "/").casefold()
+    return captured_sidecar(pending.state)
+
+
+def captured_sidecar(state):
+    target = state.target_path.replace("\\", "/").casefold()
     pac_xml = target.replace("/model/", "/modelproperty/", 1) + "_xml"
-    sidecars = [file for file in pending.state.dependencies if file.path.casefold().endswith(".pac_xml")]
+    sidecars = [file for file in state.dependencies if file.path.casefold().endswith(".pac_xml")]
     return next((file for file in sidecars if file.path.replace("\\", "/").casefold() == pac_xml),
                 sidecars[0] if len(sidecars) == 1 else None)
 

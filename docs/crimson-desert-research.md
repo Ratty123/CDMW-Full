@@ -1044,6 +1044,26 @@ does not confer unrestricted PAC/PAM/PAMLOD writeback. Importing geometry from
 OBJ, glTF/GLB, DAE or the configured Blender FBX route also does not establish
 retention of every game-specific vertex or physics field.
 
+A PAC states how many parts it has, and nothing found so far fixes that number.
+After the flags, the LOD count and one vertex and one index offset per LOD, the
+metadata holds a u16 part count and that many records: two length-prefixed names and
+a descriptor of `40 + 6 * n` bytes, where `n` (byte 35) is how many LODs the part
+stores. A part that skips the last LODs therefore has a shorter record, which a reader
+that searches for descriptors does not notice. Each LOD section holds the vertices and
+then the indices of all parts in record order. Read-only inspection on 24 December
+2026 with game `1.0.0.4090` read the count of 13,048 shipped PACs: up to 69 parts, and
+up to 44 in player armour. The executable's part loader uses the count as its loop
+limit and compares it with no maximum; the material and drawing code after it was not
+read. No part name was found in the matching HKX or prefab of the armour examined.
+The `.pac_xml` has one material wrapper per part in every `ModelProperty`.
+
+**New part** in Mesh Editor (experimental) uses this layout: it appends a copy of a
+game part at every LOD, with a wrapper in every `ModelProperty`, and the replacement
+writers then replace the copy. Existing records, vertices and indices keep their
+bytes. Checked with owned fixtures and with `cd_phm_00_ub_00_0054.pac` (20 to 22
+parts), read back by a separate sequential reader. Whether the game shows an added
+part has not been tested.
+
 Mesh Editor replacement materials use the exact PAC sidecar part binding rather
 than the binary material label. Repeating bindings in distinct `ModelProperty`
 indices are separate variants; selected changes preserve each variant's unrelated
@@ -1055,6 +1075,28 @@ read-only preparation with `cd_phm_00_hel_0010.pac` and the supplied textured he
 GLB generated DDS and a sidecar retaining all five property variants. This is
 source, fixture and asset-preparation evidence; packaged, visible-UI and in-game
 material appearance remain unverified.
+
+Reviewed 2026-12-25 on game build `1.0.0.4090` (read-only archive inspection and rebuilt
+copies; no game observation):
+
+- The declared LOD0 is the model even when a lower LOD holds more faces. Two shipped files
+  do (`owlent`, `gimmickchain_05_10m`), and an edit can delete most of LOD0. The reader and
+  the preview no longer rank LODs by face count while LOD0 has faces, which replaces the
+  "a lower LOD would outrank it" reason above.
+- A u16 part count stands between the per-LOD offset table and the first part record. A
+  record added elsewhere, or without raising the count, is not part of that list. Reading
+  part names forward from there is exact. The older backward search cut a name when one of
+  its characters equalled its distance from the end, which needs a name of about 48
+  characters or more.
+- 4,823 of 13,393 `.pac_xml` files list each part once per colour variant, in one
+  `_subMeshResources` vector each. Only 15 repeat a name inside one variant, where it stands
+  for several parts.
+- Coincident PAC vertices can follow different cloth guides where layers touch, so equal
+  positions do not identify one binding.
+- [Part rebuild for one file](../cdmw/services/mesh_single_file_rebuild.py) writes a part
+  whose new vertices the exact writer cannot trace from its own records, with the edited
+  mesh at every stored LOD. PAM keeps its own LODs in a separate PAMLOD, which is a
+  different file. In-game appearance of rebuilt parts remains unverified.
 
 Sources: [mesh parser][mesh-parser], [exact capability rules][authoring-capability],
 [PAC builders][pac-builder], [topology builder][pac-topology],
@@ -1582,6 +1624,15 @@ named outfit component (`ub` against `nude`); Fit to body reads the nude prefab 
 to settle a palette tie. Which skeleton the game uses when a different character
 wears such an outfit is not verified.
 
+Reviewed 2026-12-25 (archive inspection, game 1.0.0.4090): horse armour, helmets,
+horseshoes and stirrups under `4_riding/cd_r0002_00_fourfeet/cd_r0002_00_horse/armor/`
+have no prefab descriptor of their own that names a skeleton. The horse body prefabs
+name `r0002_00_horse.pab`, whose folder lacks the `cd_` prefix. The armour's palettes of
+1 to 52 bones also resolve in the golem horse, and the shorter ones in the pig, llama and
+other mounts, so neither the palette nor another mount's descriptor identifies the rig.
+CDMW takes the rig that the model's own folder is named after when it holds the palette.
+The same rule applies to the war robot's fists and tools. Not checked in game.
+
 Sources: [PAB reader][skeleton-parser], [variation reader][skeleton-variations],
 [appearance assembly][appearance], [bind-transform findings][modding-notes].
 
@@ -1822,7 +1873,7 @@ structure, vertex identity, Part names, influence limits) before import.
 - *Same-topology return is exact on the tested inputs.* A no-edit round trip through the bridge's own Blender import
   and export rebuilds PAC, PAM and PAMLOD byte-identical, and a posed Blender sends the Rest mesh back
   byte-identical. Evidence: byte-exact round trip on owned synthetic fixtures in Blender 5.1.1, recorded at
-  `ab07ab3e7`, and in Blender 5.3.1, recorded at `84cc77f`. Open: Blender versions other than these two.
+  `ab07ab3e7`, and in Blender 5.3.1, recorded at `84cc77f`; add-on 3.3.0 repeats it in 4.5.3, 5.1.1, 5.2.3 and 5.3.1.
 - *Topology changes.* A changed vertex or face set requires a reviewed replacement. If CDMW can uniquely
   match the parts, Apply uses the original game materials directly. Manual mapping is available for other
   cases. Vertex identity is compared in ID space, so regrouping a quad into two triangles alone is harmless.
@@ -1853,10 +1904,14 @@ structure, vertex identity, Part names, influence limits) before import.
   selected meshes to smaller copies of the imported images. These are authoring
   controls. The 8192 option establishes no in-game maximum for a material slot.
   Applying a returned texture to an existing DDS retains the destination dimensions.
-- *Several pieces in one scene.* Add-on 3.2.0 hangs pieces of the same character on one shared rig, brings in the
+- *Oongka's body.* `cd_phm_oongka_00000.app_xml` names the prefab `pom_00_nude_00_0001_oongka`, whose data file puts
+  `5_pom/nude/pom_00_nude_00_0001.pac` on `1_phm/phm_01.pab` with a body scale of 1.09007. The bone table of that body
+  resolves on Kliff's skeleton and on no other player skeleton. `14_ptm` has a skeleton of its own, and add-ons up to 3.2.0
+  gave its body for Oongka. The bridge does not apply the body scale. Evidence: shipped files, December 2026.
+- *Several pieces in one scene.* Since add-on 3.2.0, the add-on hangs pieces of the same character on one shared rig, brings in the
   pieces of an armor set or worn item found by its in-game name, and keeps the untouched mesh of each piece for
   comparing and going back. Evidence: 11 tests in a real Blender 5.3.1 on owned fixtures, and a separate check with
-  shipped Kliff armor pieces in 5.1.1 and 5.3.1. Open: a whole shipped outfit from the search to Build Mod.
+  shipped Kliff armor pieces in 5.1.1 and 5.3.1. Whole shipped outfits: see 25 December 2026 below.
 - *Body clipping check.* The add-on marks body points that lie outside the clothes, in the current pose and in every
   test pose. It compares the two meshes in Blender. It knows nothing about the game's own cloth simulation or hidden
   body sections, so a marked point is a place to look at, not proof of clipping in game.
@@ -1880,6 +1935,13 @@ store table with one extra row in the camp general store. The belt changed to tu
 remained intact during short steps and a turn. Controlled movement comparisons, a purchase, equipping the
 new item and reloading a save with it still need verification.
 
+**Whole outfits, 25 December 2026.** Four shipped outfits (Kairos, Belkandor and Valortread armor and one mixed
+set, 32 pieces) were found by name in the full game index and brought into Blender 5.3.1 with add-on 3.3.0: every piece
+arrived, 92 Parts on one shared rig. Kairos was edited (some points of five Parts moved) and its nine pieces built
+into one DMM mod. Read back, the archive held nine models with the original sizes; only the moved points and the
+normals next to them differed, weights and UVs did not, and the pieces that were not edited kept their points. The mixed set gave the same
+result in 4.5.3 LTS. Not loaded in the game.
+
 **Archive Refit stop.** An Archive Refit that is not a worn set refuses Edit in Blender and refuses to apply a
 return ("Finish this refit first, then edit the result in Blender"), in the panel, the host command, the Review
 and the apply step. The design needs a gate before a refit can take a same-topology return: per-Part topology
@@ -1889,16 +1951,16 @@ slice that would have built it recorded that this would need refit-aware applies
 Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets are not stopped: only the pieces
 Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
 
-**Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and Blender 5.3.1 on
-Linux (50 tests in six suites, `84cc77f`), most of them in a real Blender and one in a visible window, with owned
-fixtures. The new panel of add-on 3.2.0 has not been run on Windows. Blender 4.5 LTS is the manifest minimum, but no
-other version has a proof. Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
+**Status:** Experimental. Add-on 3.3.0 was tested with Blender 5.1.1 on Windows (`13e606c`) and with 4.5.3 LTS, 5.2.3 LTS
+and 5.3.1 on Linux (`e752345`): 61 tests in seven suites, most of them in a real Blender, with owned fixtures. 5.1.1, 5.2.3
+and 5.3.1 also ran one test in a visible window. Nobody has looked at the panel of add-on 3.2.0 and later on Windows. Other
+versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at
 every stored LOD; an Archive Refit return gate; behaviour with a user's own Blender add-ons; Live Link with the
 game (runtime disabled), the add-on's presence in a packaged build, and
-the add-on's translated text (only German was looked at in a running Blender, and most button tooltips are still English).
+the add-on's translated text (only German was looked at in a running Blender).
 
 Sources: Blender Bridge service (`cdmw/services/blender_bridge/`), add-on (`cdmw/blender_addon/cdmw_blender_bridge/`),
 pure rules (`cdmw/domain/mesh/blender_bridge.py`), proofs (`tests/blender_bridge_proofs/`),
@@ -5169,6 +5231,7 @@ This is a research register, not a promised delivery schedule.
 | What do the high-volume string-only binaries contain? | `.pampg` (24,639) starts `PAM ` version 5 and names impostor `.pat` files; about half of 200 sampled also hold byte patterns shaped like 64-bit process addresses. `.binarygimmick` (15,713 interactive-object charts) repeats a 4-byte marker and keys its records by 32-bit hashes with no type table. `.pbd` (636 world-object rope and cloth files) starts `PBD ` and a version-like u32 (three values in 25 sampled files); the two files dumped continue with repeated 12-byte groups. `.imp` leaves ten floats unidentified | A record grammar checked against every file of each format, with any address-like or hashed fields explained |
 | Can exact mesh authoring be broadened? | Operation/LOD-specific writer gates | Source-preserving layouts, lower-LOD correspondence and physics/skin retention for each new operation |
 | Do imported authored-weight garments animate correctly in game? | New Item preserves compatible authored skin with explicit loss/transfer policies. The internal source/PAB-bound 93-to-95 extension passed complete Rosa primary output, materials and independently decoded four-LOD skin records. Current 1.0.0.2976 executable analysis confirms the counted reader, count-sized CPU remap, 1,024-entry/index bounds and remap-resource preparation. Sixty D3D12 captures compare four/six-weight LOD0 outputs with the original under seven controlled poses and three decoded PHW motion samples; six weights is closer, with localized reduction loss still present. | Final resource stride, matrix/upload/draw/shader and special-physics consumers; artist approval of the six-influence source; exact PABC/item/companion appearance, full playback, lower-LOD deformation and packaged/game animation comparisons |
+| Does the game show a part added to a PAC? | Stated part count and record layout, shipped files with up to 69 parts, no maximum in the part loader; the writer keeps every existing record (5.1) | An edited armour with added parts in game: visible, animated with its cloth, and correct at every LOD and in every colour variant |
 | Can skeletons be restructured? | Exact PAB layout and writer for all 269 files; appended child bones keep every existing index and hash | Game acceptance of an appended bone, a PAC weighted to it in game, and the engine meaning of the secondary parent and core-bone flag |
 | Do generated hair and new cloth/collider profiles behave correctly in game? | Experimental authoring and bounded preview | Exact exported equipment, activation, movement/collision and reload comparisons |
 | What is the remaining EyeCover overlap mechanism? | Inspected scene-buffer composition and overlap-related user observation | Active-frame resource/permutation capture and a verified fix or bounded workaround |

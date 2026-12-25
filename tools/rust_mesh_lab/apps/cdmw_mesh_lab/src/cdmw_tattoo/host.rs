@@ -200,7 +200,7 @@ impl LabApplication {
                 if self.cdmw_tattoo.design(design).is_none() {
                     return Err(format!("There is no design {design}."));
                 }
-                self.cdmw_tattoo.remove_design(design);
+                self.remove_tattoo_design(design);
             }
             "place" => {
                 let design = id(a, "design_id")?;
@@ -575,7 +575,7 @@ impl LabApplication {
             "available": available,
             "on": view.is_on(),
             "kind": available.then(|| self.tattoo_kind_name()),
-            "designs": view.designs.iter().map(|design| json!({
+            "designs": view.listed_designs().map(|design| json!({
                 "design_id": design.id,
                 "name": design.name,
                 "width_px": design.image.width,

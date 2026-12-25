@@ -6,7 +6,7 @@ import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
-from PySide6.QtCore import QSettings, Signal
+from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from cdmw.ui.mesh_editor import tab_rust_editor, tab_rust_process
@@ -35,10 +35,24 @@ def _names_used_by_the_editor_code() -> tuple[set[str], set[str]]:
     return stored, read
 
 
+def _names_the_tattoo_flow_keeps() -> set[str]:
+    """What the tattoo flow assigns on ``tab``: the tab hands these on to the component."""
+
+    from cdmw.ui.mesh_editor import tattoo_flow
+
+    return {
+        node.attr for node in ast.walk(ast.parse(inspect.getsource(tattoo_flow)))
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
+        and ((isinstance(node.value, ast.Name) and node.value.id in {"tab", "document"})
+             or (isinstance(node.value, ast.Attribute) and node.value.attr == "tab"))
+    }
+
+
 def test_the_component_reads_only_what_its_host_declares():
     stored, read = _names_used_by_the_editor_code()
+    stored |= _names_the_tattoo_flow_keeps()
     methods = set(moved_method_names())
-    own = {name for name in vars(LiveEditComponent) if not name.startswith("__")}
+    own = {name for name in vars(LiveEditComponent) if not name.startswith("__")} | set(dir(QObject))
     assert set(STATE_NAMES) == stored - methods, "STATE_NAMES must list exactly what the editor code assigns"
     undeclared = read - stored - methods - own - set(HOST_NAMES)
     assert undeclared == set(), f"the editor reads host names it does not declare: {sorted(undeclared)}"
@@ -102,3 +116,38 @@ def test_the_tab_forwards_state_and_methods_to_its_component():
     assert "MeshEditorRustEditorMixin" not in {base.__name__ for base in MeshEditorTab.__mro__}
     for name in moved_method_names():
         assert name in vars(MeshEditorTab), name
+
+
+def test_tattoos_are_kept_beside_the_drafts_of_the_host(tmp_path, monkeypatch):
+    """The component did not know the draft folder, so no body got its tattoos back."""
+
+    from cdmw.services.mesh_tattoo_layout import TATTOO_DIRNAME
+    from cdmw.ui.mesh_editor import tattoo_flow
+
+    QApplication.instance() or QApplication([])
+    host = QWidget()
+    host.mesh_editor_draft_root = tmp_path / "workspace" / "mesh_drafts"
+    component = LiveEditComponent(host)
+    root = tmp_path / "session"
+    (root / TATTOO_DIRNAME).mkdir(parents=True)
+    session = SimpleNamespace(root=root, kept_tattoo_project=None)
+    monkeypatch.setattr(tattoo_flow, "_mesh_path", lambda _session: "character/model/body.pac")
+
+    tattoo_flow.attach_kept_tattoos(component, session)
+
+    assert session.kept_tattoo_project is not None
+    assert (tmp_path / "workspace" / "tattoos") in session.kept_tattoo_project.parents
+    host.deleteLater()
+
+
+def test_the_scale_comes_from_the_screen_before_there_is_a_viewport(tmp_path):
+    """The component is no widget, so it has no scale of its own to fall back to."""
+
+    QApplication.instance() or QApplication([])
+    host = QWidget()
+    host.settings = QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat)
+    host.standalone_native_host_frame = None
+    host.theme_key = "graphite"
+    component = LiveEditComponent(host)
+    assert component._rust_theme_payload()["scale"] > 0
+    host.deleteLater()

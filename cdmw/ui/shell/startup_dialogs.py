@@ -414,8 +414,8 @@ class StartupSplashDialog(QDialog):
         root_layout.addWidget(self.progress_card)
 
         card_layout = QVBoxLayout(self.progress_card)
-        card_layout.setContentsMargins(30, 24, 30, 24)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setSpacing(6)
 
         self.signal_mark = StartupSignalMark(self.progress_card, theme_key=self._theme_key)
         card_layout.addWidget(self.signal_mark)
@@ -532,6 +532,8 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         self._theme_key = _splash_resolved_theme_key(theme_key)
         self._startup_splash = startup_splash
         self._selected_path = ""
+        #: Closed as a window, not with Skip: CDMW ends, as nothing else of it is on screen yet.
+        self.closes_cdmw = False
         self._autodetect_started = False
         self._autodetect_busy = False
         self._initialize_startup_path_tasks()
@@ -541,38 +543,34 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         self.setMinimumWidth(520)
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 14, 14, 14)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(12, 12, 12, 12)
+        root_layout.setSpacing(6)
 
         self.detail_label = QLabel(
             "Choose the Crimson Desert folder or package root that contains game_files or .pamt archives."
         )
-        self.detail_label.setObjectName("StartupArchivePathDetail")
         self.detail_label.setWordWrap(True)
         root_layout.addWidget(self.detail_label)
 
         cache_note = QLabel(
             "After you continue, CDMW will build the archive cache. The first load can take a while; let it finish so future launches are fast."
         )
-        cache_note.setObjectName("StartupArchivePathNote")
+        cache_note.setObjectName("HintLabel")
         cache_note.setWordWrap(True)
         root_layout.addWidget(cache_note)
 
         path_panel = QFrame(self)
-        path_panel.setObjectName("StartupArchivePathPanel")
+        path_panel.setProperty("surfaceCard", True)
         path_layout = QGridLayout(path_panel)
-        path_layout.setContentsMargins(10, 10, 10, 10)
-        path_layout.setHorizontalSpacing(8)
+        path_layout.setContentsMargins(12, 12, 12, 12)
+        path_layout.setHorizontalSpacing(6)
         path_layout.setVerticalSpacing(6)
 
         path_label = QLabel("Path")
-        path_label.setObjectName("StartupArchivePathFieldLabel")
         self.path_edit = QLineEdit(str(initial_path or ""))
         self.path_edit.setPlaceholderText("Crimson Desert install folder or package root")
         self.browse_button = QPushButton("Browse...")
-        self.browse_button.setMinimumWidth(92)
         self.autodetect_button = QPushButton("Auto-detect")
-        self.autodetect_button.setMinimumWidth(104)
         self.candidates_combo = QComboBox()
         self.candidates_combo.setVisible(False)
         self.candidates_combo.setMinimumWidth(0)
@@ -586,17 +584,16 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         root_layout.addWidget(path_panel)
 
         self.status_label = QLabel("Checking known install locations...")
-        self.status_label.setObjectName("StartupArchivePathStatus")
+        self.status_label.setObjectName("HintLabel")
         self.status_label.setWordWrap(True)
         root_layout.addWidget(self.status_label)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         self.skip_button = QPushButton("Skip")
         self.continue_button = QPushButton("Continue")
         self.continue_button.setDefault(True)
-        self.continue_button.setMinimumWidth(100)
         button_row.addWidget(self.skip_button)
         button_row.addWidget(self.continue_button)
         root_layout.addLayout(button_row)
@@ -607,65 +604,10 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         self.skip_button.clicked.connect(self.reject)
         self.path_edit.textChanged.connect(self._validate_path_text)
         self.candidates_combo.currentTextChanged.connect(self._candidate_changed)
-        self._apply_theme_styles()
         self._validate_path_text(self.path_edit.text())
         self.adjustSize()
         self.resize(max(self.width(), 520), self.sizeHint().height())
         QTimer.singleShot(80, self._run_initial_autodetect)
-
-    def _apply_theme_styles(self) -> None:
-        self.setStyleSheet(
-            f"""
-            QDialog#StartupArchivePathDialog {{
-                background: {_splash_theme_value(self._theme_key, "window", "#1e1e1e")};
-            }}
-            QLabel#StartupArchivePathTitle {{
-                color: {_splash_theme_value(self._theme_key, "text_strong", "#f1e8de")};
-            }}
-            QLabel#StartupArchivePathDetail,
-            QLabel#StartupArchivePathStatus {{
-                color: {_splash_theme_value(self._theme_key, "text_muted", "#9f938c")};
-            }}
-            QLabel#StartupArchivePathNote {{
-                color: {_splash_theme_value(self._theme_key, "text_strong", "#f1e8de")};
-                background: {_splash_theme_value(self._theme_key, "surface_alt", "#2a2d2e")};
-                border: 1px solid {_splash_theme_value(self._theme_key, "border", "#2a2d2e")};
-                border-radius: 6px;
-                padding: 6px;
-            }}
-            QLabel#StartupArchivePathFieldLabel {{
-                color: {_splash_theme_value(self._theme_key, "text_muted", "#9f938c")};
-            }}
-            QFrame#StartupArchivePathPanel {{
-                background: {_splash_theme_value(self._theme_key, "surface", "#252526")};
-                border: 1px solid {_splash_theme_value(self._theme_key, "border_strong", "#3c3c3c")};
-                border-radius: 8px;
-            }}
-            QLineEdit,
-            QComboBox {{
-                color: {_splash_theme_value(self._theme_key, "text_strong", "#f1e8de")};
-                background: {_splash_theme_value(self._theme_key, "input_bg", "#1e1e1e")};
-                border: 1px solid {_splash_theme_value(self._theme_key, "border", "#2a2d2e")};
-                border-radius: 4px;
-                padding: 5px;
-            }}
-            QPushButton {{
-                color: {_splash_theme_value(self._theme_key, "text_strong", "#f1e8de")};
-                background: {_splash_theme_value(self._theme_key, "button_bg", "#2f3437")};
-                border: 1px solid {_splash_theme_value(self._theme_key, "border_strong", "#3c3c3c")};
-                border-radius: 4px;
-                padding: 5px 10px;
-            }}
-            QPushButton:default {{
-                background: {_splash_theme_value(self._theme_key, "accent", "#c56d43")};
-                color: {_splash_theme_value(self._theme_key, "accent_text", "#ffffff")};
-            }}
-            QPushButton:disabled {{
-                color: {_splash_theme_value(self._theme_key, "text_disabled", "#6c6c6c")};
-                background: {_splash_theme_value(self._theme_key, "surface_alt", "#2a2d2e")};
-            }}
-            """
-        )
 
     def center_on_screen(self) -> None:
         screen = QApplication.primaryScreen()
@@ -732,6 +674,10 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
     def reject(self) -> None:
         self.request_shutdown()
         super().reject()
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self.closes_cdmw = True
+        super().closeEvent(event)
 
     def _accept_if_valid(self) -> None:
         path_text = self.path_edit.text().strip()

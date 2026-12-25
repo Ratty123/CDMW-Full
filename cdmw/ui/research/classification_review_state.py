@@ -73,7 +73,7 @@ class UnknownResolverControlState:
 def unknown_group_focus_status_text() -> str:
     return (
         "Workflow needs a saved local approval for the selected DDS file(s). 'Current' can be inferred from archive context; "
-        "'Local' is the explicit saved approval Texture Workflow requires."
+        "'Local' is the explicit saved approval Textures > Upscale requires."
     )
 
 
@@ -92,7 +92,7 @@ def unknown_group_empty_status_text(
     if has_focus_keys:
         return (
             "No current-run unclassified DDS files matched the current Research snapshot. "
-            "Scan archives or broaden the current Archive Browser view if needed."
+            "Scan archives or broaden the current Browse Archives view if needed."
         )
     return (
         "No review items are available in the current Research snapshot."
@@ -118,7 +118,7 @@ def unknown_group_ready_status_text(
     return (
         base_text
         + " Showing the current run's targeted DDS files. 'Current' can be inferred from Research; "
-        "'Local' is what Texture Workflow requires."
+        "'Local' is what Textures > Upscale requires."
     )
 
 

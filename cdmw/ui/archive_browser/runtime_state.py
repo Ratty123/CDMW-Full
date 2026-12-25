@@ -301,7 +301,6 @@ class ArchiveRuntimeStateMixin:
         self.archive_tree_category_entry_indexes: Dict[str, List[int]] = {}
         self.archive_tree_index_ready = False
         self.archive_tree_flat_render_limit = 5_000
-        self.archive_browser_warmup_pending = False
         self.archive_browser_warmup_completion_text = ""
 
     def _initialize_archive_view_timers(self) -> None:

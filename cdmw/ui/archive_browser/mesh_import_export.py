@@ -6,7 +6,6 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -56,6 +55,7 @@ from cdmw.ui.archive_browser.workflow_dependencies import (
     ArchiveWorkflowDependenciesUnavailable,
     archive_workflow_dependency_context,
 )
+from cdmw.ui.page_header import cell_tint
 
 class ArchiveMeshImportExportMixin:
     """Archive mesh import setup and export UI flow."""
@@ -123,8 +123,8 @@ class ArchiveMeshImportExportMixin:
         dialog.setWindowTitle(title)
         dialog.setMinimumSize(640, 300)
         root_layout = QVBoxLayout(dialog)
-        root_layout.setContentsMargins(12, 10, 12, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setSpacing(6)
         content_scroll = QScrollArea(dialog)
         content_scroll.setWidgetResizable(True)
         content_scroll.setFrameShape(QFrame.NoFrame)
@@ -134,7 +134,7 @@ class ArchiveMeshImportExportMixin:
         content_widget = QWidget(content_scroll)
         layout = QVBoxLayout(content_widget)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         layout.setAlignment(Qt.AlignTop)
         content_scroll.setWidget(content_widget)
         root_layout.addWidget(content_scroll, 1)
@@ -171,8 +171,8 @@ class ArchiveMeshImportExportMixin:
         source_group = QWidget()
         source_layout = QGridLayout(source_group)
         source_layout.setContentsMargins(0, 0, 0, 0)
-        source_layout.setHorizontalSpacing(10)
-        source_layout.setVerticalSpacing(5)
+        source_layout.setHorizontalSpacing(6)
+        source_layout.setVerticalSpacing(4)
         source_layout.addWidget(_row_label("Source"), 0, 0)
         source_value_label = _path_value(source_display_label)
         source_layout.addWidget(source_value_label, 0, 1)
@@ -226,7 +226,7 @@ class ArchiveMeshImportExportMixin:
         mode_group = QWidget()
         mode_layout = QVBoxLayout(mode_group)
         mode_layout.setContentsMargins(0, 0, 0, 0)
-        mode_layout.setSpacing(5)
+        mode_layout.setSpacing(4)
         mode_choice_row = QHBoxLayout()
         mode_choice_row.addWidget(_row_label("Mode"))
         roundtrip_radio = QRadioButton("Round-trip edit")
@@ -280,7 +280,7 @@ class ArchiveMeshImportExportMixin:
         material_choice = QWidget()
         material_choice_layout = QHBoxLayout(material_choice)
         material_choice_layout.setContentsMargins(0, 0, 0, 0)
-        material_choice_layout.setSpacing(8)
+        material_choice_layout.setSpacing(6)
         material_choice_layout.addWidget(_row_label("Materials"))
         material_mode_combo = QComboBox()
         material_mode_combo.setObjectName("MeshImportMaterialMode")
@@ -300,7 +300,7 @@ class ArchiveMeshImportExportMixin:
             placement_group = QWidget()
             placement_layout = QVBoxLayout(placement_group)
             placement_layout.setContentsMargins(0, 0, 0, 0)
-            placement_layout.setSpacing(5)
+            placement_layout.setSpacing(4)
             placement_status_row = QHBoxLayout()
             placement_status_row.setSpacing(6)
             for chip_text, chip_tone in _mesh_import_placement_status_chips():
@@ -321,7 +321,7 @@ class ArchiveMeshImportExportMixin:
         preflight_group = QWidget()
         preflight_layout = QVBoxLayout(preflight_group)
         preflight_layout.setContentsMargins(0, 0, 0, 0)
-        preflight_layout.setSpacing(5)
+        preflight_layout.setSpacing(4)
         preflight_tree = QTreeWidget()
         preflight_tree.setColumnCount(2)
         preflight_tree.setHeaderLabels(["Check", "Value"])
@@ -342,10 +342,10 @@ class ArchiveMeshImportExportMixin:
                 item = QTreeWidgetItem(["Info", line_text])
             lower_line = line_text.lower()
             if "large" in lower_line or "slow" in lower_line or "warning" in lower_line:
-                item.setBackground(0, QBrush(QColor("#48facc15")))
-                item.setBackground(1, QBrush(QColor("#48facc15")))
+                item.setBackground(0, cell_tint("warning"))
+                item.setBackground(1, cell_tint("warning"))
             elif "target" in lower_line or "source" in lower_line:
-                item.setBackground(1, QBrush(QColor("#48bfdbfe")))
+                item.setBackground(1, cell_tint("ready"))
             preflight_tree.addTopLevelItem(item)
         preflight_layout.addWidget(preflight_tree)
         details_layout.addWidget(preflight_group)
@@ -517,8 +517,8 @@ class ArchiveMeshImportExportMixin:
             _mesh_import_continue_button_text(placement_context_note=placement_context_note)
         )
         continue_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(continue_button)
+        button_row.addWidget(cancel_button)
         root_layout.addLayout(button_row)
 
         def _refresh_continue_state() -> None:
@@ -672,9 +672,8 @@ class ArchiveMeshImportExportMixin:
                 # A right-click moves the selection without a preview, so nothing has
                 # prepared this model yet: start that, as Asset Family does.
                 self._render_archive_preview(current_entry)
-                action = f"Export This Model as {export_format.upper()}"
                 self.shell.set_status_message(
-                    f"Preparing {entry.basename} and its related files. Open {action} again when its preview finishes."
+                    f"Preparing {entry.basename} and its related files. Open Export Model again when its preview finishes."
                 )
             else:
                 self.shell.set_status_message(f"Mesh export is unavailable: {exc}", error=True)

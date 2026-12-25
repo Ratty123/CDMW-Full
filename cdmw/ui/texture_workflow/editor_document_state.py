@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Document transform state helpers for the standalone Texture Editor UI."""
+"""Document transform state helpers for the standalone Textures UI."""
 
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple

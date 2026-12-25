@@ -40,7 +40,7 @@ def choose_texture_source_dialog(
     picker_dialog.resize(620, 520)
     picker_layout = QVBoxLayout(picker_dialog)
     picker_layout.setContentsMargins(12, 12, 12, 12)
-    picker_layout.setSpacing(8)
+    picker_layout.setSpacing(6)
     picker_label = QLabel(
         f"Assign a source texture to {part_label(row_state.get('target_name', ''))} / "
         f"{role_label_for_slot(str(row_state.get('slot_kind', '') or 'material'))}."
@@ -68,6 +68,7 @@ def choose_texture_source_dialog(
     button_row = QHBoxLayout()
     button_row.addStretch(1)
     assign_button = QPushButton("Assign Source")
+    assign_button.setProperty("primaryAction", True)
     keep_button = QPushButton("Keep Original")
     cancel_button = QPushButton("Cancel")
     assign_button.clicked.connect(picker_dialog.accept)
@@ -105,7 +106,7 @@ def confirm_texture_assignment_action(
     confirm_dialog.resize(940, 540)
     confirm_layout = QVBoxLayout(confirm_dialog)
     confirm_layout.setContentsMargins(12, 12, 12, 12)
-    confirm_layout.setSpacing(10)
+    confirm_layout.setSpacing(6)
     summary_browser = QTextBrowser()
     summary_browser.setReadOnly(True)
     summary_browser.setOpenExternalLinks(False)
@@ -115,6 +116,7 @@ def confirm_texture_assignment_action(
     button_row = QHBoxLayout()
     button_row.addStretch(1)
     apply_button = QPushButton("Apply These Overrides")
+    apply_button.setProperty("primaryAction", True)
     cancel_button = QPushButton("Cancel")
     cancel_button.setDefault(True)
     apply_button.clicked.connect(confirm_dialog.accept)

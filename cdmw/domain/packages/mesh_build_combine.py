@@ -31,6 +31,10 @@ MESH_TARGET_FORMATS = frozenset({"pac", "pam", "pamlod", "pab", "hkx"})
 CONFLICT_SHARED_TARGET = "shared_target"
 CONFLICT_DIFFERENT_COMPANION = "different_companion"
 CONFLICT_DIFFERENT_GAME = "different_game"
+CONFLICT_GAME_TABLES = "game_tables"
+
+#: Lists every new item is written into, so two new items always change the same ones.
+_TABLE_SUFFIXES = (".staticinfobody", ".staticinfoheader", ".pabgb", ".pabgh", ".paloc", ".pappt")
 
 
 def normalize_game_path(value: object) -> str:
@@ -96,6 +100,9 @@ class MeshBuildConflict:
         if self.kind == CONFLICT_SHARED_TARGET:
             return (f"{names} all change {self.path}. Combine builds that change different game files, "
                     "or edit both changes in one Mesh Editor session.")
+        if self.kind == CONFLICT_GAME_TABLES:
+            return (f"{names} change the same game tables, as every new item does. The Combine into one mod tab in "
+                    "Drafts & Mods merges them.")
         if self.kind == CONFLICT_DIFFERENT_COMPANION:
             return f"{names} write different versions of {self.path}. Rebuild one of them so the file names differ."
         return f"{names} were built against different game versions. Rebuild them against the same game version."
@@ -201,6 +208,11 @@ def plan_mesh_build_combine(sources: Sequence[MeshBuildSource]) -> MeshBuildComb
                 conflicts.append(MeshBuildConflict(CONFLICT_SHARED_TARGET, first.path, labels))
                 continue
             if len({item.sha256 for _source, item in claims}) > 1:
+                if key.endswith(_TABLE_SUFFIXES):
+                    tables = MeshBuildConflict(CONFLICT_GAME_TABLES, "", labels)
+                    if tables not in conflicts:  # Once for all tables of the same mods.
+                        conflicts.append(tables)
+                    continue
                 conflicts.append(MeshBuildConflict(CONFLICT_DIFFERENT_COMPANION, first.path, labels))
                 continue
             shared.append(first.path)
@@ -212,6 +224,7 @@ def plan_mesh_build_combine(sources: Sequence[MeshBuildSource]) -> MeshBuildComb
 __all__ = [
     "CONFLICT_DIFFERENT_COMPANION",
     "CONFLICT_DIFFERENT_GAME",
+    "CONFLICT_GAME_TABLES",
     "CONFLICT_SHARED_TARGET",
     "LAYOUT_ARCHIVE_GROUP",
     "LAYOUT_LOOSE",

@@ -21,8 +21,12 @@ def _part_indices(names, rows):
 
 
 def source_targets(authoring, rows):
-    """Resolve the sent subset to stable game part IDs, including noncontiguous selections."""
+    """The game part ID for every sent part, including noncontiguous selections.
+
+    A copy made in Mesh Editor is saved inside the part it was made from, so it gets that part's ID.
+    """
     from cdmw.services.mesh_rust_replacement import replacement_ui_state
+    from cdmw.services.mesh_single_file_rebuild import part_owner
 
     indices = [row.get("source_part_index", row.get("part_index")) for row in rows]
     if not indices or any(type(i) is not int or i < 0 for i in indices) or len(set(indices)) != len(indices):
@@ -30,8 +34,12 @@ def source_targets(authoring, rows):
     ui = replacement_ui_state(authoring)
     if not ui["available"] or max(indices) >= len(ui["parts"]):
         return []
-    keys = [ui["parts"][i]["id"] for i in indices]
-    return keys if all(keys) and len(set(keys)) == len(keys) else []
+    session = authoring.shadow_service._session(authoring.shadow_session_id)
+    base, parts = session.base_mesh, session.working_mesh.submeshes
+    if not ui.get("active") and base is not None:
+        indices = [i if i < len(base.submeshes) else part_owner(base, parts[i]) for i in indices]
+    keys = [ui["parts"][i]["id"] if i >= 0 else "" for i in indices]
+    return keys if all(keys) else []
 
 
 def review_topology(authoring, staged, rows, summary):
@@ -64,7 +72,7 @@ def apply_topology(authoring, staged, rows, args, batch, stop_event):
     prior_notes = authoring.replacement_weight_notes
     try:
         run_replacement_command(authoring, "replacement_choose", {
-            "scope": "selected", "part_ids": keys, "source_path": str(staged.assets[0].glb),
+            "scope": "selected", "part_ids": list(dict.fromkeys(keys)), "source_path": str(staged.assets[0].glb),
             "_archive_entry": args.get("_archive_entry"), "_archive_dependencies": args.get("_archive_dependencies"),
         }, stop_event)
         pending = authoring.pending_replacement

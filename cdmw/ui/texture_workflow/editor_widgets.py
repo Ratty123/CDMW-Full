@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-"""Small widgets used by the standalone Texture Editor UI."""
+"""Small widgets used by the standalone Textures UI."""
 
 import math
 from typing import Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEvent, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from cdmw.ui.localization import translate_active_ui_text
@@ -34,7 +34,6 @@ class CollapsibleSection(QWidget):
         self.toggle_button.setChecked(expanded)
         self.toggle_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.toggle_button.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
-        self.toggle_button.setMinimumHeight(26)
         self.toggle_button.setObjectName("SectionToggle")
         self.toggle_button.clicked.connect(self.set_expanded)
         layout.addWidget(self.toggle_button)
@@ -52,6 +51,10 @@ class CollapsibleSection(QWidget):
         self.toggle_button.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
         self._content_widget.setVisible(expanded)
         self.toggled.emit(expanded)
+
+    def least_width(self) -> int:
+        """The width that cuts none of its controls, also while it is folded."""
+        return max(self.minimumSizeHint().width(), self._content_widget.minimumSizeHint().width())
 
 
 class TextureEditorNavigator(QWidget):
@@ -136,10 +139,10 @@ class TextureEditorNavigator(QWidget):
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         try:
-            painter.fillRect(self.rect(), QColor("#1B202A"))
+            painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Base))
             target = self._target_rect()
             if target.isEmpty():
-                painter.setPen(QColor("#8B97AA"))
+                painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
                 painter.drawText(self.rect(), Qt.AlignCenter, translate_active_ui_text("Navigator"))
                 return
             painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
@@ -196,6 +199,10 @@ class TextureEditorNavigator(QWidget):
 
 
 class TextureEditorRuler(QWidget):
+    """Numbers the texture's own pixels along one edge of the view, in the theme's colours."""
+
+    _TICK = 5
+
     def __init__(self, orientation: Qt.Orientation, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._orientation = orientation
@@ -207,11 +214,24 @@ class TextureEditorRuler(QWidget):
         self._hover_position: Optional[int] = None
         self._guides: Tuple[int, ...] = ()
         if orientation == Qt.Horizontal:
-            self.setFixedHeight(22)
             self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         else:
-            self.setFixedWidth(22)
             self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        self._fit_thickness()
+
+    def _fit_thickness(self) -> None:
+        """Room for a whole number: up to four digits beside the ticks, or one line above them."""
+
+        metrics = self.fontMetrics()
+        if self._orientation == Qt.Horizontal:
+            self.setFixedHeight(metrics.height() + self._TICK + 3)
+        else:
+            self.setFixedWidth(metrics.horizontalAdvance("8888") + self._TICK + 7)
+
+    def changeEvent(self, event) -> None:  # type: ignore[override]
+        super().changeEvent(event)
+        if event.type() in (QEvent.FontChange, QEvent.StyleChange):
+            self._fit_thickness()
 
     def set_state(
         self,
@@ -234,72 +254,73 @@ class TextureEditorRuler(QWidget):
         self.update()
 
     def _tick_step(self) -> int:
-        if self._display_scale <= 0:
-            return 100
-        desired = 80.0 / self._display_scale
-        magnitude = 1
-        while magnitude * 10 <= desired:
-            magnitude *= 10
-        for factor in (1, 2, 5, 10):
-            candidate = magnitude * factor
-            if candidate >= desired:
-                return max(1, int(candidate))
-        return max(1, int(magnitude * 10))
+        """Whole steps of 1, 2 or 5 that leave each number room."""
+
+        metrics = self.fontMetrics()
+        room = metrics.horizontalAdvance("8888") + 24 if self._orientation == Qt.Horizontal else metrics.height() * 2.5
+        desired = max(1.0, room / self._display_scale)
+        magnitude = 10 ** int(math.floor(math.log10(desired)))
+        return int(next(magnitude * factor for factor in (1, 2, 5, 10) if magnitude * factor >= desired))
+
+    def visible_ticks(self) -> list[tuple[int, QRect]]:
+        """Each number shown, with the place its text takes; never one that would be cut off."""
+
+        if self._image_length <= 0:
+            return []
+        metrics = self.fontMetrics()
+        across = self._orientation == Qt.Horizontal
+        length = self.width() if across else self.height()
+        step = self._tick_step()
+        ticks = []
+        for value in range(0, self._image_length + 1, step):
+            position = self._viewport_offset + value * self._display_scale
+            if not 0 <= position <= length:
+                continue
+            size = metrics.horizontalAdvance(str(value)) if across else metrics.height()
+            start = max(0, min(int(round(position - size / 2)), length - size))
+            place = (QRect(start, 1, size, metrics.height()) if across
+                     else QRect(1, start, self.width() - self._TICK - 4, size))
+            ticks.append((value, place))
+        return ticks
 
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         try:
-            painter.fillRect(self.rect(), QColor("#1C212B"))
+            palette = self.palette()
+            ink = QColor(palette.color(QPalette.WindowText))
+            line = QColor(ink)
+            line.setAlpha(60)
+            ink.setAlpha(165)
             if self._image_length <= 0:
                 return
-            painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
-            if self._orientation == Qt.Horizontal:
-                painter.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
-                visible_pixels = self.width() / self._display_scale
+            across = self._orientation == Qt.Horizontal
+            edge = (self.height() if across else self.width()) - 1
+
+            def mark(position: float, reach: int) -> None:
+                at = int(round(position))
+                if across:
+                    painter.drawLine(at, edge - reach, at, edge)
+                else:
+                    painter.drawLine(edge - reach, at, edge, at)
+
+            painter.setPen(QPen(line, 1))
+            start = self._viewport_offset
+            end = start + self._image_length * self._display_scale
+            if across:
+                painter.drawLine(int(start), edge, int(round(end)), edge)
             else:
-                painter.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
-                visible_pixels = self.height() / self._display_scale
-            start_pixel = -float(self._viewport_offset) / self._display_scale
-            end_pixel = min(float(self._image_length), start_pixel + visible_pixels)
-            step = self._tick_step()
-            first_tick = int(math.floor(start_pixel / float(step)) * step)
-            painter.setPen(QPen(QColor("#A9B6CB"), 1))
-            value = first_tick
-            while value <= end_pixel + step:
-                widget_pos = (float(value) - start_pixel) * self._display_scale
-                if self._orientation == Qt.Horizontal:
-                    x = int(round(widget_pos))
-                    painter.drawLine(x, self.height() - 8, x, self.height())
-                    painter.drawText(x + 2, 12, str(value))
-                else:
-                    y = int(round(widget_pos))
-                    painter.drawLine(self.width() - 8, y, self.width(), y)
-                    painter.save()
-                    painter.translate(8, y + 16)
-                    painter.rotate(-90)
-                    painter.drawText(0, 0, str(value))
-                    painter.restore()
-                value += step
-            guide_pen = QPen(QColor(116, 193, 255, 140), 1)
-            hover_pen = QPen(QColor("#F2C14E"), 1)
+                painter.drawLine(edge, int(start), edge, int(round(end)))
+            for value, place in self.visible_ticks():
+                painter.setPen(QPen(line, 1))
+                mark(start + value * self._display_scale, self._TICK)
+                painter.setPen(QPen(ink, 1))
+                painter.drawText(place, (Qt.AlignHCenter if across else Qt.AlignRight) | Qt.AlignVCenter, str(value))
+            painter.setPen(QPen(palette.color(QPalette.Highlight), 1))
             for guide in self._guides:
-                pos = self._viewport_offset + (float(guide) * self._display_scale)
-                painter.setPen(guide_pen)
-                if self._orientation == Qt.Horizontal:
-                    x = int(round(pos))
-                    painter.drawLine(x, 0, x, self.height())
-                else:
-                    y = int(round(pos))
-                    painter.drawLine(0, y, self.width(), y)
+                mark(start + guide * self._display_scale, edge)
             if self._hover_position is not None:
-                pos = self._viewport_offset + (float(self._hover_position) * self._display_scale)
-                painter.setPen(hover_pen)
-                if self._orientation == Qt.Horizontal:
-                    x = int(round(pos))
-                    painter.drawLine(x, 0, x, self.height())
-                else:
-                    y = int(round(pos))
-                    painter.drawLine(0, y, self.width(), y)
+                painter.setPen(QPen(palette.color(QPalette.WindowText), 1))
+                mark(start + self._hover_position * self._display_scale, edge)
         finally:
             painter.end()
 

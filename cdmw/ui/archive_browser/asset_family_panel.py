@@ -503,7 +503,7 @@ class ArchiveAssetFamilyPanelMixin:
                     source_entry.basename,
                     "Selected",
                     "Exact",
-                    "The file currently selected in Archive Browser.",
+                    "The file currently selected in Browse Archives.",
                 ]
             )
             source_item.setData(0, Qt.UserRole, ("family", -1))

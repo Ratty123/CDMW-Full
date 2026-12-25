@@ -396,15 +396,19 @@ class ArchiveRemoteWindowBridge(QObject):
                 selections.pop(key, None)
             else:
                 selections[key] = self._item_set_previous_components
+        # A single file's part list belongs to the file shown: opening the same file again
+        # brings no new preview, and nothing would list its parts again.
+        was_set = bool(self.item_set_members)
         self._item_set_previous_components = None
         self._pending_item_set_query = None
         self._pending_scene = None
         self.item_set_members = ()
         self.item_set_active = False
         self.item_set_preview_requested = False
-        self._window.archive._archive_item_set_visibility_active = False
-        if panel is not None:
-            panel.reset()
+        if was_set:
+            self._window.archive._archive_item_set_visibility_active = False
+            if panel is not None:
+                panel.reset()
 
     def _item_set_scope_ready(self, session_id: str, entries: object, prefab_models: object = ()) -> None:
         query, self._pending_item_set_query = self._pending_item_set_query, None
@@ -806,7 +810,7 @@ class ArchiveRemoteWindowBridge(QObject):
         )
         window.archive._set_archive_warmup_overlay(
             True,
-            "Preparing Archive Browser",
+            "Preparing Browse Archives",
             "Checking the saved archive list and showing the first files.",
         )
         window.shell.set_status_message(text)
@@ -1062,7 +1066,7 @@ class ArchiveRemoteWindowBridge(QObject):
         detail = getattr(error, "message", str(error))
         if kind.startswith("structure_"):
             self._window.archive_structure_filter_state = "failed"
-            self._window.append_archive_log(
+            self._window.shell.append_archive_log(
                 f"Warning: archive folder filters could not be loaded from the worker: {detail}"
             )
             self._window._rebuild_archive_structure_filter_controls(defer_missing_children=True)
@@ -1090,6 +1094,7 @@ class ArchiveRemoteWindowBridge(QObject):
                     f"Cache Status: Unhealthy. The archive list could not be loaded: {detail}",
                     package_root=self._last_open_root,
                 )
+        window.shell._write_heartbeat("running")
         window.shell.set_status_message(message)
         window.shell.append_archive_log(message)
         self._record_runtime("archive_backend_v2_failed", operation=kind, error=detail)

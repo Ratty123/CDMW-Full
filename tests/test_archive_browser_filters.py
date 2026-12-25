@@ -59,6 +59,7 @@ class ArchiveBrowserFilterTests(unittest.TestCase):
         host.textures = host
         host.archive_filters_dirty = False
         host.archive_filter_apply_button = QPushButton()
+        host.archive_scan_button = QPushButton()
         host.archive_path_search_button = QPushButton()
         host.archive_filter_clear_button = QPushButton()
         host.archive_asset_catalog_button = QPushButton()

@@ -121,7 +121,6 @@ def _populate_archive_picker_tree(self) -> None:
         first = self.archive_picker_tree.topLevelItem(0)
         if first is not None:
             self.archive_picker_tree.setCurrentItem(first)
-    self._column_autofit_timer.start()
 
 def _flush_archive_picker_population_batch(self) -> None:
     total = self._pending_archive_picker_flat_total
@@ -146,7 +145,6 @@ def _flush_archive_picker_population_batch(self) -> None:
         first = self.archive_picker_tree.topLevelItem(0)
         if first is not None:
             self.archive_picker_tree.setCurrentItem(first)
-    self._column_autofit_timer.start()
 
 def _handle_archive_picker_view_changed(self) -> None:
     self._ensure_archive_picker_ready()
@@ -160,7 +158,7 @@ def _handle_archive_picker_view_changed(self) -> None:
         )
     elif self.archive_picker_entries:
         self.archive_picker_status_label.setText(
-            f"{len(self.archive_picker_entries):,} archive file(s) available from the current Archive Browser view."
+            f"{len(self.archive_picker_entries):,} archive file(s) available from the current Browse Archives view."
         )
 
 def mark_archive_picker_dirty(self) -> None:
@@ -334,7 +332,7 @@ def use_selected_archive_picker_for_reference(self) -> None:
     self._ensure_archive_picker_ready()
     entry = current_archive_picker_entry_from_item(self.archive_picker_tree.currentItem(), self.archive_picker_entries)
     if entry is None:
-        self.status_message_requested.emit("Select a file in Research -> Archive Files first.", True)
+        self.status_message_requested.emit("Select a file in the list on the right first.", True)
         return
     # Open the References page and resolve, as the button's tooltip and Help say.
     self.focus_references_for_path(entry.path)
@@ -343,15 +341,15 @@ def use_selected_archive_picker_for_note(self) -> None:
     self._ensure_archive_picker_ready()
     entry = current_archive_picker_entry_from_item(self.archive_picker_tree.currentItem(), self.archive_picker_entries)
     if entry is None:
-        self.status_message_requested.emit("Select a file in Research -> Archive Files first.", True)
+        self.status_message_requested.emit("Select a file in the list on the right first.", True)
         return
-    self.tab_widget.setCurrentWidget(self.notes_tab)
+    self.show_research_notes()
     if self._note_has_unsaved_changes() and normalize_research_target_key(entry.path) != normalize_research_target_key(
         self.notes_target_edit.text()
     ):
         # Picking another file would replace the editor contents; keep the draft visible.
         self.status_message_requested.emit(
-            "The note on the Notes page has unsaved changes. Save or delete it before adding a note for another file.",
+            "The open note has unsaved changes. Save or delete it before adding a note for another file.",
             True,
         )
         return

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import struct
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Dict, Optional
 
 import numpy as np
@@ -11,6 +12,9 @@ from PIL import Image
 
 from cdmw.domain.textures.editor_composite import _resize_rgba_premultiplied
 
+_logger = logging.getLogger(__name__)
+
+_MAP_SUFFIXES = (("normal", "_n"), ("material", "_sp"))
 _DDS_MAGIC = b"DDS "
 _DDSD_REQUIRED = 0x1 | 0x2 | 0x4 | 0x1000 | 0x8  # CAPS|HEIGHT|WIDTH|PIXELFORMAT|PITCH
 _DDPF_FOURCC = 0x4
@@ -121,11 +125,35 @@ def write_rgba8_dds(
 def companion_maps(base_color: Path) -> Dict[str, Path]:
     """The normal and material maps beside a base color, by the names the game gives them."""
     found = {}
-    for role, suffix in (("normal", "_n"), ("material", "_sp")):
+    for role, suffix in _MAP_SUFFIXES:
         candidate = base_color.with_name(f"{base_color.stem}{suffix}{base_color.suffix}")
         if candidate.is_file():
             found[role] = candidate
     return found
+
+
+def game_companion_maps(archives, game_path: str, found: Dict[str, Path], *, stop_event=None) -> Dict[str, Path]:
+    """The normal and material maps the game has for a base color, for the ones ``found`` lacks.
+
+    A texture opened from the archives lies alone in the preview folder, so its maps are taken
+    from the archives too. ``archives`` is the loaded catalogue; call this on a worker thread.
+    """
+    path = PurePosixPath(str(game_path or "").replace("\\", "/"))
+    if archives is None or not path.name:
+        return {}
+    from cdmw.services.archive_preview_service import ensure_archive_preview_source
+    from cdmw.services.dmm_runtime_mount import entry_as_served
+
+    maps = {}
+    try:
+        index = archives.open(stop_event)
+        for role, suffix in _MAP_SUFFIXES:
+            entry = None if role in found else index.active_entry(str(path.with_name(f"{path.stem}{suffix}.dds")))
+            if entry is not None:
+                maps[role] = Path(ensure_archive_preview_source(entry_as_served(archives.package_root, entry))[0])
+    except (OSError, ValueError) as exc:  # the picked texture still opens; the page says which maps it has
+        _logger.warning("Could not look up the maps of %s in the archives: %s", path.name, exc)
+    return maps
 
 
 def match_size_rgba(rgba: np.ndarray, width: int, height: int, *, straight_alpha: bool = False) -> np.ndarray:

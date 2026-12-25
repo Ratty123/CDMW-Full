@@ -195,6 +195,9 @@ def open_native_mesh_editor_session(
                         submesh_index,
                         sidecar_root / f"editor_{submesh_index}",
                     )
+                if item is None and not mesh.submeshes[submesh_index].vertices:
+                    item = {"index": submesh_index, "empty_part": True,
+                            **_submesh_snapshot_metadata(mesh.submeshes[submesh_index])}
                 if item is not None:
                     items.append(item)
             if not items:

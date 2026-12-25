@@ -1,6 +1,6 @@
 # Audio & Voiceover (experimental)
 
-Lazy Authoring tab (`audio_studio`) that puts readable names on the game's Wwise audio and
+Lazy tab (`audio_studio`) that puts readable names on the game's Wwise audio and
 turns the existing bank and media editing into one workspace. It reads the archives, lets you
 audition sounds, and writes changes as DMM loose mods through Browse Archives' existing
 loose-mod export. Archived plan: `docs/archive/2026-12-04/plans/active/audio-voiceover-soundscape-studio.md` (local).
@@ -24,15 +24,26 @@ loose-mod export. Archived plan: `docs/archive/2026-12-04/plans/active/audio-voi
 
 ## Pages
 
-- **HIRC & Events:** pick a bank by name and browse Event > Action > Container > Sound >
-  Media, with a click-to-audition waveform (loop points and cue markers) and a small player.
-- **Bus Mixer:** the runtime buses of the init bank. `BusVolume` is a bus's own gain;
-  `Volume` reaches only sounds routed straight to it. Written as a DMM loose mod.
-- **Voiceover & Script:** every voice line by speaker, language and Base or DLC, with its
-  subtitle. Play, Edit Subtitle in Edit Translations, Export WAV + Script and Add to Batch
-  Replace. The list shows the first 2,000 matches.
-- **Batch & Configs:** Batch Replace (Check Batch, then Write Loose Mod) and the read-only
-  Sound Configs viewer for `sound/soundconfig.xml` and `sound/charactersoundconfig.xml`.
+The tool opens on Voice Lines. Sound Banks and Sound Configs show after **Advanced**.
+
+- **Voice Lines:** every voice line by speaker, language and base game or DLC, with its
+  subtitle first. The first language is DMM's, else CDMW's own, else English. **Replace...**
+  on each line, Play, Edit Subtitle (in Edit Translations), Save as WAV with Script. The
+  list shows the first 2,000 matches.
+- **Sounds** (`sounds_page.py`): every named Wwise event whose bank the archives hold, with
+  its versions (media) to play and replace. A version stored only inside a bank is a target
+  named `<bank path>#<media id>`; one with a loose `.wem` uses that path.
+- **Volume** (`mixer_page.py`): the runtime buses of the init bank. **Volume** is a bus's own
+  gain (`BusVolume`); **Own sounds only** is `Volume`, for sounds routed straight to it.
+- **Sound Banks** (`hirc_page.py`): pick a bank by name and browse Event > Action >
+  Container > Sound > Media.
+- **Sound Configs:** read-only viewer for `sound/soundconfig.xml` and
+  `sound/charactersoundconfig.xml`.
+
+Under the tabs, `ReplacementTray` (`replacements.py`) holds everything that waits: the
+replacements (list, folder matching, normalization, WwiseConsole) and the count of volume
+changes. **Export Mod...** checks the list first and writes both as one DMM loose mod;
+**Add to Active Project** adds both as one component (not a sound stored only in a bank).
 
 ## Contracts
 
@@ -56,7 +67,7 @@ loose-mod export. Archived plan: `docs/archive/2026-12-04/plans/active/audio-voi
 - **Replacement routes.** A `.wem` you supply is used as it is after a codec check. Bank
   media become 16-bit PCM shaped like the original and the banks that play them are switched
   to PCM. A named voice line is decoded by the game as Wwise Vorbis, so anything but a `.wem`
-  needs your own `WwiseConsole.exe` (opt-in, detected or set under Batch); without it the
+  needs your own `WwiseConsole.exe` (opt-in, detected or set under Replacements > Options); without it the
   item is refused and never written another way. CDMW bundles no Wwise encoder.
 - **Project component.** `audio_edit` records bank plans and media replacements with the
   SHA-256 of what they were made from, with project-relative paths only (a drive, a leading

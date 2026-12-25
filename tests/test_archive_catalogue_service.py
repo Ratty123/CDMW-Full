@@ -29,6 +29,7 @@ from cdmw.domain.archives.catalogue_operations import (
     ArchiveExportRequest,
     ArchiveExportResult,
     ArchiveExportSelectionKind,
+    ArchiveTextSearchRequest,
     FetchPageRequest,
     OpenArchiveRequest,
 )
@@ -299,6 +300,48 @@ def test_catalogue_service_reconstructs_query_scoped_lookup_after_crash(tmp_path
 
     service.request_shutdown()
     assert _wait_until(lambda: client.state is ArchiveBackendClientState.STOPPED)
+
+
+@pytest.mark.parametrize("lost", ("killed", "protocol_failure"))
+def test_work_that_is_never_repeated_waits_for_the_archive_after_the_worker_was_replaced(
+    tmp_path: Path, lost: str,
+) -> None:
+    """Previews, text searches and exports are not sent twice, but the first one after a
+    lost worker has not been sent at all: it reopens the archive like a search does."""
+    _app()
+    client = _own_client(ArchiveBackendClient(
+        cache_root=tmp_path,
+        worker_program=sys.executable,
+        worker_arguments=("-u", str(_STUB)),
+    ))
+    service = ArchiveCatalogueService(client)
+    results: list[tuple[str, str, object]] = []
+    failures: list[tuple[str, object]] = []
+    service.result_ready.connect(
+        lambda request_id, operation, result: results.append((request_id, operation, result))
+    )
+    service.request_failed.connect(lambda request_id, error: failures.append((request_id, error)))
+    lost_workers: list[str] = []
+    service.worker_crashed.connect(lost_workers.append)
+
+    open_id = service.open_archive(OpenArchiveRequest("synthetic-root"), ui_generation=1)
+    assert _wait_until(lambda: any(row[0] == open_id for row in results))
+    session = next(row[2] for row in results if row[0] == open_id)
+    if lost == "killed":
+        client._process.kill()
+    else:
+        client._protocol_failure("Archive backend emitted invalid protocol JSON.")
+    assert _wait_until(lambda: not client._process_is_running() and bool(lost_workers))
+
+    search_id = service.text_search(ArchiveTextSearchRequest(session.session_id, "stub"), ui_generation=2)
+    assert _wait_until(lambda: any(row[0] == search_id for row in (*results, *failures)), timeout_ms=8_000)
+    assert not failures
+    assert next(row[2] for row in results if row[0] == search_id).files_scanned == 1
+    operations = (tmp_path / "stub-operations.log").read_text(encoding="utf-8").splitlines()
+    assert operations.count("open_archive") == 2
+    assert operations.count("text_search") == 1
+    assert len(lost_workers) == 1
+    service.request_shutdown()
 
 
 def test_a_garbled_reply_or_a_crash_does_not_leave_later_requests_failing(tmp_path: Path) -> None:

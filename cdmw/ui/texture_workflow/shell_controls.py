@@ -21,7 +21,7 @@ class TextureWorkflowShellControlsMixin:
     """Coordinate shell-owned texture workflow controls and saved state."""
     def _build_texture_workflow_action_button_row(self, workflow_layout) -> None:
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         self.scan_button = QPushButton("Scan")
         self.preview_policy_button = QPushButton("Preview Policy")
         self.preview_policy_button.setToolTip(

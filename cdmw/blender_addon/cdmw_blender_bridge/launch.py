@@ -60,7 +60,7 @@ def _bridge_module():
         and hasattr(bpy.types, "CDMW_PT_fit")
         and hasattr(bpy.types, "CDMW_PT_rig")
         and hasattr(bpy.types, "CDMW_PT_textures")
-        and hasattr(bpy.types, "CDMW_OT_import_popup")
+        and hasattr(bpy.types, "CDMW_OT_bridge_import_popup")
     )
     if has_v3 and expected_version:
         for name, module in list(sys.modules.items()):

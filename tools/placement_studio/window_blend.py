@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.services.action_chart_timing import TIME_EPSILON, blend_path, clip_durations, phase_end
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.list_columns import ListColumns
 
 _COLUMNS = ("Owner", "#", "Value name", "Element", "Value")
 
@@ -44,6 +45,8 @@ class BlendSpaceMixin:
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self._blend_box = QComboBox()
+        self._blend_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self._blend_box.setMinimumContentsLength(14)
         self._blend_box.activated.connect(self._blend_selection_changed)
         self._blend_box.setToolTip("The blend spaces the chart in the combat timeline names.")
         self._blend_read_button = QPushButton("Read")
@@ -54,7 +57,8 @@ class BlendSpaceMixin:
         headers = [*_COLUMNS, translate_active_ui_text("Mapped duration (s)")]
         self._blend_table = QTableWidget(0, len(headers))
         self._blend_table.setHorizontalHeaderLabels(headers)
-        self._blend_table.resizeColumnToContents(5)
+        self._blend_columns = ListColumns(self._blend_table, "blend_values", (2, 4, 5, 0, 1, 3), least={2: 14, 0: 14},
+                                          spare=2)
         self._blend_table.cellChanged.connect(self._blend_cell_changed)
         layout.addWidget(self._blend_table, 1)
         self._blend_advice = QLabel()

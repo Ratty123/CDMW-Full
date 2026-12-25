@@ -24,7 +24,7 @@ pub(super) const LANGUAGES: [&str; 13] = [
 /// The tools with a panel beside the rail.
 const PANEL_TOOLS: [&str; 4] = ["Cloth", "Jiggle", "Rig & Weights", "Morph & Refit"];
 const TOOL_PANEL_DEFAULT: f32 = 280.0;
-const RIGHT_OPEN_DEFAULT: f32 = 340.0;
+const RIGHT_OPEN_DEFAULT: f32 = 360.0;
 
 type Error = Box<dyn std::error::Error>;
 

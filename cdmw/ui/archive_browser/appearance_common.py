@@ -92,8 +92,8 @@ class ArchiveAppearanceCommonMixin:
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_common__select_archive_appearance_candidate_dialog")
         dialog.setWindowTitle("Choose Body Appearance Context")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         label = QLabel(
             "Choose the character appearance (body, head, hair and armor) to show this file with. "
             "If no appearance uses the file itself, appearances of the same creature are listed."
@@ -122,8 +122,8 @@ class ArchiveAppearanceCommonMixin:
         cancel_button = QPushButton("Cancel")
         choose_button = QPushButton("Use Appearance")
         choose_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(choose_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         cancel_button.clicked.connect(dialog.reject)
         choose_button.clicked.connect(dialog.accept)

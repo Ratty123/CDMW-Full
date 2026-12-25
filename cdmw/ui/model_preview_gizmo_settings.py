@@ -90,7 +90,7 @@ class _PreviewColorButton(QPushButton):
         self.setStyleSheet(
             "QPushButton#PreviewColorButton {"
             f"background-color: {value}; color: {text_color};"
-            "border: 1px solid palette(mid); border-radius: 3px; padding: 5px 10px;"
+            "border: 1px solid palette(mid); border-radius: 5px; padding: 0px 10px;"
             "}"
         )
 
@@ -109,7 +109,7 @@ class GizmoPreviewSettingsPanel(QScrollArea):
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
         self.setWidget(content)
 
         intro = QLabel(
@@ -123,7 +123,7 @@ class GizmoPreviewSettingsPanel(QScrollArea):
         form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(6)
         layout.addLayout(form)
 
         defaults = ModelPreviewRenderSettings()

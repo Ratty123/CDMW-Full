@@ -8,11 +8,12 @@ from threading import Event
 
 from PySide6.QtCore import QEvent, QObject, QProcess, QRunnable, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
 from cdmw.services.mesh_rust_contract import resolve_rust_mesh_editor, validate_rust_mesh_editor_package
-from cdmw.ui.layout_utils import FlowLayout
+from cdmw.ui.page_header import NoteLabel
+from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.mesh_editor.process_io import register_owned_qprocess_for_exit, stop_qprocess_async
 from cdmw.ui.native_window_clipping import ensure_native_host_clipping
 from cdmw.ui.preview_widgets import PreviewLabel, PreviewScrollArea
@@ -97,23 +98,30 @@ class GpuTexturePreview(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         # The controls wrap when the preview is narrow, so they never set its minimum width.
         controls = QWidget()
-        row = FlowLayout(controls)
+        row = WrappingLayout(controls)
+        row.setSpacing(4)
         self.channels = QComboBox()
         self.channels.addItems(["RGB", "R", "G", "B", "A"])
         self.channels.setToolTip("Texture channels")
         self.mips = QComboBox()
         self.mips.addItem("0")
-        self.normal_z = QCheckBox("Reconstruct normal Z")
+        self.normal_z = QCheckBox("Normal Z")
+        self.normal_z.setToolTip("Reconstruct normal Z: work out the blue channel of a normal map from red and green.")
         row.addWidget(self.channels)
         row.addWidget(QLabel("Mip"))
         row.addWidget(self.mips)
         row.addWidget(self.normal_z)
         if zoom_controls:
+            zoom = QWidget()  # One group, so a narrow preview moves all four to the next line.
+            zoom_row = QHBoxLayout(zoom)
+            zoom_row.setContentsMargins(0, 0, 0, 0)
+            zoom_row.setSpacing(4)
             for title, callback in (("-", lambda: self._zoom_step(-1)), ("Fit", lambda: self.set_fit_to_view(True)),
                                     ("100%", self._actual_size), ("+", lambda: self._zoom_step(1))):
                 button = QPushButton(title)
                 button.clicked.connect(callback)
-                row.addWidget(button)
+                zoom_row.addWidget(button)
+            row.addWidget(zoom)
         layout.addWidget(controls)
         self.stack = QStackedWidget()
         self.viewport = QWidget()
@@ -131,8 +139,7 @@ class GpuTexturePreview(QWidget):
         self.stack.addWidget(self.scroll)
         self.stack.addWidget(self.viewport)
         layout.addWidget(self.stack, 1)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
+        self.status = NoteLabel()
         layout.addWidget(self.status)
         self.channels.currentIndexChanged.connect(self._controls_changed)
         self.mips.currentIndexChanged.connect(self._controls_changed)

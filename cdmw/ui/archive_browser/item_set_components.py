@@ -38,8 +38,11 @@ OPEN_TICKED_LABEL = "Open ticked parts in Mesh Editor"
 _PREFAB_ROLE = Qt.UserRole + 1
 #: The panel's width, remembered across previews and restarts.
 WIDTH_KEY = "scene_panel/width"
+#: As wide as the names in it, but no wider than this until the user drags it.
 DEFAULT_WIDTH = 320
 MINIMUM_WIDTH = 200
+#: Under the view it is as high as its rows, but no higher than this part of the height.
+SHARE_BELOW = 0.38
 ISOLATE_HINT = "Select a part or a file to isolate it."
 ISOLATE_TIP = "Show only the selected part or file."
 REMOVE_FROM_SCENE_LABEL = "Remove from scene"
@@ -72,6 +75,8 @@ class ItemSetComponentsWidget(QWidget):
     openFileRequested = Signal(str)
     #: Remove from scene on one file, by its path; taking it out of the set is the host's.
     removeFileRequested = Signal(str)
+    #: The list was filled anew.
+    partsChanged = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, opens_editor: bool = True) -> None:
         super().__init__(parent)
@@ -80,6 +85,7 @@ class ItemSetComponentsWidget(QWidget):
         self.opens_editor = bool(opens_editor)
         self.active = False
         self._updating = False
+        self._highlighted: tuple[int, ...] = ()
         self._scope: tuple[str, ...] = ()
         self._hidden_keys: set[tuple[str, int]] = set()
         self._keys: dict[int, tuple[str, int]] = {}
@@ -239,6 +245,9 @@ class ItemSetComponentsWidget(QWidget):
         self.active = bool(self._parts)
         self.edit_set_button.setEnabled(bool(self._parts))
         self.setVisible(self.active)
+        if self._highlighted:
+            self._current_changed(None, None)  # Its row is gone, so the view shows no selection wire.
+        self.partsChanged.emit()
 
     def _order_files_as_the_set(self, scope: tuple[str, ...]) -> None:
         """Files in the set's own order, the order the Mesh Editor's Parts list uses
@@ -397,6 +406,10 @@ class ItemSetComponentsWidget(QWidget):
         self.tree.clearSelection()
         self._current_changed(None, None)
 
+    def _highlight(self, indices: tuple[int, ...]) -> None:
+        self._highlighted = indices
+        self.highlightRequested.emit(indices)
+
     def hover_part(self, index: int) -> None:
         """A part under the pointer in the 3D view (-1: none) is highlighted while hovered."""
 
@@ -404,7 +417,7 @@ class ItemSetComponentsWidget(QWidget):
         if part is None:
             self._restore_highlight()
         elif not self._updating:
-            self.highlightRequested.emit((int(index),))
+            self._highlight((int(index),))
 
     def select_part(self, index: int) -> None:
         """A part clicked in the 3D view is selected here too; -1 (empty space) clears."""
@@ -418,12 +431,12 @@ class ItemSetComponentsWidget(QWidget):
 
     def _item_hovered(self, item: QTreeWidgetItem) -> None:
         if not self._updating and self._indices_for(item):
-            self.highlightRequested.emit(self._indices_for(item))
+            self._highlight(self._indices_for(item))
 
     def _restore_highlight(self) -> None:
         if not self._updating:
             current = self.tree.currentItem() if self.tree.selectedItems() else None
-            self.highlightRequested.emit(self._indices_for(current))
+            self._highlight(self._indices_for(current))
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
         kind = event.type()
@@ -456,7 +469,7 @@ class ItemSetComponentsWidget(QWidget):
             selected = bool(self._indices_for(current))
             self.isolate_button.setEnabled(selected)
             self.isolate_button.setToolTip(ISOLATE_TIP if selected else ISOLATE_HINT)
-            self.highlightRequested.emit(self._indices_for(current))
+            self._highlight(self._indices_for(current))
 
     def _isolate(self) -> None:
         self.isolate_item(self.tree.currentItem())
@@ -508,11 +521,37 @@ ScenePanel = ItemSetComponentsWidget
 _LABEL_ROLE = Qt.UserRole + 2
 
 
-def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: object | None = None) -> None:
-    """Let ``splitter`` resize the panel and keep its width in the app's settings.
+def _list_size(panel: QWidget) -> tuple[int, int]:
+    """How wide and how high ``panel`` must be to show its whole list."""
 
-    One width for every preview's panel: dragging it in one place widens it everywhere
-    it is shown next.
+    tree = panel.tree
+    margins = panel.layout().contentsMargins()
+    frame = 2 * tree.frameWidth()
+    rows, widest, item = 0, 0, tree.topLevelItem(0)
+    while item is not None:
+        rows += 1
+        across = tree.indentation() * (2 if item.parent() is not None else 1)
+        across += tree.sizeHintForIndex(tree.indexFromItem(item)).width()
+        if not item.isFirstColumnSpanned():
+            across += tree.columnWidth(_STATE_COLUMN)
+        widest = max(widest, across)
+        item = tree.itemBelow(item)
+    width = widest + frame + tree.verticalScrollBar().sizeHint().width() + margins.left() + margins.right()
+    height = panel.sizeHint().height() - tree.sizeHint().height()
+    return width, height + frame + max(rows, 1) * max(tree.sizeHintForRow(0), tree.fontMetrics().height())
+
+
+def list_stands_beside(room: tuple[int, int], width: int, height: int) -> bool:
+    """Whether a list of this size leaves the 3D view more room beside it than under it."""
+
+    return min(room[0] - width, room[1]) >= min(room[0], room[1] - height)
+
+
+def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: object | None = None) -> None:
+    """Fit ``panel`` to its list, let ``splitter`` resize it and keep that width in the settings.
+
+    One width for every preview's panel: dragging it in one place widens it everywhere it is
+    shown next. It stands beside the view or under it, whichever leaves the view the larger room.
     """
 
     if settings is None:
@@ -523,6 +562,9 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
     if index < 0:
         return
     splitter.setChildrenCollapsible(False)
+    # Create New Item draws the splitter by itself, by the same rule.
+    splitter.setProperty("besideView", True)
+    panel.tree.setProperty("fitRows", True)
     splitter.setStretchFactor(index, 0)
     for other in range(splitter.count()):
         if other != index:
@@ -531,30 +573,54 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
         stored = int(settings.value(WIDTH_KEY, 0) or 0)
     except (TypeError, ValueError):
         stored = 0
-    width = max(scaled_px(MINIMUM_WIDTH, panel), stored or scaled_px(DEFAULT_WIDTH, panel))
-    panel.setProperty("_scene_panel_width", width)
+    panel.setProperty("_scene_panel_width", stored)
+
+    def wanted() -> tuple[int, int]:
+        """The width beside the view and the height under it."""
+        least = scaled_px(MINIMUM_WIDTH, panel)
+        width, height = _list_size(panel)
+        chosen = int(panel.property("_scene_panel_width") or 0)
+        width = max(least, chosen or min(width, scaled_px(DEFAULT_WIDTH, panel)))
+        return width, min(height, int(splitter.height() * SHARE_BELOW))
 
     def apply() -> None:
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
             return
+        width, height = wanted()
+        # Create New Item measures the names itself, with its own font, unless a width was chosen.
+        panel.setProperty("paneWidth", width if panel.property("_scene_panel_width") else None)
+        beside = list_stands_beside((splitter.width(), splitter.height()), width, height)
+        orientation = Qt.Orientation.Horizontal if beside else Qt.Orientation.Vertical
+        if splitter.orientation() != orientation:
+            splitter.setOrientation(orientation)
         sizes = splitter.sizes()
         total = sum(sizes)
-        if total <= width or index >= len(sizes):
+        length = width if beside else height
+        if total <= length or index >= len(sizes):
             return
         rest = [size for i, size in enumerate(sizes) if i != index]
-        share = (total - width) / max(1, sum(rest)) if sum(rest) else 0
-        splitter.setSizes([width if i == index else max(1, int(size * share)) for i, size in enumerate(sizes)])
+        share = (total - length) / max(1, sum(rest)) if sum(rest) else 0
+        splitter.setSizes([length if i == index else max(1, int(size * share)) for i, size in enumerate(sizes)])
 
     def moved(*_args: object) -> None:
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
             return
         sizes = splitter.sizes()
+        if splitter.orientation() != Qt.Orientation.Horizontal:
+            return
         if index < len(sizes) and sizes[index] > 0 and panel.isVisible():
             panel.setProperty("_scene_panel_width", sizes[index])
             settings.setValue(WIDTH_KEY, int(sizes[index]))
 
+    def turns() -> bool:
+        """Whether the list now belongs on the other side."""
+        beside = list_stands_beside((splitter.width(), splitter.height()), *wanted())
+        return beside != (splitter.orientation() == Qt.Orientation.Horizontal)
+
     splitter.splitterMoved.connect(moved)
+    panel.partsChanged.connect(apply)
     panel.installEventFilter(_ShowFilter(panel, apply))
+    splitter.installEventFilter(_RoomFilter(splitter, panel, apply, turns))
     apply()
 
 
@@ -567,6 +633,19 @@ class _ShowFilter(QObject):
 
     def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt API
         if event.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, self, self._apply)
+        return False
+
+
+class _RoomFilter(QObject):
+    """Moves the panel beside or under the view when the room for them changes that much."""
+
+    def __init__(self, splitter: QSplitter, panel: QWidget, apply, turns) -> None:
+        super().__init__(splitter)
+        self._panel, self._apply, self._turns = panel, apply, turns
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.Resize and shiboken6.isValid(self._panel) and self._turns():
             QTimer.singleShot(0, self, self._apply)
         return False
 

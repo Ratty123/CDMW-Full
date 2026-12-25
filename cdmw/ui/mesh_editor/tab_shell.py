@@ -3,10 +3,10 @@ from __future__ import annotations
 import time
 from typing import Mapping, Optional
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QApplication, QFrame, QHBoxLayout, QLabel,
     QPlainTextEdit, QPushButton, QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -100,79 +100,82 @@ class MeshEditorTabShellMixin(
         )
 
     def _build_empty_state(self) -> QWidget:
+        """What the page shows while no mesh is open: the two ways to open one."""
+
+        from cdmw.ui.button_icons import quiet_icon
+        from cdmw.ui.empty_states import PICTURE_EXTENT
+        from cdmw.ui.page_header import PANEL_GAP, PANEL_PADDING
+
         page = QFrame(self)
         page.setObjectName("MeshEditorEmptyState")
-        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(10, 10, 10, 10)
+        outer.setContentsMargins(PANEL_GAP, 0, PANEL_GAP, PANEL_GAP)
         outer.setSpacing(0)
-        outer.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         card = QFrame(page)
         card.setObjectName("MeshEditorEmptyCard")
         card.setProperty("surfaceCard", True)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(8)
-        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        layout.setContentsMargins(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)
+        layout.setSpacing(PANEL_PADDING)
 
-        header = QFrame(card)
-        header.setObjectName("MeshEditorEmptyHeader")
-        header_layout = QGridLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setHorizontalSpacing(8)
-        header_layout.setVerticalSpacing(3)
+        def line(name: str, text: str = "") -> QLabel:
+            label = QLabel(text, card)
+            label.setObjectName(name)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            return label
 
-        self.target_label = QLabel("Target: none")
-        self.target_label.setObjectName("SectionTitle")
+        picture = QLabel(card)
+        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        extent = QSize(PICTURE_EXTENT, PICTURE_EXTENT)
+        picture.setPixmap(quiet_icon("mesh", PICTURE_EXTENT).pixmap(extent, self.devicePixelRatioF()))
+
+        self.target_label = line("SectionTitle", "Target: none")
         self.target_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.target_label.setWordWrap(True)
-        self.session_label = QLabel("Mode: no active session")
-        self.session_label.setObjectName("HintLabel")
+        self.session_label = line("HintLabel", "Mode: no active session")
         self.session_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.empty_status_label = line(
+            "MeshEditorEmptyStatus",
+            "Select a supported archive mesh or open a local .pac, .pam, or .pamlod file from disk for mesh editing and export.",
+        )
+        self.mesh_editor_backend_label = None
+        self.mesh_editor_backend_combo = None
+        self.mesh_editor_backend_reason_label = line("MeshEditorAvailabilityReason")
+        self._initialize_mesh_editor_backend_selector()
+
         self.open_archive_button = QPushButton("Show Target In Archive")
         self.open_archive_button.setObjectName("MeshEditorShowTargetArchiveButton")
         self.open_archive_button.clicked.connect(self._emit_open_archive_target)
-
-        header_layout.addWidget(self.target_label, 0, 0)
-        header_layout.addWidget(self.session_label, 1, 0)
-        header_layout.setColumnStretch(0, 1)
-        layout.addWidget(header)
-
-        self.mesh_editor_backend_label = None
-        self.mesh_editor_backend_combo = None
-        self.mesh_editor_backend_reason_label = QLabel("", card)
-        self.mesh_editor_backend_reason_label.setObjectName("MeshEditorAvailabilityReason")
-        self.mesh_editor_backend_reason_label.setWordWrap(True)
-        layout.addWidget(self.mesh_editor_backend_reason_label)
-        self._initialize_mesh_editor_backend_selector()
-
-        self.empty_status_label = QLabel(
-            "Select a supported archive mesh or open a local .pac, .pam, or .pamlod file from disk for mesh editing and export."
-        )
-        self.empty_status_label.setObjectName("MeshEditorEmptyStatus")
-        self.empty_status_label.setWordWrap(True)
-        layout.addWidget(self.empty_status_label)
-
-        workflow_row = QHBoxLayout()
-        workflow_row.setSpacing(8)
         self.open_selected_mesh_button = QPushButton("Open Selected Mesh")
         self.open_selected_mesh_button.setObjectName("MeshEditorOpenSelectedMeshButton")
         self.open_selected_mesh_button.setProperty("primaryAction", True)
         self.open_selected_mesh_button.setToolTip(
             "Open the selected archive mesh directly in the resident mesh-authoring workspace."
         )
-        workflow_row.addWidget(self.open_selected_mesh_button)
         self.empty_open_local_mesh_button = QPushButton("Open Local Mesh...")
         self.empty_open_local_mesh_button.setObjectName("MeshEditorEmptyOpenLocalMeshButton")
         self.empty_open_local_mesh_button.setToolTip(
             "Open a loose .pac, .pam, or .pamlod mesh file directly from disk."
         )
         self.empty_open_local_mesh_button.clicked.connect(lambda _checked=False: self.open_local_mesh_requested.emit())
+        workflow_row = QHBoxLayout()
+        workflow_row.setSpacing(6)
+        workflow_row.addStretch(1)
+        workflow_row.addWidget(self.open_selected_mesh_button)
         workflow_row.addWidget(self.empty_open_local_mesh_button)
         workflow_row.addWidget(self.open_archive_button)
         workflow_row.addStretch(1)
+
+        layout.addStretch(1)
+        layout.addWidget(picture)
+        layout.addWidget(self.target_label)
+        layout.addWidget(self.session_label)
+        layout.addWidget(self.empty_status_label)
+        layout.addWidget(self.mesh_editor_backend_reason_label)
         layout.addLayout(workflow_row)
+        layout.addStretch(1)
         outer.addWidget(card)
 
         self.open_selected_mesh_button.clicked.connect(

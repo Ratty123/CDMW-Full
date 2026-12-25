@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import itertools
 import json
 import re
 import string
@@ -839,6 +840,27 @@ LOCALIZER_EVENT_TYPES = (
 )
 
 
+_LOCALIZER_NUMBERS = itertools.count(1)
+
+
+def _publish_localizer(app: QApplication, localizer: UiLocalizer) -> None:
+    """Make ``localizer`` the one the application names, and only for as long as it lives.
+
+    The application keeps a bare pointer. Reading it after the localizer was deleted with
+    its window, without a shutdown, ended the program.
+    """
+
+    owner = next(_LOCALIZER_NUMBERS)
+    app.setProperty("_cdmw_ui_localizer", localizer)
+    app.setProperty("_cdmw_ui_localizer_owner", owner)
+
+    def withdraw(_gone: object = None) -> None:
+        if qt_object_is_valid(app) and app.property("_cdmw_ui_localizer_owner") == owner:
+            app.setProperty("_cdmw_ui_localizer", None)
+
+    localizer.destroyed.connect(withdraw)
+
+
 class UiLocalizer(QObject):
     language_changed = Signal(str, int)
 
@@ -1650,7 +1672,7 @@ class UiLocalizer(QObject):
                     pass
             self._application = app
             install_app_event_filter(app, self, LOCALIZER_EVENT_TYPES)
-            app.setProperty("_cdmw_ui_localizer", self)
+            _publish_localizer(app, self)
             _install_file_dialog_wrappers()
             _install_static_dialog_wrappers()
             _install_status_bar_wrappers()

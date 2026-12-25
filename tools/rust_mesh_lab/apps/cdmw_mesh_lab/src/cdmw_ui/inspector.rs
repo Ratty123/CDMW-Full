@@ -148,10 +148,15 @@ impl LabApplication {
                 .min((root_ui.available_width() - 120.0).max(260.0))
                 .max(self.cdmw_inspector_compact_width(root_ui));
         egui::Panel::right("cdmw_right_panels")
-            .default_size(340.0_f32.max(min_width))
+            .default_size(360.0_f32.max(min_width))
             .min_size(min_width)
             .max_size(640.0_f32.max(min_width))
             .resizable(true)
+            .show_separator_line(false)
+            .frame(look::bare_panel(
+                root_ui,
+                egui::Margin::symmetric(look::GAP as i8, 0),
+            ))
             .show(root_ui, |ui| {
                 // Keep the scrollbar out of the inspector controls' hitboxes.
                 cdmw_keep_scroll_bars(ui);
@@ -166,7 +171,7 @@ impl LabApplication {
                 area.set_clip_rect(list.expand2(egui::vec2(4.0, 0.0)).intersect(ui.clip_rect()));
                 self.draw_cdmw_parts_area(&mut area, actions, busy, room);
                 ui.advance_cursor_after_rect(list);
-                ui.add_space(4.0);
+                ui.add_space(look::GAP - ui.spacing().item_spacing.y);
                 self.draw_cdmw_inspector_tabs(ui, actions, busy);
             });
     }
@@ -174,7 +179,7 @@ impl LabApplication {
     /// Draws the divider under the Parts list. Gives the list's place above it, and the
     /// height its share of the panel would let it have.
     fn draw_cdmw_parts_split(ui: &mut egui::Ui) -> (egui::Rect, f32) {
-        const GAP: f32 = 4.0;
+        const GAP: f32 = look::GAP;
         let whole = ui.available_rect_before_wrap();
         let row = ui.spacing().interact_size.y;
         // Both halves keep some rows, whatever the window's height.
@@ -194,7 +199,7 @@ impl LabApplication {
             .interact(
                 egui::Rect::from_x_y_ranges(
                     whole.x_range(),
-                    egui::Rangef::point(list.bottom()).expand(grab),
+                    egui::Rangef::point(list.bottom() - GAP * 0.5).expand(grab),
                 ),
                 egui::Id::new(CDMW_PARTS_SPLIT),
                 egui::Sense::drag(),
@@ -203,27 +208,24 @@ impl LabApplication {
         if handle.dragged()
             && let Some(pointer) = handle.interact_pointer_pos()
         {
-            let height = (pointer.y - whole.top()).clamp(least, most);
+            let height = (pointer.y - whole.top() + GAP * 0.5).clamp(least, most);
             crate::cdmw_layout::set_parts_share(ui.ctx(), height / whole.height().max(1.0));
             ui.ctx().request_repaint();
         }
-        let widgets = &ui.visuals().widgets;
-        let stroke = if handle.dragged() {
-            widgets.active.fg_stroke
-        } else if handle.hovered() {
-            widgets.hovered.fg_stroke
-        } else {
-            widgets.noninteractive.bg_stroke
-        };
-        ui.painter().hline(whole.x_range(), list.bottom(), stroke);
+        // The gap between the two parts is the handle; it shows itself when it is used.
+        if handle.dragged() || handle.hovered() {
+            let line = ui.visuals().widgets.hovered.bg_stroke;
+            ui.painter()
+                .hline(whole.x_range(), list.bottom() - GAP * 0.5, line);
+        }
         list.max.y -= GAP;
         (list, share - GAP)
     }
 
     /// Remembers how tall the list has to be for the next frame; `spare` is how much of
-    /// this frame's height it left empty, or less than nothing when it scrolls.
-    fn fit_cdmw_parts(ui: &egui::Ui, spare: f32, least: f32) {
-        let needed = (ui.max_rect().height() - spare).ceil().max(least);
+    /// this frame's `height` it left empty, or less than nothing when it scrolls.
+    fn fit_cdmw_parts(ui: &egui::Ui, height: f32, spare: f32, least: f32) {
+        let needed = (height - spare).ceil().max(least);
         let before = ui.data(|data| data.get_temp::<f32>(parts_needed_id()));
         if before.is_none_or(|before| (before - needed).abs() > 0.5) {
             ui.data_mut(|data| data.insert_temp(parts_needed_id(), needed));
@@ -283,14 +285,22 @@ impl LabApplication {
         let parts = self.cdmw_part_rows();
         ui.horizontal(|ui| {
             Self::draw_cdmw_collapse_inspector(ui);
-            ui.selectable_value(&mut islands, false, crate::localization::tr("Parts"))
-                .on_hover_text(format!(
+            let parts_name = crate::localization::tr("Parts");
+            let parts_tab = look::page_tab(ui, !islands, true, &parts_name);
+            if parts_tab.clicked() {
+                islands = false;
+            }
+            parts_tab.on_hover_text(format!(
                     "{}\n{}",
                     crate::localization::tr("View: viewport only · Include: exported mesh"),
                     crate::localization::tr("Untick Include to remove output. Edit keeps geometry for restoration; Output Preview shows the exported result.")
                 ));
-            ui.selectable_value(&mut islands, true, crate::localization::tr("Mesh islands"))
-                .on_hover_text(format!(
+            let islands_name = crate::localization::tr("Mesh islands");
+            let islands_tab = look::page_tab(ui, islands, true, &islands_name);
+            if islands_tab.clicked() {
+                islands = true;
+            }
+            islands_tab.on_hover_text(format!(
                     "{}\n{}",
                     crate::localization::tr(
                         "Select a part, then an island to move, scale or edit it."
@@ -312,22 +322,36 @@ impl LabApplication {
         });
         ui.data_mut(|data| data.insert_temp(islands_id(), islands));
         let row = ui.spacing().interact_size.y;
-        let below_header = room - (ui.cursor().top() - ui.max_rect().top());
+        // The list and its commands are one card under the names.
+        let whole = ui.max_rect().height();
+        let place = ui.available_rect_before_wrap();
+        look::paint_panel(ui, place);
+        let edge = egui::vec2(look::GAP, look::GAP - 2.0);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(place.shrink2(edge)));
+        let ui = &mut inside;
+        let below_header = room - (whole - ui.available_height());
         let spare = ui.add_enabled_ui(!busy, |ui| {
             if islands {
                 return self.draw_cdmw_islands(ui, actions);
             }
             // In a short panel the buttons scroll with the list instead of covering it.
             let fixed = below_header > row * 8.0;
+            let height = ui.available_height();
+            let mut commands = 0.0;
             if fixed {
-                egui::Panel::bottom("cdmw_parts_commands")
+                const ABOVE: i8 = 4;
+                let shown = egui::Panel::bottom("cdmw_parts_commands")
                     .resizable(false)
                     .show_separator_line(false)
                     .frame(egui::Frame::NONE.inner_margin(egui::Margin {
-                        top: 4,
+                        top: ABOVE,
                         ..egui::Margin::ZERO
                     }))
-                    .show(ui, |ui| self.draw_cdmw_part_commands(ui, actions));
+                    .show(ui, |ui| {
+                        self.draw_cdmw_part_commands(ui, actions);
+                        ui.min_rect().height()
+                    });
+                commands = shown.inner + f32::from(ABOVE);
             }
             let list = ScrollArea::vertical()
                 .id_salt("cdmw_parts_list")
@@ -344,11 +368,12 @@ impl LabApplication {
                         self.draw_cdmw_part_commands(ui, actions);
                     }
                 });
-            list.inner_rect.height() - list.content_size.y
+            // What the two need, not what they got: without room for both they lie on each other.
+            height - commands - list.content_size.y
         });
         // The islands come and go with the selection, so that list keeps a few rows.
         let least = if islands { row * 6.0 } else { 0.0 };
-        Self::fit_cdmw_parts(ui, spare.inner, least);
+        Self::fit_cdmw_parts(ui, whole, spare.inner, least);
     }
 
     /// Selecting, hiding and colouring parts: what is needed less often than the list.
@@ -428,8 +453,7 @@ impl LabApplication {
                 ui.separator();
                 let mut part_colours =
                     self.view_mode == ViewMode::PartId && !self.cdmw_island_colours;
-                if ui
-                    .checkbox(&mut part_colours, crate::localization::tr("Part colors"))
+                if crate::look::checkbox(ui, &mut part_colours, crate::localization::tr("Part colors"))
                     .on_hover_text(crate::localization::tr("Give each Part a different color to see overlaps. Display only; fitting and exports stay unchanged."))
                     .changed()
                 {
@@ -441,8 +465,7 @@ impl LabApplication {
                 }
                 self.draw_cdmw_island_colour_option(ui);
                 let mut automatic = crate::cdmw_layout::auto_open_parts_on_hover(ui.ctx());
-                if ui
-                    .checkbox(&mut automatic, crate::localization::tr("Open Parts on hover"))
+                if crate::look::checkbox(ui, &mut automatic, crate::localization::tr("Open Parts on hover"))
                     .on_hover_text(crate::localization::tr("Open the Parts list when hovering a visible surface. Turn off to keep closed panels closed."))
                     .changed()
                 {
@@ -470,11 +493,18 @@ impl LabApplication {
         let import = self.cdmw_import_replacement_row();
         let imports = import.is_some();
         let mut rows: Vec<_> = import.into_iter().collect();
+        let combine = self.cdmw_combine_parts_row(&selected);
+        rows.extend(combine.iter().map(|(row, _)| row.clone()));
         rows.push(CdmwMenuRow::new("Duplicate", commands[0].2));
         rows.push(CdmwMenuRow::new("Delete", commands[1].2).danger());
         let mut buttons = cdmw_tool_row(ui, rows).into_iter();
         if imports && let Some(button) = buttons.next() {
             self.draw_cdmw_import_replacement(button, actions, &selected);
+        }
+        if let Some((_, reason)) = combine
+            && let Some(button) = buttons.next()
+        {
+            self.draw_cdmw_combine_parts(button, reason, actions, &selected);
         }
         for (button, (action, reason, _)) in buttons.zip(commands) {
             if !button
@@ -518,10 +548,8 @@ impl LabApplication {
                 if !self.cdmw_inspector_tab_available(tab) {
                     continue;
                 }
-                let mut response = ui.add(Button::selectable(
-                    tab == current,
-                    crate::localization::tr(tab.label()),
-                ));
+                let name = crate::localization::tr(tab.label());
+                let mut response = look::page_tab(ui, tab == current, true, &name);
                 if let Some(name) = tab.full_name() {
                     response = response.on_hover_text(crate::localization::tr(name));
                 }
@@ -532,7 +560,6 @@ impl LabApplication {
                 }
             }
         });
-        ui.separator();
         ScrollArea::vertical()
             .id_salt(("cdmw-inspector-tab-scroll", current.label()))
             .auto_shrink([false, false])
@@ -546,11 +573,21 @@ impl LabApplication {
                         ui.spacing_mut().combo_width =
                             (ui.available_width() * 0.45).clamp(64.0, 160.0);
                         if current == CdmwInspectorTab::Hair {
-                            self.draw_hair_controls(ui, actions);
+                            look::card(ui, |ui| self.draw_hair_controls(ui, actions));
                             return;
                         }
                         ui.add_enabled_ui(!busy, |ui| {
-                            self.draw_cdmw_inspector_page(ui, actions, current);
+                            // These two are made of cards, the others are one.
+                            if matches!(
+                                current,
+                                CdmwInspectorTab::Import | CdmwInspectorTab::Material
+                            ) {
+                                self.draw_cdmw_inspector_page(ui, actions, current);
+                            } else {
+                                look::card(ui, |ui| {
+                                    self.draw_cdmw_inspector_page(ui, actions, current);
+                                });
+                            }
                         });
                     },
                 );

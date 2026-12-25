@@ -66,7 +66,7 @@ def shared_grip_window(monkeypatch, tmp_path):
 
 def test_the_tabs_are_named_for_the_jobs(window) -> None:
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Rig && Charts"]
+    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Advanced"]
     advanced = [window._advanced_tabs.tabText(i) for i in range(window._advanced_tabs.count())]
     assert advanced[:4] == ["Attach points", "Driven bones", "Rig behaviour", "Action charts"]
     assert advanced[4].startswith("File changes")
@@ -108,6 +108,7 @@ def test_fine_tune_starts_on_a_point_and_avoids_a_shared_one(shared_grip_window)
     # Both one-hand sword rows read their grip from the sword's file, so a change to it could
     # never be saved: Fine-tune starts on the body spot instead and says so in the Adjust choice.
     window = shared_grip_window
+    window.show_carry_page()
     assert window._selected_socket == "RHand_Socket"
     assert window._adjust_target_box.currentData() == "body"
 
@@ -269,3 +270,23 @@ def test_a_chain_switched_off_can_be_turned_back_up(window) -> None:
     window._apply_strength(int(shipped))
     assert window._selected_chain().strength == pytest.approx(shipped, abs=1)
     assert window.constraint_mod_files() == {}
+
+
+def test_a_studio_message_goes_to_cdmws_own_status_row():
+    """Asking a main window for its statusBar() makes one: an empty strip below CDMW's status row."""
+
+    from types import SimpleNamespace
+
+    from tools.placement_studio.tab import PlacementStudioTab
+
+    said = []
+
+    class _Window:
+        def set_status_message(self, message, *, tool_key):
+            said.append((message, tool_key))
+
+        def statusBar(self):  # noqa: N802 - Qt API name
+            raise AssertionError("the window's own status bar was asked for")
+
+    PlacementStudioTab._forward_status_message(SimpleNamespace(_window=_Window()), "Clip loaded.")
+    assert said == [("Clip loaded.", "placement_studio")]

@@ -61,7 +61,7 @@ def test_inspect_effect_targets_checks_all_enabled_layers(monkeypatch):
         model_stem="cd_test",
         model_folder="1_pc/01_phm/equipment/weapon",
         parts=(FamilyPart(stem="cd_test_00", hash=1, record=record, pac_path="character/model/cd_test_00.pac", owned=True),),
-        files=(FamilyFile("prefab", record.prefab_path, True),),
+        files=(FamilyFile("prefab", record.prefab_path, True), FamilyFile("pac", "character/model/cd_test_00.pac", True)),
         icon_string=None,
         icon_hash=None,
     )
@@ -417,6 +417,7 @@ def test_dye_editor_capture_isolation_stats_summary_and_navigation(app):
     recorded = []
     prefab_entry = [{"data_type": 0, "prefabs": ["p"], "tribe_genders": ["player_1"]}]
     stats_stub = SimpleNamespace(
+        _changed_facts=lambda: frozenset(),
         _controller=SimpleNamespace(
             draft=SimpleNamespace(
                 display_names={"eng": "Test"},
@@ -487,8 +488,9 @@ def test_blender_flow_and_mcp_new_fixes(app):
         controller=SimpleNamespace(busy=False, draft=SimpleNamespace(template_key=None)),
         open_model_source=lambda p: queued.append(p),
     )
-    msg = _start_new_item_import(page, "model.glb")
-    assert msg == "Choose a template first." and len(queued) == 1
+    # The page keeps the model until a template is chosen, so Blender hears that it was taken.
+    accepted, text = _start_new_item_import(page, "model.glb")
+    assert accepted and "Choose a template" in text and len(queued) == 1
 
     published = []
     tab_widget = QWidget()

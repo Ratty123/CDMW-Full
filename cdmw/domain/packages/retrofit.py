@@ -7,12 +7,11 @@ from pathlib import Path
 from typing import Mapping
 
 from cdmw.domain.packages.export_policy import MOD_PACKAGE_EXPORT_PROFILES, MOD_PACKAGE_MANAGER_PROFILES
+from cdmw.domain.packages.layout import KNOWN_MOD_CONTENT_ROOTS
 from cdmw.models import ModPackageInfo
 
 
-KNOWN_RETROFIT_CONTENT_ROOTS = frozenset(
-    {"character", "effect", "gamedata", "leveldata", "meta", "object", "tree", "ui", "vehicle", "world"}
-)
+KNOWN_RETROFIT_CONTENT_ROOTS = KNOWN_MOD_CONTENT_ROOTS
 RETROFIT_MANAGER_PROFILES = MOD_PACKAGE_MANAGER_PROFILES
 # Retrofit reads packages for every profile but writes only the ones CDMW exports.
 RETROFIT_OFFERED_PROFILES = MOD_PACKAGE_EXPORT_PROFILES

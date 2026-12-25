@@ -196,7 +196,7 @@ def workflow_for(extension: str) -> FormatWorkflow:
                 FormatOperation("import", "Open a PALOC language table in Edit Translations."),
                 FormatOperation("edit", "Edit translation records and write a PALOC table while preserving its supported container."),
             ),
-            prerequisites="Extract the language table and open it in Utilities > Edit Translations.",
+            prerequisites="Extract the language table and open it in Make > Edit Translations.",
             limits=("Flat tables and version-0 LZ4 containers are supported. Unknown container versions are refused.",),
         )
     if extension in {".pae", ".paem"}:

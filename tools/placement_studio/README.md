@@ -1,6 +1,6 @@
 # Motion & Combat (experimental)
 
-The Authoring tab `placement_studio`, called **Motion & Combat** in CDMW (it was Placement &
+The `placement_studio` tab under **Make**, called **Motion & Combat** in CDMW (it was Placement &
 Animations until 2026-11). It is also the standalone window `scripts/placement_studio.py`.
 It joins the game's decoded animations to a resolved rig, so you can carry a weapon
 somewhere else, replace its draws, retime hand-offs, edit clips, change how fast moves play,
@@ -14,10 +14,10 @@ covers what the combat work (2026-11) added and where everything is owned.
 
 | Concern | Owner |
 |---|---|
-| Window, tabs, top bar, view toolbar | `window.py`, `window_tasks.py`, `tab.py` (embedded wrapper and baseline bootstrap) |
+| Window, task list, tabs, top bar, view toolbar | `window.py`, `task_start.py`, `window_tasks.py`, `tab.py` (embedded wrapper and baseline bootstrap) |
 | Carry & Fit, Armour, Replace draws, Timing | `window_carry.py`, `window_armour.py`, `window_timing.py`, `carry*.py`, `move_*.py` |
 | Moves & Animation: shell, sub-tab switching & Now editing bar | `window_animation.py` |
-| Moves & Animation > Moves (Playable sets, All 558 charts, Raw .paa clips) | `window_moves_browser.py`, `window_clips.py`, `clips.py` |
+| Moves & Animation > Moves (Playable sets, All charts, Raw .paa clips) | `window_moves_browser.py`, `window_clips.py`, `clips.py` |
 | Moves & Animation > Event inspector | `window_combat_inspector.py` |
 | Moves & Animation > Set Speed | `window_speed.py`; the page itself is `cdmw/ui/speed_prefabs/workspace.py` |
 | Combat Sequencer footer, chart playback, Duration Sync banner & Combat undo | `window_combat.py` |
@@ -25,7 +25,7 @@ covers what the combat work (2026-11) added and where everything is owned.
 | Combo Graph | `combo_graph.py` (the model reads `decode_branch_graph`) |
 | Moves & Animation > Animate (`ClipEdit`, Live Webcam Puppet, Video/Mocap import, Tune Motion cleanup, Advanced manual tools, Custom `.paa`) | `window_animation_editor.py`, `window_live_mocap.py`, `mocap_studio_dialog.py`, `mocap_import_dialog.py`, `animation.py`, `key_timeline.py`, `cdmw/services/mocap_models.py`, `cdmw/services/mocap_tracker.py`, `cdmw/workers/mocap_worker.py`, `cdmw/modding/mesh_native_fbx_motion.py`, `tools/paa_motion/{bvh,rig_slots,retarget,fit,ik_limits,facial,motion_pack,mocap_cleanup}.py` (`LiveLandmarkRetargeter`, `BodyFitSolver`) |
 | 3D viewport & direct bone Rotate/Move gizmo | `viewport.py`, `gizmo.py` |
-| Rig & Charts pages, Blend spaces page | `window_rig_tabs.py`, `window_rig_behaviour.py`, `window_tasks.py`, `window_blend.py` |
+| Advanced pages (rig and charts), Blend spaces page | `window_rig_tabs.py`, `window_rig_behaviour.py`, `window_tasks.py`, `window_blend.py` |
 | `.motionblending` model and in-place writer | `motionblending.py` (`decode`, `blend_fields`, `apply_blend_edits`) |
 | Services the host hands in (chart reader, draft, sound cues, names, chart catalogue) | `motion_services.py` (`MotionServices`); embedded, the Archive Browser supplies them |
 | Your mod page, plain-words change list, save decisions | `window_save.py`, `save_mod.py` |
@@ -42,16 +42,18 @@ covers what the combat work (2026-11) added and where everything is owned.
 
 ## Tabs
 
+The right side first shows the task list (`task_start.py`): **Carry a weapon differently**, **Change how fast moves are**, **Edit or record an animation**, **Edit a move's events**, and **Advanced: rig and charts**. Each opens its page in the tabs below; opening a page from anywhere else leaves the list too, and the **What do you want to do?** row above the tabs brings it back.
+
 The tab bar on the right spans the **full height** of the window and holds **4 top-level tabs**, while the resizable **Sequencer** dock (`_sequencer_dock`, shown while **Moves & Animation** is open, with a **Hide / Show** collapse toggle) sits beneath the 3D view:
 
 - **Carry & Fit**: **Carry** (weapon/sheath slot move, left-hand mirror, fine-tune, fit check), **Armour** (dress gear), **Replace draws** (draw-clip swap), and **Timing** (`GapPlot` under the 3D view).
 - **Moves & Animation** opens with an always-visible **Now editing** bar and four sub-tabs:
-  - **Moves**: unified browser (`Playable sets`, `All 558 charts`, `Raw .paa clips`) with immediate 3D preview and foreign-rig **Back to character**.
+  - **Moves**: unified browser (`Playable sets`, `All charts`, `Raw .paa clips`) with immediate 3D preview and foreign-rig **Back to character**.
   - **Event**: friendly-first Event & Window Inspector (searchable Wwise sound picker, chart reference dropdowns, typed controls, folded `Advanced / Raw fields`).
-  - **Animate**: Creator-first layout with **Create & Capture** (**Live Webcam Puppet** attaching your webcam directly to the 3D character at 30 FPS via `LiveLandmarkRetargeter` + `PlacementSession.apply_pose_matrices`, with live stowed/held weapon switching, neutral yaw calibration, live tuning, countdown recording, and 3D scrub-trimming directly on the viewport rig; **Track Video / Studio…** for offline `.mp4`/`.mov` videos and BlazePose/RTMW3D capture; **Import Mocap…** for `.bvh`, foreign `.glb`/`.gltf` with `CUBICSPLINE` support, native multi-take `.fbx` via `ufbx` without Blender fallback unless disabled/absent, and Motion Packs `.fapspack`/`.motion`, with 52-slot Mixamo/SMPL/VRM/CC/Unreal/Rigify/FreeMocap/CMU presets, T-pose/A-pose normalization, and custom bone mapping; **Edit in Blender**; and **+ More…** including **Retarget .paa from another rig…** and **Export Motion Pack (.fapspack)…**), **Tune Motion** (live non-destructive **Mocap Cleanup** — Smoothing, Lock in place, Upper body only over game legs, Keep weapon grip, Lock feet to floor IK, Fit contacts & clearance, Anatomical joint limits, Loop blend — plus trim/speed/mirror), collapsed **Advanced / Manual Editing** drawer (raw clip picker, 3D bone gizmo, Pose Copy/Paste/Mirror, Reach/Plant IK with **Body follow** and **Joint limits**, Borrow/Join, additive `B_face_com` **Facial expressions**), multi-bone `KeyTimeline` alongside `CombatTimeline` in the Sequencer, and **This move only (custom .paa — experimental)** defaulting safely when a chart move is open. Humanoid `Bip01` skeletons are enforced for automatic video capture.
+  - **Animate**: **Animation > Get an animation from…** holds every way to start a clip (**Webcam, live** attaching your webcam directly to the 3D character at 30 FPS via `LiveLandmarkRetargeter` + `PlacementSession.apply_pose_matrices`, with live stowed/held weapon switching, neutral yaw calibration, live tuning, countdown recording, and 3D scrub-trimming directly on the viewport rig; **Video or webcam recording…** for offline `.mp4`/`.mov` videos and BlazePose/RTMW3D capture; **Motion capture file…** for `.bvh`, foreign `.glb`/`.gltf` with `CUBICSPLINE` support, native multi-take `.fbx` via `ufbx` without Blender fallback unless disabled/absent, and Motion Packs `.fapspack`/`.motion`, with 52-slot Mixamo/SMPL/VRM/CC/Unreal/Rigify/FreeMocap/CMU presets, T-pose/A-pose normalization, and custom bone mapping; the playing animation, the pose on screen, a Blender file and another rig's `.paa`), **Edit in Blender**, **Export…** (`.glb` for Blender or a Motion Pack), **Tune Motion** (live non-destructive **Mocap Cleanup** — Smoothing, Lock in place, Upper body only over game legs, Keep weapon grip, Lock feet to floor IK, Fit contacts & clearance, Anatomical joint limits, Loop blend — plus trim/speed/mirror), collapsed **Advanced / Manual Editing** drawer (raw clip picker, 3D bone gizmo, Pose Copy/Paste/Mirror, Reach/Plant IK with **Body follow** and **Joint limits**, Borrow/Join, additive `B_face_com` **Facial expressions**), multi-bone `KeyTimeline` alongside `CombatTimeline` in the Sequencer, and **This move only (custom .paa — experimental)** defaulting safely when a chart move is open. Humanoid `Bip01` skeletons are enforced for automatic video capture.
   - **Set Speed**: Animation speed factors (0.1x–5x), batch presets, and linked chart propagation.
 - **Your mod**: every change in plain words, **Remove**, **Start over**, and **Save as DMM mod**.
-- **Rig & Charts**: **Attach points**, **Driven bones**, **Rig behaviour**, **Action charts**, **File changes**, and **Blend spaces**.
+- **Advanced** (rig and charts): **Attach points**, **Driven bones**, **Rig behaviour**, **Action charts**, **File changes**, and **Blend spaces**.
 
 The top header switches dynamically between Carry controls and Moves & Animation active-move context while providing contextual **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`); **Viewport / Combo Graph / Split** sits on the view toolbar above the 3D view and playback controls sit below it. When an edited clip's duration diverges from the open chart move, a **Duration Sync** banner offers **Update move end time** or proportional **Scale events & windows**.
 

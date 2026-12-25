@@ -11,12 +11,11 @@ from dataclasses import asdict
 from html import escape
 
 from PySide6.QtCore import QPoint, QSignalBlocker, QTimer, QUrl, Qt, Slot
-from PySide6.QtGui import QDesktopServices, QImage, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtGui import QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
-    QStyle, QStyleOptionButton, QStyleOptionComboBox, QTabWidget, QTextBrowser, QToolButton,
-    QToolTip, QVBoxLayout, QWidget,
+    QTabWidget, QTextBrowser, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from cdmw.services.problem_report_service import (
@@ -26,6 +25,7 @@ from cdmw.services.problem_report_service import (
     detail_errors, parse_report_receipt, parse_report_verification, parse_report_verification_status,
     report_delivery_failure, report_verification_request,
 )
+from cdmw.ui.shell.help_widgets import as_help_mark
 from cdmw.workers.problem_report_network import ReportHttpResult, ReportNetworkRequest
 from cdmw.workers.problem_report_workers import ProblemReportCollection
 from cdmw.ui.shell.problem_report_catalog import (
@@ -33,7 +33,6 @@ from cdmw.ui.shell.problem_report_catalog import (
     REPORT_TOOLS, decode_item, decode_mod_setup, decode_tool, encode_item,
     encode_mod_setup, encode_tool, report_tool, tool_actions,
 )
-from cdmw.ui.layout_metrics import title_font_points
 
 
 class _ReportComboBox(QComboBox):
@@ -46,44 +45,6 @@ class _ReportComboBox(QComboBox):
         for index in range(self.count()):
             self.setItemData(index, self.itemText(index), Qt.ItemDataRole.ToolTipRole)
         super().showPopup()
-
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        option = QStyleOptionComboBox()
-        self.initStyleOption(option)
-        rect = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
-            QStyle.SubControl.SC_ComboBoxArrow, self)
-        center = rect.center()
-        painter = QPainter(self)
-        try:
-            painter.setPen(QPen(option.palette.color(QPalette.ColorRole.ButtonText), 1.5,
-                Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.drawPolyline([QPoint(center.x() - 4, center.y() - 2),
-                                  QPoint(center.x(), center.y() + 2),
-                                  QPoint(center.x() + 4, center.y() - 2)])
-        finally:
-            painter.end()
-
-
-class _ReportCheckBox(QCheckBox):
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        if not self.isChecked():
-            return
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, self)
-        center = rect.center()
-        painter = QPainter(self)
-        try:
-            role = QPalette.ColorRole.HighlightedText if self.isEnabled() else QPalette.ColorRole.Window
-            painter.setPen(QPen(option.palette.color(role), 1.8,
-                Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.drawPolyline([QPoint(center.x() - 4, center.y()),
-                                  QPoint(center.x() - 1, center.y() + 3),
-                                  QPoint(center.x() + 5, center.y() - 4)])
-        finally:
-            painter.end()
 
 
 class _ScreenshotPreview(QScrollArea):
@@ -127,7 +88,7 @@ class _FieldRow(QWidget):
         super().__init__()
         self.fields = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
         self.fields.setContentsMargins(0, 0, 0, 0)
-        self.fields.setSpacing(16)
+        self.fields.setSpacing(12)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -192,15 +153,11 @@ class ProblemReportDialog(QDialog):
         header = QFrame()
         header.setObjectName("ProblemReportHeader")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(26, 20, 26, 20)
+        header_layout.setContentsMargins(12, 8, 12, 8)
         title_layout = QVBoxLayout()
-        title_layout.setSpacing(4)
+        title_layout.setSpacing(2)
         title = QLabel("Report a problem")
-        title.setObjectName("ProblemReportTitle")
-        title_font = title.font()
-        title_font.setPointSizeF(title_font_points(title_font.pointSizeF(), 5))
-        title_font.setBold(True)
-        title.setFont(title_font)
+        title.setObjectName("PageTitle")
         title_layout.addWidget(title)
         title_layout.addWidget(self._muted_label("One problem per report."))
         header_layout.addLayout(title_layout, 1)
@@ -210,8 +167,8 @@ class ProblemReportDialog(QDialog):
         self.rail = QFrame()
         self.rail.setObjectName("ProblemReportRail")
         rail_layout = QVBoxLayout(self.rail)
-        rail_layout.setContentsMargins(12, 20, 12, 20)
-        rail_layout.setSpacing(8)
+        rail_layout.setContentsMargins(8, 8, 8, 8)
+        rail_layout.setSpacing(4)
         self._step_names = ("Problem", "Reproduce", "Setup", "Evidence", "Review")
         self._step_buttons = []
         for index, name in enumerate(self._step_names):
@@ -219,7 +176,6 @@ class ProblemReportDialog(QDialog):
             button.setObjectName("ProblemReportStep")
             button.setCheckable(True)
             button.setAutoDefault(False)
-            button.setMinimumHeight(42)
             button.clicked.connect(lambda _checked=False, page=index: self._navigate(page))
             rail_layout.addWidget(button)
             self._step_buttons.append(button)
@@ -274,7 +230,7 @@ class ProblemReportDialog(QDialog):
             "Use a name or game-relative path. Do not paste your full personal folder path.")
         form.addWidget(self._input_fields)
         self._item_label = self.input_item.parentWidget().findChild(QLabel, "ProblemReportFieldLabel")
-        self.item_unknown = _ReportCheckBox()
+        self.item_unknown = QCheckBox()
         self.item_unknown.setText("I don't know the item / filename")
         form.addWidget(self.item_unknown)
         self.steps = self._text("1. Open…\n2. Select…\n3. Click…", 90)
@@ -304,7 +260,7 @@ class ProblemReportDialog(QDialog):
         self._game_fields = QWidget()
         game_form = QVBoxLayout(self._game_fields)
         game_form.setContentsMargins(0, 0, 0, 0)
-        game_form.setSpacing(16)
+        game_form.setSpacing(12)
         form.addWidget(self._game_fields)
         self.game_platform = self._combo(PLATFORMS)
         self._add_field(game_form, "Game platform *", self.game_platform)
@@ -312,7 +268,7 @@ class ProblemReportDialog(QDialog):
         version_layout = QHBoxLayout(version_row)
         version_layout.setContentsMargins(0, 0, 0, 0)
         self.game_version = self._line("Version shown by the game")
-        self.version_unknown = _ReportCheckBox()
+        self.version_unknown = QCheckBox()
         self.version_unknown.setText("Unknown")
         version_layout.addWidget(self.game_version, 1)
         version_layout.addWidget(self.version_unknown)
@@ -323,7 +279,7 @@ class ProblemReportDialog(QDialog):
         self._mod_fields = QWidget()
         mod_form = QVBoxLayout(self._mod_fields)
         mod_form.setContentsMargins(0, 0, 0, 0)
-        mod_form.setSpacing(16)
+        mod_form.setSpacing(12)
         game_form.addWidget(self._mod_fields)
         self.mod_manager = self._combo(MOD_MANAGERS)
         self._add_field(mod_form, "Manager / installation tool *", self.mod_manager,
@@ -350,12 +306,12 @@ class ProblemReportDialog(QDialog):
         form.addStretch(1)
 
         form = self._page("Supporting evidence", "Choose what to include.")
-        self.include_logs = _ReportCheckBox()
+        self.include_logs = QCheckBox()
         self.include_logs.setText("Recent logs and operations")
         self.include_logs.setChecked(True)
         self._add_field(form, "Optional diagnostics", self.include_logs,
             "Include recent CDMW activity that may explain this problem. Paths and common credentials are redacted.")
-        self.include_layout = _ReportCheckBox()
+        self.include_layout = QCheckBox()
         self.include_layout.setText("Folder names and sizes")
         self.include_layout.setChecked(True)
         self._layout_help = self._add_field(form, "", self.include_layout,
@@ -402,7 +358,7 @@ class ProblemReportDialog(QDialog):
         self.image_tabs.setMaximumHeight(240)
         self.image_tabs.hide()
         review_layout.addWidget(self.image_tabs)
-        self.fit_images = _ReportCheckBox()
+        self.fit_images = QCheckBox()
         self.fit_images.setText("Fit screenshot")
         self.fit_images.setChecked(True)
         self.fit_images.toggled.connect(self._fit_images)
@@ -412,7 +368,7 @@ class ProblemReportDialog(QDialog):
         self.destination.setToolTip(REPORT_DESTINATION)
         self._privacy_help = self._add_field(review_layout, "", self.destination, REPORT_DESTINATION)
         review_layout.addWidget(self._muted_label("Sending opens a browser check. No GitHub account needed."))
-        self.consent = _ReportCheckBox()
+        self.consent = QCheckBox()
         self.consent.setText("I reviewed this report and agree to send it")
         self.consent.setEnabled(False)
         self.consent.toggled.connect(self._update_buttons)
@@ -440,7 +396,7 @@ class ProblemReportDialog(QDialog):
         footer = QFrame()
         footer.setObjectName("ProblemReportFooter")
         buttons = QHBoxLayout(footer)
-        buttons.setContentsMargins(18, 12, 18, 12)
+        buttons.setContentsMargins(12, 8, 12, 8)
         self.required_note = self._muted_label("* Required")
         buttons.addWidget(self.required_note)
         self.load_button = QPushButton("Open draft…")
@@ -558,14 +514,10 @@ class ProblemReportDialog(QDialog):
         page = QWidget()
         page.setObjectName("ProblemReportPage")
         form = QVBoxLayout(page)
-        form.setContentsMargins(26, 22, 26, 22)
-        form.setSpacing(16)
+        form.setContentsMargins(12, 12, 12, 12)
+        form.setSpacing(12)
         heading = QLabel(title)
-        heading.setObjectName("ProblemReportTitle")
-        font = heading.font()
-        font.setPointSizeF(title_font_points(font.pointSizeF(), 3))
-        font.setBold(True)
-        heading.setFont(font)
+        heading.setObjectName("PageTitle")
         heading.setWordWrap(True)
         form.addWidget(heading)
         form.addWidget(self._muted_label(hint))
@@ -599,8 +551,8 @@ class ProblemReportDialog(QDialog):
         help_button = None
         if help_text:
             help_button = QToolButton()
-            help_button.setObjectName("ProblemReportHelp")
-            help_button.setText("?")
+            help_button.setAutoRaise(True)
+            as_help_mark(help_button)
             help_button.setToolTip(help_text)
             help_button.setAccessibleName(f"Help: {text or field.text()}")
             help_button.clicked.connect(lambda: QToolTip.showText(

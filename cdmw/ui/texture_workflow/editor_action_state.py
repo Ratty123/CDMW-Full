@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Action enablement rules for the standalone Texture Editor UI."""
+"""Action enablement rules for the standalone Textures UI."""
 
 from dataclasses import dataclass
 from typing import Optional

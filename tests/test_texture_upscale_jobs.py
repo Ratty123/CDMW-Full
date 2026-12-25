@@ -131,3 +131,40 @@ def test_the_models_beside_the_program_are_used_when_the_set_folder_is_missing(t
 ])
 def test_the_games_own_texture_names_are_understood(name, dds_format, expected):
     assert infer_texture_semantics(f"character/texture/{name}", original_dds_format=dds_format).texture_type == expected
+
+
+@pytest.mark.parametrize("chosen", [True, False])
+def test_start_asks_for_a_missing_folder_instead_of_failing(tmp_path, monkeypatch, chosen):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QWidget
+
+    from cdmw.ui.texture_workflow.workers import TextureWorkflowWorkerMixin
+
+    _app = QApplication.instance() or QApplication([])
+    asked = []
+
+    def answer(box):
+        asked.append(box.text())
+        next(button for button in box.buttons() if (button.text() == "Choose Folder...") is chosen).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+
+    class Page(TextureWorkflowWorkerMixin, QWidget):
+        def capture_texture_job_inputs(self):
+            return ("coat.dds",)
+
+        def collect_config(self):
+            return SimpleNamespace(enable_dds_staging=False, upscale_backend="realesrgan_ncnn")
+
+        def _check_unclassified_files_before_build(self, _config):
+            asked.append("started")
+
+    page = Page()
+    page.png_root_edit, page.output_root_edit = QLineEdit(), QLineEdit(str(tmp_path / "output"))
+    page.shell = SimpleNamespace(
+        _background_task_active=lambda: False, _browse_output_root=None,
+        _browse_png_root=lambda: page.png_root_edit.setText(str(tmp_path / "png")),
+    )
+    page.start_build()
+    assert asked == ["Choose a folder for the PNG files.", *(["started"] if chosen else [])]

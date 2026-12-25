@@ -233,7 +233,6 @@ class ModBaseTests(unittest.TestCase):
         self.assertEqual(result.manager, "DMM")
         written = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
         self.assertIn("manifest.json", written)
-        self.assertIn("modinfo.json", written)
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(
             manifest["generator"],
@@ -241,8 +240,12 @@ class ModBaseTests(unittest.TestCase):
         )
         group = next(name.split("/")[0] for name in written if name.endswith("/0.pamt"))
         self.assertEqual(written, {f"{group}/0.pamt", f"{group}/0.paz",
-                                   "manifest.json", "modinfo.json", "README.txt"})
-        self.assertEqual(set(result.metadata_files), {"manifest.json", "modinfo.json", "README.txt"})
+                                   "manifest.json", "README.txt"})
+        self.assertEqual(set(result.metadata_files), {"manifest.json", "README.txt"})
+        # DMM takes the mod's details from manifest.json, so nothing repeats them.
+        self.assertEqual({key: manifest[key] for key in ("name", "title", "version")},
+                         {"name": "New item Item_One", "title": "New item Item_One", "version": "1.0"})
+        self.assertIn("Item_One", manifest["description"])
 
         # the group is a real archive: every patched path reads back out of it
         listed = {str(entry.path): entry for entry in parse_archive_pamt(folder / group / "0.pamt")}
@@ -266,6 +269,8 @@ class ModBaseTests(unittest.TestCase):
             snapshot,
         )
         self.service.export_loose(first, folder, manager="DMM")
+        # Mods from older versions also hold a modinfo.json. It must not stay behind with old details.
+        (folder / "modinfo.json").write_text('{"name": "Old name"}', encoding="utf-8")
 
         payloads = mod_folder_payloads(folder)
         self.assertIn(f"{BIN}/iteminfo.pabgb", payloads, "the DMM archive group is a readable mod base")
@@ -287,6 +292,8 @@ class ModBaseTests(unittest.TestCase):
             self._rows(folder),
             {first.spec.item_key: "Item_One", second.spec.item_key: "Item_Two"},
         )
+        self.assertFalse((folder / "modinfo.json").exists())
+        self.assertTrue((folder / "manifest.json").is_file())
 
     def test_a_folder_with_nothing_in_it_says_nothing(self) -> None:
         empty = self.root / "empty"

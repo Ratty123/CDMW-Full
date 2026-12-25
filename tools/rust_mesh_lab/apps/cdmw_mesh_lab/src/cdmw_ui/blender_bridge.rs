@@ -80,7 +80,7 @@ impl LabApplication {
         let bridge = self.cdmw_blender_bridge.clone();
         let review = bridge.get("review").filter(|value| !value.is_null());
         let busy = self.cdmw_busy();
-        egui::Panel::top("cdmw-blender-bridge-return").show(root_ui, |ui| {
+        look::banner(root_ui, "cdmw-blender-bridge-return").show(root_ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
@@ -232,7 +232,7 @@ impl LabApplication {
             if ui
                 .add_enabled(
                     !self.cdmw_busy(),
-                    egui::Checkbox::new(&mut fast, crate::localization::tr("Fast Apply (clean edits)")),
+                    crate::look::tick(&mut fast, crate::localization::tr("Fast Apply (clean edits)")),
                 )
                 .on_hover_text(crate::localization::tr(
                     "Apply clean same-topology edits without Review. A conflict, topology change, Fit bake or heavy cloth displacement opens the Review instead.",
@@ -268,7 +268,7 @@ impl LabApplication {
             if state_bool(&bridge, "pending_cloth_drop")
                 && cdmw_tool_button_row(ui, "Drop old cloth binding", !self.cdmw_busy())
                     .on_hover_text(crate::localization::tr(
-                        "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
+                        "The replaced Parts become plain skeletal mesh until you bind cloth again under Cloth.",
                     ))
                     .clicked()
             {
@@ -385,24 +385,22 @@ impl LabApplication {
             }
         }
 
-        ui.checkbox(
-            &mut self.cdmw_blender_include_textures,
+        crate::look::checkbox(ui, &mut self.cdmw_blender_include_textures,
             crate::localization::tr("Include textures"),
         );
-        ui.checkbox(
-            &mut self.cdmw_blender_include_rig,
+        crate::look::checkbox(ui, &mut self.cdmw_blender_include_rig,
             crate::localization::tr("Include skeleton & weights"),
         );
         ui.add_enabled(
             self.cdmw_blender_include_rig,
-            egui::Checkbox::new(
+            crate::look::tick(
                 &mut self.cdmw_blender_include_poses,
                 crate::localization::tr("Include test poses"),
             ),
         );
         ui.add_enabled(
             self.cdmw_blender_include_textures,
-            egui::Checkbox::new(
+            crate::look::tick(
                 &mut self.cdmw_blender_material_preview,
                 crate::localization::tr("Show textures in Blender"),
             ),
@@ -448,8 +446,7 @@ impl LabApplication {
             }
             for (piece_id, label, hover_path) in &piece_rows {
                 let mut included = !self.cdmw_blender_excluded_pieces.contains(piece_id);
-                let resp = ui
-                    .checkbox(&mut included, label.as_str())
+                let resp = crate::look::checkbox(ui, &mut included, label.as_str())
                     .on_hover_text(hover_path.as_str());
                 if resp.changed() {
                     if included {
@@ -553,6 +550,30 @@ impl LabApplication {
                     label: "Apply Blender Edit",
                 });
             }
+        }
+        // A texture that fits no game texture must not hold back the shape.
+        let has_textures = review
+            .get("textures")
+            .and_then(Value::as_array)
+            .is_some_and(|rows| !rows.is_empty());
+        if can_apply
+            && has_textures
+            && ui
+                .add_enabled(
+                    !busy,
+                    Button::new(crate::localization::tr("Apply without Textures")),
+                )
+                .clicked()
+        {
+            let mut arguments = json!({"token": token, "skip_textures": true});
+            if pauses.contains(&"BOTH_CHANGED") {
+                arguments["choice"] = json!("apply_blender");
+            }
+            actions.push(UiAction::CdmwCommand {
+                command: "blender_bridge_apply",
+                arguments,
+                label: "Apply Blender Edit",
+            });
         }
         if route == "replacement"
             && ui

@@ -647,7 +647,7 @@ def saved_work_status(
     if row.is_built_mod and (row.mod_root is None or not row.mod_root.is_dir()):
         return STATUS_MOD_MISSING
     if not found:
-        if row.is_built_mod and row.manifest_path is None and local_file_exists:
+        if row.is_built_mod and row.manifest_path is None and local_file_exists:  # in the mod itself
             return STATUS_LOCAL_ONLY
         return STATUS_SOURCE_MISSING
     current = _clean_sha(current_sha256)
@@ -751,7 +751,7 @@ def list_projects(draft_root: Path | str) -> tuple[SavedWorkProject, ...]:
 def _require_unique_project_name(records: Sequence[Mapping[str, object]], name: str, skip: str = "") -> None:
     if any(str(item.get("id")) != skip and clean_name(item.get("name")).casefold() == name.casefold()
            for item in records):
-        raise ValueError("A project with this name already exists.")
+        raise ValueError("A folder with this name already exists.")
 
 
 def create_project(draft_root: Path | str, name: str) -> SavedWorkProject:
@@ -997,6 +997,8 @@ def register_combined_mod(
     paths = target_paths_from_record({"target_paths": list(target_paths)})
     if not paths:
         raise ValueError("A combined mod needs at least one game file.")
+    # The list names the first file: a model says more about the mod than its physics or its table.
+    paths = tuple(sorted(paths, key=lambda path: not path.casefold().endswith(_MESH_SUFFIXES)))
     root = Path(draft_root).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(mod_root).resolve()
@@ -1233,7 +1235,8 @@ def add_built_mod_folder(
         # sidecar for; a material-only mod continues over the game's own mesh.
         source_paths = [source_path] if source_path else (folder_model_paths(folder) or _archive_group_mesh_paths(folder)[:1])
     if not source_paths:
-        raise ValueError("This folder contains no mesh files.")
+        raise ValueError("This mod changes no model, so there is nothing to continue here. Drafts & Mods lists mods with a "
+                         "changed model; My mods > Mod Management lists every mod.")
     with _INDEX_LOCK:
         records = _read_index(root)
         listed = {str(record.get("source_archive_path") or "").casefold() for record in records
@@ -1280,6 +1283,20 @@ def _archive_group_mesh_paths(mod_root: Path) -> list[str]:
             continue
         paths.extend(entry.path for entry in entries if entry.path.casefold().endswith(_MESH_SUFFIXES))
     return paths
+
+
+def mod_brings_its_model(row: SavedWorkRow) -> bool:
+    """Whether the mod folder holds the model of ``row`` itself, as a loose file or in its archive.
+
+    A new item's mod adds a model the game does not have, so that model is not missing.
+    """
+
+    if local_built_mod_mesh_path(row) is not None:
+        return True
+    if not row.is_built_mod or row.manifest_path is not None or row.mod_root is None:
+        return False
+    wanted = str(row.for_continuation().source_archive_path or "").replace("\\", "/").strip("/").casefold()
+    return bool(wanted) and wanted in {path.casefold() for path in _archive_group_mesh_paths(Path(row.mod_root))}
 
 
 def local_built_mod_mesh_path(row: SavedWorkRow) -> Path | None:
@@ -1616,6 +1633,7 @@ __all__ = [
     "list_projects",
     "list_saved_work",
     "local_built_mod_mesh_path",
+    "mod_brings_its_model",
     "name_session_draft",
     "plan_session_draft",
     "prepare_saved_work_launch",

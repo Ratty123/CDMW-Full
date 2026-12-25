@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSplitter,
     QStackedWidget,
@@ -26,13 +25,13 @@ from cdmw.domain.research.classification import (
     unknown_resolver_choice_label,
     unknown_resolver_label_choices,
 )
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.research.analysis_state import ANALYSIS_CONTEXT_HELP_TEXT
 from cdmw.ui.research.help_widgets import (
     add_titled_help_header as _add_titled_help_header,
     make_research_help_button as _make_help_button,
 )
 from cdmw.ui.research.layout_state import (
-    research_analysis_splitter_default_sizes,
     research_groups_splitter_default_sizes,
     research_reference_splitter_default_sizes,
     research_unknown_splitter_default_sizes,
@@ -59,7 +58,7 @@ def _page(margins: tuple[int, int, int, int] = (0, 8, 10, 0)) -> tuple[QWidget, 
     page = QWidget()
     layout = QVBoxLayout(page)
     layout.setContentsMargins(*margins)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
     return page, layout
 
 
@@ -67,7 +66,7 @@ def build_texture_sets_page(self) -> QWidget:
     tab, groups_layout = _page()
 
     group_buttons_row = QHBoxLayout()
-    group_buttons_row.setSpacing(8)
+    group_buttons_row.setSpacing(6)
     self.texture_group_extract_button = QPushButton("Extract Selected Set")
     self.texture_group_extract_button.setEnabled(False)
     self.texture_group_status_label = QLabel("No grouped texture set selected.")
@@ -85,11 +84,11 @@ def build_texture_sets_page(self) -> QWidget:
     group_group, group_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     _add_titled_help_header(
         group_layout,
-        "Texture Set Grouper",
+        "Texture Sets",
         "Bundles related texture members and sidecars such as base/_color, _n/_wn, _sp, _m/_ma/_mg, _d/_dmap/_disp, _op/_dr, XML, and material files."
     )
     self.texture_group_tree = EmptyStateTreeWidget(
-        "Refresh Research",
+        "No texture sets yet",
         "Texture sets will appear here after the archive view has been analyzed.",
     )
     self.texture_group_tree.setAlternatingRowColors(False)
@@ -104,12 +103,12 @@ def build_texture_sets_page(self) -> QWidget:
     classifier_group, classifier_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     _add_titled_help_header(
         classifier_layout,
-        "Texture-Type Classifier",
+        "Texture Types",
         "Classifies archive textures as color, normal, mask, roughness, emissive, UI, impostor, or unknown using naming/path heuristics plus exact sidecar bindings from files such as .pac.xml and .pami when available."
     )
     self.classifier_tree = EmptyStateTreeWidget(
         "No classifications yet",
-        "Run Refresh Research to classify visible DDS files and review confidence by package.",
+        "The type of each texture in the current Browse Archives view appears here.",
     )
     self.classifier_tree.setRootIsDecorated(False)
     self.classifier_tree.setAlternatingRowColors(False)
@@ -131,14 +130,14 @@ def build_classification_review_page(self) -> QWidget:
     unknown_tab, unknown_layout = _page()
 
     self.unknown_resolver_status_label = QLabel(
-        "Refresh Research to build the current classification review list."
+        "Textures whose type is not certain appear here once the current view is read."
     )
     self.unknown_resolver_status_label.setWordWrap(True)
     self.unknown_resolver_status_label.setObjectName("HintLabel")
     unknown_layout.addWidget(self.unknown_resolver_status_label)
 
     unknown_filter_row = QHBoxLayout()
-    unknown_filter_row.setSpacing(8)
+    unknown_filter_row.setSpacing(6)
     self.unknown_show_classified_checkbox = QCheckBox("Also show already classified DDS families")
     self.unknown_show_classified_checkbox.setToolTip(
         "Include already classified texture families too, so you can override them manually if you want."
@@ -164,7 +163,7 @@ def build_classification_review_page(self) -> QWidget:
     unknown_left_panel = QWidget()
     unknown_left_layout = QVBoxLayout(unknown_left_panel)
     unknown_left_layout.setContentsMargins(0, 0, 0, 0)
-    unknown_left_layout.setSpacing(8)
+    unknown_left_layout.setSpacing(6)
 
     self.unknown_group_tree = EmptyStateTreeWidget(
         "No unknown groups",
@@ -185,15 +184,13 @@ def build_classification_review_page(self) -> QWidget:
     unknown_left_layout.addWidget(self.unknown_group_tree, stretch=1)
 
     selection_row = QHBoxLayout()
-    selection_row.setSpacing(8)
+    selection_row.setSpacing(6)
     self.unknown_select_all_button = QPushButton("Select All Shown")
     self.unknown_clear_family_selection_button = QPushButton("Clear Selection")
-    selection_hint = QLabel("Ctrl+click or Shift+click to select several families.")
-    selection_hint.setObjectName("HintLabel")
-    selection_hint.setWordWrap(True)
+    self.unknown_group_tree.setToolTip("Ctrl+click or Shift+click to select several families.")
     selection_row.addWidget(self.unknown_select_all_button)
     selection_row.addWidget(self.unknown_clear_family_selection_button)
-    selection_row.addWidget(selection_hint, stretch=1)
+    selection_row.addStretch(1)
     unknown_left_layout.addLayout(selection_row)
 
     unknown_members_group, unknown_members_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
@@ -231,7 +228,7 @@ def build_classification_review_page(self) -> QWidget:
     label_outer.addWidget(label_title)
     label_grid = QGridLayout()
     label_grid.setContentsMargins(0, 0, 0, 0)
-    label_grid.setHorizontalSpacing(8)
+    label_grid.setHorizontalSpacing(6)
     label_grid.setVerticalSpacing(6)
     self.unknown_label_combo = QComboBox()
     for choice_key, texture_type, semantic_subtype in unknown_resolver_label_choices():
@@ -251,11 +248,11 @@ def build_classification_review_page(self) -> QWidget:
     self.unknown_preview_button.setVisible(False)
     self.unknown_apply_current_file_button = QPushButton("This File")
     self.unknown_apply_current_file_button.setToolTip("Save the label for the selected DDS file only.")
-    self.unknown_apply_selected_button = QPushButton("Unknown Files In This Family")
+    self.unknown_apply_selected_button = QPushButton("This Family")
     self.unknown_apply_selected_button.setToolTip(
         "Save the label for every still-unknown DDS file in the selected family."
     )
-    self.unknown_apply_group_button = QPushButton("Unknown Files In Selected Families")
+    self.unknown_apply_group_button = QPushButton("Selected Families")
     self.unknown_apply_group_button.setToolTip(
         "Save the label for every still-unknown DDS file in all selected families."
     )
@@ -331,8 +328,10 @@ def build_classification_review_page(self) -> QWidget:
     self.unknown_preview_stack.addWidget(self.unknown_preview_scroll)
     self.unknown_preview_stack.addWidget(self.unknown_preview_info_edit)
     unknown_preview_layout.addWidget(self.unknown_preview_stack, stretch=1)
-    unknown_preview_group.setMinimumWidth(320)
-    unknown_splitter.addWidget(unknown_preview_group)
+    # The picture and what is known about the file stand above each other, beside the list.
+    self.unknown_file_splitter = QSplitter(Qt.Vertical)
+    self.unknown_file_splitter.setChildrenCollapsible(False)
+    self.unknown_file_splitter.addWidget(unknown_preview_group)
 
     unknown_details_group, unknown_details_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     details_title = QLabel("Details")
@@ -344,8 +343,9 @@ def build_classification_review_page(self) -> QWidget:
         "Select a DDS review item to inspect suggestions, sidecars, DDS facts, and approval guidance."
     )
     unknown_details_layout.addWidget(self.unknown_detail_edit, stretch=1)
-    unknown_details_group.setMinimumWidth(240)
-    unknown_splitter.addWidget(unknown_details_group)
+    self.unknown_file_splitter.addWidget(unknown_details_group)
+    self.unknown_file_splitter.setSizes([440, 300])
+    unknown_splitter.addWidget(self.unknown_file_splitter)
     unknown_splitter.setSizes(research_unknown_splitter_default_sizes())
     self.classification_review_tab = unknown_tab
     return unknown_tab
@@ -355,14 +355,14 @@ def build_references_page(self) -> QWidget:
     reference_tab, reference_layout = _page()
 
     target_input_row = QHBoxLayout()
-    target_input_row.setSpacing(8)
+    target_input_row.setSpacing(6)
     self.reference_target_edit = QLineEdit()
     self.reference_target_edit.setPlaceholderText(
-        "Archive path to resolve, e.g. object/texture/example_diffuse.dds"
+        "Archive path, e.g. object/texture/example_diffuse.dds"
     )
     self.reference_target_edit.setClearButtonEnabled(True)
     self.reference_use_archive_button = QPushButton("Use Selected File")
-    self.reference_resolve_button = QPushButton("Resolve")
+    self.reference_resolve_button = QPushButton("Find References")
     self.reference_resolve_button.setDefault(True)
     self.reference_resolve_button.setProperty("primaryAction", True)
     target_input_row.addWidget(self.reference_target_edit, stretch=1)
@@ -371,22 +371,17 @@ def build_references_page(self) -> QWidget:
     reference_layout.addLayout(target_input_row)
 
     target_actions_row = QHBoxLayout()
-    target_actions_row.setSpacing(8)
+    target_actions_row.setSpacing(6)
     self.reference_extract_button = QPushButton("Extract Related Set")
-    self.reference_review_text_button = QPushButton("Review In Text Search")
+    self.reference_review_text_button = QPushButton("Open in Search File Text")
     self.reference_review_text_button.setEnabled(False)
     self.reference_review_text_button.setToolTip(
-        "Open the selected reference row in Text Search to read the XML around it."
+        "Open the selected reference row in Search File Text to read the XML around it."
     )
     self.reference_status_label = QLabel("Select an archive file or enter a path to resolve relationships.")
     self.reference_status_label.setWordWrap(True)
     self.reference_status_label.setObjectName("HintLabel")
-    self.reference_progress = QProgressBar()
-    self.reference_progress.setRange(0, 1)
-    self.reference_progress.setValue(0)
-    self.reference_progress.setFormat("Idle")
-    self.reference_progress.setMaximumWidth(180)
-    self.reference_progress.setMaximumHeight(18)
+    self.reference_progress = WorkProgressBar()
     target_actions_row.addWidget(self.reference_extract_button)
     target_actions_row.addWidget(self.reference_review_text_button)
     target_actions_row.addWidget(self.reference_status_label, stretch=1)
@@ -404,7 +399,7 @@ def build_references_page(self) -> QWidget:
     reference_group_layout.addWidget(ref_title)
     self.reference_tree = EmptyStateTreeWidget(
         "No material references",
-        "Resolve references to list sidecar, skeleton, animation, and texture relationships.",
+        "Find references to list sidecar, skeleton, animation, and texture relationships.",
     )
     self.reference_tree.setRootIsDecorated(False)
     self.reference_tree.setAlternatingRowColors(False)
@@ -420,12 +415,12 @@ def build_references_page(self) -> QWidget:
     reference_splitter.addWidget(reference_group)
 
     sidecar_group, sidecar_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    sidecar_title = QLabel("Archive-Side Sidecar Discovery")
+    sidecar_title = QLabel("Related Files")
     sidecar_title.setObjectName("FlatSectionTitle")
     sidecar_layout.addWidget(sidecar_title)
     self.sidecar_tree = EmptyStateTreeWidget(
-        "No sidecars discovered",
-        "Sidecar discovery results will appear here after analysis.",
+        "No related files",
+        "Material files and other sidecars of the file will appear here.",
     )
     self.sidecar_tree.setRootIsDecorated(False)
     self.sidecar_tree.setAlternatingRowColors(False)
@@ -446,31 +441,26 @@ def build_references_page(self) -> QWidget:
 def build_ui_constraints_page(self) -> QWidget:
     ui_constraints_tab, ui_constraints_layout = _page()
     ui_constraints_actions = QHBoxLayout()
-    ui_constraints_actions.setSpacing(8)
-    self.ui_constraint_refresh_button = QPushButton("Scan UI Rect References")
+    ui_constraints_actions.setSpacing(6)
+    self.ui_constraint_refresh_button = QPushButton("Find Fixed Sizes")
     self.ui_constraint_refresh_button.setProperty("primaryAction", True)
     self.ui_constraint_refresh_button.setToolTip(
         "UI textures whose on-screen size is fixed by a GetRect box in the game's UI XML. "
         "Upscaling such a texture alone does not make it bigger in game while the XML keeps the same box. "
-        "The scan reads archive XML, so it runs only when you click Scan."
+        "The scan reads archive XML, so it runs only when you click Find Fixed Sizes."
     )
     self.ui_constraint_status_label = QLabel(ui_constraint_initial_status_text())
     self.ui_constraint_status_label.setWordWrap(True)
     self.ui_constraint_status_label.setObjectName("HintLabel")
-    self.ui_constraint_progress = QProgressBar()
-    self.ui_constraint_progress.setRange(0, 1)
-    self.ui_constraint_progress.setValue(0)
-    self.ui_constraint_progress.setFormat("Idle")
-    self.ui_constraint_progress.setMaximumWidth(180)
-    self.ui_constraint_progress.setMaximumHeight(18)
+    self.ui_constraint_progress = WorkProgressBar()
     ui_constraints_actions.addWidget(self.ui_constraint_refresh_button)
     ui_constraints_actions.addWidget(self.ui_constraint_status_label, stretch=1)
     ui_constraints_actions.addWidget(self.ui_constraint_progress)
     ui_constraints_layout.addLayout(ui_constraints_actions)
     tree_card, tree_card_layout = _surface_card(margins=(0, 0, 0, 0), spacing=0)
     self.ui_constraint_tree = EmptyStateTreeWidget(
-        "No UI constraints",
-        "Click Scan UI Rect References to find UI textures whose displayed size is fixed by XML.",
+        "No fixed sizes yet",
+        "Click Find Fixed Sizes to find UI textures whose displayed size is fixed by XML.",
     )
     self.ui_constraint_tree.setRootIsDecorated(False)
     self.ui_constraint_tree.setAlternatingRowColors(False)
@@ -494,8 +484,8 @@ def build_heatmap_page(self) -> QWidget:
     heatmap_tab, heatmap_layout = _page()
     heatmap_card, heatmap_card_layout = _surface_card(margins=(0, 0, 0, 0), spacing=0)
     self.heatmap_tree = EmptyStateTreeWidget(
-        "No usage heatmap",
-        "Texture usage hotspots will appear here after Research refresh.",
+        "Nothing here yet",
+        "The folders and packages with the most textures in the current view appear here.",
     )
     self.heatmap_tree.setAlternatingRowColors(False)
     self.heatmap_tree.setHeaderLabels(
@@ -524,6 +514,29 @@ def build_preview_zoom_controls() -> tuple[QPushButton, QPushButton, QPushButton
     return zoom_out_button, zoom_fit_button, zoom_100_button, zoom_in_button, zoom_value
 
 
+def _analysis_list(
+    self,
+    storage_name: str,
+    title: str,
+    headers: list[str],
+    first_column: int | None,
+    help_text: str,
+    empty_texts: tuple[str, str],
+) -> EmptyStateTreeWidget:
+    """One list of the Rebuilt Textures page, in a tab of its own so that it has the page's width."""
+
+    tree = EmptyStateTreeWidget(*empty_texts)
+    tree.setRootIsDecorated(False)
+    tree.setAlternatingRowColors(False)
+    tree.setUniformRowHeights(True)
+    tree.setHeaderLabels(headers)
+    if first_column is not None:
+        tree.header().resizeSection(0, first_column)
+    make_research_tree_columns_persistent(tree, self.settings, storage_name)
+    self.analysis_tabs.setTabToolTip(self.analysis_tabs.addTab(tree, title), help_text)
+    return tree
+
+
 def build_texture_tab(self) -> QWidget:
     tab, layout = _page()
     self.analysis_roots_label = QLabel("")
@@ -533,7 +546,7 @@ def build_texture_tab(self) -> QWidget:
     layout.addWidget(self.analysis_roots_label)
 
     export_buttons_row = QHBoxLayout()
-    export_buttons_row.setSpacing(8)
+    export_buttons_row.setSpacing(6)
     self.export_report_csv_button = QPushButton("Export Report CSV")
     self.export_report_json_button = QPushButton("Export Report JSON")
     self.analysis_status_label = QLabel("Ready.")
@@ -551,94 +564,44 @@ def build_texture_tab(self) -> QWidget:
     self.analysis_context_label.setObjectName("HintLabel")
     self.analysis_context_label.setVisible(False)
 
-    self.analysis_splitter = QSplitter(Qt.Horizontal)
-    splitter = self.analysis_splitter
-    splitter.setChildrenCollapsible(False)
-    layout.addWidget(splitter, stretch=1)
-
-    mip_group, mip_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        mip_layout,
-        "Mip Analysis",
-        "Compares matching DDS files in Original DDS root and Output root. Results appear only when both roots exist and contain the same relative file path."
+    card, card_layout = _surface_card(margins=(8, 4, 8, 8), spacing=0)
+    self.analysis_tabs = QTabWidget()
+    self.analysis_tabs.setDocumentMode(True)
+    self.mip_tree = _analysis_list(
+        self, "mip", "Mip Analysis", ["Path", "Original", "Rebuilt", "Mips", "Warnings"], 320,
+        "Compares matching DDS files in Original DDS root and Output root. Results appear only when both roots exist and contain the same relative file path.",
+        ("No mip analysis", "Set both DDS folders in Textures, then click Refresh to compare mip behavior."),
     )
-    self.mip_tree = EmptyStateTreeWidget(
-        "No mip analysis",
-        "Refresh Research with original and output roots available to compare mip behavior.",
-    )
-    self.mip_tree.setRootIsDecorated(False)
-    self.mip_tree.setAlternatingRowColors(False)
-    self.mip_tree.setHeaderLabels(["Path", "Original", "Rebuilt", "Mips", "Warnings"])
-    self.mip_tree.header().resizeSection(0, 320)
-    make_research_tree_columns_persistent(self.mip_tree, self.settings, "mip")
-    mip_layout.addWidget(self.mip_tree, stretch=1)
-    splitter.addWidget(mip_group)
-
-    normal_group, normal_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        normal_layout,
-        "Bulk Normal Validator",
+    self.normal_tree = _analysis_list(
+        self, "normal", "Normal Maps", ["Path", "Root", "Format", "Size", "Issues"], 340,
         "Scans normal-like DDS files from the current Original DDS root and Output root independently. "
-        "This can show results even if no rebuilt outputs exist yet."
+        "This can show results even if no rebuilt outputs exist yet.",
+        ("No normal-map validation", "Results appear here once the DDS folders are set in Textures."),
     )
-    self.normal_tree = EmptyStateTreeWidget(
-        "No normal-map validation",
-        "Normal validation results will appear here after Research refresh.",
+    self.budget_file_tree = _analysis_list(
+        self, "budget_file", "Size per File", ["Path", "Delta", "Ratio", "Size", "Type", "Risk"], 340,
+        "Exact growth of each DDS file that is in both Original DDS root and Output root.",
+        ("No texture budget data", "Per-file budget rows will appear here after visible textures are analyzed."),
     )
-    self.normal_tree.setRootIsDecorated(False)
-    self.normal_tree.setAlternatingRowColors(False)
-    self.normal_tree.setHeaderLabels(["Path", "Root", "Format", "Size", "Issues"])
-    self.normal_tree.header().resizeSection(0, 340)
-    make_research_tree_columns_persistent(self.normal_tree, self.settings, "normal")
-    normal_layout.addWidget(self.normal_tree, stretch=1)
-    splitter.addWidget(normal_group)
+    self.budget_class_tree = _analysis_list(
+        self, "budget_class", "Size per Type", ["Texture Type", "Affected", "Byte Delta", "Avg Risk", "Band"], None,
+        "Growth and risk per texture type. The risk is an estimate.",
+        ("No class summary", "Class-level budget totals will appear here."),
+    )
+    self.budget_group_tree = _analysis_list(
+        self, "budget_group", "Size per Group", ["Group", "Textures", "Byte Delta", "Avg Ratio", "Risk", "Band"], 300,
+        "Growth and risk per group of terrain-like textures. The grouping and the risk are estimates.",
+        ("No group summary", "Grouped texture budget totals will appear here."),
+    )
+    self.budget_profile_tree = _analysis_list(
+        self, "budget_profile", "Size per Profile", ["Profile", "Total Delta", "Total Ratio", "Changed", "Upscaled"], None,
+        "Growth per texture profile. The profiles are estimates.",
+        ("No profile summary", "Profile budget totals will appear here."),
+    )
+    card_layout.addWidget(self.analysis_tabs)
+    layout.addWidget(card, stretch=1)
 
-    budget_group, budget_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        budget_layout,
-        "Budget Analysis",
-        "Exact budget rows compare matching DDS files in Original DDS root and Output root. "
-        "Class, terrain-group, and profile sections are heuristic summaries and are labeled as such."
-    )
-    self.budget_tabs = QTabWidget()
-    self.budget_tabs.setDocumentMode(True)
-    self.budget_file_tree = EmptyStateTreeWidget(
-        "No texture budget data",
-        "Per-file budget rows will appear here after visible textures are analyzed.",
-    )
-    self.budget_file_tree.setRootIsDecorated(False)
-    self.budget_file_tree.setAlternatingRowColors(False)
-    self.budget_file_tree.setUniformRowHeights(True)
-    self.budget_file_tree.setHeaderLabels(["Path", "Delta", "Ratio", "Size", "Type", "Risk"])
-    self.budget_file_tree.header().resizeSection(0, 340)
-    make_research_tree_columns_persistent(self.budget_file_tree, self.settings, "budget_file")
-    self.budget_tabs.addTab(self.budget_file_tree, "Files")
-    self.budget_class_tree = EmptyStateTreeWidget("No class summary", "Class-level budget totals will appear here.")
-    self.budget_class_tree.setRootIsDecorated(False)
-    self.budget_class_tree.setAlternatingRowColors(False)
-    self.budget_class_tree.setUniformRowHeights(True)
-    self.budget_class_tree.setHeaderLabels(["Texture Type", "Affected", "Byte Delta", "Avg Risk", "Band"])
-    make_research_tree_columns_persistent(self.budget_class_tree, self.settings, "budget_class")
-    self.budget_tabs.addTab(self.budget_class_tree, "Class Risk")
-    self.budget_group_tree = EmptyStateTreeWidget("No group summary", "Grouped texture budget totals will appear here.")
-    self.budget_group_tree.setRootIsDecorated(False)
-    self.budget_group_tree.setAlternatingRowColors(False)
-    self.budget_group_tree.setUniformRowHeights(True)
-    self.budget_group_tree.setHeaderLabels(["Group", "Textures", "Byte Delta", "Avg Ratio", "Risk", "Band"])
-    self.budget_group_tree.header().resizeSection(0, 300)
-    make_research_tree_columns_persistent(self.budget_group_tree, self.settings, "budget_group")
-    self.budget_tabs.addTab(self.budget_group_tree, "Terrain-Like Groups")
-    self.budget_profile_tree = EmptyStateTreeWidget("No profile summary", "Profile budget totals will appear here.")
-    self.budget_profile_tree.setRootIsDecorated(False)
-    self.budget_profile_tree.setAlternatingRowColors(False)
-    self.budget_profile_tree.setUniformRowHeights(True)
-    self.budget_profile_tree.setHeaderLabels(["Profile", "Total Delta", "Total Ratio", "Changed", "Upscaled"])
-    make_research_tree_columns_persistent(self.budget_profile_tree, self.settings, "budget_profile")
-    self.budget_tabs.addTab(self.budget_profile_tree, "Profile")
-    budget_layout.addWidget(self.budget_tabs, stretch=1)
-    splitter.addWidget(budget_group)
-
-    splitter.setSizes(research_analysis_splitter_default_sizes())
+    self.analysis_tabs.currentChanged.connect(lambda _index: self._show_shown_analysis_row())
     self.mip_tree.currentItemChanged.connect(self._handle_mip_selection_changed)
     self.normal_tree.currentItemChanged.connect(self._handle_normal_selection_changed)
     self.budget_file_tree.currentItemChanged.connect(self._handle_budget_selection_changed)

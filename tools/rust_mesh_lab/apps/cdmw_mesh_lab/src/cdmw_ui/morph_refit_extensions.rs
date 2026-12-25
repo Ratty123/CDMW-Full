@@ -153,7 +153,6 @@ impl LabApplication {
         if state.is_null() {
             return;
         }
-        ui.separator();
         crate::cdmw_ui::CdmwSection::new(crate::localization::tr("Port & build options (Experimental)"))
             .id_salt("cdmw-refit-extensions")
             .default_open(false)
@@ -196,7 +195,7 @@ impl LabApplication {
             )));
             let mut strict = port["settings"]["strict_palette"].as_bool().unwrap_or(true);
             if ui
-                .add_enabled(!busy, egui::Checkbox::new(&mut strict,
+                .add_enabled(!busy, crate::look::tick(&mut strict,
                     crate::localization::tr("Refuse bones the body's skeleton lacks (recommended)")))
                 .on_hover_text(crate::localization::tr(
                     "When off, unused extra bones from the original outfit stay in the exported mesh instead of being blocked. Untested in game; the export log lists kept bones.",
@@ -293,7 +292,7 @@ impl LabApplication {
             .iter()
             .find(|(key, _)| *key == edits.region)
             .map_or("All", |(_, label)| *label);
-        ComboBox::from_id_salt("refit-jiggle-region")
+        crate::look::DropDown::new("refit-jiggle-region")
             .selected_text(crate::localization::tr(current))
             .show_ui(ui, |ui| {
                 for (key, label) in JIGGLE_REGIONS {
@@ -315,7 +314,7 @@ impl LabApplication {
                 .filter_map(Value::as_str)
             {
                 let mut chosen = edits.selected_parts.iter().any(|part| part == name);
-                if ui.checkbox(&mut chosen, name).changed() {
+                if crate::look::checkbox(ui, &mut chosen, name).changed() {
                     edits.selected_parts.retain(|part| part != name);
                     if chosen {
                         edits.selected_parts.push(name.to_owned());
@@ -323,11 +322,10 @@ impl LabApplication {
                 }
             }
         }
-        ui.checkbox(
-            &mut edits.exclude_rigid,
+        crate::look::checkbox(ui, &mut edits.exclude_rigid,
             crate::localization::tr("Leave Rigid component pieces unchanged"),
         );
-        ui.checkbox(&mut edits.blend_weights, crate::localization::tr("Blend jiggle-bone weights"))
+        crate::look::checkbox(ui, &mut edits.blend_weights, crate::localization::tr("Blend jiggle-bone weights"))
             .on_hover_text(crate::localization::tr(
                 "Where the outfit's bone palette already has the body's jiggle bones. The preview shows jiggle values only.",
             ));
@@ -440,7 +438,7 @@ impl LabApplication {
         };
         let label = ui.label(crate::localization::tr("Shrink tag"));
         let mut picked: Option<String> = None;
-        ComboBox::from_id_salt("refit-shrink-tag")
+        crate::look::DropDown::new("refit-shrink-tag")
             .width(ui.available_width())
             .truncate()
             .selected_text(if chosen_tag.is_empty() {
@@ -498,7 +496,7 @@ impl LabApplication {
         let edits = &mut self.cdmw_refit_extensions;
         ui.add_enabled(
             !chosen_tag.is_empty(),
-            egui::Checkbox::new(
+            crate::look::tick(
                 &mut edits.custom_rule,
                 crate::localization::tr("Custom rule (Advanced)"),
             ),
@@ -518,14 +516,14 @@ impl LabApplication {
                     let mut checked = current_add
                         .iter()
                         .any(|item| item.eq_ignore_ascii_case(layer));
-                    if ui.checkbox(&mut checked, layer).changed() {
+                    if crate::look::checkbox(ui, &mut checked, layer).changed() {
                         toggle_layer_name(&mut edits.add_receivers, layer, checked);
                     }
                 }
             });
             ui.horizontal(|ui| {
                 ui.label(crate::localization::tr("Also hide"));
-                ui.text_edit_singleline(&mut edits.add_receivers);
+                crate::look::text_box(ui, &mut edits.add_receivers);
             });
             ui.small(crate::localization::tr("Stop hiding layers:"));
             ui.horizontal_wrapped(|ui| {
@@ -534,14 +532,14 @@ impl LabApplication {
                     let mut checked = current_remove
                         .iter()
                         .any(|item| item.eq_ignore_ascii_case(layer));
-                    if ui.checkbox(&mut checked, layer).changed() {
+                    if crate::look::checkbox(ui, &mut checked, layer).changed() {
                         toggle_layer_name(&mut edits.remove_receivers, layer, checked);
                     }
                 }
             });
             ui.horizontal(|ui| {
                 ui.label(crate::localization::tr("Stop hiding"));
-                ui.text_edit_singleline(&mut edits.remove_receivers);
+                crate::look::text_box(ui, &mut edits.remove_receivers);
             });
             let add = receiver_list(&edits.add_receivers);
             let remove = receiver_list(&edits.remove_receivers);
@@ -679,12 +677,12 @@ impl LabApplication {
                     }
                 });
                 let edits = &mut self.cdmw_refit_extensions;
-                ui.checkbox(&mut edits.batch_bundle, crate::localization::tr("Bundle into one DMM pack"))
+                crate::look::checkbox(ui, &mut edits.batch_bundle, crate::localization::tr("Bundle into one DMM pack"))
                     .on_hover_text(crate::localization::tr("CDMW asks for the folder when the batch starts."));
                 if edits.batch_bundle {
                     ui.horizontal(|ui| {
                         ui.label(crate::localization::tr("Pack name"));
-                        ui.text_edit_singleline(&mut edits.batch_bundle_name);
+                        crate::look::text_box(ui, &mut edits.batch_bundle_name);
                     });
                 }
                 let arguments = json!({

@@ -31,10 +31,10 @@ def _workflow(context):
     return tab, getattr(tab, "workflow", None)
 
 
-def _act(call, function) -> dict[str, object]:
+def _act(call, function, answers=None) -> dict[str, object]:
     from cdmw.mcp.ui_actions import run_action
 
-    outcome = run_action(call.context, function, call.arguments.get("answers"))
+    outcome = run_action(call.context, function, answers or call.arguments.get("answers"))
     result = outcome.get("result")
     rest = {key: value for key, value in outcome.items() if key != "result" and value}
     return {**(result if isinstance(result, dict) else {"done": True}), **rest}
@@ -98,7 +98,9 @@ def _templates(workflow) -> dict[str, object]:
     return {"search": workflow.template_panel.filter_edit.text(),
             "template_count": int(matches.topLevelItemCount()),
             "templates": [str(matches.topLevelItem(row).text(0))
-                          for row in range(min(matches.topLevelItemCount(), 200))]}
+                          for row in range(min(matches.topLevelItemCount(), 200))],
+            "item_names": [str(matches.topLevelItem(row).text(1))
+                           for row in range(min(matches.topLevelItemCount(), 200))]}
 
 
 def _search(call) -> dict[str, object]:
@@ -155,7 +157,7 @@ def _pick(call) -> dict[str, object]:
     context = call.context
     a = call.arguments
     if not a.get("match") and a.get("row") is None:
-        raise ToolError(INVALID_ARGUMENTS, "Name the template: match (text in its row) or row (its number).")
+        raise ToolError(INVALID_ARGUMENTS, "Name the template: match (its internal or in-game name) or row (its number).")
 
     def pick() -> dict[str, object]:
         _tab, workflow = _workflow(context)
@@ -163,11 +165,11 @@ def _pick(call) -> dict[str, object]:
             raise ToolError(UNAVAILABLE, NOT_OPEN)
         result = _automation(new_item_pick, getattr(context, "window", None),
                              {"match": a.get("match") or "", "row": a.get("row") or 0})
-        if not result.get("picked"):
+        if not result.get("picked") and "kept_template" not in result:
             raise ToolError(UNAVAILABLE, "No template in the list matches. new_item_search changes the list.")
         return result
 
-    return _act(call, pick)
+    return _act(call, pick, {"confirm": "yes"} if a.get("replace_work") else None)
 
 
 # ----- New painting -----------------------------------------------------------------------
@@ -263,13 +265,17 @@ def new_item_tools() -> list[Tool]:
              runs_on=ON_UI),
         Tool(name="new_item.search", family="new_item", title="Search templates",
              description="Types into Create New Item's template search, as the user does; returns the "
-                         "templates then listed.",
+                         "templates then listed, with their in-game names in 'item_names'.",
              input_schema=object_schema({"text": text}), effect=EDIT, route="ui:TemplatePanel.filter_edit",
              handler=_search, runs_on=ON_CALL),
         Tool(name="new_item.pick", family="new_item", title="Pick a template",
              description="Picks a template in Create New Item's list, as a click on its row does: 'match' "
-                         "(text in the row) or 'row' (its number).",
-             input_schema=object_schema({"match": text, "row": {"type": "integer", "minimum": 0}}),
+                         "(its internal name, in-game name or key, whole or in part) or 'row' (its number). "
+                         "When that would clear choices made for the current template, the page asks "
+                         "and keeps it unless 'replace_work' is true; "
+                         "use that only when the user agrees.",
+             input_schema=object_schema({"match": text, "row": {"type": "integer", "minimum": 0},
+                                         "replace_work": {"type": "boolean"}}),
              effect=EDIT, route="ui:TemplatePanel.matches", handler=_pick, runs_on=ON_CALL),
         *draft_tools(),
         field_tool(),

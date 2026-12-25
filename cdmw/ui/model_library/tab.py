@@ -4,17 +4,17 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QInputDialog,
     QSplitter,
     QTreeWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
 from cdmw.domain.library.models import is_importable_model_path
 from cdmw.services.model_library_service import ModelLibraryService
+from cdmw.ui.list_columns import ListBesideView, list_pane_width
 from cdmw.ui.model_library.actions import ModelLibraryActionsMixin
 from cdmw.ui.model_library.catalogue import ModelLibraryCatalogueMixin
 from cdmw.ui.model_library.commands import ModelLibraryCommandsMixin
@@ -37,6 +37,7 @@ from cdmw.ui.model_library.settings import ModelLibrarySettingsMixin
 from cdmw.ui.model_library.tasks import ModelLibraryTaskMixin
 from cdmw.ui.model_library.texture_status import ModelLibraryTextureStatusMixin
 from cdmw.ui.model_library.view_state import ModelLibraryResultsViewMixin
+from cdmw.ui.page_header import page_layout
 from cdmw.workers.model_library_workers import (
     ModelLibraryImportPathRequest,
     ModelLibraryImportPathResult,
@@ -161,9 +162,7 @@ class ModelLibraryTab(
         self._no_texture_download_item_ids: set[int] = set()
         self._updating_column_filters = False
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout = page_layout(self)
         root_layout.addWidget(build_command_strip(self))
         root_layout.addWidget(build_filters_strip(self))
 
@@ -197,9 +196,13 @@ class ModelLibraryTab(
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([280, 940])
-        content_splitter.setStretchFactor(0, 3)
-        content_splitter.setStretchFactor(1, 2)
+        content_splitter.setStretchFactor(0, 0)
+        content_splitter.setStretchFactor(1, 1)
         content_splitter.setSizes([560, 380])
+        self._results_beside_preview = ListBesideView(
+            content_splitter, 0, lambda: list_pane_width(self.results_tree, results_panel)
+        )
+        self.results_columns.when_needed_changes(self._results_beside_preview.schedule)
 
         finish_model_library_layout(self)
         self._load_settings()
@@ -208,7 +211,7 @@ class ModelLibraryTab(
         initial_results_loaded = self._load_initial_results_view()
         self._update_selection_state()
         if not initial_results_loaded:
-            self._set_status("Choose Mirror Catalogue or Local Library. Use Refresh to reload the active view.")
+            self._set_status("Add a folder with your models, or search online.")
 
     def _model_import_path_request(
         self,

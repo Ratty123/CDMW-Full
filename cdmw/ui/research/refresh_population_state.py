@@ -101,7 +101,7 @@ def research_refresh_population_total(rows: ResearchRefreshPopulationRows) -> in
 
 
 def research_refresh_initial_status_text(*, uses_full_archive_view: bool, total: int) -> str:
-    scope_text = "the full loaded archive" if uses_full_archive_view else "the current Archive Browser view"
+    scope_text = "the full loaded archive" if uses_full_archive_view else "the current Browse Archives view"
     return f"Populating research snapshot for {scope_text}... 0 / {total:,}"
 
 
@@ -112,7 +112,7 @@ def research_refresh_start_state(
     view_entry_count: int,
     has_cached_archive_snapshot: bool,
 ) -> ResearchRefreshStartState:
-    scope_text = "the full loaded archive" if uses_full_archive_view else "the current Archive Browser view"
+    scope_text = "the full loaded archive" if uses_full_archive_view else "the current Browse Archives view"
     entry_count = archive_entry_count if uses_full_archive_view else view_entry_count
     cache_text = " with cached archive insights" if has_cached_archive_snapshot else ""
     return ResearchRefreshStartState(
@@ -137,7 +137,7 @@ def research_refresh_ready_status_text(
     view_entry_count: int,
 ) -> str:
     return (
-        f"Research snapshot ready for the full loaded archive ({archive_entry_count:,} file(s))."
+        f"Showing all loaded archives ({archive_entry_count:,} files)."
         if uses_full_archive_view
-        else f"Research snapshot ready for the current Archive Browser view ({view_entry_count:,} file(s))."
+        else f"Showing the current Browse Archives view ({view_entry_count:,} files)."
     )

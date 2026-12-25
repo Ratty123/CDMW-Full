@@ -88,3 +88,46 @@ def test_machine_translation_takes_several_rows(panel, tmp_path, monkeypatch):
     wait_for(lambda: tab._mcp_translation_dialog._thread is None and not tab._mcp_translation_dialog.isVisible())
     assert seen == [2]
     assert all(tab.model.catalogue.text_at(row["entry"]) == f"Rad {row['entry']}" for row in rows)
+
+
+def test_reset_and_lost_codes_answer_their_questions_only_as_asked(panel, tmp_path):
+    from cdmw.core.paloc_format import LocalizationEntry, LocalizationTable, encode_paloc
+
+    tab, _game_field, settings = panel
+    source = tmp_path / "localizationstring_eng.paloc"
+    source.write_bytes(encode_paloc(LocalizationTable(entries=(
+        LocalizationEntry(category=7, key="1", text="Press {Key:Key_Jump}."),))))
+    client = RailClient(tmp_path, widgets={"translation_studio": tab}, settings=settings)
+    client.ok("translation.edit", action="open", path=str(source))
+    wait_for(lambda: tab.model.catalogue is not None and tab._thread is None)
+    client.ok("translation.edit", action="set", row=0, text="Hoppa.")
+    target = tmp_path / "mods"
+    target.mkdir()
+    declined = client.ok("translation.save", folder=str(target))
+    assert any("{Key:Key_Jump}" in ask.get("text", "") for ask in declined["asked"])
+    assert not list(target.iterdir())
+    client.ok("translation.save", folder=str(target), answer_yes=True)
+    wait_for(lambda: tab._export_thread is None)
+    assert list(target.iterdir())
+    client.ok("translation.edit", action="reset")
+    assert tab.model.catalogue.edit_count == 0
+
+
+def test_a_load_waits_until_the_page_has_listed_the_games_languages(panel, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+
+    tab, _game_field, settings = panel
+    wait_for(lambda: tab._language_thread is None)
+    pressed = []
+    monkeypatch.setattr("cdmw.mcp.translation_tools.press", lambda button: pressed.append(tab.language_box.currentText()))
+    tab.language_box.clear()
+    tab._language_thread = object()
+
+    def listed():
+        tab.language_box.addItem("swe")
+        tab._language_thread = None
+
+    QTimer.singleShot(200, listed)
+    client = RailClient(tmp_path, widgets={"translation_studio": tab}, settings=settings)
+    client.ok("translation.edit", action="load", language="swe")
+    assert pressed == ["swe"]

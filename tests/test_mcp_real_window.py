@@ -104,6 +104,12 @@ def test_the_tools_read_and_drive_the_real_window(real) -> None:
     assert error["code"] == "refused" and field.text() != "C:/x"
 
 
+def test_replace_and_recolor_are_found_inside_textures(real) -> None:
+    # Neither page has a tab key of its own any more; the tools still reach both.
+    assert real.ok("textures_replace_state")["items"] == []
+    assert real.ok("textures_recolor_state")["busy"] is False
+
+
 def test_rail_texture_workflow_uses_the_real_workspace(real, tmp_path):
     from PIL import Image
     from cdmw.ui.texture_editor_tab import TextureEditorTab

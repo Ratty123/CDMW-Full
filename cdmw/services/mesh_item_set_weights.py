@@ -42,7 +42,7 @@ def item_set_weight_capability(session):
             eligible.extend(indices[index] for index in capability.eligible_submesh_indices)
     if not eligible:
         return _RustSkinWeightCapability(False, first.reason if first else "Item set has no editable skin weights")
-    return replace(first, enabled=True, reason="Exact PAC LOD 0 skin-weight replacement is available.",
+    return replace(first, enabled=True, reason="Weights can be changed.",
                    eligible_submesh_indices=tuple(eligible))
 
 
@@ -125,7 +125,7 @@ def edit_item_set_weights(authoring, command, args, selection):
     bindings = item_set_bindings(candidate, context)
     selected = set(selection.source_indices) | set(selection.vertex_map())
     if not selected:
-        raise ValueError("Select one or more vertices or whole parts before editing skin weights.")
+        raise ValueError("Select vertices or whole parts before you change weights.")
     from cdmw.services.mesh_rust_rig_tools import RIG_BONE_ROW_COMMANDS, row_command_needs_bone
 
     bones = tuple(getattr(session.skeleton, "bones", ()) or ())

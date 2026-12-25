@@ -76,22 +76,6 @@ from cdmw.services.archive_failure_report import ArchiveOperationFailure, archiv
 
 _ResultParser = Callable[[object], object]
 
-#: Work that names files of an open session and can start once that session is open again.
-_SESSION_OPERATIONS = frozenset({
-    ArchiveBackendOperation.FIND_ASSOCIATION_CANDIDATES,
-    ArchiveBackendOperation.BUILD_CHARACTER_CATALOG,
-    ArchiveBackendOperation.SEARCH_CHARACTER_CATALOG,
-    ArchiveBackendOperation.GET_CHARACTER_CATALOG_DETAIL,
-    ArchiveBackendOperation.SCOPE_CHARACTER_CATALOG,
-    ArchiveBackendOperation.BUILD_NPC_CATALOG,
-    ArchiveBackendOperation.SEARCH_NPC_CATALOG,
-    ArchiveBackendOperation.GET_NPC_OUTFIT,
-    ArchiveBackendOperation.FIND_NPC_WEARERS,
-    ArchiveBackendOperation.PREPARE_ENTRY,
-    ArchiveBackendOperation.TEXT_SEARCH,
-    ArchiveBackendOperation.EXPORT,
-})
-
 
 @dataclass(slots=True)
 class _RetryBudget:
@@ -886,9 +870,9 @@ class ArchiveCatalogueService(QObject):
             request = self._requests[request_id]
             if request.session_id in self._invalid_sessions and self._is_recoverable(request):
                 self._handle_failure(request_id, ArchiveBackendError("worker_crashed", "The archive worker exited before this operation could start."))
-            elif request.session_id in self._invalid_sessions and self._can_wait_for_session(request):
-                request.budget.retries += 1
-                request.retry_at = self._clock() + 1
+            elif request.session_id in self._invalid_sessions:
+                # Never sent, so waiting for the archive to be reopened replays nothing.
+                self._begin_retry(request_id)
             elif getattr(payload, "query_id", "") in self._invalid_queries and query is not None:
                 self._start_recovery_query(request_id, request, session)
             else:
@@ -1224,8 +1208,6 @@ class ArchiveCatalogueService(QObject):
                 ArchiveBackendOperation.SCOPE_ITEM_CATALOG,
             }:
                 request.payload = replace(request.payload, session_id=session.session_id)
-            elif self._can_wait_for_session(request):
-                pass  # Dispatching it names the reopened session; the same files keep their entry numbers.
             elif request.operation is ArchiveBackendOperation.RESOLVE_ENTRIES and isinstance(request.payload, ArchiveLookupRequest):
                 if request.payload.query_id and request.query is not None:
                     self._start_recovery_query(request_id, request, session)
@@ -1247,8 +1229,12 @@ class ArchiveCatalogueService(QObject):
             } and request.query is not None:
                 self._start_recovery_query(request_id, request, session)
                 return
-            else:
+            elif request.dispatches:
                 raise RuntimeError("Archive query operation cannot be safely reconstructed.")
+            elif getattr(request.payload, "query_id", "") in self._invalid_queries:
+                request.query = self._queries[request.payload.query_id][0]
+                self._start_recovery_query(request_id, request, session)
+                return
             request.session_id = session.session_id
             request.fingerprint = session.fingerprint
             self._dispatch(request_id)
@@ -1298,9 +1284,7 @@ class ArchiveCatalogueService(QObject):
         if old_query_id:
             self._queries[old_query_id] = (request.query, handle, session.fingerprint)
             self._invalid_queries.discard(old_query_id)
-        if isinstance(target.payload, FetchPageRequest):
-            target.payload = replace(target.payload, query_id=handle.query_id)
-        elif isinstance(target.payload, ArchiveChildrenRequest):
+        if isinstance(target.payload, (FetchPageRequest, ArchiveChildrenRequest, ArchiveExportRequest)):
             target.payload = replace(target.payload, query_id=handle.query_id)
         elif isinstance(target.payload, ArchiveLookupRequest):
             target.payload = replace(
@@ -1346,20 +1330,6 @@ class ArchiveCatalogueService(QObject):
                 and request.payload.kind is not ArchiveLookupKind.ENTRY_IDS
             )
         return False
-
-    @staticmethod
-    def _can_wait_for_session(request: _CatalogueRequest) -> bool:
-        """A request made after the worker stopped: nothing ran yet, so it only needs the archives open again.
-
-        One that was running when the worker stopped is not repeated, as it may be what stopped it.
-        """
-
-        return (
-            request.dispatches == 0
-            and request.session_id is not None
-            and request.operation in _SESSION_OPERATIONS
-            and not getattr(request.payload, "query_id", "")
-        )
 
     def _fail_recovery_target(self, request_id: str | None, error: object) -> None:
         if not request_id:

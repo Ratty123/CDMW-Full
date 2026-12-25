@@ -92,7 +92,7 @@ class PacXmlTypedInspector(QWidget):
         self._syncing = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(4)
 
         self.field_label = QLabel("Select a parameter to inspect its exact value.")
         self.field_label.setObjectName("PacXmlInspectorFieldLabel")
@@ -170,7 +170,7 @@ class PacXmlTypedInspector(QWidget):
         self.bit_page = QWidget()
         bit_layout = QGridLayout(self.bit_page)
         bit_layout.setContentsMargins(0, 0, 0, 0)
-        bit_layout.setHorizontalSpacing(5)
+        bit_layout.setHorizontalSpacing(4)
         bit_layout.setVerticalSpacing(2)
         self.bit_checkboxes: list[QCheckBox] = []
         for index in range(32):

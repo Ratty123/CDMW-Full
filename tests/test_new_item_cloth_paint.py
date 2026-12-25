@@ -448,7 +448,7 @@ def test_accepted_page_offers_the_way_back_only_for_the_linked_mesh():
         app.processEvents()
         assert calls == ["back"]
         assert not button.isHidden() and button.text() == "Return to Create New Item"
-        assert saving.isHidden() and frame._result_groups["Check or install"].isHidden()
+        assert saving.isHidden() and frame._result_groups["Check"].isHidden()
         assert not frame._result_groups["Keep editing"].isHidden()
         button.click()
         assert calls == ["back", "back"]

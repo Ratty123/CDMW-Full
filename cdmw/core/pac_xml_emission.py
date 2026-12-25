@@ -55,6 +55,16 @@ def validate_emission_shader(wrapper, *, animated=False):
             "Use a Plain PBR material or another part.")
 
 
+def can_glow(wrapper) -> bool:
+    """Whether the material takes a glow as it is, without being prepared first."""
+
+    try:
+        validate_emission_shader(wrapper)
+    except PacXmlMaterialError:
+        return False
+    return True
+
+
 def rewrite_emission_animation(text, settings):
     """Write explicit zeros too, so choosing static cancels a donor's animation."""
     if len(text) > 16 * 1024 * 1024:

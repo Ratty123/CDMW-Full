@@ -77,6 +77,26 @@ def _written_by_cdmw(folder: Path) -> bool:
     return generator.startswith(_CDMW_GENERATOR) or generator in _CDMW_STUDIO_GENERATORS
 
 
+def items_in_mod(folder: Path) -> tuple[tuple[str, str], ...]:
+    """(internal name, shown name) of the items and paintings CDMW's record of a mod folder names."""
+    from cdmw.core.mod_export_history import mod_metadata_path
+    from cdmw.domain.new_item.allocation import localization_keys
+
+    found = []
+    try:
+        record = json.loads(mod_metadata_path(Path(folder), "new-item.json").read_text(encoding="utf-8"))
+        for row in (*record.get("previous_items", ()), record):
+            if row.get("internal_name"):
+                shown = row.get("localisation", {}).get("eng", {}).get(localization_keys(int(row["item_key"]))[0])
+                found.append((str(row["internal_name"]), str(shown or row["internal_name"])))
+        for row in record.get("paintings", ()):
+            name = str(row["internal_name"])
+            found.append((name, str(row.get("names", {}).get("eng") or name)))
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        pass  # An older mod has no record; replacing it is still the user's choice.
+    return tuple(dict(found).items())
+
+
 def _operation_item(intent) -> Optional[int]:
     """The item an append operation adds: a group member key, or a stock line's item."""
     new = intent.get("new") if isinstance(intent, dict) else None

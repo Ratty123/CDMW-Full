@@ -11,9 +11,6 @@ from cdmw.ui.layout_utils import (
 )
 
 __all__ = [
-    "research_analysis_splitter_default_sizes",
-    "research_analysis_splitter_responsive_sizes",
-    "research_analysis_splitter_saved_sizes",
     "research_archive_picker_splitter_default_sizes",
     "research_groups_splitter_default_sizes",
     "research_groups_splitter_responsive_sizes",
@@ -66,19 +63,19 @@ def research_groups_splitter_saved_sizes(total_width: int, sizes: Sequence[int])
 
 
 def research_unknown_splitter_default_sizes() -> list[int]:
-    return build_responsive_splitter_sizes(2160, [28, 47, 25], [360, 400, 300])
+    return build_responsive_splitter_sizes(2160, [54, 46], [420, 340])
 
 
 def research_unknown_splitter_responsive_sizes(total_width: int) -> list[int]:
-    return build_responsive_splitter_sizes(_effective_width(total_width, 80), [28, 47, 25], [300, 360, 260])
+    return build_responsive_splitter_sizes(_effective_width(total_width, 80), [54, 46], [420, 340])
 
 
 def research_unknown_splitter_saved_sizes(total_width: int, sizes: Sequence[int]) -> list[int]:
     return clamp_splitter_sizes(
         _effective_width(total_width, 80),
         sizes,
-        [300, 360, 260],
-        fallback_weights=[28, 47, 25],
+        [420, 340],
+        fallback_weights=[54, 46],
     )
 
 
@@ -98,30 +95,13 @@ def research_archive_picker_splitter_default_sizes() -> list[int]:
     return build_responsive_splitter_sizes(1200, [55, 45], [360, 300])
 
 
-def research_analysis_splitter_default_sizes() -> list[int]:
-    return build_responsive_splitter_sizes(1740, [32, 32, 36], [320, 320, 360])
-
-
-def research_analysis_splitter_responsive_sizes(total_width: int) -> list[int]:
-    return build_responsive_splitter_sizes(_effective_width(total_width, 80), [32, 32, 36], [280, 280, 320])
-
-
-def research_analysis_splitter_saved_sizes(total_width: int, sizes: Sequence[int]) -> list[int]:
-    return clamp_splitter_sizes(
-        _effective_width(total_width, 80),
-        sizes,
-        [280, 280, 320],
-        fallback_weights=[32, 32, 36],
-    )
-
-
 def research_notes_splitter_default_sizes() -> list[int]:
-    return build_responsive_splitter_sizes(1400, [52, 48], [360, 360])
+    return build_responsive_splitter_sizes(800, [56, 44], [220, 160])
 
 
 def research_notes_splitter_responsive_sizes(total_width: int) -> list[int]:
-    return build_responsive_splitter_sizes(_effective_width(total_width, 80), [52, 48], [320, 320])
+    return build_responsive_splitter_sizes(max(1, int(total_width)), [56, 44], [220, 160])
 
 
 def research_notes_splitter_saved_sizes(total_width: int, sizes: Sequence[int]) -> list[int]:
-    return clamp_splitter_sizes(_effective_width(total_width, 80), sizes, [320, 320], fallback_weights=[52, 48])
+    return clamp_splitter_sizes(max(1, int(total_width)), sizes, [220, 160], fallback_weights=[56, 44])

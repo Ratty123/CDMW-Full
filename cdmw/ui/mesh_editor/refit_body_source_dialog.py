@@ -23,8 +23,10 @@ from cdmw.ui.mesh_editor.refit_background import RefitBackgroundRunner
 PLAYER_RIGS = (
     ("character/model/1_pc/1_phm", "Kliff (1_phm)"),
     ("character/model/1_pc/2_phw", "Damiane (2_phw)"),
-    ("character/model/1_pc/14_ptm", "Oongka (14_ptm)"),
+    ("character/model/1_pc/5_pom", "Oongka (5_pom)"),
 )
+#: Oongka's folder holds no skeleton: his body and armour hang on Kliff's.
+_SKELETON_FOLDERS = {"character/model/1_pc/5_pom": "character/model/1_pc/1_phm"}
 _STAGING: list[Path] = []
 
 
@@ -85,7 +87,7 @@ def stage_body_task(candidate, rig: str, dependencies, read, staging_root, stop_
         game_path = f"{folder}/nude/{candidate.file.name.casefold()}"
         candidate = replace(candidate, game_path=game_path)
     folder = str(PurePosixPath(game_path).parent.parent)
-    report = check_body_compatibility(data, game_path, skeletons.get(folder))
+    report = check_body_compatibility(data, game_path, skeletons.get(_SKELETON_FOLDERS.get(folder, folder)))
     staged = stage_refit_body(candidate, staging_root, stop_event=stop_event)
     readout = (f"{report.parts} Parts, {report.vertices:,} vertices"
                + (f", {report.palette_slots} palette bones on {PurePosixPath(folder).name}" if report.palette_slots

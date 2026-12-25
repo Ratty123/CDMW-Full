@@ -33,7 +33,9 @@ from cdmw.models import TextureEditorSourceBinding
 from cdmw.services.item_icon_service import ItemIconService
 from cdmw.services.workspace_layout import workspace_paths
 from cdmw.ui.item_icons.controller import ItemIconRecordListMixin
-from cdmw.ui.item_icons.panels import build_library_panel, build_preview_panel, build_roots_panel
+from cdmw.ui.item_icons.panels import build_header, build_library_panel, build_preview_panel, build_roots_panel
+from cdmw.ui.page_header import page_layout
+from cdmw.ui.item_icons.target_catalogue import ItemIconTargetCatalogue
 from cdmw.ui.item_icons.workers import ItemIconWorkerMixin
 from cdmw.ui.item_icons.state import (
     path_list_to_settings as _path_list_to_settings,
@@ -42,6 +44,7 @@ from cdmw.ui.item_icons.state import (
     settings_path_list as _settings_path_list,
 )
 from cdmw.ui.layout_utils import responsive_sidebar_bounds
+from cdmw.ui.list_columns import ListBesideView, list_pane_width
 
 
 class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
@@ -61,6 +64,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         resolve_target_template_path: Callable[[object], Path],
         get_current_archive_path: Optional[Callable[[], str]] = None,
         item_icon_service: Optional[ItemIconService] = None,
+        archive_catalogue_service: Optional[object] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
@@ -112,9 +116,8 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         self._selection_preview_timer.setInterval(self.SELECTION_PREVIEW_DEBOUNCE_MS)
         self._selection_preview_timer.timeout.connect(self._refresh_selected_record_previews)
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout = page_layout(self)
+        root_layout.addWidget(build_header(self))
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
@@ -131,18 +134,34 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
 
         roots_min, roots_pref, _roots_max = responsive_sidebar_bounds(self, role="narrow")
         preview_min, preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
+        roots_min = max(roots_min, 250)  # Two named buttons side by side.
         roots_panel.setMinimumWidth(roots_min)
         roots_panel.setMaximumWidth(_roots_max)
         preview_panel.setMinimumWidth(preview_min)
         splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(1, 0)
         splitter.setStretchFactor(2, 1)
-        splitter.setSizes([max(roots_min, roots_pref, 210), 640, max(preview_min, preview_pref, 360)])
+        splitter.setSizes([max(roots_min, roots_pref), 640, max(preview_min, preview_pref, 360)])
+        self._pictures_beside_steps = ListBesideView(
+            splitter, 1, lambda: list_pane_width(self.records_tree, library_panel)
+        )
+        self.records_columns.when_needed_changes(self._pictures_beside_steps.schedule)
+
+        self._target_catalogue: ItemIconTargetCatalogue | None = None
+        if archive_catalogue_service is not None:
+            self._target_catalogue = ItemIconTargetCatalogue(archive_catalogue_service, self)
+            self._target_catalogue.entries_changed.connect(lambda: self.refresh_targets(force=True, update_preview=False))
+            self._target_catalogue.failed.connect(lambda message: self.status_message_requested.emit(message, True))
 
         self._refresh_roots_list()
         self._sync_sources_empty_state()
         self.scan_library(show_status=False)
         self.refresh_targets(force=True)
+
+    def set_archive_catalogue_session(self, session: object) -> None:
+        """List the game's own icons from the archives that are open in Browse Archives."""
+        if self._target_catalogue is not None:
+            self._target_catalogue.set_session(session)
 
     def iter_shutdown_workers(self) -> tuple[tuple[str, Optional[object], Optional[object]], ...]:
         return self._iter_item_icon_shutdown_workers()
@@ -175,8 +194,8 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
             item.setToolTip(str(root))
             self.roots_list.addItem(item)
         self.roots_status_label.setText(
-            f"{len(self.library_roots):,} folder root(s). Edited exports are stored in {self.edited_root}."
-        )
+            f"{len(self.library_roots):,} folder(s)")
+        self.roots_status_label.setToolTip(f"Pictures you edit are saved in {self.edited_root}.")
 
     def add_library_root(self) -> None:
         selected = QFileDialog.getExistingDirectory(self, "Add Item Icon Library Folder", str(self.base_dir))
@@ -188,7 +207,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         except OSError:
             resolved = root
         if not resolved.is_dir():
-            QMessageBox.warning(self, "Icon Creator", "Choose an existing folder.")
+            QMessageBox.warning(self, "Item Icons", "Choose an existing folder.")
             return
         existing = {str(path).casefold() for path in self.library_roots}
         if str(resolved).casefold() not in existing:
@@ -215,7 +234,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         target_entry = self._current_target_entry()
         target_path = self._current_target_path()
         if source_path is None or target_entry is None or not target_path:
-            QMessageBox.warning(self, "Icon Creator", "Choose a source image and an existing target icon path.")
+            QMessageBox.warning(self, "Item Icons", "Choose a picture and the game icon it replaces.")
             return
         output_dir = QFileDialog.getExistingDirectory(self, "Export Generated Item Icon Package", str(self.library_root))
         if not output_dir:
@@ -224,7 +243,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
             relative = _safe_relative_target_path(target_path)
             destination = Path(output_dir).expanduser() / relative
         except Exception as exc:
-            QMessageBox.warning(self, "Icon Creator", str(exc))
+            QMessageBox.warning(self, "Item Icons", str(exc))
             self._emit_status(f"Item icon export failed: {exc}", True)
             return
         self._queue_item_icon_output(
@@ -245,7 +264,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         target_entry = self._current_target_entry()
         target_path = self._current_target_path()
         if source_path is None or target_entry is None or not target_path:
-            QMessageBox.warning(self, "Icon Creator", "Choose a source image and an existing target icon path.")
+            QMessageBox.warning(self, "Item Icons", "Choose a picture and the game icon it replaces.")
             return
         loose_mod_dir = QFileDialog.getExistingDirectory(
             self,
@@ -281,12 +300,12 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
     def delete_selected_source(self) -> None:
         path = self.current_source_path()
         if path is None or not path.is_file():
-            QMessageBox.information(self, "Icon Creator", "Select an icon source file first.")
+            QMessageBox.information(self, "Item Icons", "Select a picture first.")
             return
         answer = QMessageBox.question(
             self,
-            "Delete Icon Source",
-            f"Delete this icon source from disk?\n\n{path}",
+            "Delete Picture",
+            f"Delete this picture from your disk?\n\n{path}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -301,7 +320,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         self.records_tree.setCurrentItem(item)
         path = self.current_source_path(item)
         menu = QMenu(self)
-        open_action = menu.addAction("Open In Texture Editor")
+        open_action = menu.addAction("Edit in Textures")
         open_action.setEnabled(bool(path is not None and path.is_file()))
         open_action.triggered.connect(self.open_selected_in_texture_editor)
         folder_action = menu.addAction("Open Folder")
@@ -314,7 +333,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
             )
         )
         menu.addSeparator()
-        delete_action = menu.addAction("Delete Source")
+        delete_action = menu.addAction("Delete Picture...")
         delete_action.setEnabled(bool(path is not None and path.is_file()))
         delete_action.triggered.connect(self.delete_selected_source)
         menu.exec(self.records_tree.viewport().mapToGlobal(position))
@@ -416,7 +435,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         dialog.setWindowTitle("Choose Item Icon Library Source")
         dialog.resize(880, 560)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         filter_edit = QLineEdit()
         filter_edit.setPlaceholderText("Filter icon library")

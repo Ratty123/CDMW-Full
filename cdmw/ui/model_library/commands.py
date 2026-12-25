@@ -51,7 +51,7 @@ class ModelLibraryCommandsMixin:
     def show_selected_model_files(self) -> None:
         payloads = [payload for payload in self._batch_action_payloads() if payload.get("kind") == "mirror"]
         if not payloads:
-            self._set_status("Check one or more mirror models to show file URLs.", error=True)
+            self._set_status("Check one or more online models to show file URLs.", error=True)
             return
         self._show_file_urls_for_payloads(payloads)
 
@@ -76,12 +76,12 @@ class ModelLibraryCommandsMixin:
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         dialog.exec()
-        self._set_status(f"Showing file URLs for {len(payloads):,} mirror model(s).")
+        self._set_status(f"Showing file URLs for {len(payloads):,} online model(s).")
 
     def download_selected_models(self) -> None:
         payloads = [payload for payload in self._batch_action_payloads() if payload.get("kind") == "mirror"]
         if not payloads:
-            self._set_status("Check one or more mirror models to download.", error=True)
+            self._set_status("Check one or more online models to download.", error=True)
             return
         self._download_mirror_payloads(payloads, import_after=False, preview_after=False)
 
@@ -102,11 +102,11 @@ class ModelLibraryCommandsMixin:
     def open_selected_file_url(self) -> None:
         payload = self._selected_payload()
         if not payload or payload.get("kind") != "mirror":
-            self._set_status("Select one mirror model first.", error=True)
+            self._set_status("Select one online model first.", error=True)
             return
         candidates = self._mirror_candidates_for_payload(payload)
         if not candidates:
-            self._set_status("Selected mirror model has no file URL in the catalogue.", error=True)
+            self._set_status("The selected online model has no file URL in the catalogue.", error=True)
             return
         preferred = self._primary_preferred_format()
         candidate = next((item for item in candidates if item.format == preferred), candidates[0])
@@ -216,7 +216,7 @@ class ModelLibraryCommandsMixin:
 
         def complete(result: object) -> None:
             if not isinstance(result, list):
-                self._set_status("Mirror download finished with an unexpected response.", error=True)
+                self._set_status("Download finished with an unexpected response.", error=True)
                 return
             successes: list[tuple[dict[str, object], MirrorDownloadResult]] = []
             errors: list[str] = []
@@ -249,7 +249,7 @@ class ModelLibraryCommandsMixin:
                     self.local_models = []  # Local scans again and finds the new files.
             self._populate_results(self.mirror_results)
             if errors and not successes:
-                self._report_after_population(f"Mirror download failed: {errors[0]}", error=True)
+                self._report_after_population(f"Download failed: {errors[0]}", error=True)
                 return
             success_model_count = len({str(payload.get("uid", "") or id(payload)) for payload, _download_result in successes})
             if errors:
@@ -261,7 +261,7 @@ class ModelLibraryCommandsMixin:
                 )
             else:
                 self._report_after_population(
-                    f"Downloaded {len(successes):,} file(s) for {success_model_count:,} mirror model(s) to {output_root}. "
+                    f"Downloaded {len(successes):,} file(s) for {success_model_count:,} online model(s) to {output_root}. "
                     "The downloads folder is now listed under Local Folders.",
                     preview=not (import_after or preview_after),
                 )
@@ -290,7 +290,7 @@ class ModelLibraryCommandsMixin:
                     choose_member=choose_member,
                 )
 
-        self._run_task("Downloading mirror model(s)...", task, complete)
+        self._run_task("Downloading online model(s)...", task, complete)
 
     def _continue_downloaded_model_action(self, payload: dict[str, object], *, import_after: bool, choose_member=None) -> None:
         def resolved(import_path: Path) -> None:
@@ -515,7 +515,7 @@ class ModelLibraryCommandsMixin:
             icon_action = menu.addAction("Generate Icon From Preview")
             icon_action.setEnabled(self._payload_can_preview_here(payload))
             icon_action.triggered.connect(self.generate_icon_from_preview)
-            preview_action = menu.addAction("Preview In Archive Browser")
+            preview_action = menu.addAction("Preview in Browse Archives")
             preview_action.setEnabled(self._payload_can_import(payload))
             preview_action.triggered.connect(self.preview_selected_model)
             import_action = menu.addAction(f"Use in {self._new_item_tool_name()}")

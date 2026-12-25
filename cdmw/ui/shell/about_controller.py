@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.constants import APP_TITLE, APP_VERSION
+from cdmw.ui.layout_metrics import title_font_points
 
 
 def _resolve_symbol(name: str) -> object:
@@ -101,23 +102,26 @@ class AboutControllerMixin:
         <a href="topic:first_run_checklist">First Run Checklist</a>,
         <a href="topic:new_item_studio">Create New Item</a>,
         <a href="topic:model_library">Model Library</a>,
-        <a href="topic:icon_creator">Icon Creator</a>,
+        <a href="topic:icon_creator">Item Icons</a>,
         <a href="topic:workflow_overview">Textures</a>,
         <a href="topic:workflow_profiles">Workflow Profiles</a>,
         <a href="topic:workflow_rules">Ordered Rules</a>,
         <a href="topic:workflow_planner_profiles">Planner Profiles</a>,
         <a href="topic:workflow_planner_paths">Planner Paths</a>,
-        <a href="topic:archive_browser">Archive Browser</a>,
+        <a href="topic:archive_browser">Browse Archives</a>,
         <a href="topic:mesh_editor">Mesh Editor</a>,
         <a href="topic:placement_studio">Motion &amp; Combat</a>,
+        <a href="topic:audio_studio">Audio &amp; Voiceover</a>,
         <a href="topic:texture_editor">Textures: Edit</a>,
         <a href="topic:replace_assistant">Textures: Replace</a>,
         <a href="topic:texture_recolor">Textures: Recolor</a>,
+        <a href="topic:projects_conflicts">Drafts &amp; Mods</a>,
+        <a href="topic:mod_management">Mod Management</a>,
         <a href="topic:mod_package_retrofit">Retrofit/Repackage</a>,
-        <a href="topic:format_explorer">Format Explorer</a>,
-        <a href="topic:translation_studio">Translations</a>,
-        <a href="topic:research">Research</a>,
-        <a href="topic:text_search">Text Search</a>,
+        <a href="topic:format_explorer">Inspect File Formats</a>,
+        <a href="topic:translation_studio">Edit Translations</a>,
+        <a href="topic:research">Asset Research</a>,
+        <a href="topic:text_search">Search File Text</a>,
         <a href="topic:mod_packaging">Mod Packaging</a>,
         <a href="topic:profile_settings">Profile &amp; Settings</a>,
         <a href="topic:ai_connections">AI Connections (MCP)</a>,
@@ -127,7 +131,10 @@ class AboutControllerMixin:
         <a href="topic:troubleshooting">Troubleshooting</a>.
         </p>
             <h3>Application Areas</h3>
-            <p>The current build exposes 12 tools across Assets, Authoring, and Utilities: Create New Item, Archive Browser, Model Library, Icon Creator, Mesh Editor, Motion &amp; Combat, Textures, Mod Management, Format Explorer, Translations, Research, and Text Search.</p>
+            <p><b>Find</b>: Browse Archives and Model Library.</p>
+            <p><b>Make</b>: Create New Item, Mesh Editor, Textures, Item Icons, Motion &amp; Combat, Audio &amp; Voiceover, and Edit Translations.</p>
+            <p><b>My mods</b>: Drafts &amp; Mods and Mod Management.</p>
+            <p><b>Look things up</b>: Search File Text, Inspect File Formats, and Asset Research (turn it on in Settings &gt; General).</p>
             <p><b>Help &gt; Documentation</b> opens the online manual on the GitHub Wiki in your browser.</p>
             """
 
@@ -141,16 +148,16 @@ class AboutControllerMixin:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
         header = QFrame()
         header.setFrameShape(QFrame.StyledPanel)
         header_layout = QVBoxLayout(header)
-        header_layout.setContentsMargins(14, 12, 14, 12)
+        header_layout.setContentsMargins(8, 8, 8, 8)
         header_layout.setSpacing(4)
         title_label = QLabel(f"{APP_TITLE} v{APP_VERSION}")
         title_font = QFont(title_label.font())
-        title_font.setPointSize(max(title_font.pointSize() + 4, title_font.pointSize()))
+        title_font.setPointSizeF(title_font_points(title_font.pointSizeF(), 2))
         title_font.setBold(True)
         title_label.setFont(title_font)
         subtitle_label = QLabel(
@@ -210,23 +217,26 @@ class AboutControllerMixin:
         <a href="topic:first_run_checklist">First Run Checklist</a>,
         <a href="topic:new_item_studio">Create New Item</a>,
         <a href="topic:model_library">Model Library</a>,
-        <a href="topic:icon_creator">Icon Creator</a>,
+        <a href="topic:icon_creator">Item Icons</a>,
         <a href="topic:workflow_overview">Textures</a>,
         <a href="topic:workflow_profiles">Workflow Profiles</a>,
         <a href="topic:workflow_rules">Ordered Rules</a>,
         <a href="topic:workflow_planner_profiles">Planner Profiles</a>,
         <a href="topic:workflow_planner_paths">Planner Paths</a>,
-        <a href="topic:archive_browser">Archive Browser</a>,
+        <a href="topic:archive_browser">Browse Archives</a>,
         <a href="topic:mesh_editor">Mesh Editor</a>,
         <a href="topic:placement_studio">Motion &amp; Combat</a>,
+        <a href="topic:audio_studio">Audio &amp; Voiceover</a>,
         <a href="topic:texture_editor">Textures: Edit</a>,
         <a href="topic:replace_assistant">Textures: Replace</a>,
         <a href="topic:texture_recolor">Textures: Recolor</a>,
+        <a href="topic:projects_conflicts">Drafts &amp; Mods</a>,
+        <a href="topic:mod_management">Mod Management</a>,
         <a href="topic:mod_package_retrofit">Retrofit/Repackage</a>,
-        <a href="topic:format_explorer">Format Explorer</a>,
-        <a href="topic:translation_studio">Translations</a>,
-        <a href="topic:research">Research</a>,
-        <a href="topic:text_search">Text Search</a>,
+        <a href="topic:format_explorer">Inspect File Formats</a>,
+        <a href="topic:translation_studio">Edit Translations</a>,
+        <a href="topic:research">Asset Research</a>,
+        <a href="topic:text_search">Search File Text</a>,
         <a href="topic:mod_packaging">Mod Packaging</a>,
         <a href="topic:profile_settings">Profile &amp; Settings</a>,
         <a href="topic:ai_connections">AI Connections (MCP)</a>,
@@ -276,14 +286,15 @@ class AboutControllerMixin:
         dialog.setMinimumSize(720, 520)
         dialog.resize(920, 680)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         layout.addWidget(self._build_about_page(), stretch=1)
         button_row = QHBoxLayout()
         button_row.addStretch(1)
         documentation_button = QPushButton("Documentation")
         close_button = QPushButton("Close")
         close_button.setDefault(True)
+        dialog.setProperty("noMainButton", True)
         button_row.addWidget(documentation_button)
         button_row.addWidget(close_button)
         layout.addLayout(button_row)

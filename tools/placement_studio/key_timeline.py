@@ -18,11 +18,17 @@ from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
 
+from .timeline_ruler import FRAME_STEPS, SECOND_STEPS, ruler_step
+
 FPS = 30
 _DEFAULT_LABEL_WIDTH = 108
 _RULER_HEIGHT = 18
 _LANE_HEIGHT = 22
 _HIT_PIXELS = 7
+
+
+def _seconds_text(seconds: float) -> str:
+    return f"{round(seconds, 2):g} s"
 
 
 @dataclass(frozen=True)
@@ -204,8 +210,11 @@ class KeyTimeline(QWidget):
         painter.drawLine(QPointF(rect.left(), _RULER_HEIGHT - 0.5), QPointF(rect.right(), _RULER_HEIGHT - 0.5))
         seconds_span = span_f / FPS
         fm = painter.fontMetrics()
+        # Where the last mark's name ends: the name of the mark at the edge is moved in, and must not lie over it.
+        named_to = 0.0
         if self._time_unit == "frames":
-            step_f = 5 if span_f <= 30 else (10 if span_f <= 90 else 30)
+            step_f = ruler_step(FRAME_STEPS, span_f, end_f, rect.width(), fm.horizontalAdvance,
+                                lambda frame: f"{int(frame)}f")
             f = int(start_f // step_f) * step_f
             while f <= end_f + 1e-6:
                 if f >= start_f - 1e-6:
@@ -216,11 +225,14 @@ class KeyTimeline(QWidget):
                     tick_text = f"{f}f"
                     tw = fm.horizontalAdvance(tick_text)
                     draw_x = max(rect.left(), min(x + 2, rect.right() - tw))
-                    painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                    if draw_x >= named_to:
+                        painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                        named_to = draw_x + tw + 4
                 f += step_f
         else:
-            step = 0.25 if seconds_span <= 1.2 else (1.0 if rect.width() / max(seconds_span, 1e-6) >= 28 else 5.0)
-            fine = rect.width() / max(seconds_span, 1e-6) >= 120
+            step = ruler_step(SECOND_STEPS, seconds_span, end_f / FPS, rect.width(), fm.horizontalAdvance,
+                              _seconds_text)
+            fine = step == 1.0 and rect.width() / max(seconds_span, 1e-6) >= 120
             start_s, end_s = start_f / FPS, end_f / FPS
             t = int(start_s / step) * step
             while t <= end_s + 1e-9:
@@ -232,10 +244,12 @@ class KeyTimeline(QWidget):
                         self.x_of(b.start + b.fade) <= x <= self.x_of(b.end) for b in self._bands
                     ):
                         painter.setPen(text)
-                        tick_text = f"{t:g} s"
+                        tick_text = _seconds_text(t)
                         tw = fm.horizontalAdvance(tick_text)
                         draw_x = max(rect.left(), min(x + 2, rect.right() - tw))
-                        painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                        if draw_x >= named_to:
+                            painter.drawText(QPointF(draw_x, _RULER_HEIGHT - 6), tick_text)
+                            named_to = draw_x + tw + 4
                 if fine:
                     for tenth in range(1, 10):
                         sub = t + tenth / 10.0

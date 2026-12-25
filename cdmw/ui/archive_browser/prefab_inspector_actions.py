@@ -159,7 +159,7 @@ class ArchivePrefabInspectorActionsMixin:
         """A lookup of the other prefabs that reference a file, or None when no archives are loaded.
 
         Lives here rather than in the dialog because archive access belongs to the browser;
-        the Inspector's own window and the one inside Speed & Prefabs share it.
+        the Inspector's own window and the one inside Prefab Speeds share it.
         """
 
         source = archive_files_source(self)

@@ -11,14 +11,14 @@ import re
 import weakref
 from collections import OrderedDict
 
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QRectF, Qt
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QAction, QIcon, QImage, QIntValidator, QPainter, QPalette, QPixmap, QRegion, QTextDocument
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QApplication, QBoxLayout, QCheckBox, QComboBox,
     QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox,
     QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QRadioButton,
     QScrollArea, QSlider, QSpinBox, QSplitter, QStackedWidget, QTabWidget,
-    QTextEdit, QToolButton, QWidget,
+    QTextEdit, QToolButton, QTreeView, QWidget,
 )
 
 from cdmw.services.new_item_rust_protocol import MAX_DEPTH, MAX_NODES, MAX_TEXT_CHARS, MAX_EDITABLE_TEXT_CHARS, PresentationProtocolError
@@ -90,8 +90,12 @@ def theme_snapshot(widget):
     theme_key = app.property("_cdmw_theme_key") if app is not None else None
     if theme_key:
         theme = get_theme(str(theme_key))
-        for key in ("button_hover", "button_pressed", "button_border"):
+        for key in ("surface", "surface_alt", "accent_soft", "text_strong", "border_strong", "warning_text",
+                    "error", "button_hover", "button_pressed", "button_border"):
             result[key] = theme[key]
+        # A style sheet replaces the palette's placeholder colour with the text's own, and then
+        # names, values and column headings all have one colour on the page.
+        result["muted"] = theme["text_muted"]
     result["disabled"] = palette.color(QPalette.Disabled, QPalette.WindowText).name()
     font = widget.font()
     result["font_family"] = font.family()
@@ -122,8 +126,46 @@ PICTURE_MAX_ZOOM = 4.0
 #: Encoded images kept between snapshots, least recently used first out.
 IMAGE_CACHE_ENTRIES = 512
 
+#: A pane of a splitter with this property keeps that width (at 9 pt text) in a wider window; the
+#: panes without it share the rest. For lists and forms beside a 3D view.
+PANE_WIDTH = "paneWidth"
+#: The panes of a splitter with this property stand beside each other from that width on and below
+#: each other in less, whatever the direction of the splitter itself.
+BESIDE_WIDTH = "besideWidth"
+#: A splitter with this property holds a 3D view and its list; the list stands beside the view or
+#: under it, whichever leaves the view the larger room.
+BESIDE_VIEW = "besideView"
+#: A table with this property is drawn no taller than its rows.
+FIT_ROWS = "fitRows"
+#: Tabs with this property show their first pages beside each other while one of them is open: the
+#: value is a list with the width of each, of which the last gets the rest of the window.
+PAGES_BESIDE = "pagesBeside"
+
+#: An icon in a button, as the page draws it.
+BUTTON_ICON_SIZE = QSize(16, 16)
+
 _QT_MODULE_PREFIX = "PySide6"
 _PLAIN_CONTAINERS = (QWidget, QFrame)
+
+
+def _has_heading(node):
+    return node["kind"] == "group" and bool(node["label"]) or any(map(_has_heading, node["children"]))
+
+
+def _pages_beside(owner, pages, titles, widths):
+    """Pages of the tabs ``owner`` as the panes of a split whose dividers stay where they are."""
+
+    def node(name, kind, label, children, **props):
+        return {"id": f"{owner}/{name}", "kind": kind, "name": "", "label": label, "tooltip": "", "enabled": True,
+                "props": {"grow_x": True, "grow_y": True, **props}, "children": children, "stretch": 1}
+
+    panes = []
+    for index, page in enumerate(pages):
+        page["stretch"] = 1
+        # The names above no longer say which page is which, so each carries its own.
+        panes.append(page if _has_heading(page) else node(f"page{index}", "group", titles[index], [page]))
+    return node("pages", "split", "", panes, horizontal=True, still=True, sizes=list(widths),
+                indices=list(range(len(panes))), keep=[[index, width] for index, width in enumerate(widths[:-1])])
 
 
 def _paints_itself(widget):
@@ -151,6 +193,18 @@ def _shows_only_text(widget):
             continue
         return False
     return True
+
+
+def _shown_rows(tree, most=200):
+    """How many rows of ``tree`` are open, counted up to ``most``."""
+    model, rows, parents = tree.model(), 0, [tree.rootIndex()]
+    while model is not None and parents and rows < most:
+        parent = parents.pop()
+        count = model.rowCount(parent)
+        rows += count
+        parents.extend(index for index in (model.index(row, 0, parent) for row in range(min(count, most)))
+                       if tree.isExpanded(index))
+    return min(rows, most)
 
 
 def _icon_cell(icon, size, ratio):
@@ -483,19 +537,18 @@ class PresentationDocument:
             node["kind"] = "table"
             props.update(self.models.view(widget, identifier, self.widget, self.icon))
             props['empty_text'] = widget.accessibleDescription()
-            if node['name'] == 'mod_management_archives':
-                props['folder_states'] = dict(widget.property('modManagementFolderStates') or {})
+            props["fit_rows"] = bool(widget.property(FIT_ROWS))
+            if props["fit_rows"] and isinstance(widget, QTreeView):
+                props["shown_rows"] = _shown_rows(widget)
         elif isinstance(widget, QLabel):
             node["kind"] = "label"
             text, links = self._format_text(widget.text(), plain_text) if widget.textFormat() != Qt.PlainText else (widget.text(), [])
-            props.update(text=text, links=links, bold=widget.font().bold(), wrap=widget.wordWrap(),
+            props.update(text=text, links=links, bold=widget.font().bold() or node["name"] == "SectionTitle", wrap=widget.wordWrap(),
                          image=self.image(widget.pixmap()), align=int(widget.alignment()),
                          spans=self._format_text(widget.text(), rich_spans) if widget.textFormat() != Qt.PlainText else [])
             margins = widget.contentsMargins()
             if not margins.isNull():
                 props["margins"] = [margins.left(), margins.top(), margins.right(), margins.bottom()]
-            if node['name'] == 'mod_management_status':
-                props['management_warning'] = bool(widget.property('modManagementWarning'))
         elif isinstance(widget, QProgressBar):
             node["kind"] = "progress"
             text_visible = widget.isTextVisible()
@@ -511,20 +564,32 @@ class PresentationDocument:
                 props["height"] = widget.maximumHeight()
         elif isinstance(widget, QTabWidget):
             node["kind"] = "column" if widget.tabBar().isHidden() else "tabs"
+            advanced = getattr(widget, "is_advanced", None) or (lambda _index: False)
             props.update(selected=widget.currentIndex(), tabs=[
                 {"text": qt_caption(widget.tabText(i)), "enabled": widget.isTabEnabled(i),
-                 "visible": widget.isTabVisible(i), "tooltip": widget.tabToolTip(i)} for i in range(widget.count())])
-            child = self.widget(widget.currentWidget(), force=True)
+                 "visible": widget.isTabVisible(i), "tooltip": widget.tabToolTip(i), "advanced": advanced(i)}
+                for i in range(widget.count())])
+            beside = [int(width) for width in widget.property(PAGES_BESIDE) or ()][:widget.count()]
+            if widget.currentIndex() < len(beside) and len(beside) > 1:
+                pages = [self.widget(widget.widget(i), force=True) for i in range(len(beside))]
+                child = _pages_beside(identifier, pages, [qt_caption(widget.tabText(i)) for i in range(len(beside))], beside)
+                props["open_pages"] = len(beside)
+            else:
+                child = self.widget(widget.currentWidget(), force=True)
             if child:
                 child["stretch"] = 1
             node["children"] = [child] if child else []
+            trailing = bool(widget.property("cdmwTrailingCorner"))
             props["corners"] = self._widgets(widget.cornerWidget(corner) for corner in
-                                             (Qt.TopLeftCorner, Qt.TopRightCorner))
+                                             (Qt.TopLeftCorner, *(() if trailing else (Qt.TopRightCorner,))))
+            if trailing:
+                props["trailing"] = self._widgets((widget.cornerWidget(Qt.TopRightCorner),))
         elif isinstance(widget, QStackedWidget):
             child = self.widget(widget.currentWidget(), force=True)
             node["children"] = [child] if child else []
         elif isinstance(widget, QScrollArea):
             node["kind"] = "scroll"
+            props["fit_rows"] = bool(widget.property(FIT_ROWS))
             child = self.widget(widget.widget())
             node["children"] = [child] if child else []
         elif isinstance(widget, QSplitter):
@@ -537,11 +602,23 @@ class PresentationDocument:
             if saved:
                 props.update(sizes=saved, user_sized=True)
             props["indices"] = []
+            keep = []
             for index in range(widget.count()):
                 child = self.widget(widget.widget(index))
                 if child is not None:
+                    width = widget.widget(index).property(PANE_WIDTH)
+                    if width:
+                        keep.append([index, int(width)])
+                    if child["kind"] == "table":
+                        child["stretch"] = 1  # A list that is a pane by itself fills it.
                     node["children"].append(child)
                     props["indices"].append(index)
+            if keep:
+                props["keep"] = keep
+            if widget.property(BESIDE_WIDTH):
+                props["beside"] = int(widget.property(BESIDE_WIDTH))
+            if widget.property(BESIDE_VIEW):
+                props["beside_view"] = True
         elif isinstance(widget, QMenu):
             node["kind"] = "menu"
             node["children"] = [self.action(action) for action in widget.actions() if action.isVisible()]
@@ -566,13 +643,14 @@ class PresentationDocument:
                     child for child in widget.findChildren(QWidget, options=Qt.FindDirectChildrenOnly)
                     if not child.isHidden())
         else:
-            if node['name'] == 'mod_management_workspace':
-                props['management_surface'] = widget.palette().color(QPalette.ToolTipBase).name()
             if isinstance(widget, QGroupBox):
                 node["kind"] = "group"
                 node["label"] = qt_caption(widget.title())
                 props.update(checkable=widget.isCheckable(), checked=widget.isChecked(),
                              plain=bool(widget.property("guidedPage") or widget.property("titlelessSection")))
+            elif widget.property("surfaceCard") and callable(getattr(widget, "title", None)):
+                node["kind"] = "group"
+                node["label"] = widget.title()
             elif isinstance(widget, QDialog) and widget.isWindow():
                 from cdmw.ui.layout_persistence import native_dialog_layout
 
@@ -605,9 +683,6 @@ class PresentationDocument:
         node["label"] = qt_caption(widget.text())
         if isinstance(widget, QToolButton) and widget.isCheckable() and widget.arrowType() != Qt.ArrowType.NoArrow:
             node["label"] = ("▾ " if widget.isChecked() else "▸ ") + qt_caption(widget.text())
-        if widget.property("effectToolbarButton") and not widget.icon().isNull():
-            node["tooltip"] = node["tooltip"] or qt_caption(widget.text())
-            node["label"] = ""
         parent = widget.parentWidget()
         if isinstance(parent, QDialogButtonBox) and parent.standardButton(widget) == QDialogButtonBox.NoButton:
             # Qt's shared localizer handles standard button-box labels; custom
@@ -617,7 +692,7 @@ class PresentationDocument:
         props.update(checkable=widget.isCheckable(), checked=widget.isChecked(),
                      primary=bool(widget.property("newItemPrimary")),
                      default=bool(hasattr(widget, "isDefault") and widget.isDefault()),
-                     image=self.image(widget.icon().pixmap(24, 24)) if not widget.icon().isNull() else None)
+                     image=self.icon(widget.icon(), BUTTON_ICON_SIZE))
         # The colour-curve editor and dye studio use explicit border swatches; glow uses background-color.
         stylesheet = widget.styleSheet()
         swatch = re.search(r"border-(?:bottom|left):\s*\d+px\s+solid\s+(#[0-9a-fA-F]{6})", stylesheet)

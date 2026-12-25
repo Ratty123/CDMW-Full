@@ -175,6 +175,8 @@ class AnimationEditorMixin:
         self._clip_edit_timer.timeout.connect(self._render_clip_edit)
         self._bridge_anim_controller = None
         self._bridge_anim_model = ""
+        #: The clip that went to Blender and the game file it replaces, for when it comes back.
+        self._bridge_sent_clip = None
         self._pending_blender_hub_animation = None
         self._bridge_poll_timer = QTimer(self)
         self._bridge_poll_timer.setInterval(400)
@@ -186,39 +188,13 @@ class AnimationEditorMixin:
     def _build_animation_editor_tab(self) -> QWidget:
         from . import ui_kit as kit
 
-        self._clip_edit_title = QLabel("Nothing to edit yet: play an animation, then start from "
-                                       "it here.")
+        self._clip_edit_title = QLabel("Nothing to edit yet. Play an animation in Moves, or choose Get an "
+                                       "animation from…")
         self._clip_edit_title.setObjectName("SectionTitle")
         self._clip_edit_title.setWordWrap(True)
-        self._edit_playing_button = QPushButton("Playing animation")
-        self._edit_playing_button.setToolTip("Edit the animation playing on the character.")
-        self._edit_playing_button.clicked.connect(self._start_clip_edit)
-        self._new_from_pose_button = QPushButton("This pose")
-        self._new_from_pose_button.setToolTip(
-            "A new animation that holds the pose on screen. Key the bones that should move.")
-        self._new_from_pose_button.clicked.connect(self._start_from_pose)
-        self._new_anim_button = QPushButton("+ New Animation…")
-        self._new_anim_button.setToolTip(
-            "Start a new animation from Bind pose, current pose, playing clip, or Blender.")
-        self._new_anim_menu = QMenu(self._new_anim_button)
-        self._new_anim_menu.addAction("Blank animation (Bind pose)", self._start_blank_clip)
-        self._new_anim_menu.addAction("Hold current pose", self._start_from_pose)
-        self._new_anim_menu.addAction("Copy playing animation", self._start_clip_edit)
-        self._new_anim_menu.addAction("Import from Blender…", self._import_from_blender)
-        self._new_anim_button.setMenu(self._new_anim_menu)
         self._new_length = _spin(0.1, 60.0, 0.5, 2, " s")
         self._new_length.setValue(2.0)
         self._new_length.setToolTip("How long a new animation is.")
-        self._import_blender_button = QPushButton("Import…")
-        self._import_blender_button.setToolTip(
-            "Read a .glb or .gltf animated in Blender. Export it from here first, so the bone "
-            "names match.")
-        self._import_blender_button.clicked.connect(self._import_from_blender)
-        self._export_blender_button = QPushButton("Export…")
-        self._export_blender_button.setToolTip(
-            "Write the animation as a .glb. In Blender: File > Import > glTF 2.0, animate the "
-            "joints, then File > Export > glTF 2.0 with animation, and import it here.")
-        self._export_blender_button.clicked.connect(self._export_for_blender)
         self._clip_edit_picker_search = QLineEdit()
         self._clip_edit_picker_search.setPlaceholderText("Search clips to load & edit…")
         self._clip_edit_picker_search.setClearButtonEnabled(True)
@@ -239,25 +215,52 @@ class AnimationEditorMixin:
         create_form = kit.Form()
         create_form.add_wide(self._clip_edit_title)
 
-        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
-        self._live_mocap_toggle_button.setObjectName("EditorPrimaryButton")
+        # Every way to get an animation is one menu; what is chosen most stands first.
+        self._get_animation_button = QPushButton(translate_active_ui_text("Get an animation from…"))
+        self._get_animation_button.setObjectName("EditorPrimaryButton")
+        self._get_animation_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self._get_animation_button.setToolTip(
+            "Start from what is playing, a webcam, a video, a motion capture file, Blender or another rig.")
+        self._get_animation_menu = QMenu(self._get_animation_button)
+        self._get_animation_menu.setToolTipsVisible(True)
+        self._get_animation_actions = {}
+        for entry in (
+            ("playing", "The animation playing now", "Edit a copy of the animation playing on the character.",
+             self._start_clip_edit),
+            ("pose", "The pose on screen", "A new animation that holds this pose. Key the bones that should move.",
+             self._start_from_pose),
+            ("blank", "Nothing (blank, bind pose)", "", self._start_blank_clip),
+            None,
+            ("webcam", "Webcam, live (Experimental)",
+             "Attach your webcam live to this 3D character so it copies your moves in real time.",
+             self._toggle_live_mocap_panel),
+            ("video", "Video or webcam recording (Experimental)…",
+             "Track body motion from an .mp4/.mov video or webcam directly onto this character.",
+             self._open_mocap_studio),
+            ("mocap", "Motion capture file (Experimental)…",
+             "Import .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx animations onto Bip01.",
+             self._open_mocap_import),
+            None,
+            ("blender_file", "Blender file (.glb, .gltf)…",
+             "Read an animation made in Blender. Export it from here first, so the bone names match.",
+             self._import_from_blender),
+            ("other_rig", "Another rig's .paa…", "", self._retarget_paa_from_other_rig),
+        ):
+            if entry is None:
+                self._get_animation_menu.addSeparator()
+                continue
+            key, label, tooltip, run = entry
+            action = self._get_animation_menu.addAction(translate_active_ui_text(label), run)
+            if tooltip:
+                action.setToolTip(translate_active_ui_text(tooltip))
+            self._get_animation_actions[key] = action
+        self._get_animation_button.setMenu(self._get_animation_menu)
+
+        # Shown while the webcam puppet runs, to close it again.
+        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Close Live Puppet"))
         self._live_mocap_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self._live_mocap_toggle_button.setToolTip(translate_active_ui_text(
-            "Attach your webcam live to this 3D character so it copies your moves in real time."
-        ))
         self._live_mocap_toggle_button.clicked.connect(self._toggle_live_mocap_panel)
-
-        self._mocap_capture_button = QPushButton(translate_active_ui_text("Track Video / Studio (Experimental)…"))
-        self._mocap_capture_button.setToolTip(
-            "Track body motion from an .mp4/.mov video or webcam directly onto this character."
-        )
-        self._mocap_capture_button.clicked.connect(self._open_mocap_studio)
-
-        self._mocap_import_button = QPushButton("Import Mocap (Experimental)…")
-        self._mocap_import_button.setToolTip(
-            "Import .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx animations onto Bip01."
-        )
-        self._mocap_import_button.clicked.connect(self._open_mocap_import)
+        self._live_mocap_toggle_button.setVisible(False)
 
         self._bridge_edit_blender_button = QPushButton("Edit in Blender (Experimental)")
         self._bridge_edit_blender_button.setToolTip(
@@ -269,32 +272,29 @@ class AnimationEditorMixin:
             "Import the animation sent back from Blender into Animate."
         )
         self._bridge_apply_blender_button.setEnabled(False)
+        self._bridge_apply_blender_button.setVisible(False)
         self._bridge_apply_blender_button.clicked.connect(self._apply_clip_from_blender)
         self._bridge_blender_status = _hint("")
         self._bridge_blender_status.setWordWrap(True)
         self._bridge_blender_status.setVisible(False)
 
-        self._new_anim_button.setText("+ More…")
-        self._new_anim_menu.addSeparator()
-        self._new_anim_menu.addAction("Apply from Blender", self._apply_clip_from_blender)
-        self._new_anim_menu.addAction("Export Blender .glb…", self._export_for_blender)
-        self._new_anim_menu.addSeparator()
-        self._new_anim_menu.addAction(
-            translate_active_ui_text("Retarget .paa from another rig…"),
-            self._retarget_paa_from_other_rig,
-        )
-        self._new_anim_menu.addAction(
-            translate_active_ui_text("Export Motion Pack (.fapspack)…"),
-            self._export_motion_pack,
-        )
+        self._export_animation_button = QPushButton("Export…")
+        self._export_animation_button.setToolTip("Write the animation for Blender, or as a motion pack.")
+        self._export_animation_menu = QMenu(self._export_animation_button)
+        for_blender = self._export_animation_menu.addAction("For Blender (.glb)…", self._export_for_blender)
+        for_blender.setToolTip(
+            "In Blender: File > Import > glTF 2.0, animate the joints, then File > Export > glTF 2.0 with "
+            "animation, and get it back with Blender file.")
+        self._export_animation_menu.setToolTipsVisible(True)
+        self._export_animation_menu.addAction(
+            translate_active_ui_text("Motion Pack (.fapspack)…"), self._export_motion_pack)
+        self._export_animation_button.setMenu(self._export_animation_menu)
 
-        create_form.add(
-            "Capture",
-            kit.row(self._live_mocap_toggle_button, self._mocap_capture_button, self._mocap_import_button),
-        )
+        create_form.add_wide(kit.row(self._get_animation_button, self._live_mocap_toggle_button))
         create_form.add(
             "Blender",
-            kit.row(self._bridge_edit_blender_button, self._bridge_apply_blender_button, self._new_anim_button),
+            kit.row(self._bridge_edit_blender_button, self._bridge_apply_blender_button,
+                    self._export_animation_button),
         )
 
         self._edit_show_paths = QCheckBox("3D paths && handles")
@@ -309,7 +309,7 @@ class AnimationEditorMixin:
         self._edit_show_ghosts.toggled.connect(self._refresh_motion_visuals)
         create_form.add("3D overlays", kit.row(self._edit_show_paths, self._edit_show_ghosts))
         create_form.add_wide(self._bridge_blender_status)
-        page.add(kit.Section("Create && Capture", create_form, expanded=True))
+        page.add(kit.Section("Animation", create_form, expanded=True))
         page.add(self._build_live_mocap_section())
 
         self._clip_edit_body = QWidget()
@@ -405,9 +405,7 @@ class AnimationEditorMixin:
         pick_row.addWidget(self._clip_edit_picker_load_button)
         sources.add("", pick_row)
         sources.add_wide(self._clip_edit_picker_status)
-        sources.add("Start from", kit.row(self._edit_playing_button, self._new_from_pose_button))
         sources.add("Length", self._new_length, tooltip="How long a new animation is.")
-        sources.add("Blender file", kit.row(self._import_blender_button, self._export_blender_button))
         adv_layout.addWidget(sources)
 
         self._advanced_edit_layers = QWidget()
@@ -466,14 +464,12 @@ class AnimationEditorMixin:
         scope_row.setSpacing(6)
         scope_row.addWidget(kit.caption("Scope"))
         scope_row.addWidget(self._clip_edit_scope_combo, 1)
-        scope_row.addWidget(self._clip_edit_target_button)
         footer_layout.addLayout(scope_row)
         footer_layout.addWidget(self._clip_edit_target_label)
         footer_layout.addWidget(kit.row(
-            self._clip_edit_undo_button, self._clip_edit_reset_button,
-            self._clip_edit_export_button, None, self._clip_edit_add_button,
-            stretch=False,
-        ))
+            self._clip_edit_target_button, self._clip_edit_undo_button, self._clip_edit_reset_button))
+        footer_layout.addWidget(kit.row(
+            None, self._clip_edit_export_button, self._clip_edit_add_button, stretch=False))
         footer_layout.addWidget(self._clip_edit_status)
         self._clip_blend_note = kit.AutoHideHint("")
         self._clip_blend_note.setTextFormat(Qt.TextFormat.PlainText)
@@ -689,10 +685,8 @@ class AnimationEditorMixin:
         self._join_chain_strip = QLabel("")
         self._join_chain_strip.setObjectName("ComboChainStrip")
         self._join_chain_strip.setWordWrap(True)
-        self._join_chain_strip.setStyleSheet(
-            "QLabel#ComboChainStrip { padding: 6px 8px; border: 1px solid #3c424c; "
-            "border-radius: 4px; background-color: rgba(28, 32, 38, 180); }"
-        )
+        self._join_chain_strip.setProperty("previewWell", True)
+        self._join_chain_strip.setContentsMargins(8, 6, 8, 6)
         layout.addWidget(self._join_chain_strip)
         clip_row = QHBoxLayout()
         self._join_clip_search = QLineEdit()
@@ -902,6 +896,15 @@ class AnimationEditorMixin:
     def _editor_frame(self) -> int:
         return int(round(self._playback.frame)) if self._playback.loaded else 0
 
+    def _key_frame(self) -> int:
+        """The frame an edit puts its key on. A playing animation is paused there first: the playhead
+        would run on, and each step of a drag or a number box would leave a key on another frame."""
+
+        frame = self._editor_frame()
+        if self._playback.loaded and self._playback.playing:
+            self._stop_playback()
+        return frame
+
     def _begin_clip_edit(self, base, label: str, entry=None, target: str = "", *,
                          from_game: bool = False, skeleton=None) -> None:
         from tools.paa_motion.edit import ClipEdit, body_regions
@@ -982,6 +985,7 @@ class AnimationEditorMixin:
             ctrl.close()
             self._bridge_anim_controller = None
             self._bridge_anim_model = ""
+            self._bridge_sent_clip = None
             self._sync_bridge_buttons()
         if getattr(self, "_clip_edit", None) is None:
             return
@@ -999,6 +1003,7 @@ class AnimationEditorMixin:
             ctrl.close()
             self._bridge_anim_controller = None
         self._bridge_anim_model = ""
+        self._bridge_sent_clip = None
         self._clip_edit_pending = None
         self._clip_edit_drag_start = None
         self._clip_edit_combat_target = None
@@ -1028,8 +1033,7 @@ class AnimationEditorMixin:
             box.clear()
             box.blockSignals(False)
         self._clip_edit_title.setText(translate_active_ui_text(
-            "Nothing to edit yet. Play an animation in Moves, then choose + New Animation… or "
-            "Copy playing animation."))
+            "Nothing to edit yet. Play an animation in Moves, or choose Get an animation from…"))
         self._refresh_clip_edit_controls()
         self._sync_bone_picking()
         if changed:
@@ -1152,7 +1156,7 @@ class AnimationEditorMixin:
         half = math.radians(degrees) * 0.5
         s = math.sin(half)
         dq = (lx * s, ly * s, lz * s, math.cos(half))
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_rot = quat_normalize(quat_multiply(cur_rot, dq))
@@ -1185,7 +1189,7 @@ class AnimationEditorMixin:
         dlx = dx * rx[0] + dy * rx[1] + dz * rx[2]
         dly = dx * ry[0] + dy * ry[1] + dz * ry[2]
         dlz = dx * rz[0] + dy * rz[1] + dz * rz[2]
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_trans = (cur_trans[0] + dlx, cur_trans[1] + dly, cur_trans[2] + dlz)
@@ -1678,7 +1682,7 @@ class AnimationEditorMixin:
         if not path:
             return
         try:
-            write_glb(path, skeleton, clip, name=name)
+            write_glb(path, skeleton, clip, name=name, armature=True)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Export for Blender", str(exc))
             return
@@ -1699,7 +1703,9 @@ class AnimationEditorMixin:
         if not self._tab_built("edit"):
             return
         ctrl = getattr(self, "_bridge_anim_controller", None)
-        self._bridge_apply_blender_button.setEnabled(bool(ctrl is not None and ctrl.has_pending_return()))
+        waiting = bool(ctrl is not None and ctrl.has_pending_return())
+        self._bridge_apply_blender_button.setEnabled(waiting)
+        self._bridge_apply_blender_button.setVisible(waiting)
 
     def _edit_clip_in_blender(self) -> None:
         if self._clip_edit is not None and self._clip_edit_rendered_for is not self._clip_edit:
@@ -1724,6 +1730,7 @@ class AnimationEditorMixin:
         name = (self._clip_edit_label or self._playback.label or "animation").replace(" ", "_")
         ctrl = self._ensure_animation_bridge_controller()
         self._bridge_anim_model = self._current_model()
+        sent = (self._clip_edit.base if self._clip_edit is not None else clip, self._kept_target())
         try:
             ctrl.edit_clip_in_blender(clip, skeleton, blender=blender, clip_name=name)
         except (BlenderBridgeAnimationError, OSError, ValueError) as exc:
@@ -1731,6 +1738,8 @@ class AnimationEditorMixin:
             self._bridge_blender_status.setText(str(exc))
             self._bridge_blender_status.setVisible(True)
             return
+        # Another clip may be playing by the time this one comes back.
+        self._bridge_sent_clip = sent
         self._bridge_blender_status.setText(ctrl.message)
         self._bridge_blender_status.setVisible(bool(ctrl.message))
         self._bridge_poll_timer.start()
@@ -1741,13 +1750,16 @@ class AnimationEditorMixin:
         if ctrl is None:
             self._bridge_poll_timer.stop()
             return
-        events = ctrl.poll()
+        try:
+            events = ctrl.poll()
+        except OSError:  # a file held up for a moment; the next round reads it
+            return
         summary = ctrl.state_summary()
         if events or summary["message"]:
             self._bridge_blender_status.setText(summary["message"])
             self._bridge_blender_status.setVisible(bool(summary["message"]))
         self._sync_bridge_buttons()
-        if summary["state"] in {"none", "closed", "faulted", "blender_closed"}:
+        if summary["state"] in {"none", "closed", "blender_closed"}:
             self._bridge_poll_timer.stop()
 
     def _apply_clip_from_blender(self) -> None:
@@ -1755,12 +1767,10 @@ class AnimationEditorMixin:
 
         ctrl = getattr(self, "_bridge_anim_controller", None)
         skeleton = self._editor_skeleton()
-        template = self._clip_edit.base if self._clip_edit is not None else (
-            self._playback.clip if self._playback.loaded else None
-        )
+        template, target = self._bridge_sent_clip or (None, None)
         if ctrl is None or skeleton is None or template is None:
             self.statusBar().showMessage(
-                translate_active_ui_text("Play or edit an animation first.")
+                translate_active_ui_text("Nothing came back from Blender yet. Click Edit in Blender first.")
             )
             return
         if not self._confirm_replace_edit():
@@ -1774,7 +1784,7 @@ class AnimationEditorMixin:
             self._sync_bridge_buttons()
             return
         label = report.animation or self._clip_edit_label or "blender_edit"
-        self._begin_clip_edit(report.clip, label, *self._kept_target())
+        self._begin_clip_edit(report.clip, label, *target)
         note = translate_active_ui_text(
             f"Imported {len(report.matched)} animated bone(s), {report.seconds:.2f} s."
         )
@@ -1963,7 +1973,7 @@ class AnimationEditorMixin:
         roll, pitch, yaw = (spin.value() for spin in self._pose_turn)
         quat = Quat.from_euler_degrees(roll, pitch, yaw)
         key = PoseKey(
-            frame=self._editor_frame(),
+            frame=self._key_frame(),
             rotation=(quat.x, quat.y, quat.z, quat.w),
             translation=tuple(spin.value() / 100.0 for spin in self._pose_move),
         )
@@ -1978,7 +1988,7 @@ class AnimationEditorMixin:
     def _remove_pose_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_pose_key(self._selected_bone_hash(),
-                                                                 self._editor_frame()))
+                                                                 self._key_frame()))
 
     def _copy_pose_at_frame(self) -> None:
         from tools.paa_motion.edit import EditError, capture_pose_at
@@ -2002,7 +2012,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None or not self._pose_clipboard:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = paste_pose_at(edit, skeleton, frame, self._pose_clipboard)
         except EditError as exc:
@@ -2018,7 +2028,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = mirror_pose_at(edit, skeleton, frame)
         except EditError as exc:
@@ -2075,7 +2085,7 @@ class AnimationEditorMixin:
         edit, end = self._clip_edit, self._selected_reach_end()
         if edit is None or not end:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.reach_track(end)
         here = next((k for k in track.keys if k.frame == frame), None) if track is not None else None
         if pinned is None:
@@ -2122,7 +2132,7 @@ class AnimationEditorMixin:
     def _remove_reach_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_reach_key(self._selected_reach_end(),
-                                                                  self._editor_frame()))
+                                                                  self._key_frame()))
 
     def _clear_reach(self) -> None:
         from tools.paa_motion.edit import ReachTrack
@@ -2202,6 +2212,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, blend, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2415,6 +2426,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, region, weight, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2978,7 +2990,7 @@ class AnimationEditorMixin:
             tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
             if not combat_path or tracks is None:
                 self._clip_edit_status.setText(translate_active_ui_text(
-                    "This move only needs a move open in Moves > Playable sets or All 558 charts."))
+                    "This move only needs a move open in Moves > Playable sets or All charts."))
                 return
             if pinned is not None and (combat_path, int(tracks.animation)) != pinned:
                 self._clip_edit_status.setText(translate_active_ui_text(
@@ -3182,12 +3194,39 @@ class AnimationEditorMixin:
             return
         self.statusBar().showMessage(f"Wrote {path}")
 
-    def _retarget_paa_from_other_rig(self) -> None:
+    def _other_rig_motion(self, paa_path, pab_path=None):
+        """The motion in ``paa_path`` and the skeleton it moves: ``pab_path``, else the one the file names in the
+        game archives. The skeleton is None when it has to be chosen."""
+
         from pathlib import Path
         from cdmw.modding.skeleton_parser import parse_pab
-        from tools.paa_motion.fit import BodyFitSolver, FitOptions
-        from tools.paa_motion.fit import retarget_paa_between_skeletons
         from tools.paa_motion.format import parse_paa
+
+        paa_path = Path(paa_path)
+        clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+        if pab_path:
+            return clip, parse_pab(Path(pab_path).read_bytes(), Path(pab_path).name)
+        declared = str(getattr(clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
+        reader = getattr(self, "_archive_bytes", None)
+        if declared and callable(reader):
+            try:
+                pab_bytes = reader(declared)
+                if pab_bytes:
+                    return clip, parse_pab(bytes(pab_bytes), declared)
+            except Exception:  # noqa: BLE001 - not in the archives: the .pab file is asked for instead
+                pass
+        return clip, None
+
+    @staticmethod
+    def _fitted_to_this_rig(clip, skeleton, target_skeleton, template, should_stop):
+        from tools.paa_motion.fit import FitOptions, retarget_paa_between_skeletons
+
+        return retarget_paa_between_skeletons(
+            clip, skeleton, target_skeleton, template=template,
+            fit_options=FitOptions(floor=True, contacts=True, clearance=True), should_stop=should_stop).clip
+
+    def _retarget_paa_from_other_rig(self) -> None:
+        from pathlib import Path
         from .background import LatestTask
 
         target_skel = self._editor_skeleton()
@@ -3208,38 +3247,20 @@ class AnimationEditorMixin:
             return
         paa_path = Path(paa_path_str)
         try:
-            src_clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+            src_clip, src_skel = self._other_rig_motion(paa_path)
+            if src_skel is None:
+                pab_path_str, _ = QFileDialog.getOpenFileName(
+                    self,
+                    translate_active_ui_text("Choose source .pab skeleton"),
+                    str(paa_path.parent),
+                    "Crimson Desert skeleton (*.pab)",
+                )
+                if not pab_path_str:
+                    return
+                src_clip, src_skel = self._other_rig_motion(paa_path, pab_path_str)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
             return
-
-        # Try resolving declared skeleton_path from archive first; prompt for .pab if unavailable.
-        src_skel = None
-        declared = str(getattr(src_clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
-        reader = getattr(self, "_archive_bytes", None)
-        if declared and callable(reader):
-            try:
-                pab_bytes = reader(declared)
-                if pab_bytes:
-                    src_skel = parse_pab(bytes(pab_bytes), declared)
-            except Exception:  # noqa: BLE001
-                src_skel = None
-
-        if src_skel is None:
-            pab_path_str, _ = QFileDialog.getOpenFileName(
-                self,
-                translate_active_ui_text("Choose source .pab skeleton"),
-                str(paa_path.parent),
-                "Crimson Desert skeleton (*.pab)",
-            )
-            if not pab_path_str:
-                return
-            pab_path = Path(pab_path_str)
-            try:
-                src_skel = parse_pab(pab_path.read_bytes(), pab_path.name)
-            except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
-                return
 
         if getattr(self, "_retarget_rig_task", None) is None:
             self._retarget_rig_task = LatestTask(self)
@@ -3254,15 +3275,8 @@ class AnimationEditorMixin:
         def work(cancelled, _progress):
             if cancelled():
                 return None
-            report = retarget_paa_between_skeletons(
-                src_clip,
-                src_skel,
-                target_skel,
-                template=template,
-                fit_options=FitOptions(floor=True, contacts=True, clearance=True),
-                should_stop=cancelled,
-            )
-            return None if cancelled() else (report.clip, label)
+            clip = self._fitted_to_this_rig(src_clip, src_skel, target_skel, template, cancelled)
+            return None if cancelled() else (clip, label)
 
         self.statusBar().showMessage(translate_active_ui_text("Retargeting animation across rigs…"))
         self._retarget_rig_task.submit(work)

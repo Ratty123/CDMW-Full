@@ -60,15 +60,17 @@ def test_the_switch_shows_the_content_or_the_state_never_both(app):
     assert not switch.is_empty() and switch.currentWidget() is content
 
 
-def test_spacing_follows_the_font(app):
+def test_the_button_is_the_page_s_main_one_and_a_low_panel_leaves_the_picture_out(app):
     state = ActionEmptyState("Nothing yet.", "Go", run=lambda: None, registry=CommandRegistry(), density="compact")
-    font = state.font()
-    font.setPointSizeF(6)
-    state.setFont(font)
-    small = state.button.minimumHeight()
-    font.setPointSizeF(16)
-    state.setFont(font)
-    assert state.button.minimumHeight() > small
+    assert state.button.property("primaryAction") is True and not state.picture.pixmap().isNull()
+    state.show()
+    state.resize(400, 400)
+    app.processEvents()
+    assert state.picture.isVisible()
+    state.resize(400, 100)
+    app.processEvents()
+    assert not state.picture.isVisible() and state.sentence_label.isVisible()
+    state.close()
 
 
 def test_a_command_registered_later_gets_its_button(app):

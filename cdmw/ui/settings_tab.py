@@ -78,6 +78,8 @@ from cdmw.services.dmm_runtime_mount import SHOW_MOUNTED_MODS_SETTING
 from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, read_mesh_export_texture_limit
 from cdmw.ui.dmm_mounted_mods_group import DmmMountedModsGroup
 from cdmw.ui.workspace_folder_group import WorkspaceFolderGroup
+from cdmw.ui.page_header import PANEL_GAP, PANEL_PADDING, page_layout as new_page_layout, panel
+from cdmw.ui.widgets import CollapsibleSection
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.domain.camera_bindings import (
     normalize_camera_drag,
@@ -88,6 +90,7 @@ from cdmw.domain.localization import (
     canonical_language_code,
 )
 from cdmw.ui.shell.compact.settings import CompactWorkspaceSettingsMixin
+from cdmw.ui.shell.optional_tools import OPTIONAL_TOOL_SETTINGS
 from cdmw.ui.settings_helper_discovery import (
     SettingsHelperDiscoveryMixin,
     asset_authoring_helper_status_text as _asset_authoring_helper_status_text,
@@ -107,11 +110,34 @@ def mesh_history_limits() -> tuple[int, int]:
     service = MeshService()
     return int(service.max_history), int(service.max_history_bytes) // (1024 * 1024)
 
+#: One label column and one field width on every Settings page.
+LABEL_WIDTH = 190
+FIELD_WIDTH = 320
+#: A wider page only moves a field away from its button.
+PAGE_MAX_WIDTH = 1180
+#: Its cards stand in two columns.
+PERFORMANCE_MAX_WIDTH = 1480
+
+
+def _even_form(form: QFormLayout) -> None:
+    """Stand the fields of ``form`` in one column, as wide as their values need."""
+
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+    for row in range(form.rowCount()):
+        label = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+        if label is not None and label.widget() is not None:
+            label.widget().setMinimumWidth(LABEL_WIDTH)
+        field = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+        if field is not None and isinstance(field.widget(), QComboBox):
+            field.widget().setMinimumWidth(FIELD_WIDTH)
+
+
 class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, QWidget):
     theme_changed = Signal(str)
     appearance_change_started = Signal(object)
     appearance_changed = Signal(object)
     crash_capture_changed = Signal(bool)
+    optional_tools_changed = Signal()
     model_preview_settings_changed = Signal(object)
     archive_performance_settings_changed = Signal(object)
     language_changed = Signal(str)
@@ -154,9 +180,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self._appearance_sync_timer.timeout.connect(self._sync_appearance_settings)
         self._last_applied_appearance_state: Dict[str, object] = {}
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+        root_layout = new_page_layout(self)
 
         self._build_settings_navigation(root_layout)
         self.workspace_folder_group = WorkspaceFolderGroup(settings, self)
@@ -168,9 +192,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
         self.appearance_group = QGroupBox("Appearance")
         appearance_layout = QFormLayout(self.appearance_group)
-        appearance_layout.setContentsMargins(12, 14, 12, 12)
+        appearance_layout.setContentsMargins(8, 8, 8, 8)
         appearance_layout.setHorizontalSpacing(12)
-        appearance_layout.setVerticalSpacing(10)
+        appearance_layout.setVerticalSpacing(6)
         self._build_compact_workspace_settings_ui(appearance_layout)
         self.theme_combo = QComboBox()
         for key, theme in UI_THEME_SCHEMES.items():
@@ -182,7 +206,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         language_controls = QWidget()
         language_controls_layout = QHBoxLayout(language_controls)
         language_controls_layout.setContentsMargins(0, 0, 0, 0)
-        language_controls_layout.setSpacing(8)
+        language_controls_layout.setSpacing(6)
         self.language_combo = QComboBox()
         self.language_combo.setProperty("_i18n_skip_combo_items", True)
         self._populate_language_combo()
@@ -194,16 +218,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.import_language_button.setToolTip(
             "Import a translated JSON language file. Custom languages are stored beside the app settings and can be selected here."
         )
-        language_controls_layout.addWidget(self.language_combo, stretch=1)
+        self.language_combo.setMinimumWidth(FIELD_WIDTH)
+        language_controls_layout.addWidget(self.language_combo)
         language_controls_layout.addWidget(self.export_language_button)
         language_controls_layout.addWidget(self.import_language_button)
         appearance_layout.addRow("Language", language_controls)
-        self.language_warning_label = QLabel(
+        self.language_combo.setToolTip(
             "Language files map English UI text to translated text. Longer translations can make buttons, tabs, and dialogs look crowded or clipped."
         )
-        self.language_warning_label.setWordWrap(True)
-        self.language_warning_label.setObjectName("HintLabel")
-        appearance_layout.addRow("", self.language_warning_label)
         self.ui_font_family_combo = QComboBox()
         for family in UI_FONT_FAMILY_OPTIONS:
             self.ui_font_family_combo.addItem(family, family)
@@ -273,13 +295,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         )
         appearance_layout.addRow("Log color scheme", self.log_color_scheme_combo)
         appearance_layout.addRow("Preview/details color scheme", self.preview_color_scheme_combo)
+        _even_form(appearance_layout)
         self.appearance_page_layout.addWidget(self.appearance_group)
 
         startup_group = QGroupBox("Startup")
         startup_layout = QVBoxLayout(startup_group)
-        startup_layout.setContentsMargins(12, 14, 12, 12)
-        startup_layout.setSpacing(8)
-        self.auto_load_archive_checkbox = QCheckBox("Auto-load Archive Browser on startup")
+        startup_layout.setContentsMargins(8, 8, 8, 8)
+        startup_layout.setSpacing(6)
+        self.auto_load_archive_checkbox = QCheckBox("Auto-load Browse Archives on startup")
         self.prefer_cache_checkbox = QCheckBox("Prefer archive cache on startup")
         self.restore_last_tab_checkbox = QCheckBox("Restore last active tab")
         self.prefer_cache_checkbox.setToolTip(
@@ -288,30 +311,30 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         startup_layout.addWidget(self.auto_load_archive_checkbox)
         startup_layout.addWidget(self.prefer_cache_checkbox)
         startup_layout.addWidget(self.restore_last_tab_checkbox)
-        startup_hint = QLabel(
-            "Archive Browser starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
+        self.auto_load_archive_checkbox.setToolTip(
+            "Browse Archives starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
         )
-        startup_hint.setWordWrap(True)
-        startup_hint.setObjectName("HintLabel")
-        startup_layout.addWidget(startup_hint)
         self.startup_page_layout.addWidget(startup_group)
 
-        def _performance_note(text: str) -> QLabel:
-            note = QLabel(text)
-            note.setWordWrap(True)
-            note.setObjectName("SettingsPerformanceNote")
-            note.setMinimumWidth(0)
-            note.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-            return note
+        tools_group = QGroupBox("Tools")
+        tools_layout = QVBoxLayout(tools_group)
+        tools_layout.setContentsMargins(8, 8, 8, 8)
+        tools_layout.setSpacing(6)
+        self.show_asset_research_checkbox = QCheckBox("Show Asset Research")
+        self.show_asset_research_checkbox.setToolTip(
+            "Adds Asset Research to the tools on the left: texture sets, texture types, references and fixed UI "
+            "sizes. When it is off, a button in another tool that needs it still opens it."
+        )
+        tools_layout.addWidget(self.show_asset_research_checkbox)
+        self.general_page_layout.addWidget(tools_group)
 
         def _performance_group(title: str) -> tuple[QGroupBox, QGridLayout]:
             group = QGroupBox(title)
             group.setObjectName("SettingsPerformanceCard")
             group.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             grid = QGridLayout(group)
-            grid.setContentsMargins(6, 8, 6, 6)
-            grid.setHorizontalSpacing(0)
-            grid.setVerticalSpacing(0)
+            grid.setContentsMargins(8, 8, 8, 8)
+            grid.setVerticalSpacing(6)
             return group, grid
 
         def _add_performance_row(
@@ -325,17 +348,18 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         ) -> int:
             row_widget = QFrame()
             row_widget.setObjectName("SettingsPerformanceRow")
-            row_widget.setProperty("firstRow", row == 0)
             row_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
             row_layout = QGridLayout(row_widget)
-            row_layout.setContentsMargins(8, 8, 8, 8)
+            row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setHorizontalSpacing(12)
-            row_layout.setVerticalSpacing(4)
-            row_layout.setColumnStretch(0, 1)
+            row_layout.setColumnMinimumWidth(0, LABEL_WIDTH)
+            row_layout.setColumnStretch(1, 1)
 
             label_widget = QLabel(label)
             label_widget.setObjectName("SettingsPerformanceField")
             label_widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
+            # What a choice costs is one hover away: on the name, and on a control that says nothing itself.
+            row_widget.setToolTip(note)
             row_layout.addWidget(label_widget, 0, 0, alignment=Qt.AlignLeft | Qt.AlignVCenter)
             if max_control_width > 0:
                 control.setMaximumWidth(max_control_width)
@@ -343,55 +367,25 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             if isinstance(control, QComboBox):
                 control.setMinimumContentsLength(18)
                 control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            row_layout.addWidget(control, 1, 0, alignment=Qt.AlignLeft | Qt.AlignTop)
-            note_widget = _performance_note(note)
-            row_layout.addWidget(note_widget, 2, 0)
+            row_layout.addWidget(control, 0, 1, alignment=Qt.AlignLeft | Qt.AlignVCenter)
             grid.addWidget(row_widget, row, 0, 1, 2)
             return row + 1
 
-        performance_overview = QLabel(
-            "Recommended start: Balanced preset, native helper on, sidecar index off. "
-            "Use Low impact on weak CPUs, laptops, or HDDs."
-        )
-        performance_overview.setWordWrap(True)
-        performance_overview.setObjectName("SettingsPerformanceOverview")
-        performance_overview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-
         performance_content = QWidget()
         performance_content.setObjectName("SettingsPerformanceContent")
-        performance_content.setMaximumWidth(1480)
         performance_content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         performance_content_layout = QVBoxLayout(performance_content)
         performance_content_layout.setContentsMargins(0, 0, 0, 0)
-        performance_content_layout.setSpacing(10)
-        performance_content_layout.addWidget(performance_overview)
+        performance_content_layout.setSpacing(PANEL_GAP)
 
         performance_grid_widget = QWidget()
         performance_grid_widget.setObjectName("SettingsPerformanceGrid")
         performance_grid_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         performance_grid = WrappingLayout(performance_grid_widget, columns=2)
         performance_grid.setContentsMargins(0, 0, 0, 0)
-        performance_grid.setSpacing(14)
+        performance_grid.setSpacing(PANEL_GAP)
 
-        workload_group, workload_layout = _performance_group("Overall Workload")
-        self.archive_resource_profile_combo = QComboBox()
-        self.archive_resource_profile_combo.addItem("Balanced (recommended)", "balanced_60fps")
-        self.archive_resource_profile_combo.addItem("Faster indexing (more CPU / possible lag)", "maximum_throughput")
-        self.archive_resource_profile_combo.addItem("Low impact (slower / smoother)", "quiet_laptop")
-        self.archive_resource_profile_combo.setMinimumContentsLength(22)
-        self.archive_resource_profile_combo.setMinimumWidth(300)
-        self.archive_resource_profile_combo.setMaximumWidth(420)
-        self.archive_resource_profile_combo.setToolTip(
-            "Sets automatic defaults for archive list batches and background worker counts. Manual overrides below take precedence."
-        )
-        _add_performance_row(
-            workload_layout,
-            0,
-            "Preset",
-            self.archive_resource_profile_combo,
-            "Impact: Balanced is safest. Faster uses more CPU/disk. Low impact is smoother on weak PCs or HDDs.",
-            max_control_width=420,
-        )
+        export_group, export_layout = _performance_group("Export")
         from cdmw.blender_addon.cdmw_blender_bridge.core.textures import TEXTURE_LIMITS
 
         self.mesh_export_texture_limit_combo = QComboBox()
@@ -399,129 +393,23 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         for pixels, label in TEXTURE_LIMITS:
             self.mesh_export_texture_limit_combo.addItem(label, pixels)
         _add_performance_row(
-            workload_layout,
-            1,
+            export_layout,
+            0,
             "Mesh export texture limit",
             self.mesh_export_texture_limit_combo,
             "Limits the longest edge for GLB, FBX, OBJ and Blender. Smaller maps and game files stay unchanged. 8K uses more memory.",
         )
-        archive_list_group, archive_list_layout = _performance_group("Archive List Loading")
-        archive_list_row = 0
-        self.archive_native_acceleration_checkbox = QCheckBox("Enabled (recommended)")
-        self.archive_native_acceleration_checkbox.setToolTip(
-            "Recommended when the bundled helper is available. It moves expensive archive scan, filter, sort, and index preparation into compiled code. If it fails, the app logs the fallback and continues in Python."
-        )
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
-            "Native helper",
-            self.archive_native_acceleration_checkbox,
-            "Impact: faster scan/filter/index. Turn off only when troubleshooting helper crashes or bad results.",
-            max_control_width=360,
-        )
-        self.archive_fetch_batch_mode_combo = QComboBox()
-        self.archive_fetch_batch_mode_combo.addItem("Auto (preset)", 0)
-        self.archive_fetch_batch_mode_combo.addItem("100 rows (smooth)", 100)
-        self.archive_fetch_batch_mode_combo.addItem("300 rows (balanced)", 300)
-        self.archive_fetch_batch_mode_combo.addItem("600 rows (faster)", 600)
-        self.archive_fetch_batch_mode_combo.addItem("1000 rows (heavy)", 1000)
-        self.archive_fetch_batch_mode_combo.addItem("Custom...", -1)
-        self.archive_fetch_batch_mode_combo.setMinimumContentsLength(22)
-        self.archive_fetch_batch_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.archive_fetch_batch_mode_combo.setToolTip(
-            "Rows fetched per lazy Archive Browser list/folder expansion. Auto follows the preset. Higher values fill large folders sooner but make each UI update chunk heavier."
-        )
-        self.archive_fetch_batch_spin = QSpinBox()
-        self.archive_fetch_batch_spin.setRange(1, 5000)
-        self.archive_fetch_batch_spin.setSingleStep(100)
-        self.archive_fetch_batch_spin.setValue(300)
-        self.archive_fetch_batch_spin.setToolTip(
-            "Custom row count. Raise it only if expansion feels too incremental; lower it if each update visibly pauses."
-        )
-        fetch_batch_row = QWidget()
-        fetch_batch_layout = QHBoxLayout(fetch_batch_row)
-        fetch_batch_layout.setContentsMargins(0, 0, 0, 0)
-        fetch_batch_layout.setSpacing(8)
-        fetch_batch_layout.addWidget(self.archive_fetch_batch_mode_combo)
-        fetch_batch_layout.addWidget(self.archive_fetch_batch_spin)
-        fetch_batch_layout.addStretch(1)
-        self.archive_fetch_batch_mode_combo.setMinimumWidth(220)
-        self.archive_fetch_batch_mode_combo.setMaximumWidth(280)
-        self.archive_fetch_batch_spin.setMaximumWidth(100)
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
-            "Rows per update",
-            fetch_batch_row,
-            "Impact: lower = smoother UI. Higher = faster folder fill, but larger pauses.",
-            max_control_width=400,
-        )
         self.archive_durable_exports_checkbox = QCheckBox("Save each file to disk before finishing")
         self.archive_durable_exports_checkbox.setToolTip(
-            "Archive Browser exports wait until every exported file is on disk before reporting success. Turning this off makes exports of many files much faster, but a power loss or system crash right after an export can leave some exported files empty or incomplete. Game archives are never written either way."
+            "Browse Archives exports wait until every exported file is on disk before reporting success. Turning this off makes exports of many files much faster, but a power loss or system crash right after an export can leave some exported files empty or incomplete. Game archives are never written either way."
         )
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
+        _add_performance_row(
+            export_layout,
+            1,
             "Export safety",
             self.archive_durable_exports_checkbox,
             "Impact: off = much faster many-file exports; a crash right after exporting can damage those files.",
             max_control_width=360,
-        )
-        related_index_group, related_index_layout = _performance_group("Related-File Indexing")
-        related_index_row = 0
-        self.archive_sidecar_indexing_checkbox = QCheckBox("Enabled")
-        self.archive_sidecar_indexing_checkbox.setToolTip(
-            "Optional. Builds a whole-archive .pami/.pac_xml lookup for DDS reverse references and richer related-file lists. Selected .pam/.pac previews still parse direct sidecars when this is off."
-        )
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Sidecar index",
-            self.archive_sidecar_indexing_checkbox,
-            "Impact: optional long first build. Needed for whole-archive DDS reverse-reference searches.",
-            max_control_width=220,
-        )
-        self.archive_sidecar_worker_mode_combo = QComboBox()
-        self.archive_sidecar_worker_mode_combo.addItem("Auto from preset (recommended)", 0)
-        self.archive_sidecar_worker_mode_combo.addItem("Manual worker count", 1)
-        self.archive_sidecar_worker_spin = QSpinBox()
-        self.archive_sidecar_worker_spin.setRange(1, 16)
-        self.archive_sidecar_worker_spin.setSingleStep(1)
-        self.archive_sidecar_worker_spin.setToolTip(
-            "Manual worker count for whole-archive .pami/.pac_xml indexing only. More workers can finish sooner, but can saturate CPU and storage."
-        )
-        worker_row = QWidget()
-        worker_layout = QHBoxLayout(worker_row)
-        worker_layout.setContentsMargins(0, 0, 0, 0)
-        worker_layout.setSpacing(8)
-        worker_layout.addWidget(self.archive_sidecar_worker_mode_combo, stretch=1)
-        worker_layout.addWidget(self.archive_sidecar_worker_spin)
-        worker_layout.addStretch(1)
-        self.archive_sidecar_worker_mode_combo.setMinimumContentsLength(28)
-        self.archive_sidecar_worker_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.archive_sidecar_worker_mode_combo.setMinimumWidth(360)
-        self.archive_sidecar_worker_mode_combo.setMaximumWidth(420)
-        self.archive_sidecar_worker_spin.setMaximumWidth(64)
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Workers",
-            worker_row,
-            "Impact: Auto is safest. Too many manual workers can saturate CPU/storage.",
-            max_control_width=492,
-        )
-        self.archive_maximum_indexing_priority_checkbox = QCheckBox("Enabled")
-        self.archive_maximum_indexing_priority_checkbox.setToolTip(
-            "Prewarms path lookup and item-name search caches and runs indexing at normal priority. This can finish cache work sooner but may make browsing less responsive until it finishes."
-        )
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Cache warmup",
-            self.archive_maximum_indexing_priority_checkbox,
-            "Impact: searches get ready sooner, but UI can lag while caches warm.",
-            max_control_width=220,
         )
         preview_cache_group, preview_cache_layout = _performance_group("Preview Caches")
         preview_cache_row = 0
@@ -534,7 +422,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_preview_cache_limit_mode_combo.setMinimumContentsLength(24)
         self.archive_preview_cache_limit_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.archive_preview_cache_limit_mode_combo.setToolTip(
-            "How many recently previewed entries the Archive Browser remembers, so revisiting one skips the rebuild. Model previews now live in the resident renderer, so each remembered entry is a small reference to its disk package rather than the preview payload itself. Requires the Preview disk cache below; with that set to Off, nothing can be remembered."
+            "How many recently previewed entries Browse Archives remembers, so revisiting one skips the rebuild. Model previews now live in the resident renderer, so each remembered entry is a small reference to its disk package rather than the preview payload itself. Requires the Preview disk cache below; with that set to Off, nothing can be remembered."
         )
         self.archive_preview_cache_limit_spin = QSpinBox()
         self.archive_preview_cache_limit_spin.setRange(12, 256)
@@ -546,7 +434,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         preview_cache_limit_row = QWidget()
         preview_cache_limit_layout = QHBoxLayout(preview_cache_limit_row)
         preview_cache_limit_layout.setContentsMargins(0, 0, 0, 0)
-        preview_cache_limit_layout.setSpacing(8)
+        preview_cache_limit_layout.setSpacing(6)
         preview_cache_limit_layout.addWidget(self.archive_preview_cache_limit_mode_combo)
         preview_cache_limit_layout.addWidget(self.archive_preview_cache_limit_spin)
         preview_cache_limit_layout.addStretch(1)
@@ -591,9 +479,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "Impact: less blank preview time. Final preview quality and exports unchanged.",
             max_control_width=260,
         )
-        performance_grid.addWidget(workload_group)
-        performance_grid.addWidget(archive_list_group)
-        performance_grid.addWidget(related_index_group)
+        performance_grid.addWidget(export_group)
         performance_grid.addWidget(preview_cache_group)
         performance_content_layout.addWidget(performance_grid_widget)
         performance_host = QWidget()
@@ -602,15 +488,13 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_host_layout = QHBoxLayout(performance_host)
         performance_host_layout.setContentsMargins(0, 0, 0, 0)
         performance_host_layout.setSpacing(0)
-        performance_host_layout.addStretch(1)
-        performance_host_layout.addWidget(performance_content, stretch=50)
-        performance_host_layout.addStretch(1)
+        performance_host_layout.addWidget(performance_content)
         self.archive_performance_page_layout.addWidget(performance_host)
         self.viewport_defaults_group = QGroupBox("3D Viewport Defaults")
         viewport_defaults_layout = QFormLayout(self.viewport_defaults_group)
-        viewport_defaults_layout.setContentsMargins(12, 14, 12, 12)
+        viewport_defaults_layout.setContentsMargins(8, 8, 8, 8)
         viewport_defaults_layout.setHorizontalSpacing(12)
-        viewport_defaults_layout.setVerticalSpacing(10)
+        viewport_defaults_layout.setVerticalSpacing(6)
         self.d3d11_view_mode_combo = QComboBox()
         for mode in D3D11_PREVIEW_VIEW_MODES:
             self.d3d11_view_mode_combo.addItem(D3D11_PREVIEW_VIEW_MODE_LABELS.get(mode, mode), mode)
@@ -636,26 +520,24 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         )
         viewport_buttons_row = QHBoxLayout()
         viewport_buttons_row.setContentsMargins(0, 0, 0, 0)
-        viewport_buttons_row.setSpacing(8)
+        viewport_buttons_row.setSpacing(6)
         viewport_buttons_row.addWidget(self.open_preview_settings_button)
         viewport_buttons_row.addWidget(self.reset_model_preview_settings_button)
         viewport_buttons_row.addStretch(1)
         viewport_buttons_widget = QWidget()
         viewport_buttons_widget.setLayout(viewport_buttons_row)
         viewport_defaults_layout.addRow("", viewport_buttons_widget)
-        viewport_defaults_hint = QLabel(
+        self.viewport_defaults_group.setToolTip(
             "Global defaults applied when any 3D viewport opens. Changes in the Mesh Editor Viewport panel stay local to that session and do not overwrite these defaults."
         )
-        viewport_defaults_hint.setWordWrap(True)
-        viewport_defaults_hint.setObjectName("HintLabel")
-        viewport_defaults_layout.addRow("", viewport_defaults_hint)
+        _even_form(viewport_defaults_layout)
         self.appearance_page_layout.addWidget(self.viewport_defaults_group)
 
         preview_group = QGroupBox("3D Preview / Graphics")
         preview_layout = QFormLayout(preview_group)
-        preview_layout.setContentsMargins(12, 14, 12, 12)
+        preview_layout.setContentsMargins(8, 8, 8, 8)
         preview_layout.setHorizontalSpacing(12)
-        preview_layout.setVerticalSpacing(10)
+        preview_layout.setVerticalSpacing(6)
         self.model_preview_use_textures_checkbox = QCheckBox("Load textures automatically after geometry")
         self.model_preview_high_quality_checkbox = QCheckBox("Use support-map preview shading by default")
         preview_layout.addRow("", self.model_preview_use_textures_checkbox)
@@ -769,7 +651,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         invert_controls_layout.setSpacing(6)
         invert_row_one = QHBoxLayout()
         invert_row_one.setContentsMargins(0, 0, 0, 0)
-        invert_row_one.setSpacing(10)
+        invert_row_one.setSpacing(6)
         self.invert_orbit_x_checkbox = QCheckBox("Invert orbit X")
         self.invert_orbit_y_checkbox = QCheckBox("Invert orbit Y")
         invert_row_one.addWidget(self.invert_orbit_x_checkbox)
@@ -778,7 +660,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         invert_controls_layout.addLayout(invert_row_one)
         invert_row_two = QHBoxLayout()
         invert_row_two.setContentsMargins(0, 0, 0, 0)
-        invert_row_two.setSpacing(10)
+        invert_row_two.setSpacing(6)
         self.invert_pan_x_checkbox = QCheckBox("Invert pan X")
         self.invert_pan_y_checkbox = QCheckBox("Invert pan Y")
         invert_row_two.addWidget(self.invert_pan_x_checkbox)
@@ -797,9 +679,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
         shading_group = QGroupBox("Advanced Preview Shading")
         shading_layout = QFormLayout(shading_group)
-        shading_layout.setContentsMargins(12, 14, 12, 12)
+        shading_layout.setContentsMargins(8, 8, 8, 8)
         shading_layout.setHorizontalSpacing(12)
-        shading_layout.setVerticalSpacing(10)
+        shading_layout.setVerticalSpacing(6)
         self.ambient_strength_spin = self._create_float_spin(
             minimum=MODEL_PREVIEW_RENDER_LIMITS["ambient_strength"][0],
             maximum=MODEL_PREVIEW_RENDER_LIMITS["ambient_strength"][1],
@@ -995,9 +877,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
         safety_group = QGroupBox("Safety")
         safety_layout = QVBoxLayout(safety_group)
-        safety_layout.setContentsMargins(12, 14, 12, 12)
-        safety_layout.setSpacing(8)
-        self.confirm_workflow_cleanup_checkbox = QCheckBox("Confirm clearing PNG / DDS output folders before Start")
+        safety_layout.setContentsMargins(8, 8, 8, 8)
+        safety_layout.setSpacing(6)
         self.confirm_archive_cleanup_checkbox = QCheckBox("Confirm clearing archive extraction target")
         self.capture_crash_details_checkbox = QCheckBox(
             "Include extra local context in diagnostic reports"
@@ -1005,36 +886,39 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.capture_crash_details_checkbox.setToolTip(
             "Fatal startup, crash, and hang reports are always written locally. Enable this to also save additional context for recoverable preview/worker errors."
         )
-        self.verbose_archive_logs_checkbox = QCheckBox("Show verbose Archive Browser logs")
+        self.verbose_archive_logs_checkbox = QCheckBox("Show verbose Browse Archives logs")
         self.verbose_archive_logs_checkbox.setToolTip(
             "Shows timing, cache, and worker diagnostics in the Archive Scan Log. Leave this off for cleaner day-to-day browsing."
         )
-        safety_layout.addWidget(self.confirm_workflow_cleanup_checkbox)
         safety_layout.addWidget(self.confirm_archive_cleanup_checkbox)
         safety_layout.addWidget(self.capture_crash_details_checkbox)
         safety_layout.addWidget(self.verbose_archive_logs_checkbox)
         steps, mib = mesh_history_limits()
         self.history_limits_label = QLabel(
-            f"Mesh Editor drafts keep their undo history after CDMW closes: up to {steps} steps and {mib} MiB a draft. "
+            f"Mesh Editor drafts keep up to {steps} undo steps and {mib} MiB each after CDMW closes."
+        )
+        self.history_limits_label.setToolTip(
             "Edits that were not finished are kept until you finish or discard them; they use at most half of that "
             "space, and the three newest steps always stay. A mesh opened from disk keeps its history only while it is open."
         )
-        self.history_limits_label.setWordWrap(True)
-        self.history_limits_label.setObjectName("HintLabel")
-        safety_layout.addWidget(self.history_limits_label)
-        self.document_budget_label = QLabel(
-            "The Mesh Editor keeps the 3D view of up to 4 open documents. When you open more, the one shown "
-            "longest ago is parked: its view closes, and it opens again with its edits and history when you show it."
+        self.document_budget_label = QLabel("The Mesh Editor keeps the 3D view of up to 4 open documents.")
+        self.document_budget_label.setToolTip(
+            "When you open more, the one shown longest ago is parked: its view closes, and it opens again with its "
+            "edits and history when you show it."
         )
-        self.document_budget_label.setWordWrap(True)
-        self.document_budget_label.setObjectName("HintLabel")
-        safety_layout.addWidget(self.document_budget_label)
+        for limits_label in (self.history_limits_label, self.document_budget_label):
+            limits_label.setWordWrap(True)
+            limits_label.setObjectName("HintLabel")
+            safety_layout.addWidget(limits_label)
         self.safety_page_layout.addWidget(safety_group)
 
         profile_group = QGroupBox("Profile")
+        profile_group.setToolTip(
+            "These preferences are stored in the local config beside the EXE and apply across sessions."
+        )
         profile_layout = QHBoxLayout(profile_group)
-        profile_layout.setContentsMargins(12, 14, 12, 12)
-        profile_layout.setSpacing(8)
+        profile_layout.setContentsMargins(8, 8, 8, 8)
+        profile_layout.setSpacing(6)
         self.export_profile_button = QPushButton("Export Profile...")
         self.import_profile_button = QPushButton("Import Profile...")
         profile_layout.addWidget(self.export_profile_button)
@@ -1044,13 +928,11 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
         asset_authoring_group = QGroupBox("Asset Authoring Components")
         asset_authoring_layout = QVBoxLayout(asset_authoring_group)
-        asset_authoring_layout.setContentsMargins(12, 14, 12, 12)
-        asset_authoring_layout.setSpacing(8)
-        asset_authoring_hint = QLabel(
+        asset_authoring_layout.setContentsMargins(8, 8, 8, 8)
+        asset_authoring_layout.setSpacing(6)
+        asset_authoring_group.setToolTip(
             "Bundled authoring components are detected here. Missing components do not block startup or package output."
         )
-        asset_authoring_hint.setWordWrap(True)
-        asset_authoring_hint.setObjectName("HintLabel")
         self.asset_authoring_helper_status_label = QLabel("Helper status loads when Setup is shown.")
         self.asset_authoring_helper_status_label.setWordWrap(True)
         self.asset_authoring_helper_status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -1064,20 +946,17 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         asset_authoring_button_row.addStretch(1)
         asset_authoring_button_widget = QWidget()
         asset_authoring_button_widget.setLayout(asset_authoring_button_row)
-        asset_authoring_layout.addWidget(asset_authoring_hint)
         asset_authoring_layout.addWidget(self.asset_authoring_helper_status_label)
         asset_authoring_layout.addWidget(asset_authoring_button_widget)
         self.setup_page_layout.addWidget(asset_authoring_group)
 
-        blender_bridge_group = QGroupBox("Blender & Blender Bridge (Experimental)")
+        blender_bridge_group = QGroupBox("Blender and Blender Bridge (Experimental)")
         blender_bridge_layout = QVBoxLayout(blender_bridge_group)
-        blender_bridge_layout.setContentsMargins(12, 14, 12, 12)
-        blender_bridge_layout.setSpacing(8)
-        blender_bridge_hint = QLabel(
+        blender_bridge_layout.setContentsMargins(8, 8, 8, 8)
+        blender_bridge_layout.setSpacing(6)
+        blender_bridge_group.setToolTip(
             "Choose your Blender executable and install the bundled CDMW Bridge extension so Edit in Blender works from Mesh Editor and Clip Editor."
         )
-        blender_bridge_hint.setWordWrap(True)
-        blender_bridge_hint.setObjectName("HintLabel")
         self.blender_executable_path_label = QLabel("")
         self.blender_executable_path_label.setWordWrap(True)
         self.blender_executable_path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -1088,26 +967,18 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.install_blender_bridge_button = QPushButton("Install / Update Bridge in Blender")
         blender_button_row = QHBoxLayout()
         blender_button_row.setContentsMargins(0, 0, 0, 0)
-        blender_button_row.setSpacing(8)
+        blender_button_row.setSpacing(6)
         blender_button_row.addWidget(self.choose_blender_button)
         blender_button_row.addWidget(self.install_blender_bridge_button)
         blender_button_row.addStretch(1)
         blender_button_widget = QWidget()
         blender_button_widget.setLayout(blender_button_row)
-        blender_bridge_layout.addWidget(blender_bridge_hint)
         blender_bridge_layout.addWidget(self.blender_executable_path_label)
         blender_bridge_layout.addWidget(self.blender_bridge_status_label)
         blender_bridge_layout.addWidget(blender_button_widget)
         self.setup_page_layout.addWidget(blender_bridge_group)
         self.section_nav_list.currentRowChanged.connect(self._handle_settings_section_changed)
 
-        notes = QLabel(
-            "These preferences are stored in the local config beside the EXE and apply across sessions."
-        )
-        notes.setWordWrap(True)
-        notes.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        notes.setObjectName("HintLabel")
-        self.safety_page_layout.addWidget(notes)
         for key, page_layout in self._settings_section_layouts.items():
             if key not in self._full_height_settings_pages:
                 page_layout.addStretch(1)
@@ -1135,26 +1006,18 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.prefer_cache_checkbox,
             self.restore_last_tab_checkbox,
             self.remember_splitters_checkbox,
-            self.confirm_workflow_cleanup_checkbox,
             self.confirm_archive_cleanup_checkbox,
             self.capture_crash_details_checkbox,
             self.verbose_archive_logs_checkbox,
         ):
             checkbox.toggled.connect(self.schedule_settings_save)
-        self.archive_resource_profile_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_fetch_batch_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_fetch_batch_spin.valueChanged.connect(self._handle_archive_performance_changed)
-        self.archive_native_acceleration_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_indexing_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_worker_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_worker_spin.valueChanged.connect(self._handle_archive_performance_changed)
+        self.show_asset_research_checkbox.toggled.connect(self._handle_optional_tools_changed)
         self.archive_preview_cache_limit_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_preview_cache_limit_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.archive_native_preview_cache_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_quick_then_full_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.archive_durable_exports_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.mesh_export_texture_limit_combo.currentIndexChanged.connect(self.schedule_settings_save)
-        self.archive_maximum_indexing_priority_checkbox.toggled.connect(self._handle_archive_performance_changed)
         for widget in self._model_preview_setting_widgets():
             if isinstance(widget, QCheckBox):
                 widget.toggled.connect(self._handle_model_preview_changed)
@@ -1180,22 +1043,22 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         settings_workspace = QWidget()
         settings_workspace_layout = QHBoxLayout(settings_workspace)
         settings_workspace_layout.setContentsMargins(0, 0, 0, 0)
-        settings_workspace_layout.setSpacing(0)
+        settings_workspace_layout.setSpacing(PANEL_GAP)
         root_layout.addWidget(settings_workspace, stretch=1)
 
         self.section_nav_panel = QWidget()
         self.section_nav_panel.setObjectName("SettingsSectionNavPanel")
         self.section_nav_panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         section_nav_layout = QVBoxLayout(self.section_nav_panel)
-        section_nav_layout.setContentsMargins(0, 0, 0, 0)
         section_nav_layout.setSpacing(0)
+        panel(self.section_nav_panel)
 
         self.section_nav_list = QListWidget()
         self.section_nav_list.setObjectName("SettingsSectionNav")
         self.section_nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.section_nav_list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.section_nav_list.setAlternatingRowColors(False)
-        self.section_nav_list.setSpacing(1)
+        self.section_nav_list.setSpacing(0)
         self.section_nav_list.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         section_nav_layout.addWidget(self.section_nav_list, 0, Qt.AlignTop)
         settings_workspace_layout.addWidget(self.section_nav_panel)
@@ -1216,28 +1079,33 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             scroll_area.setWidgetResizable(True)
             scroll_area.setFrameShape(QFrame.NoFrame)
             content = QWidget()
+            content.setMaximumWidth(PAGE_MAX_WIDTH if key != "performance" else PERFORMANCE_MAX_WIDTH)
             scroll_area.setWidget(content)
             layout = QVBoxLayout(content)
-            layout.setContentsMargins(14, 12, 14, 12)
-            layout.setSpacing(10)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(PANEL_GAP)
             layout.setAlignment(Qt.AlignTop)
             page_title = QLabel(title)
             page_title.setObjectName("SectionHeader")
             page_title.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+            page_title.setToolTip(summary_text)
+            item.setToolTip(summary_text)
             layout.addWidget(page_title)
-            summary = QLabel(summary_text)
-            summary.setWordWrap(True)
-            summary.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-            summary.setObjectName("HintLabel")
-            layout.addWidget(summary)
+            page_title.hide()  # The chosen row beside the page names it.
             self.section_stack.addWidget(scroll_area)
             self._settings_section_layouts[key] = layout
             return layout
 
+        # The game folder comes first: nothing else in CDMW works without it.
+        self.paths_page_layout = _add_settings_page(
+            "paths",
+            "Paths",
+            "The game folder, the workspace folder, texture folders, ignored folders and mods mounted in DMM.",
+        )
         self.setup_page_layout = _add_settings_page(
             "setup",
             "Setup",
-            "Workspace setup controls.",
+            "Workspace folders, external tools, Blender and the bundled authoring components.",
         )
         self.general_page_layout = _add_settings_page(
             "general",
@@ -1247,15 +1115,10 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         # Compatibility aliases for callers that still address the former pages.
         self.startup_page_layout = self.general_page_layout
         self.safety_page_layout = self.general_page_layout
-        self.paths_page_layout = _add_settings_page(
-            "paths",
-            "Paths",
-            "Workflow, archive, game package, and extraction paths in one place.",
-        )
         self.archive_performance_page_layout = _add_settings_page(
             "performance",
             "Performance",
-            "Controls startup/cache work, archive list responsiveness, optional related-file indexing, and preview cache memory/disk use.",
+            "Export limits and safety, and how many previews CDMW keeps in memory and on disk.",
         )
         self.appearance_page_layout = _add_settings_page(
             "appearance",
@@ -1290,7 +1153,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.section_nav_list.setCurrentRow(0)
 
     def _apply_section_nav_style(self) -> None:
-        nav_font_size = self.current_data_font_size()
+        nav_font_size = self.current_ui_font_size()
         nav_font = QFont(self.section_nav_list.font())
         nav_font.setFamily(self.current_ui_font_family())
         nav_font.setPointSize(nav_font_size)
@@ -1305,14 +1168,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             ),
             default=0,
         )
-        nav_width = max(154, min(220, widest_label + 42))
+        nav_width = max(150, min(220, widest_label + 42))
         nav_height = (
-            18
+            2
             + (self.section_nav_list.count() * row_height)
             + (max(0, self.section_nav_list.count() - 1) * self.section_nav_list.spacing())
         )
         self.section_nav_panel.setFixedWidth(nav_width)
-        self.section_nav_list.setFixedWidth(nav_width)
+        self.section_nav_list.setFixedWidth(nav_width - 2 * PANEL_PADDING)
         self.section_nav_list.setFixedHeight(nav_height)
         for row in range(self.section_nav_list.count()):
             item = self.section_nav_list.item(row)
@@ -1321,17 +1184,26 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
     def add_setup_paths_sections(self, setup_section: QWidget, paths_section: QWidget) -> None:
         """Place app setup and path controls at the top of Settings without duplicating state."""
-        if hasattr(setup_section, "set_expanded"):
-            setup_section.set_expanded(True)
-        toggle_button = getattr(setup_section, "toggle_button", None)
-        if toggle_button is not None:
-            toggle_button.setVisible(False)
-        self.setup_page_layout.insertWidget(2, setup_section)
-        self.paths_page_layout.insertWidget(2, paths_section)
+        self._show_section_as_page_content(setup_section)
+        self.setup_page_layout.insertWidget(1, setup_section)
+        self.paths_page_layout.insertWidget(2, panel(paths_section, padding=4))
 
     def add_archive_locations_section(self, archive_locations_section: QWidget) -> None:
-        """Place archive package/extraction paths with other persistent Settings controls."""
-        self.paths_page_layout.insertWidget(3, archive_locations_section)
+        """Open the Paths page on the game folder, always in view."""
+        self._show_section_as_page_content(archive_locations_section)
+        self.paths_page_layout.insertWidget(1, archive_locations_section)
+
+    @staticmethod
+    def _show_section_as_page_content(section: QWidget) -> None:
+        """Show a shared fold as part of its page: always open, no fold of its own."""
+        if hasattr(section, "set_expanded"):
+            section.set_expanded(True)
+        toggle_button = getattr(section, "toggle_button", None)
+        if toggle_button is not None:
+            toggle_button.setVisible(False)
+        body_layout = getattr(section, "body_layout", None)
+        if body_layout is not None:
+            body_layout.setContentsMargins(0, 0, 0, 0)
 
     def show_settings_section(self, key: str) -> None:
         target = str(key or "").strip()
@@ -1502,7 +1374,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.mesh_export_texture_limit_combo.setCurrentIndex(self.mesh_export_texture_limit_combo.findData(limit))
         self.set_language_selection(str(self.settings.value("appearance/language", "en") or "en"))
         self.auto_load_archive_checkbox.setChecked(
-            self._read_bool("preferences/auto_load_archive_on_startup", False)
+            self._read_bool("preferences/load_archives_at_start", True)
         )
         self.prefer_cache_checkbox.setChecked(
             self._read_bool("preferences/prefer_archive_cache_on_startup", True)
@@ -1510,11 +1382,11 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.restore_last_tab_checkbox.setChecked(
             self._read_bool("preferences/restore_last_active_tab", True)
         )
+        self.show_asset_research_checkbox.setChecked(
+            self._read_bool(OPTIONAL_TOOL_SETTINGS["research"], False)
+        )
         self.remember_splitters_checkbox.setChecked(
             self._read_bool("preferences/remember_splitter_sizes", True)
-        )
-        self.confirm_workflow_cleanup_checkbox.setChecked(
-            self._read_bool("preferences/confirm_workflow_output_cleanup", True)
         )
         self.confirm_archive_cleanup_checkbox.setChecked(
             self._read_bool("preferences/confirm_archive_extract_cleanup", True)
@@ -1619,7 +1491,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.settings.setValue("appearance/preview_color_scheme", self.current_preview_color_scheme())
         self._save_compact_workspace_settings()
         self.settings.setValue(MESH_EXPORT_TEXTURE_LIMIT, self.mesh_export_texture_limit_combo.currentData())
-        self.settings.setValue("preferences/auto_load_archive_on_startup", self.auto_load_archive_checkbox.isChecked())
+        self.settings.setValue("preferences/load_archives_at_start", self.auto_load_archive_checkbox.isChecked())
         # Written with the rest, so the saved file always holds the choice the page shows (off by default).
         self.settings.setValue(SHOW_MOUNTED_MODS_SETTING, self.dmm_mounted_mods_group.show_checkbox.isChecked())
         self.settings.setValue(
@@ -1630,13 +1502,10 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "preferences/restore_last_active_tab",
             self.restore_last_tab_checkbox.isChecked(),
         )
+        self.settings.setValue(OPTIONAL_TOOL_SETTINGS["research"], self.show_asset_research_checkbox.isChecked())
         self.settings.setValue(
             "preferences/remember_splitter_sizes",
             self.remember_splitters_checkbox.isChecked(),
-        )
-        self.settings.setValue(
-            "preferences/confirm_workflow_output_cleanup",
-            self.confirm_workflow_cleanup_checkbox.isChecked(),
         )
         self.settings.setValue(
             "preferences/confirm_archive_extract_cleanup",
@@ -1650,15 +1519,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.verbose_archive_logs_checkbox.isChecked(),
         )
         archive_performance_settings = self.current_archive_performance_settings()
-        self.settings.setValue("performance/resource_profile", archive_performance_settings.resource_profile)
-        self.settings.setValue("performance/archive_fetch_batch_size", archive_performance_settings.archive_fetch_batch_size)
-        self.settings.setValue("performance/native_archive_acceleration", archive_performance_settings.native_archive_acceleration)
-        self.settings.setValue("archive/enable_sidecar_indexing", archive_performance_settings.enable_sidecar_indexing)
-        self.settings.setValue("archive/sidecar_worker_count", archive_performance_settings.sidecar_worker_count)
         self.settings.setValue("archive/preview_cache_limit", archive_performance_settings.preview_cache_limit)
         self.settings.setValue("archive/native_preview_cache_mode", archive_performance_settings.native_preview_cache_mode)
         self.settings.setValue("archive/quick_then_full_preview", archive_performance_settings.quick_then_full_preview)
-        self.settings.setValue("archive/maximum_indexing_priority", archive_performance_settings.maximum_indexing_priority)
         self.settings.setValue("archive/durable_exports", archive_performance_settings.durable_exports)
         preview_settings = self.current_model_preview_render_settings()
         self.settings.setValue("archive/model_use_textures", preview_settings.use_textures_by_default)
@@ -1771,6 +1634,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         previous = self._last_applied_appearance_state or {}
         self.appearance_change_started.emit(self._appearance_change_payload(previous, current))
         self._appearance_apply_timer.start()
+
+    def _handle_optional_tools_changed(self, show: bool) -> None:
+        if not self._settings_ready:
+            return
+        self.settings.setValue(OPTIONAL_TOOL_SETTINGS["research"], show)
+        self.schedule_settings_save()
+        self.optional_tools_changed.emit()
+
     def _handle_language_changed(self) -> None:
         if not self._settings_ready:
             return
@@ -1820,18 +1691,10 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
     def _archive_performance_setting_widgets(self) -> tuple[QWidget, ...]:
         return (
-            self.archive_resource_profile_combo,
-            self.archive_fetch_batch_mode_combo,
-            self.archive_fetch_batch_spin,
-            self.archive_native_acceleration_checkbox,
-            self.archive_sidecar_indexing_checkbox,
-            self.archive_sidecar_worker_mode_combo,
-            self.archive_sidecar_worker_spin,
             self.archive_preview_cache_limit_mode_combo,
             self.archive_preview_cache_limit_spin,
             self.archive_native_preview_cache_mode_combo,
             self.archive_quick_then_full_checkbox,
-            self.archive_maximum_indexing_priority_checkbox,
             self.archive_durable_exports_checkbox,
         )
 
@@ -1858,20 +1721,12 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         return spin.value() if preset_value == -1 else preset_value
 
     def _apply_archive_performance_control_states(self) -> None:
-        enabled = self.archive_sidecar_indexing_checkbox.isChecked()
-        manual = int(self.archive_sidecar_worker_mode_combo.currentData() or 0) == 1
-        self.archive_fetch_batch_spin.setVisible(self._combo_int_data(self.archive_fetch_batch_mode_combo) == -1)
-        self.archive_fetch_batch_spin.setEnabled(self._combo_int_data(self.archive_fetch_batch_mode_combo) == -1)
-        self.archive_sidecar_worker_mode_combo.setEnabled(enabled)
-        self.archive_sidecar_worker_spin.setVisible(manual)
-        self.archive_sidecar_worker_spin.setEnabled(enabled and manual)
         custom_preview_cache_limit = self._combo_int_data(self.archive_preview_cache_limit_mode_combo) == -1
         # A remembered preview references a durable package, so Off holds none.
         preview_cache_available = str(self.archive_native_preview_cache_mode_combo.currentData() or "balanced") != "off"
         self.archive_preview_cache_limit_mode_combo.setEnabled(preview_cache_available)
         self.archive_preview_cache_limit_spin.setVisible(custom_preview_cache_limit)
         self.archive_preview_cache_limit_spin.setEnabled(custom_preview_cache_limit and preview_cache_available)
-        self.archive_maximum_indexing_priority_checkbox.setEnabled(True)
 
     def sync_archive_performance_controls(
         self,
@@ -1881,16 +1736,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         for widget in self._archive_performance_setting_widgets():
             widget.blockSignals(True)
         try:
-            self._set_combo_by_value(self.archive_resource_profile_combo, clamped.resource_profile)
-            self._set_numeric_preset_controls(
-                self.archive_fetch_batch_mode_combo,
-                self.archive_fetch_batch_spin,
-                clamped.archive_fetch_batch_size,
-            )
-            self.archive_native_acceleration_checkbox.setChecked(clamped.native_archive_acceleration)
-            self.archive_sidecar_indexing_checkbox.setChecked(clamped.enable_sidecar_indexing)
-            self.archive_sidecar_worker_mode_combo.setCurrentIndex(1 if clamped.sidecar_worker_count > 0 else 0)
-            self.archive_sidecar_worker_spin.setValue(max(1, clamped.sidecar_worker_count or 4))
             self._set_numeric_preset_controls(
                 self.archive_preview_cache_limit_mode_combo,
                 self.archive_preview_cache_limit_spin,
@@ -1899,35 +1744,20 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self._set_combo_by_value(self.archive_native_preview_cache_mode_combo, clamped.native_preview_cache_mode)
             self.archive_quick_then_full_checkbox.setChecked(clamped.quick_then_full_preview)
             self.archive_durable_exports_checkbox.setChecked(clamped.durable_exports)
-            self.archive_maximum_indexing_priority_checkbox.setChecked(clamped.maximum_indexing_priority)
         finally:
             for widget in self._archive_performance_setting_widgets():
                 widget.blockSignals(False)
         self._apply_archive_performance_control_states()
 
     def current_archive_performance_settings(self) -> ArchivePerformanceSettings:
-        worker_count = (
-            self.archive_sidecar_worker_spin.value()
-            if int(self.archive_sidecar_worker_mode_combo.currentData() or 0)
-            else 0
-        )
         return clamp_archive_performance_settings(
             ArchivePerformanceSettings(
-                resource_profile=str(self.archive_resource_profile_combo.currentData() or "balanced_60fps"),
-                archive_fetch_batch_size=self._numeric_preset_value(
-                    self.archive_fetch_batch_mode_combo,
-                    self.archive_fetch_batch_spin,
-                ),
-                native_archive_acceleration=self.archive_native_acceleration_checkbox.isChecked(),
-                enable_sidecar_indexing=self.archive_sidecar_indexing_checkbox.isChecked(),
-                sidecar_worker_count=worker_count,
                 preview_cache_limit=self._numeric_preset_value(
                     self.archive_preview_cache_limit_mode_combo,
                     self.archive_preview_cache_limit_spin,
                 ),
                 native_preview_cache_mode=str(self.archive_native_preview_cache_mode_combo.currentData() or "balanced"),
                 quick_then_full_preview=self.archive_quick_then_full_checkbox.isChecked(),
-                maximum_indexing_priority=self.archive_maximum_indexing_priority_checkbox.isChecked(),
                 durable_exports=self.archive_durable_exports_checkbox.isChecked(),
             )
         )

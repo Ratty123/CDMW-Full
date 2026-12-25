@@ -256,7 +256,10 @@ def run_bridge_daemon(
                     for row in registry.live_links(bridge_root, alive)
                 ):
                     break
-            events = hub.poll()
+            try:
+                events = hub.poll()
+            except OSError:  # a file held up for a moment; the next round reads it
+                events = []
             for ev in events:
                 kind = ev.get("kind")
                 msg = "Headless bridge daemon cannot apply Blender edits; open CDMW Desktop to accept returned changes."

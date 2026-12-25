@@ -1,4 +1,4 @@
-"""Speed & Prefabs dissolved into Motion & Combat, Prefabs & World and Game Tables.
+"""The speed pages in Motion & Combat and the Prefab Speeds window.
 
 Headless: real widgets over fakes for the archive reads, so the routing, the lazy isolation
 of the two promoted tabs, "Add to Your mod" and the 3D playback at a move's factor are
@@ -43,7 +43,7 @@ def test_building_the_workspace_reads_nothing_and_every_page_routes_to_its_host(
     assert browser.shell.activated[-1] == "placement_studio" and workspace.current_page() == "animation"
     # Only showing Animation speed read the sets; the tables page read its first table.
     assert [task["status_message"] for task in browser.shell.tasks] == [
-        "Reading the aimovespeedinfo table...", "Preparing Speed & Prefabs (experimental)..."]
+        "Reading the aimovespeedinfo table...", "Preparing Set Speed (experimental)..."]
     assert workspace.tabs.count() == 2  # prefabs and tables remain attached to the hidden workspace
 
 
@@ -53,7 +53,7 @@ def test_the_prefab_search_reads_only_the_file_index(qt_app, monkeypatch, tmp_pa
 
     read = []
     empty = chart_archive_index(tmp_path, scan=lambda _root: [])
-    monkeypatch.setattr(actions, "chart_archive_index", lambda root: read.append(root) or empty)
+    monkeypatch.setattr(actions, "chart_archive_index", lambda root, **_options: read.append(root) or empty)
     monkeypatch.setattr(actions, "prepare_speed_tuning", lambda *a, **k: pytest.fail("the sets must not be read"))
     browser = _browser()
     workspace = browser.create_speed_workspace()

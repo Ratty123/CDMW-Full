@@ -127,11 +127,11 @@ class ReplaceAssistantBuildWorker(QObject):
                 on_current_file=self.current_file.emit,
             )
             if summary.cancelled:
-                self.cancelled.emit("Texture Replacer build stopped by user.")
+                self.cancelled.emit("Textures > Replace build stopped by user.")
             else:
                 self.completed.emit(summary)
         except RunCancelled as exc:
-            self.cancelled.emit(str(exc) or "Texture Replacer build stopped by user.")
+            self.cancelled.emit(str(exc) or "Textures > Replace build stopped by user.")
         except Exception as exc:
             self.error.emit(str(exc))
         finally:

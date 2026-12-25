@@ -295,6 +295,7 @@ def _native_editor_refusal(session: _MeshEditSession, action: str, reason: str, 
     wearing one message, and no capture could tell them apart.
     """
 
+    session.native_editor_last_rejection = str(detail.get("native_message") or "")
     if detail:
         described = ", ".join(f"{key}={value!r}" for key, value in sorted(detail.items()))
         session.native_editor_last_refusal = f"{reason} ({described})"
@@ -588,6 +589,7 @@ def _execute_native_editor_request(
             return None
         session.native_editor_mesh_dirty = True
         session.native_editor_mesh_dirty_counts = dirty_counts
+        session.native_editor_reported_revision = _coerce_index(report.get("edit_revision"))
         session.native_editor_topology_summaries = _native_editor_topology_summaries(report)
         _apply_native_editor_dirty_counts(session)
         affected = _native_editor_report_affected_indices(report, len(dirty_counts))

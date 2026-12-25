@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
+from cdmw.ui.button_icons import icon_button
 
 from .clip_names import socket_label
 from .editing import NUDGE_STEPS, EditError
@@ -220,11 +221,11 @@ class EditPanelMixin:
         )
         self._turn_over_button.clicked.connect(self._turn_selected_socket_over)
 
-        self._undo_button = QPushButton("Undo")
+        self._undo_button = icon_button("undo", "Undo")
         self._undo_button.setShortcut("Ctrl+Z")
         self._undo_button.setToolTip("Undo the last change (Ctrl+Z).")
         self._undo_button.clicked.connect(self._undo)
-        self._redo_button = QPushButton("Redo")
+        self._redo_button = icon_button("redo", "Redo")
         self._redo_button.setShortcut("Ctrl+Y")
         self._redo_button.setToolTip("Redo the change you undid (Ctrl+Y).")
         self._redo_button.clicked.connect(self._redo)

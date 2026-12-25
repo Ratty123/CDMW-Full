@@ -107,7 +107,7 @@ class _Consumer(QWidget):
         return []
 
     main_splitter_sizes = groups_splitter_sizes = unknown_splitter_sizes = splitter_sizes
-    reference_splitter_sizes = analysis_splitter_sizes = notes_splitter_sizes = splitter_sizes
+    reference_splitter_sizes = notes_splitter_sizes = splitter_sizes
 
     def set_archive_catalogue_session(self, session):
         self.sessions.append(session)

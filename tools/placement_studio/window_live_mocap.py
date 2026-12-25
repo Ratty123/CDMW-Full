@@ -70,9 +70,7 @@ class LiveMocapMixin:
         ))
         self._live_mocap_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._live_mocap_preview.setFixedHeight(115)
-        self._live_mocap_preview.setStyleSheet(
-            "background-color: #111317; color: #c8d0dc; padding: 6px; border: 1px solid #2b303a; border-radius: 6px;"
-        )
+        self._live_mocap_preview.setProperty("previewWell", True)
         self._live_mocap_preview.setWordWrap(True)
         form.add_wide(self._live_mocap_preview)
 
@@ -301,6 +299,8 @@ class LiveMocapMixin:
             self._live_mocap_camera_combo.blockSignals(False)
         if not cams:
             self._live_mocap_status.setText(translate_active_ui_text("No webcam detected on this PC."))
+            # The picture area said "Starting live webcam monitor…" for as long as the panel was open.
+            self._live_mocap_preview.setText(translate_active_ui_text("No webcam detected on this PC."))
 
     def _on_live_mocap_camera_changed(self, _index: int) -> None:
         if self._live_mocap_active and not self._live_mocap_recording and self._live_mocap_camera_combo.count() > 0:
@@ -326,7 +326,7 @@ class LiveMocapMixin:
             stop_pb()
 
         self._live_mocap_panel.setVisible(True)
-        self._live_mocap_toggle_button.setText(translate_active_ui_text("Close Live Puppet"))
+        self._live_mocap_toggle_button.setVisible(True)
         self._sync_live_weapon_hint()
         self._refresh_live_cameras()
         self._build_live_retargeter(skeleton)
@@ -729,7 +729,7 @@ class LiveMocapMixin:
             self._live_mocap_record_button.setText(translate_active_ui_text("Record"))
             if hide_panel:
                 self._live_mocap_panel.setVisible(False)
-                self._live_mocap_toggle_button.setText(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
+                self._live_mocap_toggle_button.setVisible(False)
         if restore_pose:
             if getattr(self, "_playback", None) is not None and self._playback.loaded:
                 apply_fn = getattr(self, "_apply_playback_frame", None)

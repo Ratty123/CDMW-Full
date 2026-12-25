@@ -53,8 +53,8 @@ class ArchiveControlsPanelMixin:
         archive_controls_group.setMinimumWidth(archive_controls_min)
         archive_controls_group.setMaximumWidth(archive_controls_max)
         archive_controls_layout = archive_controls_group.body_layout
-        archive_controls_layout.setContentsMargins(10, 10, 10, 10)
-        archive_controls_layout.setSpacing(8)
+        archive_controls_layout.setContentsMargins(8, 8, 8, 8)
+        archive_controls_layout.setSpacing(6)
 
         self._build_archive_location_controls()
 
@@ -68,7 +68,7 @@ class ArchiveControlsPanelMixin:
         self.archive_asset_catalog_button = QPushButton("Item Finder")
         self.archive_asset_catalog_button.setToolTip(
             "Open a localized item/asset finder built from iteminfo, localization, model links, and recovered icon paths. "
-            "Selecting a row can scope the Archive Browser to that asset's likely files."
+            "Selecting a row can scope Browse Archives to that asset's likely files."
         )
         self.archive_asset_catalog_button.setEnabled(False)
         self.archive_character_finder_button = QPushButton("Body & Face Finder".replace("&", "&&"))
@@ -138,7 +138,7 @@ class ArchiveControlsPanelMixin:
         self.archive_extension_picker_button.clicked.connect(self._open_archive_extension_picker)
         self._rebuild_archive_extension_filter_choices(ARCHIVE_EXTENSION_FILTER)
         archive_scan_actions_row = QHBoxLayout()
-        archive_scan_actions_row.setSpacing(8)
+        archive_scan_actions_row.setSpacing(6)
         archive_scan_actions_row.addWidget(self.archive_scan_button)
         archive_scan_actions_row.addWidget(self.archive_refresh_scan_button)
         archive_scan_actions_row.addWidget(self.archive_asset_catalog_button)
@@ -151,8 +151,8 @@ class ArchiveControlsPanelMixin:
         archive_scan_actions_row.addStretch(1)
         archive_search_layout.addLayout(archive_scan_actions_row)
         archive_filter_grid = QGridLayout()
-        archive_filter_grid.setHorizontalSpacing(8)
-        archive_filter_grid.setVerticalSpacing(8)
+        archive_filter_grid.setHorizontalSpacing(6)
+        archive_filter_grid.setVerticalSpacing(6)
         archive_filter_grid.setColumnMinimumWidth(0, 64)
         archive_filter_grid.setColumnStretch(1, 1)
         archive_path_filter_label = QLabel("Path")
@@ -188,7 +188,7 @@ class ArchiveControlsPanelMixin:
         archive_log_group_layout.setContentsMargins(0, 0, 0, 0)
         archive_log_group_layout.setSpacing(4)
         archive_log_actions = QHBoxLayout()
-        archive_log_actions.setSpacing(8)
+        archive_log_actions.setSpacing(6)
         archive_log_label = QLabel("Archive Scan Log")
         archive_log_label.setObjectName("HintLabel")
         self.clear_archive_log_button = QPushButton("Clear")
@@ -215,7 +215,7 @@ class ArchiveControlsPanelMixin:
         archive_filters_layout.setSpacing(6)
 
         archive_package_filter_row = QHBoxLayout()
-        archive_package_filter_row.setSpacing(8)
+        archive_package_filter_row.setSpacing(6)
         self.archive_package_filter_edit = QLineEdit()
         self.archive_package_filter_edit.setPlaceholderText("Package filter, e.g. 0000/0.pamt or 0012")
         self.archive_package_filter_edit.setMinimumWidth(220)
@@ -255,7 +255,7 @@ class ArchiveControlsPanelMixin:
         archive_filters_layout.addLayout(archive_package_filter_row)
 
         archive_exclude_filter_row = QHBoxLayout()
-        archive_exclude_filter_row.setSpacing(8)
+        archive_exclude_filter_row.setSpacing(6)
         archive_exclude_filter_label = QLabel("Exclude")
         archive_exclude_filter_label.setObjectName("HintLabel")
         self.archive_exclude_filter_edit = QLineEdit()
@@ -273,7 +273,7 @@ class ArchiveControlsPanelMixin:
         archive_filters_layout.addLayout(archive_exclude_filter_row)
 
         archive_structure_filter_row = QHBoxLayout()
-        archive_structure_filter_row.setSpacing(8)
+        archive_structure_filter_row.setSpacing(6)
         archive_structure_filter_label = QLabel("Folders")
         archive_structure_filter_label.setObjectName("HintLabel")
         self.archive_structure_filter_widget = QWidget()
@@ -281,14 +281,14 @@ class ArchiveControlsPanelMixin:
         self.archive_structure_filter_widget.setToolTip("Filter by discovered package and folder structures from the last scan.")
         self.archive_structure_filter_layout = QHBoxLayout(self.archive_structure_filter_widget)
         self.archive_structure_filter_layout.setContentsMargins(0, 0, 0, 0)
-        self.archive_structure_filter_layout.setSpacing(8)
+        self.archive_structure_filter_layout.setSpacing(6)
         archive_structure_filter_row.addWidget(archive_structure_filter_label)
         archive_structure_filter_row.addWidget(self.archive_structure_filter_widget, stretch=1)
         archive_filters_layout.addLayout(archive_structure_filter_row)
 
         archive_secondary_filter_grid = QGridLayout()
         archive_secondary_filter_grid.setContentsMargins(0, 0, 0, 0)
-        archive_secondary_filter_grid.setHorizontalSpacing(8)
+        archive_secondary_filter_grid.setHorizontalSpacing(6)
         archive_secondary_filter_grid.setVerticalSpacing(6)
         archive_role_filter_label = QLabel("Role")
         archive_role_filter_label.setObjectName("HintLabel")
@@ -311,7 +311,7 @@ class ArchiveControlsPanelMixin:
         archive_filters_layout.addLayout(archive_secondary_filter_grid)
 
         archive_secondary_actions_row = QHBoxLayout()
-        archive_secondary_actions_row.setSpacing(8)
+        archive_secondary_actions_row.setSpacing(6)
         archive_secondary_actions_row.addStretch(1)
         archive_secondary_actions_row.addWidget(self.archive_filter_apply_button)
         archive_secondary_actions_row.addWidget(self.archive_filter_clear_button)
@@ -323,7 +323,7 @@ class ArchiveControlsPanelMixin:
         archive_actions_group_layout.setContentsMargins(8, 8, 8, 8)
         archive_actions_group_layout.setSpacing(6)
         archive_actions_row = QGridLayout()
-        archive_actions_row.setHorizontalSpacing(8)
+        archive_actions_row.setHorizontalSpacing(6)
         archive_actions_row.setVerticalSpacing(6)
         self.archive_extract_selected_button = QPushButton("Extract Selected")
         self.archive_extract_filtered_button = QPushButton("Extract Filtered")
@@ -367,11 +367,11 @@ class ArchiveControlsPanelMixin:
         self.archive_splitter.addWidget(self.archive_controls_scroll)
 
     def _build_archive_location_controls(self) -> None:
-        self.archive_locations_section = CollapsibleSection("Archive Locations", expanded=False)
-        archive_locations_group = QGroupBox("Game And Extraction Paths")
+        self.archive_locations_section = CollapsibleSection("Game folder", expanded=True)
+        archive_locations_group = QGroupBox("Game folder")
         archive_paths_layout = QGridLayout(archive_locations_group)
         archive_paths_layout.setContentsMargins(8, 8, 8, 8)
-        archive_paths_layout.setHorizontalSpacing(8)
+        archive_paths_layout.setHorizontalSpacing(6)
         archive_paths_layout.setVerticalSpacing(6)
         self.archive_package_root_edit = QLineEdit()
         self.archive_package_root_edit.textChanged.connect(self._archive_package_root_changed)
@@ -379,7 +379,7 @@ class ArchiveControlsPanelMixin:
         self.archive_extract_root_edit = QLineEdit()
         self.archive_package_root_edit.setPlaceholderText("Crimson Desert folder or package root containing game files")
         self.archive_extract_root_edit.setPlaceholderText("Folder where extracted archive files should be written")
-        package_root_label = QLabel("Game / Package")
+        package_root_label = QLabel("Game folder")
         package_root_label.setObjectName("HintLabel")
         self.archive_package_root_browse_button = QPushButton("Browse")
         self.archive_package_root_browse_button.setMinimumWidth(80)
@@ -389,24 +389,21 @@ class ArchiveControlsPanelMixin:
         archive_paths_layout.addWidget(package_root_label, 0, 0)
         archive_paths_layout.addWidget(self.archive_package_root_edit, 0, 1)
         archive_paths_layout.addWidget(self.archive_package_root_browse_button, 0, 2)
-        archive_paths_layout.addWidget(self.archive_package_root_detect_button, 1, 2)
+        archive_paths_layout.addWidget(self.archive_package_root_detect_button, 0, 3)
 
-        extract_root_label = QLabel("Extract")
+        extract_root_label = QLabel("Extract to")
         extract_root_label.setObjectName("HintLabel")
         self.archive_extract_root_browse_button = QPushButton("Browse")
         self.archive_extract_root_browse_button.setMinimumWidth(80)
         self.archive_extract_root_browse_button.clicked.connect(self.shell._browse_archive_extract_root)
-        archive_paths_layout.addWidget(extract_root_label, 2, 0)
-        archive_paths_layout.addWidget(self.archive_extract_root_edit, 2, 1)
-        archive_paths_layout.addWidget(self.archive_extract_root_browse_button, 2, 2)
+        archive_paths_layout.addWidget(extract_root_label, 1, 0)
+        archive_paths_layout.addWidget(self.archive_extract_root_edit, 1, 1)
+        archive_paths_layout.addWidget(self.archive_extract_root_browse_button, 1, 2)
         archive_paths_layout.setColumnStretch(1, 1)
-        archive_locations_hint = QLabel(
-            "Set the game/package path before scanning. Sidecar cache building can take a long time on first use; "
-            "let it finish when you enable it, and configure it under Archive Browser Performance."
+        self.archive_package_root_edit.setToolTip(
+            "The Crimson Desert folder, or a package root with the game's files. CDMW only reads it."
         )
-        archive_locations_hint.setObjectName("HintLabel")
-        archive_locations_hint.setWordWrap(True)
-        self.archive_locations_section.body_layout.addWidget(archive_locations_hint)
+        self.archive_extract_root_edit.setToolTip("Where files you extract in Browse Archives are written.")
         self.archive_locations_section.body_layout.addWidget(archive_locations_group)
 
 

@@ -144,15 +144,9 @@ class SettingsPersistenceMixin:
         )
         self.settings.setValue("preview/archive_renderer_backend", self.archive._archive_model_renderer_backend())
         archive_performance_settings = self._current_archive_performance_settings()
-        self.settings.setValue("performance/resource_profile", archive_performance_settings.resource_profile)
-        self.settings.setValue("performance/archive_fetch_batch_size", archive_performance_settings.archive_fetch_batch_size)
-        self.settings.setValue("performance/native_archive_acceleration", archive_performance_settings.native_archive_acceleration)
-        self.settings.setValue("archive/enable_sidecar_indexing", archive_performance_settings.enable_sidecar_indexing)
-        self.settings.setValue("archive/sidecar_worker_count", archive_performance_settings.sidecar_worker_count)
         self.settings.setValue("archive/preview_cache_limit", archive_performance_settings.preview_cache_limit)
         self.settings.setValue("archive/native_preview_cache_mode", archive_performance_settings.native_preview_cache_mode)
         self.settings.setValue("archive/quick_then_full_preview", archive_performance_settings.quick_then_full_preview)
-        self.settings.setValue("archive/maximum_indexing_priority", archive_performance_settings.maximum_indexing_priority)
         self.settings.setValue("archive/durable_exports", archive_performance_settings.durable_exports)
         if self.textures.dds_output_section.is_body_built():
             self.settings.setValue("dds_output/format_mode", self.textures._combo_value(self.textures.dds_format_mode_combo))
@@ -194,13 +188,6 @@ class SettingsPersistenceMixin:
         self.settings.setValue("ui/main_tab_index", self.main_tabs.currentIndex())
         if self._preference_bool("remember_splitter_sizes", True):
             self.settings.setValue("ui/workflow_splitter_sizes", ",".join(str(value) for value in self.textures.job_splitter.sizes()))
-            self.settings.setValue("ui/archive_splitter_sizes", ",".join(str(value) for value in self.archive.archive_splitter.sizes()))
-            text_search_tab = created_tool_widget(getattr(self, "text_search_tab", None))
-            if text_search_tab is not None:
-                self.settings.setValue(
-                    "ui/text_search_splitter_sizes",
-                    ",".join(str(value) for value in text_search_tab.splitter_sizes()),
-                )
             replace_assistant_tab = created_tool_widget(getattr(self, "replace_assistant_tab", None))
             if replace_assistant_tab is not None:
                 self.settings.setValue(
@@ -214,7 +201,6 @@ class SettingsPersistenceMixin:
                     ("ui/research_groups_splitter_sizes", "groups_splitter_sizes"),
                     ("ui/research_unknown_splitter_sizes", "unknown_splitter_sizes"),
                     ("ui/research_reference_splitter_sizes", "reference_splitter_sizes"),
-                    ("ui/research_analysis_splitter_sizes", "analysis_splitter_sizes"),
                     ("ui/research_notes_splitter_sizes", "notes_splitter_sizes"),
                 ):
                     values = getattr(research_tab, getter_name)()
@@ -323,10 +309,14 @@ class SettingsPersistenceMixin:
             load_workflow_profiles_panel_settings(self.textures, defaults)
         if self.textures.chainner_section.is_body_built():
             load_upscale_panel_settings(self.textures, defaults)
+        from cdmw.ui.shell.optional_tools import refresh_listed_tools
+
+        refresh_listed_tools(self)  # an imported profile may have changed the switch
         self._restore_saved_navigation()
         self.textures.setup_section.set_expanded(True)
         self.textures.paths_section.set_expanded(self._read_bool("sections/paths_expanded", False))
-        self.archive.archive_locations_section.set_expanded(self._read_bool("sections/archive_locations_expanded", False))
+        # Settings shows the game folder at the top of Paths, always open.
+        self.archive.archive_locations_section.set_expanded(True)
         self.textures.settings_section.set_expanded(self._read_bool("sections/settings_expanded", False))
         self.textures.asset_authoring_section.set_expanded(self._read_bool("sections/asset_authoring_expanded", False))
         self.textures.dds_output_section.set_expanded(self._read_bool("sections/dds_output_expanded", False))

@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -37,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.page_header import header_bar
 
 from . import ui_kit as kit
 from .clip_names import part_label, socket_label
@@ -94,16 +94,11 @@ class TaskPanelMixin:
 
         from .layout_util import let_header_shrink
 
-        header = QFrame()
-        header.setObjectName("PlacementHeaderBar")
-        header.setProperty("commandBar", True)
-        row = QHBoxLayout(header)
-        row.setContentsMargins(6, 3, 6, 3)
-        row.setSpacing(6)
+        header, row = header_bar("PlacementHeaderBar")
         row.addWidget(kit.caption("Character"))
         self._model_box.setMinimumWidth(140)
         self._model_box.setMaximumWidth(210)
-        row.addWidget(self._model_box, 1)
+        row.addWidget(self._model_box, 2)
         row.addSpacing(4)
 
         self._header_carry_controls = QWidget()
@@ -111,15 +106,16 @@ class TaskPanelMixin:
         carry_row.setContentsMargins(0, 0, 0, 0)
         carry_row.setSpacing(8)
         for label, box, min_width, max_width in (
-            ("Weapon", self._weapon_box, 180, 340),
-            ("Slot", self._part_box, 170, 280),
+            ("Weapon", self._weapon_box, 224, 340),
+            ("Slot", self._part_box, 200, 400),
         ):
             carry_row.addWidget(kit.caption(label))
             box.setMinimumWidth(min_width)
             box.setMaximumWidth(max_width)
-            carry_row.addWidget(box, 1)
+            carry_row.addWidget(box, 40 if box is self._part_box else 20)
             carry_row.addSpacing(4)
-        row.addWidget(self._header_carry_controls, 2)
+        carry_row.addStretch(0)  # Only takes what the two boxes cannot use.
+        row.addWidget(self._header_carry_controls, 40)
 
         self._header_move_controls = QWidget()
         move_row = QHBoxLayout(self._header_move_controls)
@@ -137,14 +133,17 @@ class TaskPanelMixin:
         self._header_foreign_back_button.setVisible(False)
         move_row.addWidget(self._header_foreign_back_button)
         self._header_move_controls.setVisible(False)
-        row.addWidget(self._header_move_controls, 2)
+        row.addWidget(self._header_move_controls, 40)
 
-        row.addStretch(1)
+        row.addStretch(0)
+        self._header_guide_layout = QHBoxLayout()
+        self._header_guide_layout.setSpacing(0)
+        row.addLayout(self._header_guide_layout)
         row.addWidget(self._undo_button)
         row.addWidget(self._redo_button)
-        row.addSpacing(4)
-        self._mod_summary_button = kit.primary("Your mod: no changes",
-                                               "Every change you have made, and saving them as a mod.")
+        # Plain until there is something to save; then it is the page's main button.
+        self._mod_summary_button = QPushButton("Your mod: no changes")
+        self._mod_summary_button.setToolTip("Every change you have made, and saving them as a mod.")
         self._mod_summary_button.clicked.connect(self._open_mod_tab)
         row.addWidget(self._mod_summary_button)
         return header
@@ -189,7 +188,7 @@ class TaskPanelMixin:
 
         bar = QWidget()
         row = QHBoxLayout(bar)
-        row.setContentsMargins(6, 3, 6, 2)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self._carry_view_tools = QWidget()
         carry_layout = QHBoxLayout(self._carry_view_tools)
@@ -296,14 +295,13 @@ class TaskPanelMixin:
         form.add("Adjust", self._adjust_target_box)
         form.add("Point", self._edit_target)
         form.add_wide(self._share_note)
-        form.add("Position", kit.row(*self._position))
-        form.add("Angle", kit.row(*self._euler))
+        form.add("Position", kit.row(*self._position, spacing=4))
+        form.add("Angle", kit.row(*self._euler, spacing=4))
         self._step_box.setMinimumWidth(78)
         self._angle_box.setMinimumWidth(64)
-        form.add("Nudge", kit.row(*self._nudge_buttons, None, kit.caption("Step"), self._step_box,
-                                  stretch=False))
-        form.add("Turn", kit.row(*self._turn_buttons, None, kit.caption("By"), self._angle_box,
-                                 stretch=False))
+        form.add("Nudge", kit.row(*self._nudge_buttons, spacing=4))
+        form.add("Turn", kit.row(*self._turn_buttons, spacing=4))
+        form.add("Step", kit.row(self._step_box, kit.caption("Turn by"), self._angle_box))
         form.add("", kit.row(self._turn_over_button, self._revert_button, *self._build_carry_point_actions()))
         self._back_move_row = kit.row(*self._build_back_move_controls())
         self._back_move_caption = form.add("On the back", self._back_move_row)

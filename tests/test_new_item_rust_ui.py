@@ -169,9 +169,11 @@ def test_placement_axes_and_scale_directions_reach_the_rust_controls(placement_u
                 and any(child.get("id") == scale_ids[0] for child in node["children"]))
     for column, (identifier, direction) in enumerate(zip(scale_ids, ("Width", "Height", "Depth"))):
         number = next(child for child in grid["children"] if child["id"] == identifier)
-        label = next(child for child in grid["children"] if child["props"].get("text") == direction)
-        assert label["cell"] == [number["cell"][0] - 1, column, 1, 1]
-        assert "before rotation" in number["tooltip"]
+        # One line: the name in front, then its three boxes; the tooltip says which way each goes.
+        assert number["cell"] == [number["cell"][0], column + 1, 1, 1]
+        assert number["tooltip"].startswith(f"{direction}. ") and "before rotation" in number["tooltip"]
+    name = next(child for child in grid["children"] if child["props"].get("text") == "Scale")
+    assert name["cell"][:2] == [number["cell"][0], 0]
     uniform = nodes[bridge.document.registry.identify(panel.uniform_scale)]
     assert uniform["kind"] == "check"
     assert uniform["label"] == "Uniform scale"
@@ -207,6 +209,15 @@ def test_uniform_scale_input_keeps_proportions_and_publishes_once(placement_ui, 
     for spin, expected_value in zip(panel.scale_spins, expected):
         node = bridge.document.registry.current[bridge.document.registry.identify(spin)]
         assert node["props"]["value"] == pytest.approx(expected_value)
+
+
+def test_an_item_that_was_never_placed_has_its_own_size_and_keeps_it_when_moved(placement_ui):
+    controller, panel, bridge = placement_ui
+    assert controller.model_placement.scale == (1.0, 1.0, 1.0)
+    assert [spin.value() for spin in panel.scale_spins] == [1.0, 1.0, 1.0]
+    _send(bridge, panel.offset_spins[0], "number", 0.25)
+    assert controller.model_placement.offset == (0.25, 0.0, 0.0)
+    assert controller.model_placement.scale == (1.0, 1.0, 1.0)
 
 
 def test_uniform_toggle_and_external_placement_keep_independent_edits_intact(placement_ui):
@@ -438,3 +449,39 @@ def test_progress_protocol_respects_text_visibility_and_compact_height(studio):
     assert node["props"]["text_visible"] is True
     assert node["props"]["text"] == "50%"
     assert "height" not in node["props"]
+
+
+def test_a_wide_window_shows_pages_beside_each_other_and_takes_input_for_all_of_them(studio):
+    _fixture, tab, bridge = studio
+
+    def pages(tabs):
+        """The tabs' node with the panes under it, and how many of its pages are open."""
+
+        QApplication.processEvents()
+        bridge.snapshot()
+        node = bridge.document.registry.current[bridge.document.registry.identify(tabs)]
+        content = node["children"][0]
+        panes = content["children"] if content["id"].endswith("/pages") else []
+        return node["props"].get("open_pages", 1), panes
+
+    stats, perks, placement = tab.stats_panel, tab.perks_panel, tab.placement_panel
+    tab.show_step(3)
+    assert pages(stats.views)[0] == 1, "1440 pixels are too few for the stats and the perks"
+    tab.resize(2200, 960)
+    count, panes = pages(stats.views)
+    assert count == len(panes) == 2
+    # The perks take input although the stats are the page that is open in Qt.
+    assert stats.views.currentWidget() is stats._stats_page
+    _send(bridge, perks.own_perks, "toggle", True)
+    assert perks.own_perks.isChecked()
+    _send(bridge, stats.views, "tab", 1)
+    assert [pane["id"] for pane in pages(stats.views)[1]] == [pane["id"] for pane in panes], "the order stays"
+
+    tab.show_step(5)
+    count, panes = pages(placement.routes_view)
+    assert count == len(panes) >= 3
+    assert "Recipes" in panes[1]["label"], "a page without a heading gets its name"
+    assert panes[0]["kind"] == "split"
+    _send(bridge, placement.routes_view, "tab", placement.routes_view.count() - 1)
+    tab.resize(1200, 960)
+    assert pages(placement.routes_view)[0] == 1

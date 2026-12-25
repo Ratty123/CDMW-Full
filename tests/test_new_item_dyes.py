@@ -71,3 +71,44 @@ def test_prefab_dye_row_for_model_updates_string_key():
     cloned = template.for_model("character/model/custom_armor.pac")
     assert cloned.string_key == "custom_armor"
     assert cloned.key == hashlittle(b"character/model/custom_armor.pac", 0xC5EDE)
+
+
+def _two_looks(second_dyed=False, first_dyed=True):
+    """The fixture's material twice, as a shield has its whole and its broken look."""
+
+    text = _material().decode("utf-8-sig")
+    start, end = text.index("<ModelProperty "), text.index("</ModelProperty>") + len("</ModelProperty>")
+    look = text[start:end]
+    plain = look.replace("_dyeing", "_plain")
+    second = (look if second_dyed else plain).replace('Index="0"', 'Index="1"', 1)
+    return (text[:start] + (look if first_dyed else plain) + second + text[end:]).encode("utf-8")
+
+
+def _assign(part):
+    from cdmw.domain.new_item.authoring import DyeAssignment
+    return (DyeAssignment(part, part, (3, 4, 5)),)
+
+
+def _dye_row(part):
+    from cdmw.core.partprefab_dye_table import DyeMaterialBinding, DyeSubmesh
+    return SimpleNamespace(submeshes=(DyeSubmesh(part, (0, 1, 2), DyeMaterialBinding(0, ())),))
+
+
+def test_a_look_the_game_ships_without_dye_wiring_stays_as_it_is():
+    material = _two_looks()
+    part = _wired_part(material)
+    parts, result = prepare_dye_assignments(_dye_row(part), material, material, _assign(part), imported=False)
+    assert parts[0].slots == (3, 4, 5)
+    assert result == material
+
+
+def test_a_part_without_dye_material_keeps_its_own_mapping_and_cannot_lend_it():
+    from cdmw.core.item_dye_material import undyed_parts
+    material = _two_looks(first_dyed=False)
+    names = sorted({name for _index, name in material_dye_bindings(material)})
+    assert undyed_parts(material) == set(names)
+    _parts, result = prepare_dye_assignments(_dye_row(names[0]), material, material, _assign(names[0]), imported=False)
+    assert result == material
+    with pytest.raises(ValueError, match="has no dye material in this template"):
+        prepare_dye_assignments(_dye_row(names[0]), material, material, _assign(names[0]), imported=False,
+                                mask_paths={names[0]: "character/texture/mask.dds"})

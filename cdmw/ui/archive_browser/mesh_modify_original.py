@@ -79,8 +79,8 @@ class ArchiveMeshModifyOriginalMixin:
         dialog.setModal(True)
         dialog.resize(800, 360)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Open an editable clone of the selected archive mesh in Mesh Replacement Geometry. "
@@ -98,7 +98,7 @@ class ArchiveMeshModifyOriginalMixin:
 
         mode_group = QGroupBox("Workflow")
         mode_layout = QVBoxLayout(mode_group)
-        mode_layout.setContentsMargins(10, 8, 10, 8)
+        mode_layout.setContentsMargins(8, 8, 8, 8)
         mode_layout.setSpacing(6)
         edit_in_app_radio = QRadioButton("Edit inside Mesh Replacement (internal safe clone)")
         edit_in_app_radio.setChecked(True)
@@ -114,8 +114,8 @@ class ArchiveMeshModifyOriginalMixin:
         layout.addWidget(mode_group)
 
         form = QGridLayout()
-        form.setHorizontalSpacing(8)
-        form.setVerticalSpacing(8)
+        form.setHorizontalSpacing(6)
+        form.setVerticalSpacing(6)
         parent_edit = QLineEdit(str(default_parent))
         browse_button = QPushButton("Browse...")
         form.addWidget(QLabel("Workspace parent"), 0, 0)
@@ -147,8 +147,8 @@ class ArchiveMeshModifyOriginalMixin:
         cancel_button = QPushButton("Cancel")
         create_button = QPushButton("Continue")
         create_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(create_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         def browse_parent() -> None:

@@ -501,6 +501,7 @@ class MeshDirectOutputWorker(QObject):
         keep_layers: tuple[str, ...] = (),
         transfer_pac_shape: bool = False,
         repair_lods: bool = True,
+        trim_lods: bool = True,
         jiggle_transfer: object | None = None,
         body_hiding: object | None = None,
         texture_outputs: tuple = (),
@@ -537,6 +538,7 @@ class MeshDirectOutputWorker(QObject):
         self.keep_layers = tuple(str(name) for name in keep_layers)
         self.transfer_pac_shape = bool(transfer_pac_shape)
         self.repair_lods = bool(repair_lods)
+        self.trim_lods = bool(trim_lods)
         if self.transfer_pac_shape and (textures_only or self.kind not in {"loose_mod", "overlay_package"}):
             raise ValueError("PAC shape transfer needs a mesh in Build Mod.")
         # Morph & Refit experimental output steps (immutable settings captured on the UI thread).
@@ -859,7 +861,8 @@ class MeshDirectOutputWorker(QObject):
                 rebuilt, component_report = self.service.rebuild_result_from_snapshot(
                     component, **({"transfer_pac_shape": True, "stop_event": self.stop_event}
                                   if self.transfer_pac_shape else {}),
-                    **({} if self.repair_lods else {"repair_lods": False}))
+                    **({} if self.repair_lods else {"repair_lods": False}),
+                    **({} if self.trim_lods else {"trim_lods": False}))
                 if not index:
                     report = component_report
                 if body[index]:
@@ -1038,10 +1041,11 @@ class MeshDirectOutputWorker(QObject):
                 result = self._write_overlay_package(tuple(requests), metadata, report, additions=tuple(additions)) if additions else self._write_overlay_package(tuple(requests), metadata, report)
             else:
                 raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-            from cdmw.services.mesh_lod_output import lod_repair_note
+            from cdmw.services.mesh_lod_output import far_model_note, lod_repair_note, lod_trim_note
 
-            repair_note = lod_repair_note(reports)
-            notes = (*((repair_note,) if repair_note else ()),
+            written_paths = (*(request.entry.path for request in requests), *(item.path for item in additions))
+            notes = (*filter(None, (lod_repair_note(reports), lod_trim_note(reports),
+                                    far_model_note(reports, written_paths))),
                      *(cross_report.notes if cross_report is not None else ()),
                      *(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
                      *((jiggle_report.summary(), *jiggle_report.notes) if jiggle_report is not None else ()))

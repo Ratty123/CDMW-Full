@@ -117,7 +117,7 @@ def _walk(value: object, *, outgoing: bool) -> object:
             changed[key] = new_item
         return value if changed is None else changed
     if isinstance(value, list):
-        if not value or not isinstance(value[0], (dict, list)):
+        if not isinstance(next(iter(value), None), (dict, list)):
             return value  # numbers or strings: nothing below holds a Part's attributes
         new_list: list[object] | None = None
         for index, item in enumerate(value):

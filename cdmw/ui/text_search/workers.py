@@ -89,7 +89,7 @@ class TextSearchWorker(QObject):
                 )
             else:
                 if self.loose_root is None:
-                    raise ValueError("Select a loose root folder before searching loose files.")
+                    raise ValueError("Choose the folder to search under Options.")
                 results, stats = search_loose_text_files(
                     self.loose_root,
                     self.query,

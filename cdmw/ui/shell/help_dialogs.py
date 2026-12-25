@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from cdmw.ui.layout_metrics import title_font_points
 
 
 class AboutDialog(QDialog):
@@ -89,29 +88,18 @@ class AboutDialog(QDialog):
 
     def _build_interface(self, title: str) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
 
-        header_text = QVBoxLayout()
-        header_text.setSpacing(2)
+        header = QHBoxLayout()
+        header.setSpacing(8)
         title_label = QLabel(title)
-        title_label.setObjectName("DocumentationTitle")
-        title_font = QFont(self.font())
-        title_font.setBold(True)
-        title_font.setPointSize(int(title_font_points(title_font.pointSize(), 3)))
-        title_label.setFont(title_font)
-        header_text.addWidget(title_label)
-        subtitle_label = QLabel(
-            "Browse the complete Workbench reference, search every topic, or follow links between related workflows."
-        )
-        subtitle_label.setObjectName("HintLabel")
-        subtitle_label.setWordWrap(True)
-        header_text.addWidget(subtitle_label)
-        layout.addLayout(header_text)
-
-        search_row = QHBoxLayout()
-        search_row.setSpacing(8)
-        search_label = QLabel("Search documentation")
+        title_label.setProperty("pageTitle", True)
+        header.addWidget(title_label)
+        header.addStretch(1)
+        self.topic_count_label = QLabel("")
+        self.topic_count_label.setObjectName("HintLabel")
+        header.addWidget(self.topic_count_label)
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("DocumentationSearch")
         self.search_edit.setClearButtonEnabled(True)
@@ -122,12 +110,9 @@ class AboutDialog(QDialog):
         self.search_edit.setToolTip(
             "Search all topic titles, summaries, keywords, and content. Press Ctrl+K to focus."
         )
-        self.topic_count_label = QLabel("")
-        self.topic_count_label.setObjectName("HintLabel")
-        search_row.addWidget(search_label)
-        search_row.addWidget(self.search_edit, stretch=1)
-        search_row.addWidget(self.topic_count_label)
-        layout.addLayout(search_row)
+        self.search_edit.setMinimumWidth(420)
+        header.addWidget(self.search_edit)
+        layout.addLayout(header)
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setObjectName("DocumentationSplitter")
@@ -137,13 +122,6 @@ class AboutDialog(QDialog):
         navigation_panel = QWidget()
         navigation_layout = QVBoxLayout(navigation_panel)
         navigation_layout.setContentsMargins(0, 0, 0, 0)
-        navigation_layout.setSpacing(8)
-        navigation_title = QLabel("CONTENTS")
-        navigation_title.setObjectName("DocumentationNavigationTitle")
-        navigation_font = QFont(self.font())
-        navigation_font.setBold(True)
-        navigation_title.setFont(navigation_font)
-        navigation_layout.addWidget(navigation_title)
 
         self.topic_tree = QTreeWidget()
         self.topic_tree.setObjectName("DocumentationNavigation")
@@ -158,7 +136,7 @@ class AboutDialog(QDialog):
         reader_panel = QWidget()
         reader_layout = QVBoxLayout(reader_panel)
         reader_layout.setContentsMargins(0, 0, 0, 0)
-        reader_layout.setSpacing(8)
+        reader_layout.setSpacing(6)
         reader_toolbar = QHBoxLayout()
         reader_toolbar.setSpacing(6)
         self.home_button = QPushButton("Home")

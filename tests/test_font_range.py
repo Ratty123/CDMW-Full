@@ -96,24 +96,6 @@ def test_no_ui_code_sets_a_literal_font_size_or_its_own_small_step() -> None:
                              + ", ".join(offenders))
 
 
-def test_the_replacement_dialog_s_control_heights_follow_the_layout_metrics() -> None:
-    from PySide6.QtCore import QSettings
-
-    from cdmw.ui.archive_browser.static_replacement_dialog_ui_sections import _alignment_dialog_control_heights
-
-    source = (ROOT / "cdmw/ui/archive_browser/static_replacement_dialog_prompt_shell.py").read_text(encoding="utf-8")
-    assert "max(14," not in source and "max(15," not in source and "max(16," not in source
-    settings = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "cdmw-tests", "font-range")
-    settings.clear()
-    context = {"settings": settings}
-    assert _alignment_dialog_control_heights(context, 10, 10) == {"button": 16, "field": 17, "help_button": 18}
-    small = _alignment_dialog_control_heights(context, 6, 6)
-    assert small["button"] < 14  # the old floor kept 6 pt controls as tall as 8 pt ones
-    settings.setValue("appearance/ui_density", "comfortable")
-    assert _alignment_dialog_control_heights(context, 10, 10)["button"] > 16
-    settings.clear()
-
-
 def test_the_splash_detail_text_is_small_text_and_its_label_fits_two_lines() -> None:
     source = (ROOT / "cdmw/ui/startup_splash_host.py").read_text(encoding="utf-8")
     assert "pointSize() - 2" not in source and "setMinimumHeight(32)" not in source

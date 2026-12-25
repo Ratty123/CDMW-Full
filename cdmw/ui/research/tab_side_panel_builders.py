@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
     QFrame,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -45,11 +44,11 @@ def _surface_card(margins: tuple[int, int, int, int] = (8, 8, 8, 8), spacing: in
 def build_archive_picker_group(self) -> QWidget:
     group, layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
 
-    actions = WrappingLayout()
-    actions.setSpacing(6)
+    list_row = QHBoxLayout()
+    list_row.setSpacing(6)
     self.archive_picker_refresh_button = QPushButton("Reload List")
     self.archive_picker_refresh_button.setToolTip(
-        "Reload this list from the current Archive Browser view and filter."
+        "Reload this list from the current Browse Archives view and filter."
     )
     self.archive_picker_use_reference_button = QPushButton("Find References")
     self.archive_picker_use_reference_button.setToolTip(
@@ -61,24 +60,18 @@ def build_archive_picker_group(self) -> QWidget:
     self.archive_picker_view_combo.addItem("Flat files", "flat")
     self.archive_picker_view_combo.addItem("Folders", "folders")
     self.archive_picker_view_combo.setToolTip(
-        "Flat files lists the current Archive Browser results directly. Folders keeps the path tree for broad browsing."
+        "Flat files lists the current Browse Archives results directly. Folders keeps the path tree for broad browsing."
     )
-    actions.addWidget(self.archive_picker_refresh_button)
-    actions.addWidget(self.archive_picker_use_reference_button)
-    actions.addWidget(self.archive_picker_use_note_button)
-    view_control = QWidget()
-    view_layout = QHBoxLayout(view_control)
-    view_layout.setContentsMargins(0, 0, 0, 0)
-    view_layout.setSpacing(6)
-    view_layout.addWidget(QLabel("View"))
-    view_layout.addWidget(self.archive_picker_view_combo)
-    view_layout.addWidget(
+    list_row.addWidget(QLabel("View"))
+    list_row.addWidget(self.archive_picker_view_combo)
+    list_row.addWidget(
         _make_help_button(
-            "Uses the current Archive Browser scan/filter state so you can pick files for Research without leaving this tab. DDS semantics can still use loaded archive sidecars when they are available."
+            "Uses the current Browse Archives scan/filter state so you can pick files for Research without leaving this tab. DDS semantics can still use loaded archive sidecars when they are available."
         )
     )
-    actions.addWidget(view_control)
-    layout.addLayout(actions)
+    list_row.addStretch(1)
+    list_row.addWidget(self.archive_picker_refresh_button)
+    layout.addLayout(list_row)
 
     self.archive_picker_status_label = QLabel("Load or filter archives first to browse related files here.")
     self.archive_picker_status_label.setWordWrap(True)
@@ -92,10 +85,10 @@ def build_archive_picker_group(self) -> QWidget:
     tree_container.setMinimumHeight(170)
     tree_layout = QVBoxLayout(tree_container)
     tree_layout.setContentsMargins(0, 0, 0, 0)
-    tree_layout.setSpacing(0)
+    tree_layout.setSpacing(6)
     self.archive_picker_tree = EmptyStateTreeWidget(
         "No archive files",
-        "Scan archives or broaden the Archive Browser filter to populate this picker.",
+        "Scan archives or broaden the Browse Archives filter to populate this picker.",
     )
     self.archive_picker_tree.setHeaderLabels(["Name", "Type", "Package"])
     self.archive_picker_tree.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -103,15 +96,17 @@ def build_archive_picker_group(self) -> QWidget:
     self.archive_picker_tree.setAlternatingRowColors(False)
     self.archive_picker_tree.setRootIsDecorated(True)
     self.archive_picker_tree.setUniformRowHeights(True)
-    self.archive_picker_tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-    self.archive_picker_tree.setProperty("_cdmwKeepElide", True)
-    self.archive_picker_tree.setProperty("_cdmwKeepFixedColumns", True)
     self.archive_picker_tree.header().setStretchLastSection(False)
-    self.archive_picker_tree.header().setSectionResizeMode(0, QHeaderView.Interactive)
-    self.archive_picker_tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-    self.archive_picker_tree.header().setSectionResizeMode(2, QHeaderView.ResizeToContents)
     make_research_tree_columns_persistent(self.archive_picker_tree, self.settings, "archive_picker")
+    self.archive_picker_tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
     tree_layout.addWidget(self.archive_picker_tree)
+    # What to do with the selected file stands under the list.
+    file_row = QHBoxLayout()
+    file_row.setSpacing(6)
+    file_row.addWidget(self.archive_picker_use_reference_button)
+    file_row.addWidget(self.archive_picker_use_note_button)
+    file_row.addStretch(1)
+    tree_layout.addLayout(file_row)
     self.archive_picker_splitter.addWidget(tree_container)
 
     preview_group = QWidget()
@@ -218,7 +213,7 @@ def build_analysis_detail_group(self) -> QWidget:
     title.setObjectName("FlatSectionTitle")
     detail_layout.addWidget(title)
     self.analysis_detail_label = QLabel(
-        "Select a row in Mip Analysis or Bulk Normal Validator to inspect details."
+        "Select a row in Mip Analysis or Normal Maps to inspect details."
     )
     self.analysis_detail_label.setWordWrap(True)
     self.analysis_detail_label.setObjectName("HintLabel")
@@ -235,10 +230,10 @@ def build_analysis_detail_group(self) -> QWidget:
 def build_notes_tab(self) -> QWidget:
     tab = QWidget()
     layout = QVBoxLayout(tab)
-    layout.setContentsMargins(0, 8, 10, 0)
-    layout.setSpacing(8)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(6)
 
-    self.notes_splitter = QSplitter(Qt.Horizontal)
+    self.notes_splitter = QSplitter(Qt.Vertical)
     splitter = self.notes_splitter
     splitter.setChildrenCollapsible(False)
     layout.addWidget(splitter, stretch=1)
@@ -247,9 +242,9 @@ def build_notes_tab(self) -> QWidget:
     use_row = WrappingLayout()
     use_row.setSpacing(6)
     self.notes_use_archive_button = QPushButton("Use Selected File")
-    self.notes_use_archive_button.setToolTip("Use the file selected in Archive Files on the right.")
+    self.notes_use_archive_button.setToolTip("Use the file selected in the file list (untick Notes to see it).")
     self.notes_use_search_button = QPushButton("Use Selected Search Result")
-    self.notes_use_search_button.setToolTip("Use the result selected in the Text Search tool.")
+    self.notes_use_search_button.setToolTip("Use the result selected in the Search File Text tool.")
     self.notes_use_compare_button = QPushButton("Use Selected Compare File")
     self.notes_use_compare_button.setToolTip("Use the file selected in the Textures tool's Compare view.")
     use_row.addWidget(self.notes_use_archive_button)
@@ -258,7 +253,7 @@ def build_notes_tab(self) -> QWidget:
     notes_layout.addLayout(use_row)
 
     form = QFormLayout()
-    form.setHorizontalSpacing(10)
+    form.setHorizontalSpacing(6)
     form.setVerticalSpacing(6)
     self.notes_target_edit = QLineEdit()
     self.notes_target_edit.setPlaceholderText("Archive path, search result, or any name")
@@ -276,7 +271,7 @@ def build_notes_tab(self) -> QWidget:
     )
     notes_layout.addWidget(self.notes_edit, stretch=1)
     buttons = QHBoxLayout()
-    buttons.setSpacing(8)
+    buttons.setSpacing(6)
     self.notes_save_button = QPushButton("Save Note")
     self.notes_save_button.setProperty("primaryAction", True)
     self.notes_delete_button = QPushButton("Delete Note")

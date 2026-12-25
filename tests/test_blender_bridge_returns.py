@@ -218,7 +218,7 @@ def test_heavy_cloth_displacement_pauses_fast_apply_and_names_the_cloth_panel(li
     review = run(session, "blender_bridge_review")["result"]
     assert review["outcome"] == "review" and "CLOTH_DISPLACED" in review["pause_reasons"]
     warning = next(w for w in review["blender_bridge"]["review"]["warnings"] if w["code"] == "CLOTH_DISPLACED")
-    assert "Cloth / Guides" in warning["text"]
+    assert "under Cloth" in warning["text"]
 
 
 @pytest.mark.parametrize("linked", ["cloth"], indirect=True)

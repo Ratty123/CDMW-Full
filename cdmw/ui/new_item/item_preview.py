@@ -342,11 +342,9 @@ def _build_item_source_package(
     cache_mode, archive_identity, token, progressive_material_package, fast_package_ready,
 ):
     if isinstance(item, PlacementScene):
-        from cdmw.services.mesh_rust_preview_package import (
-            build_rust_preview_package,
-            semantic_initial_view,
-        )
+        from cdmw.services.mesh_rust_preview_package import build_rust_preview_package
         from cdmw.services.mesh_rust_authoring import rust_preview_mesh_needs_material_synthesis
+        from cdmw.ui.new_item.item_preview_materials import placement_package_scene
 
         model = (
             _prepare_preview_model(
@@ -378,15 +376,15 @@ def _build_item_source_package(
         model_mesh = _as_parsed_mesh(model)
         template_mesh = _as_parsed_mesh(reference) if reference is not None else None
         character_mesh = _as_parsed_mesh(character) if character is not None else None
-        semantic_bounds = mesh_bounds(template_mesh if template_mesh is not None else model_mesh)
-        reference_mesh = _placement_reference_mesh(template_mesh, character_mesh)
+        scene_arguments = placement_package_scene(item, model_mesh, template_mesh, character_mesh)
+        reference_mesh = scene_arguments["reference_mesh"]
         def build_placement_quality(quality: str):
             def publish(target: Optional[Path] = None):
                 return build_rust_preview_package(
                     model_mesh,
                     output_package_dir=target,
                     output_root=None if target is not None else output_root,
-                    reference_mesh=reference_mesh,
+                    **scene_arguments,
                     comparison_mode="overlay",
                     interaction_profile="static_replacement",
                     interaction_mode="placement",
@@ -396,7 +394,6 @@ def _build_item_source_package(
                     scene_transform=item.placement.build_transform(origin=item.model_origin),
                     include_material_resources=bool(include_material_resources),
                     material_quality=quality,
-                    initial_view=semantic_initial_view(semantic_bounds, "grounded"),
                 )
 
             if normalized_cache_mode not in {"balanced", "aggressive"}:
@@ -410,7 +407,7 @@ def _build_item_source_package(
             return build_or_lookup_rust_preview_package_with_builder(
                 cache_root=output_root,
                 archive_identity=(
-                    f"{archive_identity}:placement-v2:{quality}:materials={bool(include_material_resources)}:"
+                    f"{archive_identity}:placement-v3:{quality}:materials={bool(include_material_resources)}:"
                     f"placement={item.placement!r}:origin={item.model_origin!r}"
                 ),
                 cache_mode=cache_mode,
@@ -738,6 +735,9 @@ class ItemPreviewFrame(QWidget):
             self.scene_panel = attach_scene_panel(self.host)  # P5: the model's files and parts
         except (AttributeError, TypeError, ValueError):
             self.scene_panel = None  # a stand-in host in tests
+        # The host moves into the page's own window, so its place here is kept.
+        slot = self.host.parentWidget()
+        self._host_slot = self.host if slot is None or slot is self else slot
         self.host.controller.state_changed.connect(self._host_state)
         self.host.controller.capture_completed.connect(self._capture_completed)
         self.host.alignment_drag_started.connect(self._drag_started)
@@ -806,6 +806,14 @@ class ItemPreviewFrame(QWidget):
         self._placement_grid_normal_axis = "y"
         self._show(source, token=token, is_placement=False, framing_key=framing_key)
 
+    def _show_host(self, shown: bool) -> None:
+        """The viewport, or the words in its place: it would go on showing the last model."""
+
+        if self.host is None:
+            return
+        self._host_slot.setVisible(shown)
+        self.placeholder.setVisible(not shown)
+
     def _show(
         self, source: Any, *, token: Hashable = None, is_placement: bool = False,
         framing_key: Hashable = _UNSET,
@@ -826,14 +834,16 @@ class ItemPreviewFrame(QWidget):
             self._placement_grid_normal_axis = "y"
             self.is_ready = False
             self._drop_deferred_package()
-            if self.host is None:
-                self.placeholder.setText("The viewport starts when there is a mesh to show.")
+            self.placeholder.setText("The viewport starts when there is a mesh to show.")
+            self._show_host(False)
+            self.status_changed.emit("")
             return
         # the package builds at once, shown or not (so a step opens with the item there);
         # the viewport itself starts only once this frame is on screen, since it embeds
         # a native window that wants a realized parent
         if (self.host is not None or self.isVisible()) and not self._ensure_host():
             return
+        self._show_host(True)
         if self._pending is not None and self._pending[0] == token and (self._thread is not None or self.is_ready or self._deferred_package is not None):
             return
         if self.host is not None and (self._pending is None or self._pending[0] != token):
@@ -924,8 +934,9 @@ class ItemPreviewFrame(QWidget):
         """Move the model to `placement` (the numbers typed, a fit, a reset)."""
 
         self._placement = placement
-        self._placement_base = None
-        if self.is_ready and self.host is not None:
+        # A drag keeps the place it started from: its steps count from there, and its end
+        # is what the placement becomes.
+        if self._placement_base is None and self.is_ready and self.host is not None:
             self._push_placement()
 
     def set_gizmo_tool(self, tool: str) -> None:
@@ -966,9 +977,11 @@ class ItemPreviewFrame(QWidget):
         mode = str(mode or "overlay").strip().lower()
         if mode not in PLACEMENT_VIEW_MODES:
             return
-        self._view_mode = mode
+        previous, self._view_mode = self._view_mode, mode
         if self.is_ready and self.host is not None and self._placement is not None:
             self.host.set_display_mode(mode)
+            if previous != mode and "side_by_side" in (previous, mode):
+                self.fit_view()  # the models move apart or together: frame them where they are now
 
     def set_grid_visible(self, visible: bool) -> None:
         self._grid_visible = bool(visible)
@@ -1027,9 +1040,13 @@ class ItemPreviewFrame(QWidget):
         snaps back to the pivot and jumps at the end). The finished placement is pushed
         once, and the helper takes it as the next authoritative frame."""
 
-        base = self._placement_base if self._placement_base is not None else self._placement
-        if base is None or not self._placement_editable:
+        if self._placement is None or not self._placement_editable:
             return
+        # Every step counts from the drag's start. Adding it to the step before would send
+        # the model off many times too far.
+        if self._placement_base is None:
+            self._placement_base = self._placement
+        base = self._placement_base
         if tool == "move":
             new = base.with_values(offset=tuple(base.offset[i] + float(delta[i]) for i in range(3)))
         elif tool == "rotate":
@@ -1093,7 +1110,6 @@ class ItemPreviewFrame(QWidget):
             preparing('Preparing the selected model and textures…')
         if not full_stage and not reuse_geometry:
             self.is_ready = False
-            self._placement_base = None
             self.status_changed.emit("Building the preview...")
         else:
             self.status_changed.emit("Loading model textures…")
@@ -1359,7 +1375,10 @@ class ItemPreviewFrame(QWidget):
             self._full_texture_upgrade_from_fast = False
             self.status_changed.emit(preview_status)
             self.ready.emit()
+        elif str(state) == "retrying":
+            self._placement_base = None  # a drag ends with the viewport it ran in
         elif str(state) in {"error", "package_error"}:
+            self._placement_base = None
             failure = str(message or "The viewport reported an error.")
             if self._full_texture_upgrade_from_fast:
                 failure = f"Fast textures remain visible; full textures failed to load: {failure}"
@@ -1391,6 +1410,8 @@ class ItemPreviewFrame(QWidget):
         else:
             self._capture_root.mkdir(parents=True, exist_ok=True)
             target = self._capture_root / f"icon_capture_{time.time_ns()}.png"
+        # An icon shows the item alone; a placement scene stands it on a floor with a grid.
+        self.host.set_icon_capture_mode(True)
         size = self.host.size()
         view_width, view_height = int(size.width()) or 512, int(size.height()) or 512
         scale = _CAPTURE_LONG_SIDE / max(view_width, view_height)
@@ -1398,6 +1419,7 @@ class ItemPreviewFrame(QWidget):
         height = max(64, min(_CAPTURE_LONG_SIDE, round(view_height * scale)))
         if not self.host.capture_replacement_icon(target, width=width, height=height):
             self.status_changed.emit("The viewport rejected the capture request.")
+            self._restore_after_capture()
             return False
         self._pending_capture = target
         self.status_changed.emit("Capturing...")

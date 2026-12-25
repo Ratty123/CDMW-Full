@@ -989,7 +989,7 @@ def chart_archive_index(
 
     text = str(root or "").strip()
     if not text or not Path(text).is_dir():
-        raise ActionChartError("Set the game folder in Archive Browser before editing action charts.")
+        raise ActionChartError("Set the game folder in Browse Archives before editing action charts.")
     root = Path(text)
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
     # A full scan and a published catalogue can select different active overrides.
@@ -1018,7 +1018,10 @@ def chart_archive_index(
         key_path = path.lower()
         if key_path in entries:
             continue
-        ext = PurePosixPath(key_path).suffix
+        # Hundreds of thousands of files: building a path object for each took seconds.
+        name = key_path.rsplit("/", 1)[-1]
+        dot = name.rfind(".")
+        ext = name[dot:] if dot > 0 else ""
         if ext in wanted:
             paths[ext].append(path)
             entries[key_path] = entry
@@ -1175,10 +1178,16 @@ def chart_scan(
     raise_if_cancelled(stop_event, "Listing the charts that play a clip was cancelled.")
     result = ChartScan({clip: tuple(items) for clip, items in uses.items()}, includes,
                        {path: tuple(items) for path, items in blend_rows.items()})
+    remember_chart_scan(index, result)
+    return result
+
+
+def remember_chart_scan(index: ChartArchiveIndex, scan: ChartScan) -> None:
+    """Hand `scan` to every later `chart_scan` of `index`."""
+
     with _USAGE_LOCK:
         _USAGE_CACHE.clear()
-        _USAGE_CACHE[id(index)] = (index, result)
-    return result
+        _USAGE_CACHE[id(index)] = (index, scan)
 
 
 def clip_usage_index(

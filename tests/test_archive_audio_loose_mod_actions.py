@@ -269,3 +269,122 @@ def test_sound_bank_editor_filter_hides_rows_without_rebuilding_the_table():
     assert visible == ["property:Pitch"]
     dialog._apply_filter("")
     assert not any(dialog.table.isRowHidden(row) for row in range(dialog.table.rowCount()))
+
+
+class _Index:
+    """What an opened archive reader index offers: files by path and by name, and by extension."""
+
+    def __init__(self, entries) -> None:
+        self.entries = tuple(entries)
+        self.by_path = {entry.path.lower(): (entry,) for entry in entries}
+        self.by_basename = {}
+        for entry in entries:
+            self.by_basename.setdefault(entry.path.rsplit("/", 1)[-1].lower(), []).append(entry)
+
+    def matching(self, extensions, *, active_only=True, contains="", stop_event=None):
+        return iter([entry for entry in self.entries if entry.extension in extensions])
+
+    def validate_sources(self, _stop_event=None) -> None:
+        pass
+
+
+class _Source:
+    def __init__(self, entries, fingerprint: str = "one") -> None:
+        self.index, self.fingerprint = _Index(entries), fingerprint
+
+    def open(self, _stop_event=None, *, package_root=None):
+        return self.index
+
+
+@pytest.fixture
+def loaded_browser(archive, monkeypatch, tmp_path):
+    """Browse Archives as it runs: the archive reader has the files, the window's own list is empty."""
+
+    from PySide6.QtWidgets import QLineEdit
+
+    from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+    entries, exported, messages = archive
+    source = _Source(entries)
+    monkeypatch.setattr(ResidentArchiveSource, "capture", classmethod(lambda _cls, _service, _root: source))
+    browser = _Browser(())
+    browser.archive_catalogue_service = object()
+    browser.archive_package_root_edit = QLineEdit(str(tmp_path))
+    return browser, entries, exported, messages
+
+
+def test_sounds_are_replaced_with_the_files_the_archive_reader_holds(loaded_browser, tmp_path, monkeypatch):
+    browser, entries, exported, _messages = loaded_browser
+    replacement = _tone(tmp_path / "new.wav")
+    monkeypatch.setattr(patch_actions.QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(replacement), ""))
+    browser._start_archive_audio_patch(entries[0])
+    assert [path for path, _data in exported[0]] == ["sound/windows/media/7000.wem", "sound/windows/one.bnk"]
+
+
+def test_a_sound_added_to_a_bank_gets_an_id_no_loaded_file_uses(loaded_browser, monkeypatch):
+    from types import SimpleNamespace
+
+    browser, entries, _exported, _messages = loaded_browser
+    given = []
+
+    def apply(_entry, _plan, archive_entries, **_kwargs):
+        given.append([entry.path for entry in archive_entries])
+        return b"bank", ("change",)
+
+    monkeypatch.setattr(patch_actions, "apply_sound_bank_edits", apply)
+    plans = iter([SimpleNamespace(added_variations=("one",)), SimpleNamespace(added_variations=())])
+
+    class _Dialog:
+        DialogCode = SimpleNamespace(Accepted=1)
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def exec(self):
+            return 1
+
+        def plan(self):
+            return next(plans)
+
+    monkeypatch.setattr(patch_actions, "SoundBankEditorDialog", _Dialog)
+    model = SimpleNamespace(rows=("row",), objects=())
+    browser._edit_sound_bank_model(entries[1], model)
+    browser._edit_sound_bank_model(entries[1], model)
+    assert sorted(given[0]) == sorted(entry.path for entry in entries)
+    assert given[1] == []  # nothing to look up, so the other banks are not read
+
+
+def test_the_sound_listing_is_kept_until_the_archives_change(loaded_browser, monkeypatch):
+    from cdmw.services import audio_studio_service
+
+    browser, entries, _exported, _messages = loaded_browser
+    scans = []
+
+    def scan(root, *, stop_event=None, resident_source=None):
+        scans.append(resident_source.fingerprint)
+        return {entry.path: (entry,) for entry in entries}, entries
+
+    monkeypatch.setattr(audio_studio_service, "scan_audio_archive_entries", scan)
+    monkeypatch.setattr(audio_studio_service, "_LISTING", {})
+    files = audio_studio_service.AudioArchiveFiles.capture(browser)
+    first = files.listing()
+    assert files.listing()[1] is first[1]
+    changed = audio_studio_service.AudioArchiveFiles(_Source(entries, "two"), files.game_root)
+    changed.listing()
+    assert scans == ["one", "two"]
+
+
+def test_sound_mods_get_their_own_titles(archive, tmp_path, monkeypatch):
+    entries, _exported, _messages = archive
+    replacement = _tone(tmp_path / "new.wav")
+    monkeypatch.setattr(patch_actions.QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(replacement), ""))
+    browser = _Browser(entries)
+    titles = []
+
+    def target(**options):
+        titles.append(options["initial_package_title"])
+        return None
+
+    browser._collect_archive_mod_ready_export_target = target
+    browser._start_archive_audio_patch(entries[0])
+    assert titles == ["7000 sound"]

@@ -1,4 +1,4 @@
-"""Speed & Prefabs tab (experimental), offscreen, with fake sets."""
+"""The speed pages (experimental), offscreen, with fake sets."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_the_tab_is_marked_experimental_and_fills_from_a_set(qt_app):
     from PySide6.QtWidgets import QLabel
 
     dialog, _calls = _dialog()
-    assert TOOL_TITLE == "Speed & Prefabs"
+    assert TOOL_TITLE == "Prefab Speeds"
     assert any(label.text() == "Experimental" for label in dialog.findChildren(QLabel))
     assert dialog.character_combo.count() == 2 and dialog.set_list.count() == 2
     assert not dialog.export_button.isEnabled()  # no set open yet
@@ -683,7 +683,7 @@ def test_speed_uses_the_captured_archive_session_and_retries_a_new_generation(qt
         return object()
 
     monkeypatch.setattr(actions, "chart_archive_index", index)
-    monkeypatch.setattr(actions, "chart_scan", lambda *a, stop_event: SimpleNamespace(includes={}))
+    monkeypatch.setattr(actions, "cached_chart_scan", lambda *a, stop_event: SimpleNamespace(includes={}))
     characters = (SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"),)),)
     monkeypatch.setattr(actions, "list_characters", lambda *a, **k: characters)
     stop = threading.Event()
@@ -825,7 +825,7 @@ def test_all_listed_sets_keeps_the_factors_and_exports_what_the_list_shows(qt_ap
     assert dialog.set_scope("set")
     assert dialog.set_factor_spin.isEnabled() and not dialog.kind_spins["jump"].isEnabled()
     assert dialog.linked_checkbox.isEnabled() and dialog.linked_checkbox.isChecked()
-    assert dialog.whole_note_label.text().startswith("Applies on top")
+    assert dialog.whole_note_label.text().startswith("Speeds up or slows down")
 
     plain, _calls = _dialog(export_sets=None)  # without an owner that can write many sets, one set at a time
     assert not plain.scope_combo.isEnabled() and not plain.set_scope("listed")

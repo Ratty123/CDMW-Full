@@ -64,7 +64,6 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
     assert _tree_fingerprint(real) == before, "the user's own Blender extensions changed"
 
 
-@pytest.mark.visual
 def _still_running(pid):
     """Like the bridge's own check, but on Linux a finished child of this test also counts as gone."""
 
@@ -78,6 +77,7 @@ def _still_running(pid):
     return pid_alive(pid)
 
 
+@pytest.mark.visual
 def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_path):
     blender = blender_executable()
     from cdmw.services.blender_bridge.controller import BlenderBridgeController
@@ -173,3 +173,23 @@ def test_the_installed_extension_finds_and_joins_an_open_cdmw_link(tmp_path):
         assert hub.link.status.state == "waiting_hello"
     finally:
         hub.close()
+
+
+def test_edit_in_blender_uses_the_installed_extension_when_it_is_the_same(tmp_path):
+    """Replacing it with a copy for one run would also throw away the links it already has."""
+
+    blender = blender_executable()
+    env = isolated_environment(blender, tmp_path / "profile")
+    staged = launcher.stage_addon(tmp_path / "source", bridge_root=tmp_path / "bridge")
+    launcher.install_extension(blender, launcher.build_extension(blender, staged, tmp_path / "dist"), env=env)
+
+    def module_used():
+        probe = "import sys; print('USED=' + ','.join(n for n in sys.modules if n.endswith('cdmw_blender_bridge')))"
+        run = subprocess.run([blender, "--background", "--python", str(staged / "launch.py"), "--python-expr", probe],
+                             capture_output=True, text=True, timeout=90, env=env)
+        return next((row[5:] for row in run.stdout.splitlines() if row.startswith("USED=")), run.stdout + run.stderr)
+
+    assert module_used() == "bl_ext.user_default.cdmw_blender_bridge"
+    ui = staged / "ui.py"
+    ui.write_text(ui.read_text(encoding="utf-8") + "\n# another build\n", encoding="utf-8")
+    assert module_used() == "cdmw_blender_bridge"

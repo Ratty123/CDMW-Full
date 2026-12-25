@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Worker shutdown lifecycle hooks for the standalone Texture Editor tab."""
+"""Worker shutdown lifecycle hooks for the standalone Textures tab."""
 
 from typing import Optional
 

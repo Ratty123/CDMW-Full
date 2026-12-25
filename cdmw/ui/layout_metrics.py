@@ -55,10 +55,12 @@ def icon_letter_pixels(side: int, share: float = 0.34) -> int:
 
 # ----- spacing (P11 step 4) ------------------------------------------------------
 
-#: Next's compact metrics, in pixels at 100 %: the starting point for Compact.
+#: The one set of sizes, in pixels at 100 %, for Compact. Every tab, window and the
+#: helper's pages are laid out with these; a size of its own on one page is what made
+#: the pages look like different programs.
 _COMPACT = {
-    "window_pad": (7, 6),
-    "frame_pad": (5, 3),
+    "window_pad": (8, 8),
+    "frame_pad": (8, 2),
     "item_spacing": (6, 4),
     "inner_spacing": (4, 3),
     "indent": 12,
@@ -68,6 +70,9 @@ _COMPACT = {
 #: Spacing grows with density; text does not. Comfortable is Next's "Detailed".
 _SPACING_FACTOR = {"compact": 1.0, "normal": 1.25, "comfortable": 1.5}
 _SCROLLBAR_FACTOR = {"compact": 1.0, "normal": 1.125, "comfortable": 1.25}
+#: A control is its text and this much more, border included; a list row a little less.
+_CONTROL_ROOM = 12
+_ROW_ROOM = 10
 #: The screen's own factor (small screens tighter, large ones a little looser).
 _SCREEN_SCALE_RANGE = (0.72, 1.15)
 
@@ -85,8 +90,10 @@ class LayoutMetrics:
     indent: int
     scrollbar: int
     rounding: int
-    #: A control's height: its text and its frame padding above and below.
+    #: The height of every button, field, drop-down and number box.
     control_height: int
+    #: The height of a row in a list, tree or table, and of its header.
+    row_height: int
 
     def payload(self) -> dict[str, object]:
         """For the helper's theme: the same values the Qt stylesheet uses."""
@@ -102,6 +109,7 @@ class LayoutMetrics:
             "scrollbar": self.scrollbar,
             "rounding": self.rounding,
             "control_height": self.control_height,
+            "row_height": self.row_height,
         }
 
 
@@ -134,47 +142,54 @@ def layout_metrics(density: object = "compact", font_points: float = 10.0, scree
         indent=max(1, round(_COMPACT["indent"] * spacing)),
         scrollbar=max(6, round(_COMPACT["scrollbar"] * _SCROLLBAR_FACTOR[key] * screen)),
         rounding=_COMPACT["rounding"],
-        control_height=text + 2 * frame_pad[1],
+        control_height=text + round(_CONTROL_ROOM * _SPACING_FACTOR[key]),
+        row_height=text + round(_ROW_ROOM * _SPACING_FACTOR[key]),
     )
 
 
 def stylesheet_metrics(metrics: LayoutMetrics) -> dict[str, int]:
     """The Qt stylesheet's paddings and minimum heights, derived from ``metrics``.
 
-    At Compact, 10 pt and 100 % these reproduce the values the stylesheet used
-    before (P11 step 4 moved where they come from, not what they are).
+    ``control_min_h`` and ``row_min_h`` leave out the padding and border that the style
+    sheet adds, so a control comes out exactly ``control_height`` high.
     """
 
     window_x, window_y = metrics.window_pad
     frame_x, frame_y = metrics.frame_pad
     item_x, item_y = metrics.item_spacing
     inner_x, inner_y = metrics.inner_spacing
-    button_min = metrics.font_pixels + frame_y
+    control_min = metrics.control_height - 2 * frame_y - 2
     return {
-        "menu_pad_y": frame_y,
-        "menu_pad_x": window_x + 1,
+        "menu_pad_y": frame_y + 1,
+        "menu_pad_x": window_x,
         "menu_item_pad_y": inner_y + 1,
         "menu_item_pad_x": window_x + 2,
         "group_margin_top": round(metrics.font_pixels * 0.75) + item_y - 1,
-        "group_pad_top": window_y + 2,
+        "group_pad_top": window_y,
         "group_title_pad_y": 0,
-        "group_title_pad_x": window_x - 1,
-        "section_pad_y": frame_y + 2,
-        "section_pad_x": window_x + 1,
-        "field_pad_y": frame_y + 1,
-        "field_pad_x": window_x,
-        "list_pad_y": max(0, inner_y - 1),
+        "group_title_pad_x": window_x - 2,
+        "section_pad_y": frame_y,
+        "section_pad_x": window_x,
+        "field_pad_y": frame_y,
+        "field_pad_x": frame_x,
+        "list_pad_y": 0,
         "list_pad_x": frame_x,
-        "header_pad_y": inner_y + 1,
-        "header_pad_x": item_x,
-        "button_pad_y": frame_y + 1,
-        "button_pad_x": window_x + 1,
-        "button_min_h": button_min,
-        "progress_min_h": button_min + 2,
-        "tab_pad_top": frame_y + 2,
-        "tab_pad_bottom": frame_y + 3,
-        "tab_pad_x": window_x + 3,
-        "tab_min_h": button_min + 2,
+        "header_pad_y": 0,
+        "header_pad_x": frame_x,
+        "button_pad_y": frame_y,
+        "button_pad_x": frame_x + 2,
+        "button_min_h": control_min,
+        "control_min_h": control_min,
+        "row_min_h": metrics.row_height,
+        "progress_min_h": control_min,
+        "tab_pad_top": frame_y,
+        "tab_pad_bottom": frame_y,
+        "tab_pad_x": frame_x + 2,
+        "tab_min_h": control_min,
+        "title_room": metrics.font_pixels + 2 * item_y + 2,
+        "gap": item_x,
+        "inner_gap": inner_x,
+        "indicator": metrics.font_pixels + 2,
     }
 
 

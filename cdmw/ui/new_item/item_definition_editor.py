@@ -10,6 +10,7 @@ from cdmw.core.item_layout import read_item_layout
 from cdmw.core.iteminfo_definition import read_definition_fields, decode_local_string
 from cdmw.domain.new_item.item_definition import (ItemDefinitionSettings, FLAGS, NUMBERS, COLLECTIONS,
     SEAL_TARGETS, encode_definition_settings)
+from cdmw.services.new_item_definition import independent_description
 from cdmw.services.active_ui_translation import translate_active_ui_text as tr
 from cdmw.ui.new_item.choice_model import set_choice_rows
 from cdmw.ui.new_item.item_settings_editor import whole_number
@@ -92,7 +93,10 @@ class ItemDefinitionEditor(QWidget):
         self.override_description.toggled.connect(self._description_toggle)
         self.description_source = QComboBox()
         self.description_source.currentIndexChanged.connect(self._description_source_changed)
-        description_layout.addWidget(self.override_description); description_layout.addWidget(self.description_source)
+        self.description_note = QLabel('The template has no secondary description to copy. Load definition references to look for another source item; this game version may have none.')
+        self.description_note.setWordWrap(True)
+        description_layout.addWidget(self.override_description); description_layout.addWidget(self.description_note)
+        description_layout.addWidget(self.description_source)
         self.translations = QTableWidget(0, 3)
         self.translations.setHorizontalHeaderLabels(('Language', 'Source (English)', 'Override'))
         self.translations.horizontalHeader().setStretchLastSection(True)
@@ -412,12 +416,18 @@ class ItemDefinitionEditor(QWidget):
         self.translations.setEnabled(value is not None)
         source_key = selected or self.controller.draft.template_key
         source = self._snapshot.rows.get(source_key) if self._snapshot else None
-        original = ''
+        original, own = '', False
         try:
             from cdmw.core.compact_static import field_payload
-            key = decode_local_string(field_payload(read_item_layout(source.raw),'_itemDesc2') or bytes(13))['text_key'] if source else ''
+            text = decode_local_string(field_payload(read_item_layout(source.raw),'_itemDesc2') or bytes(13)) if source else {'key': 0, 'text_key': ''}
+            key = text['text_key']
+            own = independent_description(source_key, text)
             original = self._english[key].text if key in self._english else ''
         except ValueError: pass
+        # Building the plan needs a source to copy; offer the override only with one.
+        possible = own or bool(self.index and self.index.descriptions)
+        self.override_description.setEnabled(possible or value is not None)
+        self.description_note.setVisible(not possible)
         for row, language in enumerate(languages):
             for column, text in enumerate((language, original, value['texts'].get(language, '') if value else '')):
                 item = QTableWidgetItem(text)

@@ -57,6 +57,17 @@ def _imported_matrix(obj):
     return Matrix([values[i * 4:(i + 1) * 4] for i in range(4)])
 
 
+def drop_object_edits(objects: Iterable) -> None:
+    """Take off what an artist added to the objects themselves: modifiers, and moving them as a whole."""
+
+    for obj in objects:
+        for modifier in [m for m in obj.modifiers if m.type != "ARMATURE"]:
+            obj.modifiers.remove(modifier)
+        matrix = _imported_matrix(obj)
+        if matrix is not None:
+            obj.matrix_world = matrix
+
+
 def revert(objects: Iterable) -> int:
     """Give each Part back the shape, weights and position it was imported with.
 
@@ -72,11 +83,7 @@ def revert(objects: Iterable) -> int:
         # The names of the weight groups live on the mesh, so they come back with it.
         obj.data = source.copy()
         obj.data.name = old.name
-        for modifier in [m for m in obj.modifiers if m.type != "ARMATURE"]:
-            obj.modifiers.remove(modifier)
-        matrix = _imported_matrix(obj)
-        if matrix is not None:
-            obj.matrix_world = matrix
+        drop_object_edits([obj])
         if old.users == 0:
             bpy.data.meshes.remove(old)
         count += 1
@@ -249,5 +256,5 @@ def difference(objects: Iterable) -> dict[str, Any]:
             "triangles": triangles, "original_triangles": before_triangles}
 
 
-__all__ = ["GHOST_KEY", "MESH_KEY", "difference", "ghosts", "has_original", "hide", "original_mesh", "remember",
+__all__ = ["GHOST_KEY", "MESH_KEY", "difference", "drop_object_edits", "ghosts", "has_original", "hide", "original_mesh", "remember",
            "revert", "show", "world_shape"]

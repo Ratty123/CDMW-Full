@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -62,7 +64,7 @@ from cdmw.services.mesh_saved_work_service import (
     duplicate_saved_draft,
     list_projects,
     list_saved_work,
-    local_built_mod_mesh_path,
+    mod_brings_its_model,
     remove_built_mod_from_list,
     rename_project,
     saved_work_status,
@@ -71,14 +73,16 @@ from cdmw.services.mesh_saved_work_service import (
 from cdmw.domain.packages.game_file_label import game_file_label, shorten_game_path
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.item_package_saved_work import add_item_package_file
+from cdmw.ui.list_columns import ListBesideView, ListColumns
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.mesh_editor.saved_work_combine import SavedWorkCombineFlow, combine_reason
 from cdmw.ui.mesh_editor.saved_work_sources import normalized_archive_path
+from cdmw.ui.page_header import page_layout, use_page_tabs
 
 ALL_WORK = "\x00all"
 #: The empty list's states (P11 step 6).
 SAVED_WORK_EMPTY_TEXT = "Nothing is saved yet. Open a model in Browse Archives and finish an edit to keep it here."
-SAVED_WORK_NO_MATCH_TEXT = "Nothing matches this project or filter."
+SAVED_WORK_NO_MATCH_TEXT = "Nothing matches this folder or filter."
 SAVED_WORK_SHOW_ALL_TEXT = "Show All Work"
 OPEN_BROWSE_COMMAND = "shell.open.archive_browser"
 NO_PROJECT = ""
@@ -88,9 +92,17 @@ _SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 _GAME_FILES_ROLE = Qt.ItemDataRole.UserRole + 2
 #: "+ N more" for a row that writes several game files; {first} and {count} are filled in.
 MORE_FILES_TEMPLATE = "{first} + {count} more"
-# Columns that share the table's width by these weights and shorten to fit;
-# the date keeps its own width.
-_FLEX_COLUMNS = {1: 4, 2: 3, 3: 2, 4: 1, 5: 3, 6: 2}
+SAVED_ON, FILE_NAME, GAME_FILE, KIND, EDIT_PASS, STATUS, FOLDER = range(7)
+# The columns shown while there is room for them, the most important first. The details of
+# the selected row hold them all.
+_COLUMN_IMPORTANCE = (FILE_NAME, SAVED_ON, STATUS, GAME_FILE, FOLDER, KIND, EDIT_PASS)
+# How many characters of a long column stay before another column is left out.
+_LEAST_CHARACTERS = {FILE_NAME: 24, GAME_FILE: 28}
+#: The details take this share of the window, between these numbers of characters.
+_DETAILS_SHARE = 0.22
+_DETAILS_CHARACTERS = (38, 64)
+#: Enough rows to know how wide a column's texts are; a long list is not measured whole.
+_MEASURED_ROWS = 200
 
 
 def saved_work_status_text(code: str) -> str:
@@ -105,7 +117,7 @@ def saved_work_status_text(code: str) -> str:
     if code == STATUS_ORIGINAL_UNKNOWN:
         return "Original game version unknown"
     if code == STATUS_GAME_NOT_LOADED:
-        return "Load the game in Archive Browser to check"
+        return "Load the game in Browse Archives to check"
     if code == STATUS_LOCAL_ONLY:
         return "Custom file (not in vanilla game)"
     if code == STATUS_PACKAGE_FOUND:
@@ -195,7 +207,10 @@ class _Relay(QObject):
 
 
 class SavedWorkPage(QWidget):
-    """Every saved draft and built mod, grouped into the user's projects."""
+    """Every saved draft and built mod in the user's folders, and the project that combines them.
+
+    The services and saved files call a folder a project (``project_id``).
+    """
 
     continue_requested = Signal(object)
     status_message_requested = Signal(str, bool)
@@ -220,6 +235,14 @@ class SavedWorkPage(QWidget):
         self._statuses: dict[str, str] = {}
         self._hash_cache: dict[object, str] = {}
         self._token = 0
+        #: How often the list has been read, 0 until the page is first shown. An AI tool that
+        #: asks while the page is not on screen has it read again and waits for this to change.
+        self.lists_read = 0
+        #: File work under way, and how the last action ended. An AI tool waits for both and
+        #: takes the error itself, instead of leaving a message open in the user's window.
+        self.background_jobs = 0
+        self.last_action_error = ""
+        self.errors_go_to_caller = False
         self._selected_project = ALL_WORK
         self._project_keys: list[str] = [ALL_WORK, NO_PROJECT]
         self._detail_key = ""
@@ -236,48 +259,39 @@ class SavedWorkPage(QWidget):
         self.combine_flow.busy_changed.connect(lambda _busy: self._sync_buttons())
         self.combine_flow.finished.connect(self._combine_finished)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
-        cmd_bar = QFrame(self)
-        cmd_bar.setObjectName("SavedWorkCommandBar")
-        cmd_bar.setProperty("commandBar", True)
-        toolbar = QHBoxLayout(cmd_bar)
-        toolbar.setContentsMargins(10, 6, 10, 6)
-        toolbar.setSpacing(8)
-        self.filter_edit = QLineEdit(cmd_bar)
+        layout = page_layout(self)
+        self.filter_edit = QLineEdit(self)
         self.filter_edit.setObjectName("SavedWorkFilter")
         self.filter_edit.setPlaceholderText("Filter by name, game file or notes")
         self.filter_edit.setClearButtonEnabled(True)
         self.filter_edit.textChanged.connect(lambda _text: self._populate())
-        toolbar.addWidget(self.filter_edit, 1)
-        self.add_folder_button = QPushButton("Add Mod Folder...", cmd_bar)
+        self.add_folder_button = QPushButton("Add Mod Folder...", self)
         self.add_folder_button.setObjectName("SavedWorkAddFolder")
         self.add_folder_button.setToolTip(
-            "List a mod folder built before saved drafts existed, or by someone else. "
+            "List a mod folder with a changed model, built before saved drafts existed or by someone else. "
             "Continue Editing then opens its finished mesh as a new edit pass."
         )
-        self.refresh_button = QPushButton("Refresh", cmd_bar)
+        self.refresh_button = QPushButton("Refresh", self)
         self.refresh_button.setObjectName("SavedWorkRefresh")
-        self.add_package_button = QPushButton("Add Item Package...", cmd_bar)
+        self.add_package_button = QPushButton("Add Item Package...", self)
         self.add_package_button.setObjectName("SavedWorkAddPackage")
         self.add_package_button.setToolTip(
             "List a .cdmw item package written before Drafts & Mods kept them, or by someone else. "
             "Continue Editing then rebuilds its settings from the package."
         )
-        toolbar.addWidget(self.add_folder_button)
-        toolbar.addWidget(self.add_package_button)
-        toolbar.addWidget(self.refresh_button)
-        layout.addWidget(cmd_bar)
 
-        # Saved work above, the .cdmwproj project workspace (plan #6) below.
-        self.workspace_splitter = QSplitter(Qt.Orientation.Vertical, self)
-        self.workspace_splitter.setObjectName("SavedWorkWorkspaceSplitter")
-        self.workspace_splitter.setChildrenCollapsible(True)
-        layout.addWidget(self.workspace_splitter, 1)
-        self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self.workspace_splitter)
+        # The saved work, and the .cdmwproj project workspace (plan #6) that builds one mod of it.
+        self.tabs = QTabWidget(self)
+        self.tabs.setObjectName("SavedWorkTabs")
+        layout.addWidget(self.tabs, 1)
+        self.saved_page = QWidget(self.tabs)
+        saved_layout = QVBoxLayout(self.saved_page)
+        saved_layout.setContentsMargins(0, 0, 0, 0)
+        self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self.saved_page)
         splitter.setChildrenCollapsible(False)
-        self.workspace_splitter.addWidget(splitter)
+        saved_layout.addWidget(splitter, 1)
+        self.tabs.addTab(self.saved_page, "Saved work")
+        use_page_tabs(self.tabs, (self.add_folder_button, self.add_package_button, self.refresh_button))
         from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
 
         self.project_workspace = ProjectWorkspacePanel(
@@ -285,18 +299,20 @@ class SavedWorkPage(QWidget):
             game_root=lambda: self.game_root(),
             selected_rows=self._selected_rows,
             selected_saved_project=self._selected_saved_project_id,
-            parent=self.workspace_splitter,
+            saved_projects=self.projects,
+            pick_rows=self._pick_rows_for_project,
+            parent=self.tabs,
         )
         self.project_workspace.status_message_requested.connect(self.status_message_requested.emit)
-        self.workspace_splitter.addWidget(self.project_workspace)
-        self.workspace_splitter.setStretchFactor(0, 3)
-        self.workspace_splitter.setStretchFactor(1, 2)
+        self.tabs.addTab(self.project_workspace, "Combine into one mod (experimental)")
         splitter.addWidget(self._build_projects_panel(splitter))
         splitter.addWidget(self._build_table_panel(splitter))
         splitter.addWidget(self._build_details_panel(splitter))
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
+        # The details widen with the window, so a path in them stays readable.
+        self.details_pane = ListBesideView(splitter, 2, self._details_width, view=1)
         self._sync_font_metrics()
 
         self.add_folder_button.clicked.connect(self._add_mod_folder)
@@ -324,15 +340,15 @@ class SavedWorkPage(QWidget):
         self.project_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.project_list.currentItemChanged.connect(self._project_selected)
         layout.addWidget(self.project_list, 1)
-        self.new_project_button = QPushButton("New Project...", panel)
+        self.new_project_button = QPushButton("New Folder...", panel)
         self.new_project_button.setObjectName("SavedWorkNewProject")
         self.rename_project_button = QPushButton("Rename", panel)
         self.rename_project_button.setObjectName("SavedWorkRenameProject")
-        self.rename_project_button.setToolTip("Rename the selected project.")
+        self.rename_project_button.setToolTip("Rename the selected folder.")
         self.delete_project_button = QPushButton("Delete", panel)
         self.delete_project_button.setObjectName("SavedWorkDeleteProject")
         self.delete_project_button.setToolTip(
-            "Delete this project. Its drafts and built mods are kept and move to No project."
+            "Delete this folder. Its drafts and built mods are kept and move to No folder."
         )
         layout.addWidget(self.new_project_button)
         secondary = QHBoxLayout()
@@ -353,11 +369,12 @@ class SavedWorkPage(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
+        layout.addWidget(self.filter_edit)
         self.table = QTableWidget(0, 7, panel)
         self.table.setObjectName("SavedWorkTable")
         self.table.setProperty("_cdmwKeepFixedColumns", True)
         self.table.setHorizontalHeaderLabels(
-            ["Saved on", "File name", "Game file", "Draft or mod", "Edit pass", "Status", "Project"]
+            ["Saved on", "File name", "Game file", "Draft or mod", "Edit pass", "Status", "Folder"]
         )
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -365,21 +382,25 @@ class SavedWorkPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        for column in _FLEX_COLUMNS:
+        for column in range(1, self.table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
         header.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table.setItemDelegateForColumn(2, _GameFileDelegate(self.table))
+        self.table.setWordWrap(False)
+        self.columns = ListColumns(self.table, "saved_work", _COLUMN_IMPORTANCE, least=_LEAST_CHARACTERS,
+                                   spare=FILE_NAME)
+        self.table.setItemDelegateForColumn(GAME_FILE, _GameFileDelegate(self.table))
         self.table.viewport().installEventFilter(self)
         self.table.setSortingEnabled(True)
         self.table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
         self.table.itemSelectionChanged.connect(self._selection_changed)
         self.table.itemDoubleClicked.connect(lambda _item: self._continue_selected())
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_row_menu)
         # P11 step 6: an empty list says what to do next, in the table's place.
         from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
 
-        self.empty_state = ActionEmptyState(SAVED_WORK_EMPTY_TEXT, "", OPEN_BROWSE_COMMAND, parent=panel)
+        self.empty_state = ActionEmptyState(SAVED_WORK_EMPTY_TEXT, "", OPEN_BROWSE_COMMAND, icon="layers", parent=panel)
         self.table_switch = EmptyStateSwitch(self.table, self.empty_state, panel)
         layout.addWidget(self.table_switch, 1)
         self.empty_label = QLabel("", panel)
@@ -401,8 +422,13 @@ class SavedWorkPage(QWidget):
         panel.setObjectName("SavedWorkDetails")
         panel.setProperty("surfaceCard", True)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
+        self.continue_button = QPushButton("Continue Editing", panel)
+        # The theme's primary action.
+        self.continue_button.setObjectName("EditorPrimaryButton")
+        self.continue_button.setToolTip("Open the selected draft or mod again. Double-clicking its row does the same.")
+        layout.addWidget(self.continue_button)
         form = QFormLayout()
         self.name_edit = QLineEdit(panel)
         self.name_edit.setObjectName("SavedWorkName")
@@ -412,12 +438,12 @@ class SavedWorkPage(QWidget):
         self.notes_edit.setObjectName("SavedWorkNotes")
         self.notes_edit.setPlaceholderText("Notes for yourself, such as what this version changes")
         form.addRow("Name in list", self.name_edit)
-        form.addRow("Project", self.project_combo)
+        form.addRow("Folder", self.project_combo)
         form.addRow("Your notes", self.notes_edit)
         layout.addLayout(form)
         self.save_details_button = QPushButton("Save Changes", panel)
         self.save_details_button.setObjectName("SavedWorkSaveDetails")
-        self.save_details_button.setToolTip("Save the name, project and notes. Folders keep their names.")
+        self.save_details_button.setToolTip("Save the name, folder and notes. The files on disk keep their names.")
         layout.addWidget(self.save_details_button)
         facts = QFormLayout()
         # Paths shorten in the middle; their tooltips hold the whole path.
@@ -438,26 +464,23 @@ class SavedWorkPage(QWidget):
         facts.addRow("Draft or mod", self.kind_value)
         facts.addRow("Edit pass", self.edit_pass_value)
         facts.addRow("Status", self.status_value)
-        facts.addRow("Folder", self.folder_value)
+        facts.addRow("Location", self.folder_value)
         layout.addLayout(facts)
         layout.addStretch(1)
-        self.continue_button = QPushButton("Continue Editing", panel)
-        # The theme's primary action.
-        self.continue_button.setObjectName("EditorPrimaryButton")
         self.open_folder_button = QPushButton("Open Folder", panel)
         self.open_folder_button.setObjectName("SavedWorkOpenFolder")
         self.duplicate_button = QPushButton("Duplicate...", panel)
         self.duplicate_button.setObjectName("SavedWorkDuplicate")
         self.duplicate_button.setToolTip("Copy this draft into a new one, to try a variation.")
-        self.move_button = QPushButton("Move to Project...", panel)
+        self.move_button = QPushButton("Move to Folder...", panel)
         self.move_button.setObjectName("SavedWorkMove")
-        self.move_button.setToolTip("Put every selected draft and mod into a project.")
+        self.move_button.setToolTip("Put every selected draft and mod into a folder.")
         # The same text as saved_work_combine.LABEL, the command's label.
-        self.combine_button = QPushButton("Combine into One Mod...", panel)
+        self.combine_button = QPushButton("Combine Selected Mods...", panel)
         self.combine_button.setObjectName("SavedWorkCombine")
         self.delete_button = QPushButton("Delete...", panel)
         self.delete_button.setObjectName("SavedWorkDelete")
-        for button in (self.continue_button, self.open_folder_button, self.duplicate_button,
+        for button in (self.open_folder_button, self.duplicate_button,
                        self.move_button, self.combine_button, self.delete_button):
             layout.addWidget(button)
         self.save_details_button.clicked.connect(self._save_details)
@@ -497,9 +520,15 @@ class SavedWorkPage(QWidget):
             self._splitter_sized = True
             char = max(1, self.fontMetrics().averageCharWidth())
             projects = max(char * 22, self.splitter.widget(0).minimumSizeHint().width())
-            details = max(char * 38, self.details_scroll.minimumWidth())
+            details = self._details_width()
             self.splitter.setSizes([projects, max(char * 40, self.width() - projects - details), details])
+            self.details_pane.schedule()
         self.refresh()
+
+    def _details_width(self) -> int:
+        char = max(1, self.fontMetrics().averageCharWidth())
+        width = min(max(char * _DETAILS_CHARACTERS[0], int(self.width() * _DETAILS_SHARE)), char * _DETAILS_CHARACTERS[1])
+        return max(self.details_scroll.minimumWidth(), width)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -517,16 +546,28 @@ class SavedWorkPage(QWidget):
         return super().eventFilter(watched, event)
 
     def _fit_columns(self) -> None:
-        """Share the table's width so every column shows, at any font size."""
+        """Show the columns there is room for; a long name or path gives way before a column does."""
 
-        header = self.table.horizontalHeader()
-        fixed = sum(header.sectionSize(column) for column in range(self.table.columnCount())
-                    if column not in _FLEX_COLUMNS)
-        room = max(0, self.table.viewport().width() - fixed)
-        total = sum(_FLEX_COLUMNS.values())
-        minimum = header.minimumSectionSize()
-        for column, weight in _FLEX_COLUMNS.items():
-            header.resizeSection(column, max(minimum, room * weight // total))
+        table = self.table
+        rows = range(min(table.rowCount(), _MEASURED_ROWS))
+        cells = [[item.text() if (item := table.item(row, column)) is not None else "" for row in rows]
+                 for column in range(table.columnCount())]
+        empty = [column for column, texts in enumerate(cells) if texts and not any(texts)]
+        needed = [self._wanted_width(column) for column in range(table.columnCount())]
+        if not table.isColumnHidden(SAVED_ON):
+            needed[SAVED_ON] = table.columnWidth(SAVED_ON)  # This one sizes to its contents by itself.
+        self.columns.set_needed(needed, empty)
+
+    def _wanted_width(self, column: int) -> int:
+        """The width at which nothing in this column is cut."""
+
+        metrics = self.table.fontMetrics()
+        rows = min(self.table.rowCount(), _MEASURED_ROWS)
+        texts = (item.text() for item in (self.table.item(row, column) for row in range(rows)) if item is not None)
+        longest = max((metrics.horizontalAdvance(text) for text in texts), default=0)
+        # The delegate that fits a game path keeps one more character free.
+        cell = longest + 2 * metrics.averageCharWidth() + 8
+        return max(cell, self.table.horizontalHeader().sectionSizeHint(column))
 
     def _sync_font_metrics(self) -> None:
         # About five lines of notes, at any font size.
@@ -550,6 +591,8 @@ class SavedWorkPage(QWidget):
         def run() -> None:
             try:
                 result, error = task(), ""
+            except (ValueError, OSError, RuntimeError) as exc:  # said in words by the code that refused
+                result, error = None, str(exc) or type(exc).__name__
             except Exception as exc:
                 result, error = None, f"{type(exc).__name__}: {exc}"
             try:
@@ -557,6 +600,7 @@ class SavedWorkPage(QWidget):
             except RuntimeError:
                 pass  # The page closed while this ran.
 
+        self.background_jobs += 1
         threading.Thread(target=run, name="mesh-saved-work", daemon=True).start()
 
     def refresh(self) -> None:
@@ -571,17 +615,20 @@ class SavedWorkPage(QWidget):
         self._run(lambda: (list_saved_work(root), list_projects(root)), self._list_done)
 
     def _handle_background_done(self, token: int, on_done: object, result: object, error: str) -> None:
+        self.background_jobs = max(0, self.background_jobs - 1)
         if callable(on_done):
             on_done(int(token), result, error)
 
     def _action_done(self, _token: int, _result: object, error: str) -> None:
-        if error:
+        self.last_action_error = error
+        if error and not self.errors_go_to_caller:
             QMessageBox.warning(self, "Drafts & Mods", f"That did not work: {error}")
         self.refresh()
 
     def _list_done(self, token: int, result: object, error: str) -> None:
         if token != self._token:
             return
+        self.lists_read += 1
         if error:
             self._rows, self._projects = (), ()
             self._populate()
@@ -641,7 +688,7 @@ class SavedWorkPage(QWidget):
                 def check_loose() -> dict[str, str]:
                     statuses: dict[str, str] = {}
                     for row in loose_rows:
-                        if local_built_mod_mesh_path(row) is not None:
+                        if mod_brings_its_model(row):
                             statuses[_row_key(row)] = STATUS_LOCAL_ONLY
                     return statuses
 
@@ -665,7 +712,7 @@ class SavedWorkPage(QWidget):
                         except Exception:
                             cache[key] = ""
                     current = cache[key]
-                local_exists = entry is None and local_built_mod_mesh_path(row) is not None
+                local_exists = entry is None and mod_brings_its_model(row)
                 statuses[_row_key(row)] = saved_work_status(
                     row,
                     found=entry is not None,
@@ -695,7 +742,7 @@ class SavedWorkPage(QWidget):
         self.project_workspace.jobs.wait(5.0)
 
     def _selected_saved_project_id(self) -> str:
-        """The Drafts & Mods project tag selected on the left ("" for All work / No project)."""
+        """The folder selected on the left ("" for All work / No folder)."""
 
         selected = self._selected_project
         return "" if selected in (ALL_WORK, NO_PROJECT) else str(selected)
@@ -713,7 +760,7 @@ class SavedWorkPage(QWidget):
         # The list rows follow these keys; the keys never become display text.
         self._project_keys = [ALL_WORK, NO_PROJECT, *(project.project_id for project in self._projects)]
         self.project_list.addItem(QListWidgetItem(f"All work ({len(self._rows)})"))
-        self.project_list.addItem(QListWidgetItem(f"No project ({counts.get(NO_PROJECT, 0)})"))
+        self.project_list.addItem(QListWidgetItem(f"No folder ({counts.get(NO_PROJECT, 0)})"))
         for project in self._projects:
             item = QListWidgetItem(f"{project.name} ({counts.get(project.project_id, 0)})")
             item.setToolTip(project.name)
@@ -723,7 +770,7 @@ class SavedWorkPage(QWidget):
         self.project_list.blockSignals(False)
         self.project_combo.blockSignals(True)
         self.project_combo.clear()
-        self.project_combo.addItem("No project", NO_PROJECT)
+        self.project_combo.addItem("No folder", NO_PROJECT)
         for project in self._projects:
             self.project_combo.addItem(project.name, project.project_id)
         self.project_combo.blockSignals(False)
@@ -742,7 +789,7 @@ class SavedWorkPage(QWidget):
         self._populate()
 
     def _new_project(self) -> None:
-        name, accepted = QInputDialog.getText(self, "New Project", "Project name:")
+        name, accepted = QInputDialog.getText(self, "New Folder", "Folder name:")
         if not accepted or not str(name or "").strip():
             return
         root = self.draft_root
@@ -758,7 +805,7 @@ class SavedWorkPage(QWidget):
         if project_id in (ALL_WORK, NO_PROJECT):
             return
         name, accepted = QInputDialog.getText(
-            self, "Rename Project", "Project name:", text=self._project_name(project_id),
+            self, "Rename Folder", "Folder name:", text=self._project_name(project_id),
         )
         if not accepted or not str(name or "").strip():
             return
@@ -771,9 +818,9 @@ class SavedWorkPage(QWidget):
             return
         answer = QMessageBox.question(
             self,
-            "Delete Project",
-            f"Delete the project {self._project_name(project_id)}?\n\n"
-            "Its drafts and built mods are kept and move to No project.",
+            "Delete Folder",
+            f"Delete the folder {self._project_name(project_id)}?\n\n"
+            "Its drafts and built mods are kept and move to No folder.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -964,6 +1011,39 @@ class SavedWorkPage(QWidget):
 
     # ------------------------------------------------------------ actions
 
+    def _show_row_menu(self, position: QPoint) -> None:
+        """The details card's buttons, on the row under the cursor."""
+
+        if self.table.itemAt(position) is None:
+            return
+        menu = QMenu(self.table)
+        menu.setToolTipsVisible(True)
+        for button in (self.continue_button, self.open_folder_button, self.duplicate_button,
+                       self.move_button, self.combine_button, self.delete_button):
+            if button.isEnabled():
+                action = menu.addAction(button.text())
+                action.setToolTip(button.toolTip())
+                action.triggered.connect(lambda _checked=False, button=button: button.click())
+        if menu.actions():
+            menu.exec(self.table.viewport().mapToGlobal(position))
+        menu.deleteLater()
+
+    def _pick_rows_for_project(self, title: str) -> tuple[SavedWorkRow, ...]:
+        """Ask which saved work goes into the project; the rows selected under Saved work start ticked."""
+
+        from cdmw.ui.saved_work.saved_work_picker import SavedWorkPicker
+
+        rows = [(row, f"{row.display_name}  ({saved_work_kind_text(row)}, {saved_work_game_file_text(row)})")
+                for row in self._rows]
+        if not rows:
+            QMessageBox.information(self, title, SAVED_WORK_EMPTY_TEXT)
+            return ()
+        picker = SavedWorkPicker(title, rows, ticked=self._selected_rows(), parent=self)
+        try:
+            return picker.chosen() if picker.exec() == QDialog.DialogCode.Accepted else ()
+        finally:
+            picker.deleteLater()
+
     def _save_details(self) -> None:
         row = self._selected_row()
         if row is None:
@@ -1019,8 +1099,8 @@ class SavedWorkPage(QWidget):
         rows: Sequence[SavedWorkRow] = tuple(self._selected_rows())
         if not rows:
             return
-        choices = ["No project", *(project.name for project in self._projects)]
-        choice, accepted = QInputDialog.getItem(self, "Move to Project", "Project:", choices, 0, False)
+        choices = ["No folder", *(project.name for project in self._projects)]
+        choice, accepted = QInputDialog.getItem(self, "Move to Folder", "Folder:", choices, 0, False)
         if not accepted:
             return
         index = choices.index(choice) if choice in choices else 0

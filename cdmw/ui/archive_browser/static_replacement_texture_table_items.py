@@ -19,6 +19,7 @@ from cdmw.ui.archive_browser.static_replacement_texture_rows import (
     texture_row_override_key,
     texture_row_table_display,
 )
+from cdmw.ui.page_header import cell_tint
 
 
 def texture_assignment_slot_item(
@@ -109,7 +110,7 @@ def apply_texture_row_to_item(
     item.setData(0, Qt.UserRole + 1, row_state)
     for column, tooltip in enumerate(display.tooltips):
         item.setToolTip(column, tooltip)
-    item.setBackground(1, QBrush(QColor("#4879c0ff")))
+    item.setBackground(1, cell_tint("ready"))
     role_tint = QColor(display.role_color)
     role_tint.setAlpha(72)
     item.setBackground(2, QBrush(role_tint))

@@ -9,7 +9,8 @@ control would show:
 * a control whose policy is ``ActionsContextMenu`` gives its actions;
 * any other control is sent the context-menu event a right-click sends, at
   the named row of a list, table or tree (selected first, as a right-click
-  selects it) or at the middle of the control. While it is handled,
+  selects it), at its column headings (``row: "headings"``), or at the middle
+  of the control. While it is handled,
   ``QMenu.exec`` and ``QMenu.popup`` are captured: the menu the app builds is
   read instead of shown.
 
@@ -32,6 +33,8 @@ from cdmw.mcp.names import DESTRUCTIVE, EDIT, OUTPUT, READ
 MENU_OUTPUT_WORDS = ("export", "extract", "save", "build", "write", "download", "generate")
 MENU_DESTRUCTIVE_WORDS = ("delete", "remove", "unbind")
 MAX_ENTRIES = 200
+#: The ``row`` that names a table's or tree's column headings instead of one of its rows.
+HEADINGS = "headings"
 _SEPARATORS = (">", "›")
 
 
@@ -44,6 +47,12 @@ def clean_label(text: object) -> str:
         if label.endswith(tail):
             label = label[: -len(tail)].rstrip()
     return label
+
+
+def label_key(text: object) -> str:
+    """How two labels are compared: any case, and "Body & Face" is the same as the label "Body && Face..."."""
+
+    return " ".join(clean_label(text).replace("&", " ").casefold().split())
 
 
 def menu_path(text: object) -> list[str]:
@@ -98,9 +107,9 @@ def find_entry(actions, path: list[str]):
     current = list(actions)
     found = None
     for depth, part in enumerate(path):
-        wanted = part.casefold()
+        wanted = label_key(part)
         shown = _visible_actions(current)
-        labels = [clean_label(action.text()).casefold() for action in shown]
+        labels = [label_key(action.text()) for action in shown]
         matches = [action for action, label in zip(shown, labels) if label == wanted]
         if not matches:
             matches = [action for action, label in zip(shown, labels) if label.startswith(wanted)]
@@ -138,9 +147,9 @@ def _command_for(label: str):
     registry = command_registry()
     if registry is None:
         return None
-    wanted = clean_label(label).casefold()
+    wanted = label_key(label)
     for command in registry.commands():
-        if clean_label(display_label(command.label)).casefold() == wanted:
+        if label_key(display_label(command.label)) == wanted:
             return command
     return None
 
@@ -334,6 +343,17 @@ def _select_row(view, row):
     return index
 
 
+def _headings_of(view):
+    """The column headings of a table or tree; its columns are shown and hidden from their menu."""
+
+    from PySide6.QtWidgets import QTableView
+
+    headings = view.horizontalHeader() if isinstance(view, QTableView) else getattr(view, "header", lambda: None)()
+    if headings is None or headings.isHidden():
+        raise ToolError(UNAVAILABLE, "This list has no column headings.")
+    return headings
+
+
 def _send_context_menu(widget, row) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QContextMenuEvent
@@ -341,7 +361,10 @@ def _send_context_menu(widget, row) -> None:
 
     target = widget
     if isinstance(widget, QAbstractItemView):
-        if row is not None:
+        if row == HEADINGS:
+            widget = _headings_of(widget)
+            position = widget.viewport().rect().center()
+        elif row is not None:
             index = _select_row(widget, row)
             position = widget.visualRect(index).center()
         else:

@@ -23,7 +23,7 @@ use cdmw_render_wgpu::{
 };
 use crossbeam_channel::{Receiver, Sender, bounded};
 use egui::{Pos2, Rect, Vec2 as EguiVec2};
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -755,19 +755,9 @@ impl PreviewApplication {
         )
     }
 
+    /// What the view frames: the visible model, without the character that holds or wears it.
     fn current_world_bounds(&self) -> Option<(Vec3, Vec3)> {
-        let visible = self.visible_submeshes();
-        let mut bounds: Option<(Vec3, Vec3)> = None;
-        for part in &self.geometry.parts {
-            if !visible.contains(&part.submesh) {
-                continue;
-            }
-            let (low, high) = part.bounds(self.submesh_model_matrix(part.submesh));
-            if low.is_finite() && high.is_finite() {
-                bounds = Some(bounds.map_or((low, high), |(a, b)| (a.min(low), b.max(high))));
-            }
-        }
-        bounds
+        self.scene_view().framed_bounds()
     }
 
     fn apply_canonical_view(&mut self, emit: bool) {
@@ -786,6 +776,18 @@ impl PreviewApplication {
         }
         if emit {
             self.emit_view_state("fit");
+        }
+    }
+
+    /// A page gives the view its size after the model is framed, and a narrower one would cut
+    /// a long sword. The whole model stays in the view until someone zooms or pans.
+    fn keep_framed(&mut self) {
+        if self.icon_capture || !self.camera.is_framed() {
+            return;
+        }
+        if let Some((low, high)) = self.current_world_bounds() {
+            self.camera
+                .frame_explicit_bounds_in_viewport(low, high, self.viewport_rect());
         }
     }
 
@@ -1673,6 +1675,9 @@ impl PreviewApplication {
                 self.followed_revision = None;
                 let retained_placement =
                     retain_live_placement(&old_scene, &mut self.state.scene, request.reset_view);
+                let turned = crate::preview_geometry::upright_turn(&old_scene)
+                    .angle_between(self.placement_turn())
+                    > 1.0e-3;
                 let old_revision = self.scene_revision;
                 self.scene_revision = self.scene_revision.saturating_add(1);
                 // Prepare visible CPU data without touching the resident GPU scene.
@@ -1703,14 +1708,18 @@ impl PreviewApplication {
                 }
                 self.effect_clock.reset();
                 self.state.material_parameters = Value::Null;
-                if request.reset_view
-                    && let Some(presentation) = self.state.presentation.as_object_mut()
-                {
+                let reset_view = request.reset_view || turned;
+                if reset_view && let Some(presentation) = self.state.presentation.as_object_mut() {
                     presentation.remove("camera");
                 }
                 self.apply_presentation(false);
-                if request.reset_view {
+                if reset_view {
                     self.apply_canonical_view(true);
+                } else if !self.icon_capture
+                    && let Some((low, high)) = self.current_world_bounds()
+                {
+                    let view = self.viewport_rect();
+                    self.camera.step_back_for(low, high, view);
                 }
                 Ok(())
             })();
@@ -2645,7 +2654,9 @@ impl PreviewApplication {
                 .unwrap_or(false)
         {
             let grid = self.state.scene.get("grid").unwrap_or(&Value::Null);
-            let origin = vec3_value(grid.get("origin"), Vec3::ZERO);
+            let origin = self
+                .scene_view()
+                .grid_origin(vec3_value(grid.get("origin"), Vec3::ZERO));
             let (grid_u, grid_v) = grid_plane_axes(grid);
             let spacing = grid.get("spacing").and_then(Value::as_f64).unwrap_or(0.1) as f32
                 * quality
@@ -2755,6 +2766,7 @@ impl PreviewApplication {
             push_transform_gizmo(
                 &mut emphasis_lines,
                 pivot,
+                self.placement_turn(),
                 self.gizmo_length(),
                 self.camera.right(),
                 self.camera.up(),
@@ -2770,35 +2782,15 @@ impl PreviewApplication {
             );
         }
 
-        let comparison_mode = self
-            .state
-            .presentation
-            .get("comparison_mode")
-            .and_then(Value::as_str)
-            .or_else(|| {
-                self.state
-                    .scene
-                    .get("comparison_mode")
-                    .and_then(Value::as_str)
-            })
-            .unwrap_or("replacement_only");
-        if comparison_mode == "overlay"
-            && self
-                .state
-                .scene
-                .get("reference_draw")
-                .and_then(Value::as_str)
-                .unwrap_or("wire")
-                == "wire"
-        {
-            self.push_submesh_edges(
-                &mut guide_lines,
-                &reference_indices(&self.state.scene)
-                    .intersection(&self.visible_submeshes())
-                    .copied()
-                    .collect(),
-                guide_colours.reference,
-            );
+        let wire: HashSet<u32> = crate::preview_geometry::wire_reference_indices(
+            &self.state.scene,
+            &self.state.presentation,
+        )
+        .intersection(&self.visible_submeshes())
+        .copied()
+        .collect();
+        if !wire.is_empty() {
+            self.push_submesh_edges(&mut guide_lines, &wire, guide_colours.reference);
         }
         let highlighted = self
             .state
@@ -3168,12 +3160,14 @@ impl PreviewApplication {
         );
         let (dye_highlight, dye_swatches) =
             crate::preview_effects::dye_display(self.state.presentation.get("display"));
+        let floor_bounds = self.scene_view().floor_bounds();
         if let Some(renderer) = &mut self.renderer {
             renderer.set_effect_point_lights(&emitter_lights);
             renderer.set_dye_mask_highlight(dye_highlight);
             renderer.set_dye_test_swatches(dye_swatches);
             let _ = renderer.set_skeleton_lines(&skeleton_lines);
             renderer.set_bone_overlay(skeleton_visible && !skeleton_lines.is_empty());
+            renderer.set_floor_bounds(floor_bounds);
             let _ = renderer.set_preview_lines(&guide_lines);
             let _ = renderer.set_effect_lines(&effect_lines);
             let _ = renderer.set_effect_particles(&effect_particles);
@@ -3636,6 +3630,7 @@ impl PreviewApplication {
         }
         let length = self.gizmo_length();
         let axes = [("x", Vec3::X), ("y", Vec3::Y), ("z", Vec3::Z)];
+        let turn = self.placement_turn();
         let tool = self.gizmo_tool();
         let mut best: Option<(f32, String)> = None;
         let mut consider = |distance: f32, handle: &str| {
@@ -3646,6 +3641,7 @@ impl PreviewApplication {
         if tool == "rotate" {
             for (label, axis) in axes {
                 let (u, v) = axis_plane_basis(axis);
+                let (u, v) = (turn * u, turn * v);
                 let mut previous = None;
                 for step in 0..=64 {
                     let angle = std::f32::consts::TAU * step as f32 / 64.0;
@@ -3665,7 +3661,7 @@ impl PreviewApplication {
         for (label, axis) in axes {
             if let Some(end) = self
                 .camera
-                .project(pivot + axis * length, rectangle)
+                .project(pivot + turn * axis * length, rectangle)
                 .map(|value| value.screen)
             {
                 consider(screen_segment_distance(point, pivot_screen, end), label);
@@ -3677,7 +3673,7 @@ impl PreviewApplication {
                 ("xz", Vec3::X, Vec3::Z),
                 ("yz", Vec3::Y, Vec3::Z),
             ] {
-                let center = pivot + (first + second) * length * 0.28;
+                let center = pivot + turn * (first + second) * length * 0.28;
                 if let Some(projected) = self.camera.project(center, rectangle) {
                     consider(projected.screen.distance(point), label);
                 }
@@ -3729,6 +3725,11 @@ impl PreviewApplication {
             })
     }
 
+    /// How the placement's own axes stand in the view.
+    fn placement_turn(&self) -> Quat {
+        crate::preview_geometry::upright_turn(&self.state.scene)
+    }
+
     fn emit_gizmo(&self, phase: &str, tool: &str, handle: &str, placement: &Value) {
         self.bridge.send(json!({
             "event": "placement_transform_request",
@@ -3755,7 +3756,9 @@ impl PreviewApplication {
             handle,
             start_pointer: point,
             start_placement,
-            start_model_matrix: role_model_matrix(&self.state.scene, "editable"),
+            start_model_matrix: matrix_from_protocol(
+                self.state.scene["roles"]["editable"].get("model_matrix"),
+            ),
             start_pivot,
             start_anchor,
         });
@@ -3772,7 +3775,8 @@ impl PreviewApplication {
                 json!(drag.start_model_matrix.to_cols_array());
             if self.snapshot_scene_roles.is_some() {
                 if let Some(renderer) = &mut self.renderer {
-                    let _ = renderer.set_scene_transform(drag.start_model_matrix);
+                    let _ = renderer
+                        .set_scene_transform(role_model_matrix(&self.state.scene, "editable"));
                 }
             } else {
                 self.refresh_visible_snapshot();
@@ -3860,9 +3864,10 @@ impl PreviewApplication {
             }
             _ => {
                 let start = vec3_value(placement.get("translation"), Vec3::ZERO);
+                let turn = self.placement_turn();
                 let movement = match drag.handle.as_str() {
                     "x" | "y" | "z" => self.camera.axis_drag_delta(
-                        handle_axis(&drag.handle).unwrap_or(Vec3::X),
+                        turn * handle_axis(&drag.handle).unwrap_or(Vec3::X),
                         pivot,
                         delta,
                         self.viewport_rect(),
@@ -3874,7 +3879,7 @@ impl PreviewApplication {
                             _ => Vec3::X,
                         };
                         self.camera.plane_drag_delta(
-                            normal,
+                            turn * normal,
                             pivot,
                             drag.start_pointer,
                             point,
@@ -3885,6 +3890,8 @@ impl PreviewApplication {
                         .camera
                         .screen_delta_to_world(delta, self.viewport_rect()),
                 };
+                // The view moves the model as it stands; the numbers keep the item's own axes.
+                let movement = turn.inverse() * movement;
                 placement["translation"] = json!((start + movement).to_array());
             }
         }
@@ -3907,7 +3914,8 @@ impl PreviewApplication {
         self.scene_revision = self.scene_revision.saturating_add(1);
         if self.snapshot_scene_roles.is_some() {
             if let Some(renderer) = &mut self.renderer {
-                let _ = renderer.set_scene_transform(model_matrix);
+                let _ =
+                    renderer.set_scene_transform(role_model_matrix(&self.state.scene, "editable"));
             }
         } else {
             self.refresh_visible_snapshot();
@@ -4132,6 +4140,7 @@ impl ApplicationHandler for PreviewApplication {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size);
                 }
+                self.keep_framed();
                 if self.visible {
                     window.request_redraw();
                 }
@@ -4294,7 +4303,10 @@ impl ApplicationHandler for PreviewApplication {
                 _ => {}
             },
             WindowEvent::CursorLeft { .. } => {
-                self.pointer = None;
+                // A drag that leaves the view still ends when the button is let go: where it was.
+                if self.gizmo_drag.is_none() {
+                    self.pointer = None;
+                }
                 if self.hovered_navigator != (false, None) {
                     self.hovered_navigator = (false, None);
                     if self.visible {
@@ -4789,13 +4801,15 @@ fn matrix_from_protocol(value: Option<&Value>) -> Mat4 {
     Mat4::from_cols_array(&matrix)
 }
 
+/// Where a role stands in the view: its own matrix, turned upright with the scene.
 pub(crate) fn role_model_matrix(scene: &Value, role: &str) -> Mat4 {
-    matrix_from_protocol(
+    let authored = matrix_from_protocol(
         scene
             .get("roles")
             .and_then(|roles| roles.get(role))
             .and_then(|role| role.get("model_matrix")),
-    )
+    );
+    Mat4::from_quat(crate::preview_geometry::upright_turn(scene)) * authored
 }
 
 fn vec3_value(value: Option<&Value>, fallback: Vec3) -> Vec3 {
@@ -5251,9 +5265,11 @@ fn push_billboard_diamond(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_transform_gizmo(
     lines: &mut Vec<EffectLineVertex>,
     pivot: Vec3,
+    turn: Quat,
     length: f32,
     camera_right: Vec3,
     camera_up: Vec3,
@@ -5273,6 +5289,7 @@ fn push_transform_gizmo(
         {
             let colour = selected_colour(selected, label, colours[index], highlight);
             let (first, second) = axis_plane_basis(axis);
+            let (first, second) = (turn * first, turn * second);
             let radius = length * 0.78;
             let mut previous = pivot + first * radius;
             for step in 1..=64 {
@@ -5309,6 +5326,7 @@ fn push_transform_gizmo(
     .into_iter()
     .enumerate()
     {
+        let axis = turn * axis;
         let colour = selected_colour(selected, label, colours[index], highlight);
         let tip = pivot + axis * length;
         push_outlined_line(lines, pivot, tip, camera_right, camera_up, width, colour);
@@ -5349,6 +5367,7 @@ fn push_transform_gizmo(
             ("xz", Vec3::X, Vec3::Z, [0.80, 0.30, 0.78, 0.88]),
             ("yz", Vec3::Y, Vec3::Z, [0.20, 0.78, 0.76, 0.88]),
         ] {
+            let (first, second) = (turn * first, turn * second);
             let colour = selected_colour(selected, label, colour, highlight);
             let side = length * 0.20;
             let offset = length * 0.18;
@@ -5393,6 +5412,7 @@ fn push_gizmo_axes(
     push_transform_gizmo(
         lines,
         pivot,
+        Quat::IDENTITY,
         length,
         camera_right,
         camera_up,
@@ -6132,7 +6152,7 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: Browse's scene back after a failed finished load"]
     fn a_failed_load_after_finish_puts_browse_s_scene_back() {
         use winit::event_loop::EventLoop;
-        use winit::platform::windows::EventLoopBuilderExtWindows;
+        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)
@@ -6156,7 +6176,7 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: another package request drops the kept scene"]
     fn another_package_request_drops_the_kept_scene() {
         use winit::event_loop::EventLoop;
-        use winit::platform::windows::EventLoopBuilderExtWindows;
+        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)
@@ -6509,14 +6529,10 @@ mod follow_tests {
                 );
             },
         );
-        let first_uploaded_font = first
-            .textures_delta
-            .set
-            .iter()
-            .any(|(id, deltas)| {
-                *id == egui::TextureId::default()
-                    && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
-            });
+        let first_uploaded_font = first.textures_delta.set.iter().any(|(id, deltas)| {
+            *id == egui::TextureId::default()
+                && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
+        });
         first.textures_delta.clear();
         assert!(first_uploaded_font, "initial frame uploads full font atlas");
 
@@ -6550,14 +6566,10 @@ mod follow_tests {
                 );
             },
         );
-        let reset_uploaded_font = after_reset
-            .textures_delta
-            .set
-            .iter()
-            .any(|(id, deltas)| {
-                *id == egui::TextureId::default()
-                    && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
-            });
+        let reset_uploaded_font = after_reset.textures_delta.set.iter().any(|(id, deltas)| {
+            *id == egui::TextureId::default()
+                && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
+        });
         after_reset.textures_delta.clear();
         assert!(!hud.popover_open);
         assert!(

@@ -59,6 +59,8 @@ class ItemSummary:
     price: Optional[int] = None
     price_currency: str = ""
     companions: int = 0
+    #: The headings whose value is the item's own rather than the template's.
+    changed: frozenset = frozenset()
 
 
 def summary_lines(summary: ItemSummary) -> Tuple[Tuple[str, str], ...]:

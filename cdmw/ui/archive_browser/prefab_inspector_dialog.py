@@ -226,7 +226,7 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         determined: bool | None = None,
     ) -> None:
         super().__init__(parent)
-        # Embedded, the inspector is a page inside another tool (Speed & Prefabs) rather than
+        # Embedded, the inspector is a page inside another tool (Prefab Speeds) rather than
         # a window: no Close button, and Save changes hands the file over at once.
         self._embedded = bool(embedded)
         if self._embedded:
@@ -313,9 +313,7 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         heading.setSpacing(2)
         self.title_label = QLabel(self._heading)
         self.title_label.setObjectName("prefabInspectorTitle")
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.title_label, delta=2, bold=True)
+        self.title_label.setProperty("pageTitle", True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.title_label.setToolTip(intro_text)
         heading.addWidget(self.title_label)
@@ -535,7 +533,7 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         self.speed_only_box = QCheckBox("Speed values (experimental)")
         self.speed_only_box.setObjectName("prefabSpeedOnlyBox")
         self.speed_only_box.setToolTip(
-            "Show only the speed values Speed & Prefabs knows: camera speeds, spin and wind speed-up, cloud drift. "
+            "Show only the speed values Prefab Speeds knows: camera speeds, spin and wind speed-up, cloud drift. "
             "Prefab speed edits have not been tested in game."
         )
         self.speed_only_box.toggled.connect(lambda _on: (self._object_filter_timer.stop(), self._apply_object_filter()))

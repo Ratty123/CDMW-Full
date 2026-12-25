@@ -53,7 +53,7 @@ impl LabApplication {
         let ready = state_bool(&self.cdmw_state, "authoring_enabled")
             && !state_bool(state, "authoring_baseline_ready")
             && state_str(state, "correction_definition_id").is_none_or(|id| id.is_empty());
-        if ui.add_enabled(ready, egui::Checkbox::new(&mut enabled,
+        if ui.add_enabled(ready, crate::look::tick(&mut enabled,
             crate::localization::tr("Show outfit corrections")))
             .on_hover_text(crate::localization::tr(
                 "Compare the fitted outfit with its saved corrections hidden. The body shape and saved corrections are retained.",
@@ -75,7 +75,7 @@ impl LabApplication {
         if !self.cdmw_morph_comparison_active() {
             return;
         }
-        egui::Panel::top("cdmw-correction-comparison")
+        look::banner(root_ui, "cdmw-correction-comparison")
             .show(root_ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(cdmw_readable(ui, Color32::from_rgb(245, 190, 75)), crate::localization::tr(
@@ -137,7 +137,7 @@ impl LabApplication {
             authoring && !pending && !self.cdmw_morph_comparison_active() && !recipes.is_empty();
         let caption = ui.label(crate::localization::tr("Saved setup"));
         ui.add_enabled_ui(ready, |ui| {
-            ComboBox::from_id_salt("morph-matching-setup")
+            crate::look::DropDown::new("morph-matching-setup")
                 .width(ui.available_width()).truncate()
                 .selected_text(crate::localization::tr("Choose matching setup"))
                 .show_ui(ui, |ui| {

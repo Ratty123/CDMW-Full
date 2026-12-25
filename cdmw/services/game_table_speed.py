@@ -11,11 +11,13 @@ from __future__ import annotations
 import math
 import struct
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
 from cdmw.core.static_table_records import TableFieldEdit
+from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.game_table_edits import TableEditError, archive_table_layers, load_table_index, table_label
 
 SPEED_TABLES = ("aimovespeedinfo", "gimmickinfo")
@@ -52,21 +54,61 @@ def speed_rows_from_index(index) -> list[dict[str, object]]:
     return rows
 
 
+_INDEXES: "OrderedDict[tuple, object]" = OrderedDict()
+_INDEXES_LOCK = threading.Lock()
+
+
+def speed_table_index(
+    game_root: Path | str,
+    table: str,
+    *,
+    scan: Optional[Callable[[Path], Iterable[object]]] = None,
+    stop_event: Optional[threading.Event] = None,
+):
+    """One speed table's rows for reading only, kept until a .pamt changes.
+
+    gimmickinfo takes about half a minute to read, so a second caller waits for the first.
+    """
+
+    from cdmw.services.atmosphere_service import _pamt_stamp
+
+    text = str(game_root or "").strip()
+    stamp = _pamt_stamp(Path(text)) if text and Path(text).is_dir() else ()
+    while not _INDEXES_LOCK.acquire(timeout=0.2):
+        raise_if_cancelled(stop_event, "Table loading cancelled.")
+    try:
+        key = (text.casefold(), table, stamp)
+        index = _INDEXES.get(key) if stamp else None
+        if index is None:
+            layers = archive_table_layers(game_root, table, scan=scan, stop_event=stop_event)
+            index = load_table_index(table, layers, stop_event=stop_event)
+            if stamp:
+                _INDEXES[key] = index
+        while len(_INDEXES) > len(SPEED_TABLES):
+            _INDEXES.popitem(last=False)
+        return index
+    finally:
+        _INDEXES_LOCK.release()
+
+
 def speed_table_rows(
     game_root: Path | str,
     *,
     table: str = "",
     scan: Optional[Callable[[Path], Iterable[object]]] = None,
     stop_event: Optional[threading.Event] = None,
+    on_progress: Optional[Callable[[int, int, str], None]] = None,
 ) -> list[dict[str, object]]:
     """Every speed row of the chosen speed table, or of both."""
 
     rows: list[dict[str, object]] = []
-    for kind in (table,) if table else SPEED_TABLES:
+    kinds = (table,) if table else SPEED_TABLES
+    for done, kind in enumerate(kinds):
         if kind not in SPEED_TABLES:
             raise ValueError(f"{kind} is not a speed table; use {', '.join(SPEED_TABLES)}.")
-        layers = archive_table_layers(game_root, kind, scan=scan, stop_event=stop_event)
-        rows += speed_rows_from_index(load_table_index(kind, layers, stop_event=stop_event))
+        if on_progress is not None:
+            on_progress(done, len(kinds), kind)
+        rows += speed_rows_from_index(speed_table_index(game_root, kind, scan=scan, stop_event=stop_event))
     # gimmickinfo has 14,218 rows, nearly all at 1; only rows away from the shipped default lead.
     return rows
 
@@ -242,10 +284,8 @@ def scaled_speed_table_edits(
 
     if choice not in SPEED_CHOICES:
         raise TableEditError(f"Unknown speed value {choice!r}; use one of {', '.join(SPEED_CHOICES)}.")
-    table = SPEED_CHOICES[choice][0]
-    layers = archive_table_layers(game_root, table, scan=scan, stop_event=stop_event)
-    return scale_speed_rows(load_table_index(table, layers, stop_event=stop_event), choice=choice, factor=factor,
-                            query=query)
+    index = speed_table_index(game_root, SPEED_CHOICES[choice][0], scan=scan, stop_event=stop_event)
+    return scale_speed_rows(index, choice=choice, factor=factor, query=query)
 
 
 def bulk_message(result: BulkSpeedEdits) -> str:
@@ -272,4 +312,4 @@ def bulk_message(result: BulkSpeedEdits) -> str:
 __all__ = ["BULK_MAX_FACTOR", "BULK_MIN_FACTOR", "BulkSpeedEdits", "SPEED_CHOICES", "SPEED_CHOICE_LABELS",
            "SPEED_FIELDS", "SPEED_TABLES", "bulk_message", "export_speed_table_mod", "matching_rows",
            "scale_speed_rows", "scaled_speed_table_edits", "speed_choices", "speed_row_count",
-           "speed_rows_from_index", "speed_table_rows"]
+           "speed_rows_from_index", "speed_table_index", "speed_table_rows"]

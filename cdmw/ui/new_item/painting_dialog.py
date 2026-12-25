@@ -405,6 +405,7 @@ class PaintingDialog(QDialog):
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(details)
         scroll.setMinimumWidth(260)
+        self.details_scroll = scroll
         return scroll
 
     def _fit_to_screen(self) -> None:
@@ -425,7 +426,17 @@ class PaintingDialog(QDialog):
         left = min(max(area.left(), anchor.x() - width // 2), area.right() - width + 1)
         top = min(max(area.top(), anchor.y() - height // 2), area.bottom() - height + 1)
         self.move(left, top)
-        self.splitter.setSizes([int(width * share) for share in _SPLIT_SHARES])
+        choices, preview, details = (int(width * share) for share in _SPLIT_SHARES)
+        needed = self._details_width()
+        if needed > details:  # the preview gives way: fields cut at the window's edge are worse
+            preview, details = max(self.splitter.widget(1).minimumWidth(), preview + details - needed), needed
+        self.splitter.setSizes([choices, preview, details])
+
+    def _details_width(self) -> int:
+        """How wide the texts and the mod's fields must stand to be read whole."""
+
+        scroll = self.details_scroll
+        return scroll.widget().minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width()
 
     def _show_log(self, shown: bool) -> None:
         self.log.setVisible(bool(shown))

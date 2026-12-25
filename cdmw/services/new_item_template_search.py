@@ -16,6 +16,9 @@ from cdmw.domain.new_item.wearer_kinds import KIND_PLAYER, wearer_kind, wearer_k
 TemplateOption = tuple[int, str, str, str]
 USABLE_ITEMS_CATEGORY = -1
 
+#: Where a row's sort values hold its in-game name.
+_NAME_COLUMN = 1
+
 
 @dataclass(frozen=True)
 class TemplateSearchRow:
@@ -162,9 +165,14 @@ def search_template_options(
         ranked.append((rank, row))
 
     raise_if_cancelled(stop_event)
-    if 0 <= sort_column < 5:
-        ranked.sort(key=lambda item: (item[1].sort_values[sort_column], item[1].sort_values[0], item[1].option[0]), reverse=descending)
-    else:
-        ranked.sort(key=lambda item: (item[0], item[1].sort_values[0], item[1].option[0]))
+    # Without a chosen column the list follows the in-game name, exact matches first.
+    by_name = not 0 <= sort_column < 5
+    column = _NAME_COLUMN if by_name else sort_column
+    ranked.sort(key=lambda item: (item[1].sort_values[column], item[1].sort_values[0], item[1].option[0]), reverse=descending)
+    if column == _NAME_COLUMN:
+        # Items without an in-game name stay last in either direction.
+        ranked.sort(key=lambda item: not item[1].sort_values[_NAME_COLUMN])
+    if by_name:
+        ranked.sort(key=lambda item: item[0])
     raise_if_cancelled(stop_event)
     return [row.option for _rank, row in (ranked if limit is None else ranked[:limit])]

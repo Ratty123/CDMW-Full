@@ -46,7 +46,8 @@ def select(table, text):
 def test_values_chosen_on_the_game_tables_page_reach_the_spec(panel):
     controller, stats = panel
     editor = stats.game_tables
-    stats.open_game_tables.click()
+    assert stats.game_tables_row.isHidden(), "nothing is changed yet, so the row says nothing"
+    stats.views.setCurrentWidget(stats._game_tables_page)
     assert stats.views.currentWidget() is stats._game_tables_page
 
     editor.table.setCurrentIndex(editor.table.findData('inventory'))
@@ -61,6 +62,7 @@ def test_values_chosen_on_the_game_tables_page_reach_the_spec(panel):
     assert controller.draft.table_edits == (TableFieldEdit('inventory', 2, '_maxSlotCount', 480),)
     assert controller.current_spec().table_edits == controller.draft.table_edits
     assert stats.game_tables_summary.text().startswith('1 other game table value')
+    assert not stats.game_tables_row.isHidden()
     assert editor.values.item(1, 2).text() == '480'
 
     editor.value.setText('70000')
@@ -75,7 +77,7 @@ def test_values_chosen_on_the_game_tables_page_reach_the_spec(panel):
     editor.pending.selectRow(0)
     editor.remove.click()
     assert controller.draft.table_edits == ()
-    stats.back_to_stats.click()
+    stats.views.set_advanced_shown(False)
     assert stats.views.currentWidget() is stats._stats_page
 
 
@@ -84,6 +86,7 @@ def test_the_draft_refills_the_editor_and_the_page_projects(panel):
     controller.draft.table_edits = (TableFieldEdit('inventory', 1, '_maxSlotCount', 300),)
     stats.rebuild()
     assert stats.game_tables.pending.rowCount() == 1
+    assert stats.views.advanced_shown(), "a draft that changes game tables shows its page"
 
     stats.open_game_tables.click()
     stats.game_tables.load.click()

@@ -17,6 +17,10 @@ def weapon_collision_ui_state(authoring, replacement):
     if not reason:
         try:
             source, _ = weapon_collision_layout(session.original_data)
+        except ValueError:
+            reason = "Weapon colliders can only be made for a weapon that moves with one weapon bone."
+    if not reason:
+        try:
             source_count = len(source.volumes)
             included = {row["index"] for row in replacement["parts"] if row["included"]}
             capsules = weapon_capsules(session.original_data, parts=session.working_mesh.submeshes, included=included)

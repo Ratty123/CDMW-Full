@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, QSize, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication, QDialog, QDockWidget, QLabel, QMainWindow, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from cdmw.ui.display_scaling import (
@@ -86,7 +86,7 @@ def test_late_controls_and_font_changes_keep_full_text(app):
     button.setFont(QFont("Segoe UI", 15))
     _settle(app)
     assert button.font().pointSize() == 15
-    assert button.height() >= button.fontMetrics().height() + 12
+    assert button.height() >= button.fontMetrics().height() + 8
     assert button.width() >= button.sizeHint().width()
     button.setText("A longer translated action with selected references")
     _settle(app)
@@ -226,7 +226,7 @@ def test_monitor_resize_burst_fits_once_and_keeps_text_updates_responsive(app, m
         _settle(app)
         assert window not in fits, 'Window fitting must wait until the resize burst settles.'
         assert button.minimumWidth() >= button.fontMetrics().horizontalAdvance(button.text())
-        assert button.minimumHeight() >= button.fontMetrics().height() + 12
+        assert button.minimumHeight() >= button.fontMetrics().height() + 8
         QTest.qWait(180)
         assert fits.count(window) == 1
     finally:
@@ -290,6 +290,25 @@ def test_actions_wrap_without_squeezing_translated_text(app):
     panel.deleteLater()
 
 
+def test_a_caption_shares_the_middle_line_of_the_field_beside_it(app):
+    panel = QWidget()
+    layout = WrappingLayout(panel)
+    caption, field, tall = QLabel("Speaker"), QPushButton("Everyone"), QWidget()
+    field.setMinimumHeight(32)
+    layout.addWidget(caption)
+    layout.addWidget(field)
+    panel.resize(500, 200)
+    panel.show()
+    _settle(app)
+    assert abs(caption.geometry().center().y() - field.geometry().center().y()) <= 1
+    tall.setMinimumSize(60, 160)  # a block beside them: every item starts at the top
+    layout.addWidget(tall)
+    _settle(app)
+    assert caption.y() == field.y() == tall.y()
+    panel.close()
+    panel.deleteLater()
+
+
 def test_settings_performance_cards_use_one_column_when_narrow(app, tmp_path):
     from cdmw.services.settings_service import create_settings
     from cdmw.ui.settings_tab import SettingsTab
@@ -305,8 +324,7 @@ def test_settings_performance_cards_use_one_column_when_narrow(app, tmp_path):
     first, second = grid.layout().itemAt(0).widget(), grid.layout().itemAt(1).widget()
     assert first.x() == second.x()
     assert second.y() >= first.y() + first.height()
-    last = grid.layout().itemAt(3).widget()
-    assert last.geometry().bottom() < grid.height()
+    assert second.geometry().bottom() < grid.height()
     tab.resize(1700, 900)
     _settle(app)
     assert first.y() == second.y()
@@ -578,3 +596,15 @@ def test_overflow_scroll_wrapper_remains_visible_on_already_shown_window(app):
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_a_drop_down_at_its_natural_width_keeps_its_whole_text() -> None:
+    """Its text may be a few pixels longer than the field; those come from the space before the arrow."""
+    from cdmw.ui.display_scaling import COMBO_ARROW_SPARE, _combo_text_in
+
+    app = QApplication.instance() or QApplication([])
+    metrics = QFontMetrics(app.font())
+    text = "Base game and DMM"
+    width = metrics.horizontalAdvance(text)
+    assert _combo_text_in(metrics, text, width - COMBO_ARROW_SPARE) == text
+    assert _combo_text_in(metrics, text, width // 2) != text

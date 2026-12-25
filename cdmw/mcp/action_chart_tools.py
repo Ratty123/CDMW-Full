@@ -343,9 +343,9 @@ def _finder(call):
     from cdmw.services.action_chart_edit_service import (
         character_rows_from_index,
         chart_archive_index,
-        chart_scan,
     )
     from cdmw.services.archive_read_service import read_archive_entry_data
+    from cdmw.services.chart_scan_cache import cached_chart_scan
 
     args = call.arguments
     query = str(args.get("query") or "").strip().casefold()
@@ -362,23 +362,17 @@ def _finder(call):
             root = str(call.context.game_folder() or "")
         except Exception:
             root = ""
-    index_entries = None
-    try:
-        resident = call.context.resident_index(call.cancel_event)
-        index_entries = resident.entries
-    except Exception:
-        resident = None
-    if not root and index_entries is None:
+    if not root:
         raise ToolError(UNAVAILABLE, "Load the game archives before listing character action charts.")
 
     read = lambda entry: read_archive_entry_data(entry, stop_event=call.cancel_event)[0]
     chart_index = chart_archive_index(
-        root or ".",
-        scan=(lambda _p: index_entries) if index_entries is not None else None,
+        root,
+        resident_source=call.context.archive_source(root),
         stop_event=call.cancel_event,
     )
     rows = character_rows_from_index(chart_index, read)
-    includes = dict(chart_scan(chart_index, read, stop_event=call.cancel_event).includes)
+    includes = dict(cached_chart_scan(chart_index, read, stop_event=call.cancel_event).includes)
     available = {path.lower() for path in chart_index.paths_by_extension.get(".paac", ())}
     out = []
     for row in rows:

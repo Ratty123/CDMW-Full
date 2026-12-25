@@ -46,13 +46,28 @@ DEFAULT_CONVERSION = "Vorbis Quality High"
 WWISE_SETUP_HELP = (
     "Named voice lines play as Wwise Vorbis, which only Audiokinetic's own encoder writes. Install the free "
     "Wwise 2023.1 authoring tools (the version these banks were built with) through the Audiokinetic Launcher, "
-    "then choose its WwiseConsole.exe (Authoring\\x64\\Release\\bin) in Audio & Voiceover > Batch & Configs. "
+    "then choose its WwiseConsole.exe (Authoring\\x64\\Release\\bin) in Audio & Voiceover > Replacements > Options. "
     "Or replace the line with a .wem you encoded yourself."
 )
 
 
 class BatchPlanError(ValueError):
     pass
+
+
+def bank_sound_target(bank_path: str, source_id: int) -> str:
+    """The target name of a sound stored only inside a bank: `<bank path>#<media id>`."""
+
+    return f"{str(bank_path).replace(chr(92), '/').strip('/').casefold()}#{int(source_id)}"
+
+
+def split_bank_sound(target: str) -> tuple[str, int] | None:
+    """(bank path, media id) of a `bank_sound_target`, or None for a `.wem` path."""
+
+    bank, mark, source_id = str(target).rpartition("#")
+    if not mark or not bank.casefold().endswith(".bnk") or not source_id.isdigit():
+        return None
+    return bank, int(source_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,6 +353,7 @@ __all__ = [
     "ConversionSource",
     "NormalizationSpec",
     "ReplacementInput",
+    "bank_sound_target",
     "choose_route",
     "detect_wwise_console",
     "duration_warning",
@@ -345,6 +361,7 @@ __all__ = [
     "peak_normalize_pcm16",
     "plan_batch",
     "size_warning",
+    "split_bank_sound",
     "tool_path_argument",
     "vorbis_header_refusal",
     "wsources_xml",

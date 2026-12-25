@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
+from tests.archive_menu_helper import choose_export, menu_actions
 from cdmw.domain.archives.mesh_contracts import MeshExportResult
 from cdmw.models import ArchiveEntry, ArchivePreviewResult
 from cdmw.ui.archive_browser import actions, mesh_import_export
@@ -33,6 +34,7 @@ class _ExportWindow(actions.ArchiveBrowserActionMixin, mesh_import_export.Archiv
         self.archive_tree = SimpleNamespace(
             itemAt=lambda _point: SimpleNamespace(isSelected=lambda: True),
             setCurrentItem=lambda _item: None,
+            selectedItems=lambda: [],
             selectionModel=lambda: None,
             viewport=lambda: SimpleNamespace(mapToGlobal=lambda point: point),
         )
@@ -71,16 +73,16 @@ class _ExportWindow(actions.ArchiveBrowserActionMixin, mesh_import_export.Archiv
         task(lambda _message: None)
 
 
-@pytest.mark.parametrize("extension,label,export_format,bake", [
-    (".pac", "Export This Model as GLB...", "glb", False),
-    (".pam", "Export This Model as GLB...", "glb", False),
-    (".pamlod", "Export This Model as GLB...", "glb", False),
-    (".pac", "Export This Model as OBJ...", "obj", False),
-    (".pac", "Export This Model as OBJ (Neutral Appearance)...", "obj", True),
-    (".pac", "Export This Model as FBX...", "fbx", False),
-    (".pam", "Export This Model as OBJ...", "obj", False),
+@pytest.mark.parametrize("extension,export_format,bake", [
+    (".pac", "glb", False),
+    (".pam", "glb", False),
+    (".pamlod", "glb", False),
+    (".pac", "obj", False),
+    (".pac", "obj", True),
+    (".pac", "fbx", False),
+    (".pam", "obj", False),
 ])
-def test_archive_context_menu_dispatches_selected_export_mode(tmp_path, monkeypatch, extension, label, export_format, bake):
+def test_archive_context_menu_dispatches_selected_export_mode(tmp_path, monkeypatch, extension, export_format, bake):
     global _APPLICATION
     _APPLICATION = QApplication.instance() or QApplication([])
     entry = ArchiveEntry(
@@ -90,14 +92,11 @@ def test_archive_context_menu_dispatches_selected_export_mode(tmp_path, monkeypa
     )
     window = _ExportWindow(entry, tmp_path)
     calls = []
+    opened = choose_export(monkeypatch, export_format, neutral=bake)
 
     class ExportMenu(QMenu):
         def exec(self, _position):
-            choices = {action.text(): action for action in self.actions()}
-            formats = [name for name in choices if name in {"Export This Model as GLB...", "Export This Model as FBX...", "Export This Model as OBJ..."}]
-            assert formats == ["Export This Model as GLB...", "Export This Model as FBX...", "Export This Model as OBJ..."]
-            assert ("Export This Model as OBJ (Neutral Appearance)..." in choices) == (extension == ".pac")
-            choices[label].trigger()
+            menu_actions(self)["Export Model..."].trigger()
 
     def export(selected, output_dir, format_name, **kwargs):
         calls.append((selected, output_dir, format_name, kwargs))
@@ -108,6 +107,10 @@ def test_archive_context_menu_dispatches_selected_export_mode(tmp_path, monkeypa
     monkeypatch.setattr(mesh_import_export, "export_archive_mesh", export)
     try:
         window._show_archive_tree_context_menu(QPoint())
+        dialog, = opened
+        assert list(dialog.format_radios) == ["glb", "fbx", "obj"]
+        assert dialog.models_group.isHidden()  # one model: nothing to choose
+        assert dialog.neutral_checkbox.isHidden() == (extension != ".pac" or export_format != "obj")
         assert len(calls) == 1
         selected, output_dir, format_name, kwargs = calls[0]
         assert selected is entry and output_dir == tmp_path
@@ -221,8 +224,7 @@ def test_format_explorer_structured_route_dispatches_selected_sidecar(tmp_path, 
 
     class SidecarMenu(QMenu):
         def exec(self, _position):
-            choices = {action.text(): action for action in self.actions()}
-            action = choices[action_label]
+            action = menu_actions(self)[action_label]
             assert "edited sidecar copy" in action.toolTip()
             action.trigger()
 
@@ -260,11 +262,12 @@ def test_right_click_export_prepares_a_model_without_its_own_dependency_set(tmp_
     window = _ExportWindow(entry, tmp_path)
     window.archive_remote_bridge = SimpleNamespace(displays_v2=True, prepared_dependencies_for=lambda _entry: snapshot)
     previews, prompts, calls = [], [], []
+    choose_export(monkeypatch, "glb")
     window._render_archive_preview = previews.append
 
     class ExportMenu(QMenu):
         def exec(self, _position):
-            next(action for action in self.actions() if action.text() == "Export This Model as GLB...").trigger()
+            menu_actions(self)["Export Model..."].trigger()
 
     def export(selected, output_dir, format_name, **kwargs):
         calls.append((selected, kwargs["archive_entries_by_normalized_path"]))
@@ -281,6 +284,6 @@ def test_right_click_export_prepares_a_model_without_its_own_dependency_set(tmp_
         else:
             assert previews == [entry] and not prompts and not calls
             assert window.status_messages[-1] == (
-                "Preparing mesh.pac and its related files. Open Export This Model as GLB again when its preview finishes.", {})
+                "Preparing mesh.pac and its related files. Open Export Model again when its preview finishes.", {})
     finally:
         window.close()

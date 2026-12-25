@@ -45,6 +45,7 @@ def _ctx(*, index=None, window=None, game_folder="", app_folder=None, ui_direct=
         window=window,
         ui_call=ui_call if ui_direct else ui_call,
         resident_index=lambda _cancel=None: index,
+        archive_source=lambda _root: None,
         game_folder=lambda: str(game_folder),
         app_folder=lambda: str(app_folder or ""),
         services=lambda: None,
@@ -381,9 +382,11 @@ def test_structured_data_read_and_export(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_action_chart_finder_and_link_clip(monkeypatch, tmp_path: Path) -> None:
+    opened = []
     monkeypatch.setattr(
         "cdmw.services.action_chart_edit_service.chart_archive_index",
-        lambda *_a, **_kw: SimpleNamespace(paths_by_extension={".paac": ("actionchart/bin__/kliff.paac",)}),
+        lambda root, **options: opened.append((root, options["resident_source"]))
+        or SimpleNamespace(paths_by_extension={".paac": ("actionchart/bin__/kliff.paac",)}),
     )
     monkeypatch.setattr(
         "cdmw.services.action_chart_edit_service.character_rows_from_index",
@@ -398,14 +401,16 @@ def test_action_chart_finder_and_link_clip(monkeypatch, tmp_path: Path) -> None:
         ),
     )
     monkeypatch.setattr(
-        "cdmw.services.action_chart_edit_service.chart_scan",
+        "cdmw.services.chart_scan_cache.chart_scan",
         lambda *_a, **_kw: SimpleNamespace(includes={"actionchart/bin__/kliff.paac": ["dualweapon.paac"]}),
     )
 
     finder_tool = _tool("files.action_chart_finder")
     f_args = validate_arguments({"query": "kliff"}, finder_tool.input_schema)
     ctx = _ctx(game_folder=tmp_path, window=SimpleNamespace(archive=None))
+    ctx.archive_source = lambda root: ("loaded archives", root)
     res = finder_tool.handler(ToolCall(finder_tool, f_args, ctx, None))
+    assert opened == [(str(tmp_path), ("loaded archives", str(tmp_path)))]
     assert len(res["rows"]) == 1
     assert res["rows"][0]["includes"] == ["dualweapon.paac"]
 
@@ -463,3 +468,30 @@ def test_prefab_save_requires_at_least_one_operation(tmp_path: Path) -> None:
     with pytest.raises(ToolError) as err:
         save_tool.handler(ToolCall(save_tool, args, _ctx(), None))
     assert err.value.code == INVALID_ARGUMENTS
+
+
+def test_strings_get_asks_for_a_key_before_it_reads_the_game_texts(monkeypatch, tmp_path: Path) -> None:
+    from cdmw.mcp import read_tools
+
+    monkeypatch.setattr(read_tools, "_strings_catalogue", lambda *_a: pytest.fail("the texts were read"))
+    tool = _tool("strings.get")
+    with pytest.raises(ToolError, match="Give key, keys or search") as err:
+        tool.handler(ToolCall(tool, validate_arguments({}, tool.input_schema), _ctx(game_folder=tmp_path), None))
+    assert err.value.code == INVALID_ARGUMENTS
+
+
+def test_replace_and_recolor_are_found_inside_textures() -> None:
+    from cdmw.mcp.rail_actions import page
+
+    QApplication.instance() or QApplication([])
+    from PySide6.QtWidgets import QWidget
+
+    replace, recolor = QWidget(), QWidget()
+    shell = SimpleNamespace(_tool_widgets_by_key={"textures": QWidget()}, replace_assistant_tab=replace,
+                            recolor_variants_tab=recolor)
+    call = SimpleNamespace(context=_ctx(window=SimpleNamespace(shell=shell)))
+    assert page(call, "replace_assistant") is replace and page(call, "recolor_variants") is recolor
+    recolor.setEnabled(False)
+    with pytest.raises(ToolError) as err:
+        page(call, "recolor_variants")
+    assert err.value.code == UNAVAILABLE

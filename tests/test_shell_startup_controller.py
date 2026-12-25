@@ -15,7 +15,11 @@ from cdmw.ui.shell.startup_splash import (
     make_startup_splash_pump,
 )
 from cdmw.ui.shell.dashboard_controller import DashboardControllerMixin
-from cdmw.ui.shell.startup_controller import StartupPromptMixin, queue_startup_archive_autoload
+from cdmw.ui.shell.startup_controller import (
+    StartupPromptMixin,
+    previous_session_stopped_early,
+    queue_startup_archive_autoload,
+)
 
 
 class _StartupSplashRecorder:
@@ -97,6 +101,9 @@ class _RemoteStartupDispatchWindow(StartupPromptMixin):
 
     def _release_startup_splash(self) -> None:
         self.releases += 1
+
+    def set_status_message(self, _message: str, *, error: bool = False) -> None:
+        return
 
     def append_archive_log(self, _message: str) -> None:
         return
@@ -416,11 +423,66 @@ class ShellStartupControllerTests(unittest.TestCase):
 
             self.assertTrue(window._startup_archive_autoload_dispatched)
             self.assertEqual(["startup_autoload_begin"], window.events)
-            self.assertEqual(["running"], window.heartbeats)
+            self.assertEqual(["archive_loading"], window.heartbeats)
             self.assertEqual(1, window.releases)
             single_shot.assert_called_once()
             single_shot.call_args.args[1]()
             self.assertEqual([(False, False)], window.scans)
+
+    def test_the_archives_stay_out_only_when_loading_them_may_have_stopped_the_last_session(self) -> None:
+        def heartbeat(phase: str, seconds: float) -> dict[str, object]:
+            return {"phase": phase, "started_at": "1000000", "last_beat_epoch": 1000.0 + seconds}
+
+        for held_back, previous in (
+            (True, None),
+            (True, heartbeat("archive_loading", 400)),
+            (True, heartbeat("archive_autoload_queued", 90)),
+            (True, heartbeat("running", 20)),
+            (False, heartbeat("running", 3600)),
+            (False, heartbeat("closing", 5)),
+        ):
+            with self.subTest(previous=previous):
+                self.assertIs(previous_session_stopped_early(previous), held_back)
+
+    def test_auto_load_turned_off_in_settings_keeps_the_archives_out(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            window = _RemoteStartupDispatchWindow(Path(temp_dir))
+            asked: list[str] = []
+            window._preference_bool = lambda key, default: asked.append(key) or key != "load_archives_at_start"
+            shown: list[str] = []
+            window.set_status_message = shown.append
+            self.assertFalse(window._startup_archive_autoload_expected())
+            with patch("cdmw.ui.shell.startup_controller.QTimer.singleShot") as single_shot:
+                window._maybe_autoload_archive_on_startup()
+            single_shot.assert_not_called()
+            self.assertEqual(["running"], window.heartbeats)
+            self.assertEqual(1, window.releases)
+            self.assertIn("Auto-load turned off", shown[0])
+            # The key every earlier version saved as off, and never read, does not decide this.
+            self.assertNotIn("auto_load_archive_on_startup", asked)
+
+            window._preference_bool = lambda _key, default: default
+            self.assertTrue(window._startup_archive_autoload_expected())
+
+    def test_archives_load_after_an_unclean_exit_that_was_not_their_fault(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            for previous, scans, offers in (
+                ({"phase": "running", "started_at": "0", "last_beat_epoch": 5000.0}, 1, 0),
+                ({"phase": "archive_loading", "started_at": "0", "last_beat_epoch": 5000.0}, 0, 1),
+            ):
+                with self.subTest(phase=previous["phase"]):
+                    window = _RemoteStartupDispatchWindow(Path(temp_dir))
+                    window._previous_session_unclean = True
+                    window._previous_heartbeat = previous
+                    offered: list[bool] = []
+                    window._offer_held_back_archive_load = lambda: offered.append(True)
+                    with (patch("cdmw.ui.shell.startup_controller.QTimer.singleShot") as single_shot,
+                          patch("cdmw.ui.shell.crash_draft_offer.schedule_crash_draft_offer") as drafts):
+                        window._maybe_autoload_archive_on_startup()
+                    drafts.assert_called_once_with(window)
+                    self.assertEqual(scans, single_shot.call_count)
+                    self.assertEqual(offers, len(offered))
+                    self.assertEqual(1, window.releases)
 
     def test_finish_startup_splash_before_modal_closes_splash_and_shows_window(self) -> None:
         window = _ModalStartupWindow()

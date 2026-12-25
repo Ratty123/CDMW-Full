@@ -206,6 +206,9 @@ class RustNewItemStudioTab(QWidget):
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
         self._hold_finder_warmup(True)
+        read_on_open = getattr(self.workflow, "read_on_open", None)
+        if callable(read_on_open) and not self._closed:
+            QTimer.singleShot(0, self.workflow, read_on_open)
         if self._bridge is None and not self._closed:
             self.use_rust()
         elif self._rust_mode and not self._closed:

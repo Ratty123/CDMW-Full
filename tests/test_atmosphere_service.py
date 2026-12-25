@@ -182,7 +182,7 @@ def test_build_applies_values_xml_and_textures_and_refuses_what_it_cannot(librar
     # A replacement DDS is not shipped yet (DMM needs its mip sizes and flags normalised): refused.
     edits.set_texture_file("texture/moon.dds", str(tmp_path / "moon.dds"))
     assert any("not exported" in line for line in service.check_edits(library, edits))
-    with pytest.raises(service.AtmosphereError, match="Texture Editor"):
+    with pytest.raises(service.AtmosphereError, match="Edit the texture in Textures"):
         service.build_outputs(library, edits)
 
 

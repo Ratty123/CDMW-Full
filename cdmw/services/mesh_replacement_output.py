@@ -84,7 +84,7 @@ def validate_replacement_geometry(mesh, state: MeshReplacementState, original_da
                     f"{submesh.name or part.part_id} has {count:,} vertices; a PAC/PAM draw section holds at most "
                     f"{_STATIC_REPLACEMENT_VERTEX_LIMIT:,}. Decimate it, or split it into parts imported over "
                     "separate target parts."))
-        if hashlib.sha256(original_data).hexdigest() != state.target_sha256:
+        if hashlib.sha256(original_data).hexdigest() != state.base_sha256:
             raise ValueError("Replacement target bytes no longer match the captured archive asset.")
         if str(mesh.path).replace("\\", "/").casefold() != state.target_path.replace("\\", "/").casefold():
             raise ValueError("Replacement target identity changed.")
@@ -193,6 +193,7 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             state = replace(state, parts=tuple(
                 replace(part, included=False) if part.part_id in fully_excluded else part
                 for part in state.parts))
+    displayed = snapshot.mesh
     snapshot = replace(snapshot, mesh=replacement_source_mesh(snapshot.mesh, state, original))
     mappings = [StaticSubmeshMapping(
         part.target_index, original.submeshes[part.target_index].name,
@@ -351,10 +352,15 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             if edited_skin_targets:
                 data = _patch_exact_pac_skin_weights(written, weighted, data, data,
                                                     frozenset(edited_skin_targets))
-    transfers = {
-        part.target_index: (part.import_positions, snapshot.mesh.submeshes[indices[part.part_id]].faces)
-        for part in state.parts if part.included and part.transfer_cloth
-    }
+    transfers = {}
+    for part in state.parts:
+        if part.included and part.transfer_cloth:
+            shown = displayed.submeshes[indices[part.part_id]]
+            # The import's own positions, unless an edit since then added or removed vertices.
+            # A part something was added to needs them: they tell its own vertices from the others.
+            positions = (part.import_positions if part.kept_vertices or len(part.import_positions) == len(shown.vertices)
+                         else shown.vertices)
+            transfers[part.target_index] = positions, shown.faces, part.kept_vertices
     if transfers:
         from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings
         data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
@@ -390,7 +396,7 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
                          if part.included and part.excluded_island_faces}
     if island_exclusions:
         if original.format.lower() != "pac":
-            raise ValueError("Reversible island exclusion requires an original PAC mesh.")
+            raise ValueError("Islands can only be left out of .pac models opened from the game, at LOD0.")
         from cdmw.modding.mesh_islands import apply_pac_island_exclusions
         data = apply_pac_island_exclusions(data, snapshot.original_data, island_exclusions)
     model_volumes = next((edit for edit in state.collision_edits if edit.source == "model"), None)
@@ -412,6 +418,12 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
     if not final_report.ok:
         raise ValueError("Rebuilt replacement is invalid: " + "; ".join(i.message for i in final_report.blockers))
     files = list(state.companion_files)
+    if state.part_extension is not None:
+        # A new part has a material wrapper of its own, also when nothing else changed the file.
+        from cdmw.services.mesh_replacement_materials import captured_sidecar
+        sidecar = captured_sidecar(state)
+        if sidecar is not None and all(file.path.casefold() != sidecar.path.casefold() for file in files):
+            files.append(sidecar)
     # Colours first: the translucency, glow and glass bakes below read the edited tints.
     if any(part.material_colours for part in state.parts):
         from cdmw.services.mesh_material_colours import build_material_colour_files

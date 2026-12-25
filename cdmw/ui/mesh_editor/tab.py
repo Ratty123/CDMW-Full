@@ -243,7 +243,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         self.character_context_toolbar = QFrame(self)
         self.character_context_toolbar.setObjectName("MeshEditorCharacterContextToolbar")
         character_context_toolbar_layout = QHBoxLayout(self.character_context_toolbar)
-        character_context_toolbar_layout.setContentsMargins(8, 3, 8, 3)
+        character_context_toolbar_layout.setContentsMargins(8, 4, 8, 4)
         character_context_toolbar_layout.addStretch(1)
         self.character_context_toggle_button = QPushButton("Character Context")
         self.character_context_toggle_button.setCheckable(True)
@@ -261,7 +261,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         root.addWidget(self.character_context_toolbar)
 
         self.empty_state = self._build_empty_state()
-        root.addWidget(self.empty_state)
+        root.addWidget(self.empty_state, 1)
 
         self.workspace_stack = QStackedWidget(self)
         self.workspace_stack.setObjectName("MeshEditorWorkspaceStack")
@@ -340,7 +340,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
             self.textures_toggle_button.setCheckable(True)
             self.textures_toggle_button.setToolTip(
                 "Show or hide the Textures panel beside the 3D view. It lists each part's textures; "
-                "double-click one to edit it in the Texture Editor."
+                "double-click one to edit it in Textures."
             )
             self.textures_toggle_button.setChecked(texture_panels.wanted)
             self.textures_toggle_button.toggled.connect(texture_panels.set_wanted)
@@ -412,13 +412,29 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
             if drop_surface is not None:
                 drop_surface.setAcceptDrops(True)
                 drop_surface.installEventFilter(self)
+        self.character_context_toggle_button.toggled.connect(lambda _checked: self._fit_empty_page())
+        for dock in (textures_dock, self._texture_tools_panel()):
+            if dock is not None:
+                # Not ``visibilityChanged``: a dock in a hidden workspace never sends that.
+                dock.installEventFilter(self)
+        self._fit_empty_page()
         install_mesh_editor_destroyed_worker_guard(self)
+
+    def _fit_empty_page(self) -> None:
+        """While no mesh is open, the page is the empty one: the workspace shows only with a panel in it."""
+
+        docks = (self._textures_panel(), self._texture_tools_panel())
+        panel_open = not self.character_context_panel.isHidden() or any(
+            dock is not None and not dock.isHidden() for dock in docks)
+        self.character_context_splitter.setVisible(self.empty_state.isHidden() or panel_open)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
         from PySide6.QtCore import QEvent
 
         event_type = event.type()
-        if event_type in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+        if event_type in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self._fit_empty_page()
+        elif event_type in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
             from cdmw.ui.mesh_editor.local_mesh_drop import can_accept_drop_urls
 
             mime = event.mimeData() if hasattr(event, "mimeData") else None

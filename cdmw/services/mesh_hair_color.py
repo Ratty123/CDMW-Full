@@ -26,7 +26,7 @@ def recolor_hair_dds(data, color, stop_event):
         or info.format_name in {"R8G8B8A8_UNORM", "R8G8B8A8_UNORM_SRGB", "B8G8R8A8_UNORM",
                                "B8G8R8A8_UNORM_SRGB", "B8G8R8X8_UNORM", "B8G8R8X8_UNORM_SRGB"})
     if info.reason or not info.mip_levels or not color_format:
-        raise ValueError("This hair color DDS cannot be recolored; use Texture Editor for its format.")
+        raise ValueError("This hair color DDS cannot be recolored; use Textures for its format.")
     if len(data) != info.mip_levels[-1].offset + info.mip_levels[-1].byte_count:
         raise ValueError("Hair recoloring requires a single complete 2D DDS mip chain.")
     result = bytearray(data)

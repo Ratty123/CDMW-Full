@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-"""Dialogs used by the standalone Texture Editor UI."""
+"""Dialogs used by the standalone Textures UI."""
 
 from typing import Dict, Optional
 
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QKeySequenceEdit, QVBoxLayout, QWidget
+
+from cdmw.ui.display_scaling import scrollable_content
 
 class ShortcutEditorDialog(QDialog):
     def __init__(
@@ -17,29 +19,33 @@ class ShortcutEditorDialog(QDialog):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Texture Editor Shortcuts")
+        self.setWindowTitle("Textures Shortcuts")
         self._defaults = defaults
         self._edits: Dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
-        hint = QLabel("Set the shortcuts you want for common Texture Editor actions.")
+        hint = QLabel("Set the shortcuts you want for common Textures actions.")
         hint.setWordWrap(True)
         hint.setObjectName("HintLabel")
         layout.addWidget(hint)
 
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
+        rows = QWidget()
+        form = QFormLayout(rows)
+        form.setContentsMargins(12, 12, 12, 12)
         form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
+        form.setVerticalSpacing(6)
         for key, label in labels.items():
             edit = QKeySequenceEdit()
             edit.setMaximumSequenceLength(1)
             edit.setKeySequence(QKeySequence(shortcuts.get(key, defaults.get(key, ""))))
             self._edits[key] = edit
             form.addRow(label, edit)
-        layout.addLayout(form)
+        # There are more actions than a window has room for.
+        scroll = scrollable_content(rows, self)
+        scroll.setProperty("panel", True)
+        layout.addWidget(scroll, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         defaults_button = buttons.addButton("Defaults", QDialogButtonBox.ResetRole)
@@ -47,6 +53,7 @@ class ShortcutEditorDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        self.resize(460, 560)
 
     def reset_to_defaults(self) -> None:
         for key, edit in self._edits.items():

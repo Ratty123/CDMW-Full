@@ -123,7 +123,7 @@ class TextureWorkflowEditorBridgeMixin:
             QMessageBox.warning(
                 self,
                 APP_TITLE,
-                f"{label} is not configured.\n\nInitialize a workspace or set the path manually before sending editor output to Texture Workflow.",
+                f"{label} is not configured.\n\nInitialize a workspace or set the path manually before sending editor output to Textures > Upscale.",
             )
             self.shell.set_status_message(f"{label} is not configured.", error=True)
             return None
@@ -135,11 +135,11 @@ class TextureWorkflowEditorBridgeMixin:
 
     def _open_source_in_texture_editor(self, source_path_text: str, binding: object) -> None:
         if not source_path_text:
-            self.shell.set_status_message("No source file was provided for Texture Editor.", error=True)
+            self.shell.set_status_message("No source file was provided for Textures.", error=True)
             return
         source_path = Path(source_path_text).expanduser()
         if not source_path.exists():
-            self.shell.set_status_message(f"Texture Editor source not found: {source_path}", error=True)
+            self.shell.set_status_message(f"Textures source not found: {source_path}", error=True)
             return
         texture_binding = binding if isinstance(binding, TextureEditorSourceBinding) else None
         self.shell._activate_tool_widget(self.shell.texture_editor_tab)
@@ -178,53 +178,37 @@ class TextureWorkflowEditorBridgeMixin:
         state = live_catalogue_state(self.archive)
         if state == LiveCatalogueState.READY:
             if not normalized_path:
-                self.shell.set_status_message("Archive Browser is open. Select a DDS file and use 'Open in Texture Editor'.")
+                self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
                 return
             if self.archive._reveal_archive_path_in_live_catalogue(normalized_path, entry):
                 return
         if state == LiveCatalogueState.LOADING:
             QMessageBox.information(
                 self,
-                "Archive Browser",
-                "The archive catalogue is still loading. Try again when the Archive Browser shows its results.",
+                "Browse Archives",
+                "The archive catalogue is still loading. Try again when Browse Archives shows its results.",
             )
-            self.shell.set_status_message("Archive Browser is open; the archive catalogue is still loading.")
+            self.shell.set_status_message("Browse Archives is open; the archive catalogue is still loading.")
             return
         QMessageBox.information(
             self,
-            "Archive Browser",
-            "Archive packages are not loaded yet. Open Archive Browser and scan or load the archive cache first.",
+            "Browse Archives",
+            "Archive packages are not loaded yet. Open Browse Archives and scan or load the archive cache first.",
         )
-        self.shell.set_status_message("Archive Browser is open. Load or refresh archive packages to browse DDS files.")
+        self.shell.set_status_message("Browse Archives is open. Load or refresh archive packages to browse DDS files.")
 
     def _open_archive_entry_in_texture_editor(self, entry: ArchiveEntry) -> None:
         if getattr(entry, "prepared_path", None) is None:
             bridge = getattr(getattr(self, "archive", None), "archive_remote_bridge", None)
             session = getattr(bridge, "current_session", None)
             game_root = str(getattr(session, "package_root", "") or "")
-            if game_root:
-                from cdmw.services.dmm_runtime_mount import DMM_NOTE_PREFIX, current_overlay
+            from cdmw.services.dmm_runtime_mount import entry_as_served
 
-                overlay = current_overlay()
-                if overlay.enabled and overlay.served_file(game_root, entry.path) is not None:
-                    try:
-                        prepared = overlay.prepare(game_root, entry.path)
-                    except OSError:
-                        prepared = None
-                    if prepared is not None:
-                        from dataclasses import replace
-
-                        entry = replace(
-                            entry,
-                            prepared_path=prepared.path,
-                            prepared_size=prepared.size,
-                            prepared_sha256=prepared.sha256,
-                            prepared_note=f"{DMM_NOTE_PREFIX} {prepared.mod}",
-                        )
+            entry = entry_as_served(game_root, entry)
         try:
             source_path, _note = ensure_archive_preview_source(entry)
         except Exception as exc:
-            self.shell.set_status_message(f"Could not open archive file in Texture Editor: {exc}", error=True)
+            self.shell.set_status_message(f"Could not open archive file in Textures: {exc}", error=True)
             return
         self.open_prepared_archive_texture(entry, source_path)
 
@@ -262,7 +246,7 @@ class TextureWorkflowEditorBridgeMixin:
         initial_dir = self.png_root_edit.text().strip() or self.original_dds_edit.text().strip() or str(self.shell.settings_file_path.parent)
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open image or DDS in Texture Editor",
+            "Open image or DDS in Textures",
             initial_dir,
             "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)",
         )
@@ -274,7 +258,7 @@ class TextureWorkflowEditorBridgeMixin:
 
     def _set_texture_editor_export_progress(self, detail: str) -> None:
         self.shell.reset_progress()
-        self.phase_value.setText("Texture Editor Export")
+        self.phase_value.setText("Textures Export")
         self.phase_progress_value.setText(detail)
         self.current_file_value.setText(detail)
         self.progress_bar.setRange(0, 0)

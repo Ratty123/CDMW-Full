@@ -39,8 +39,8 @@ class AiConnectionsSettingsSection(QGroupBox):
         self._controller_lookup = controller_lookup
         self._loading = False
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 14, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         self.enabled_checkbox = QCheckBox("Allow AI connections")
         self.enabled_checkbox.setObjectName("AiConnectionsEnabled")
@@ -59,6 +59,7 @@ class AiConnectionsSettingsSection(QGroupBox):
         layout.addWidget(self.status_label)
 
         form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
         self.approval_combos: dict[str, QComboBox] = {}
         for effect, label, tooltip in CLASS_ROWS:
             combo = QComboBox()
@@ -66,8 +67,10 @@ class AiConnectionsSettingsSection(QGroupBox):
             for text, value in APPROVAL_CHOICES:
                 combo.addItem(text, value)
             combo.setToolTip(tooltip)
+            combo.setMinimumWidth(320)
             self.approval_combos[effect] = combo
             form.addRow(label, combo)
+            form.labelForField(combo).setMinimumWidth(190)
         layout.addLayout(form)
         read_hint = QLabel("Read tools, which change nothing, always run without asking.")
         read_hint.setWordWrap(True)

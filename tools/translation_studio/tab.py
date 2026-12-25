@@ -34,6 +34,7 @@ sweep behind it is seconds long the first time on a given install (see
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Mapping, Optional
@@ -45,19 +46,24 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QTableView,
     QVBoxLayout,
     QWidget,
 )
+
+from cdmw.domain.game_languages import game_language_name
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.next_step import highlight_next_step
+from cdmw.ui.list_columns import ListColumns
+from cdmw.ui.page_header import GAP, NoteLabel, header_bar, new_panel, page_layout, page_title
 
 from .catalogue import (
     TranslationCatalogue,
@@ -69,15 +75,17 @@ from .catalogue import (
     previous_translation,
     read_language_tables,
 )
-from .table_model import TEXT, TranslationTableModel
+from .drafts import Restored, latest_draft, restore_draft, save_draft
+from .table_model import CATEGORY, KEY, REFERENCE, TEXT, TranslationTableModel
 from .language_index import PALOC_DIR
 
 _NONE = "(none)"
+HINT_TEXT = "Double-click a text to change it."
 #: The editing area's empty states (P11 step 6).
 TRANSLATIONS_NO_GAME_TEXT = "Choose your game folder to see its translations, or open a .paloc file above."
 TRANSLATIONS_CHOOSE_GAME_TEXT = "Choose Game Folder"
 TRANSLATIONS_LOAD_TEXT = "Pick a language above and load it to see and edit its lines."
-TRANSLATIONS_NO_LANGUAGES_TEXT = "No game languages were found. Check the game folder in Archive Locations."
+TRANSLATIONS_NO_LANGUAGES_TEXT = "No game languages were found. Check the game folder in Settings > Paths."
 #: Cap the rows a search returns. Nobody reads 90,000 hits, and building that view
 #: costs more than the search itself.
 _MAX_HITS = 5000
@@ -196,9 +204,11 @@ class _LoadWorker(QObject):
 
     def __init__(
         self, language: str, reference: str, game_root: Optional[str] = None,
-        *, file_path: str = "", file_game_path: str = "",
+        *, file_path: str = "", file_game_path: str = "", draft_folder: Optional[Path] = None,
     ) -> None:
         super().__init__()
+        self._draft_folder = draft_folder
+        self.restored = Restored()
         self._language = language
         self._reference = reference
         self._game_root = game_root
@@ -222,6 +232,9 @@ class _LoadWorker(QObject):
                 return
             catalogue = load_catalogue(data, self._language)
             catalogue.search_index()
+            catalogue.categories()
+            if self._draft_folder is not None:
+                self.restored = restore_draft(self._draft_folder, catalogue, self.file_path)
             if thread.isInterruptionRequested():
                 self.done.emit(None, "")
                 return
@@ -263,14 +276,29 @@ class _ExportWorker(QObject):
 class TranslationStudioTab(QWidget):
     """Search, retranslate and export the game's string tables."""
 
+    #: Why the changed lines could not be saved, or "" when they were.
+    _draft_saved = Signal(str)
+
     def __init__(
         self,
         parent: Optional[QWidget] = None,
         *,
         settings=None,
         window=None,
+        draft_folder: Optional[Path] = None,
     ) -> None:
         super().__init__(parent)
+        #: Where changed lines are kept between sessions; without it they last until the tab closes.
+        self._draft_folder = draft_folder
+        self._draft_source = ""
+        self._draft_revision = 0
+        self._draft_number = 0
+        self._draft_lock = threading.Lock()
+        self._draft_saved.connect(self._on_draft_saved)
+        self._draft_timer = QTimer(self)
+        self._draft_timer.setSingleShot(True)
+        self._draft_timer.setInterval(1500)
+        self._draft_timer.timeout.connect(self._save_draft_in_background)
         self._catalogue: Optional[TranslationCatalogue] = None
         self._thread: Optional[QThread] = None
         self._worker: Optional[_LoadWorker] = None
@@ -301,56 +329,45 @@ class TranslationStudioTab(QWidget):
     # ------------------------------------------------------------------ widgets
 
     def _build_ui(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer = page_layout(self)
 
-        toolbar_card = QFrame()
-        toolbar_card.setProperty("surfaceCard", True)
-        toolbar_layout = QVBoxLayout(toolbar_card)
-        toolbar_layout.setContentsMargins(10, 8, 10, 8)
-        toolbar_layout.setSpacing(6)
-
-        source = QHBoxLayout()
-        source.setSpacing(8)
-        self.open_file_button = QPushButton("Open .paloc...")
+        header, row = header_bar("TranslationHeader")
+        row.addWidget(page_title("Edit Translations"))
+        row.addWidget(QLabel("Language"))
+        self.language_box = QComboBox()
+        self.language_box.setMinimumContentsLength(10)
+        row.addWidget(self.language_box)
+        row.addWidget(QLabel("Show alongside"))
+        self.reference_box = QComboBox()
+        self.reference_box.setMinimumContentsLength(10)
+        row.addWidget(self.reference_box)
+        self.load_button = QPushButton("Load")
+        self.load_button.clicked.connect(self._on_load)
+        row.addWidget(self.load_button)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedWidth(120)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setVisible(False)
+        row.addWidget(self.progress_bar)
+        self.status_label = ElidedLabel()
+        self.status_label.setObjectName("HintLabel")
+        self.status_label.setText("Pick a language and load it.")
+        self.status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.status_label, 1)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self._populate_languages)
+        row.addWidget(self.refresh_button)
+        self.open_file_button = QPushButton("Open File…")
+        self.open_file_button.setToolTip("Open a language table (.paloc) from a folder on this PC.")
         self.open_file_button.clicked.connect(self._on_open_file)
-        source.addWidget(self.open_file_button)
+        row.addWidget(self.open_file_button)
+        outer.addWidget(header)
+        # Where the list of languages came from; shown while it loads and when it could not be read.
         self.archive_label = QLabel()
         self.archive_label.setObjectName("HintLabel")
         self.archive_label.setWordWrap(True)
-        source.addWidget(self.archive_label, 1)
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.clicked.connect(self._populate_languages)
-        source.addWidget(self.refresh_button)
-        toolbar_layout.addLayout(source)
-
-        picker = QHBoxLayout()
-        picker.setSpacing(8)
-        picker.addWidget(QLabel("Language"))
-        self.language_box = QComboBox()
-        self.language_box.setMinimumContentsLength(10)
-        picker.addWidget(self.language_box)
-        picker.addWidget(QLabel("Show alongside"))
-        self.reference_box = QComboBox()
-        self.reference_box.setMinimumContentsLength(10)
-        picker.addWidget(self.reference_box)
-        self.load_button = QPushButton("Load")
-        self.load_button.setProperty("primaryAction", True)
-        self.load_button.clicked.connect(self._on_load)
-        picker.addWidget(self.load_button)
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setFixedWidth(150)
-        self.progress_bar.setMaximumHeight(16)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setVisible(False)
-        picker.addWidget(self.progress_bar)
-        self.status_label = QLabel("Pick a language and load it.")
-        self.status_label.setObjectName("HintLabel")
-        self.status_label.setWordWrap(True)
-        picker.addWidget(self.status_label, 1)
-        toolbar_layout.addLayout(picker)
-        outer.addWidget(toolbar_card)
+        self.archive_label.setVisible(False)
+        outer.addWidget(self.archive_label)
 
         # P11 step 6: everything below works on a loaded table. Until one is loaded the
         # area gives its place to an empty state that says what to do next.
@@ -365,8 +382,10 @@ class TranslationStudioTab(QWidget):
         self.editor_switch = EmptyStateSwitch(self.editor_area, self.empty_state)
         outer.addWidget(self.editor_switch, 1)
 
+        lines, lines_layout = new_panel()
+        area.addWidget(lines, 1)
         search = QHBoxLayout()
-        search.setSpacing(8)
+        search.setSpacing(GAP)
         search.addWidget(QLabel("Find"))
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Text or key, e.g. Greymane or questdialog_main")
@@ -394,13 +413,7 @@ class TranslationStudioTab(QWidget):
         self.hits_label = QLabel("")
         self.hits_label.setObjectName("HintLabel")
         search.addWidget(self.hits_label)
-        area.addLayout(search)
-
-        table_card = QFrame()
-        table_card.setProperty("surfaceCard", True)
-        table_card_layout = QVBoxLayout(table_card)
-        table_card_layout.setContentsMargins(0, 0, 0, 0)
-        table_card_layout.setSpacing(0)
+        lines_layout.addLayout(search)
 
         self.model = TranslationTableModel()
         self.model.dataChanged.connect(self._on_table_changed)
@@ -414,19 +427,17 @@ class TranslationStudioTab(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(False)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.Interactive)
-        header.setSectionResizeMode(1, QHeaderView.Interactive)
-        header.setSectionResizeMode(2, QHeaderView.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.Stretch)
-        self.table.setColumnWidth(0, 260)
-        self.table.setColumnWidth(1, 140)
+        self.columns = ListColumns(self.table, "translation_lines", (TEXT, REFERENCE, KEY, CATEGORY),
+                                   least={TEXT: 40, REFERENCE: 30, KEY: 24}, spare=(TEXT, REFERENCE),
+                                   also_empty=(REFERENCE,))
+        # A second language only takes room once one is loaded beside the first.
+        self.table.setColumnHidden(REFERENCE, True)
+        self.columns.leave_out((REFERENCE,))
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
-        table_card_layout.addWidget(self.table)
-        area.addWidget(table_card, 1)
+        lines_layout.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(8)
+        actions.setSpacing(GAP)
         self.revert_button = QPushButton("Revert line")
         self.revert_button.setToolTip("Restore the selected line from the loaded table.")
         self.revert_button.clicked.connect(self._on_revert)
@@ -447,51 +458,47 @@ class TranslationStudioTab(QWidget):
         self.ai_settings_button.setToolTip("Choose a provider and paste an API key.")
         self.ai_settings_button.clicked.connect(self._on_ai_settings)
         actions.addWidget(self.ai_settings_button)
-        actions.addStretch(1)
-        self.hint_label = QLabel(
-            "Double-click a line in Text to retranslate it."
-        )
+        self.hint_label = QLabel(HINT_TEXT)
+        self.hint_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.hint_label.setObjectName("HintLabel")
         self.hint_label.setWordWrap(True)
         actions.addWidget(self.hint_label, 1)
-        area.addLayout(actions)
+        lines_layout.addLayout(actions)
 
         area.addWidget(self._build_export())
         self._sync_empty_state()
 
     def _build_export(self) -> QWidget:
-        box = QFrame()
-        box.setProperty("surfaceCard", True)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(6)
+        box, layout = new_panel()
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
         title = QLabel("Export as a mod")
         title.setObjectName("FlatSectionTitle")
         top_row.addWidget(title)
-        self.pending_label = QLabel("No changes.")
+        self.pending_label = QLabel("Nothing changed yet.")
         self.pending_label.setObjectName("HintLabel")
         self.pending_label.setWordWrap(True)
         top_row.addWidget(self.pending_label, 1)
         layout.addLayout(top_row)
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        # Nothing to name or build before a line has changed.
+        self.export_fields = QWidget()
+        row = QHBoxLayout(self.export_fields)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(GAP)
         row.addWidget(QLabel("Mod name"))
         self.mod_name = QLineEdit("Translation tweak")
         row.addWidget(self.mod_name, 2)
         row.addWidget(QLabel("Author"))
         self.mod_author = QLineEdit()
         row.addWidget(self.mod_author, 1)
-        self.export_button = QPushButton("Build mod packages")
+        self.export_button = QPushButton("Build Mod…")
         self.export_button.setProperty("primaryAction", True)
+        self.export_button.setToolTip("Save the changed lines as a mod folder for DMM.")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(self._on_export_clicked)
         row.addWidget(self.export_button)
-        layout.addLayout(row)
-        self.export_note = QLabel("")
-        self.export_note.setObjectName("HintLabel")
-        self.export_note.setWordWrap(True)
+        layout.addWidget(self.export_fields)
+        self.export_note = NoteLabel()
         layout.addWidget(self.export_note)
         return box
 
@@ -539,7 +546,14 @@ class TranslationStudioTab(QWidget):
 
     def _update_archive_label(self) -> None:
         root = self._game_root()
-        self.archive_label.setText(f"Game archives: {root}" if root else "Game archives: not configured")
+        self._say_source(f"Game archives: {root}" if root else "Game archives: not configured")
+
+    def _say_source(self, text: str, *, shown: bool = False) -> None:
+        """Where the languages came from: on the page only while it matters, else beside the list as a tooltip."""
+
+        self.archive_label.setText(text)
+        self.archive_label.setVisible(shown)
+        self.language_box.setToolTip(text)
 
     def _populate_languages(self) -> None:
         """List languages on a worker; even warm cache validation performs filesystem I/O."""
@@ -561,10 +575,10 @@ class TranslationStudioTab(QWidget):
         if self._thread is None:
             self.progress_bar.setVisible(False)
         if not root:
-            self.archive_label.setText("Set the game path in Settings -> Archive Locations, or open a .paloc file.")
+            self._say_source("Set the game path in Settings > Paths, or open a .paloc file.")
             self._sync_empty_state()
             return
-        self.archive_label.setText(f"Loading archive catalogue: {root}")
+        self._say_source(f"Loading archive catalogue: {root}", shown=True)
         if self._thread is None:
             self._show_busy_progress()
         self._language_thread = QThread()
@@ -604,24 +618,27 @@ class TranslationStudioTab(QWidget):
         if self._thread is None:
             self.progress_bar.setVisible(False)
         if error or languages is None:
-            self.archive_label.setText(f"Could not list languages: {error}")
+            self._say_source(f"Could not list languages: {error}", shown=True)
             QTimer.singleShot(0, self, self._sync_empty_state)
             return
         languages = tuple(languages)
         self.language_box.clear()
         self.reference_box.clear()
         if not languages:
-            self.archive_label.setText(f"No string tables found in: {self._game_root()}")
+            self._say_source(f"No string tables found in: {self._game_root()}", shown=True)
             QTimer.singleShot(0, self, self._sync_empty_state)
             return
-        self.language_box.addItems(list(languages))
+        for code in languages:
+            self.language_box.addItem(game_language_name(code), code)
         self._sync_empty_state()
-        self.reference_box.addItem(_NONE)
-        self.reference_box.addItems(list(languages))
+        self.reference_box.addItem(_NONE, "")
+        for code in languages:
+            self.reference_box.addItem(game_language_name(code), code)
         if "eng" in languages:
             self.language_box.setCurrentIndex(languages.index("eng"))
         self._update_load_controls()
-        self.archive_label.setText(f"{len(languages)} languages available in: {self._game_root()}")
+        self._say_source(f"{len(languages)} languages available in: {self._game_root()}")
+        self._offer_latest_draft(languages)
         if self._pending_focus is not None:
             lang, key = self._pending_focus
             QTimer.singleShot(0, self, lambda lang=lang, key=key: self.focus_entry(lang, key))
@@ -644,7 +661,7 @@ class TranslationStudioTab(QWidget):
             return True
         if target_lang:
             for idx in range(self.language_box.count()):
-                if self.language_box.itemText(idx).casefold() == target_lang.casefold():
+                if str(self.language_box.itemData(idx)).casefold() == target_lang.casefold():
                     self.language_box.setCurrentIndex(idx)
                     break
         if self._thread is None and self._game_root():
@@ -678,11 +695,82 @@ class TranslationStudioTab(QWidget):
             self.table.selectRow(target_row)
             self.table.scrollTo(self.model.index(target_row, 0))
             self.table.setFocus()
-            self.status_label.setText(f"Focused {key} in {self._catalogue.language}.")
+            self.status_label.setText(f"Showing {key} in {game_language_name(self._catalogue.language)}.")
+
+    # ------------------------------------------------------------------ drafts
+
+    def _offer_latest_draft(self, languages) -> None:
+        if self._draft_folder is None or self._catalogue is not None:
+            return
+        latest = latest_draft(self._draft_folder)
+        if latest is not None and latest[0] in languages:
+            language, lines = latest
+            self.language_box.setCurrentIndex(languages.index(language))
+            self.status_label.setText(f"Load {game_language_name(language)} to continue with your {lines:,} changed line(s).")
+
+    def _note_draft(self) -> None:
+        """Save the changed lines soon after the last look found new ones."""
+
+        catalogue = self._catalogue
+        if self._draft_folder is not None and catalogue is not None and catalogue.revision != self._draft_revision:
+            # Not restarted by the next change, so a long AI run is saved while it goes on.
+            if not self._draft_timer.isActive():
+                self._draft_timer.start()
+
+    def _draft_job(self):
+        catalogue = self._catalogue
+        if self._draft_folder is None or catalogue is None or catalogue.revision == self._draft_revision:
+            return None
+        self._draft_revision = catalogue.revision
+        self._draft_number += 1
+        number, folder, source = self._draft_number, self._draft_folder, self._draft_source
+        edits = dict(catalogue.edits)
+
+        def write() -> str:
+            with self._draft_lock:
+                if number != self._draft_number:
+                    return ""  # a newer state is on its way; an older one must not land after it
+                try:
+                    save_draft(folder, catalogue, edits, source)
+                except OSError as error:
+                    return str(error)
+            return ""
+
+        return write
+
+    def _save_draft_in_background(self) -> None:
+        job = self._draft_job()
+        if job is None:
+            return
+
+        def work() -> None:
+            error = job()
+            try:
+                self._draft_saved.emit(error)
+            except RuntimeError:  # the tab closed meanwhile
+                pass
+
+        threading.Thread(target=work, name="cdmw-translation-draft", daemon=True).start()
+
+    def _save_draft_now(self) -> bool:
+        self._draft_timer.stop()
+        job = self._draft_job()
+        error = job() if job is not None else ""
+        if error:
+            self._on_draft_saved(error)
+        return not error
+
+    @Slot(str)
+    def _on_draft_saved(self, error: str) -> None:
+        if error:
+            self._draft_revision = -1  # try again with the next change
+            self.status_label.setText(f"Your changed lines could not be saved: {error}")
 
     def _confirm_replace(self) -> bool:
         if self._catalogue is None or not self._catalogue.edit_count:
             return True
+        if self._draft_folder is not None and self._save_draft_now():
+            return True  # they come back when this table is loaded again
         return QMessageBox.question(
             self, "Unsaved changes",
             "Loading another table will discard your current edits. Continue?",
@@ -707,7 +795,7 @@ class TranslationStudioTab(QWidget):
         if not language:
             target, accepted = QInputDialog.getText(
                 self, "Game table path", "Path inside the game archives, or a language code for a legacy table:",
-                text=f"{PALOC_DIR}/{self.language_box.currentText() or 'eng'}/{Path(path).name.lower()}",
+                text=f"{PALOC_DIR}/{self.language_box.currentData() or 'eng'}/{Path(path).name.lower()}",
             )
             if not accepted:
                 return
@@ -724,23 +812,24 @@ class TranslationStudioTab(QWidget):
             self.status_label.setText("Invalid game language code. Use a code such as eng, rus, or zho-cn.")
             return
         if self._confirm_replace():
-            self._start_load(_LoadWorker(language, "", file_path=path, file_game_path=file_game_path))
+            self._start_load(_LoadWorker(language, "", file_path=path, file_game_path=file_game_path,
+                                         draft_folder=self._draft_folder))
 
     def _on_load(self) -> None:
         if self._shutdown_requested or self._thread is not None:
             return
-        language = self.language_box.currentText()
-        reference = self.reference_box.currentText()
-        reference = "" if reference in (_NONE, language) else reference
+        language = str(self.language_box.currentData() or "")
+        reference = str(self.reference_box.currentData() or "")
+        reference = "" if reference == language else reference
         if not language or not self._game_root() or not self._confirm_replace():
             return
-        self._start_load(_LoadWorker(language, reference, self._game_root()))
+        self._start_load(_LoadWorker(language, reference, self._game_root(), draft_folder=self._draft_folder))
 
     def _start_load(self, worker: _LoadWorker) -> None:
         self._archive_load_invalidated = False
         self.status_label.setText(
             f"Opening {worker.file_path}..." if worker.file_path
-            else f"Reading {worker._language} from the archives..."
+            else f"Reading {game_language_name(worker._language)} from the archives..."
         )
         self._show_busy_progress()
         self._thread = QThread()
@@ -762,8 +851,10 @@ class TranslationStudioTab(QWidget):
         if error or catalogue is None:
             self.status_label.setText(f"Load failed: {error}")
             return
-        language = catalogue.language
+        language = game_language_name(catalogue.language)
         self._catalogue = catalogue
+        self._draft_source = self._worker.file_path if self._worker is not None else ""
+        self._draft_revision = catalogue.revision
         self.search_box.blockSignals(True)
         self.search_box.clear()
         self.search_box.blockSignals(False)
@@ -772,12 +863,14 @@ class TranslationStudioTab(QWidget):
         self.edited_only.blockSignals(False)
         self.export_note.clear()
         self.model.set_catalogue(catalogue)
+        self.table.setColumnHidden(REFERENCE, not catalogue.reference_language)
+        self.columns.leave_out(() if catalogue.reference_language else (REFERENCE,))
 
         self.category_box.blockSignals(True)
         self.category_box.clear()
         self.category_box.addItem("All groups", None)
         for code, label in sorted(catalogue.categories().items(), key=lambda kv: kv[1]):
-            self.category_box.addItem(f"{label} ({code})", code)
+            self.category_box.addItem(f"{label} ({catalogue.group_size(code):,})", code)
         self.category_box.blockSignals(False)
 
         for widget in (
@@ -789,18 +882,32 @@ class TranslationStudioTab(QWidget):
         ):
             widget.setEnabled(True)
         reference_note = (
-            f", showing {catalogue.reference_language} alongside"
+            f", with {game_language_name(catalogue.reference_language)} alongside"
             if catalogue.reference_language else ""
         )
         self.status_label.setText(f"{len(catalogue):,} lines in {language}{reference_note}.")
         if self._worker is not None and self._worker.file_path:
             self.status_label.setText(f"{len(catalogue):,} lines in {language} from {self._worker.file_path}")
+        self._say_restored(getattr(self._worker, "restored", Restored()))
         self._refresh_view()
         self._update_load_controls()
         if self._pending_focus is not None:
             lang, _key = self._pending_focus
             if not lang or catalogue.language.casefold() == lang.casefold():
                 self._apply_pending_focus()
+
+    def _say_restored(self, restored: Restored) -> None:
+        notes = []
+        if restored.error:
+            notes.append(f"Your changed lines could not be read: {restored.error}")
+        if restored.lines:
+            notes.append(f"Your {restored.lines:,} changed line(s) from last time are back.")
+        if restored.changed_since:
+            notes.append(f"The game has changed {restored.changed_since:,} of them since, so check those.")
+        if restored.missing:
+            notes.append(f"{restored.missing:,} changed line(s) are no longer in the game.")
+        if notes:
+            self.status_label.setText(" ".join((self.status_label.text(), *notes)))
 
     def _update_load_controls(self) -> None:
         busy = self._thread is not None or self._export_thread is not None
@@ -896,6 +1003,7 @@ class TranslationStudioTab(QWidget):
         if self._shutdown_requested:
             return
         self._shutdown_requested = True
+        self._save_draft_now()
         self._refresh_timer.stop()
         self._edit_refresh_timer.stop()
         for dialog in self.findChildren(QWidget):
@@ -944,13 +1052,24 @@ class TranslationStudioTab(QWidget):
             and bool(self.table.selectionModel().selectedRows())
         )
 
-    def _on_table_changed(self, *_args) -> None:
+    def _on_table_changed(self, top_left=None, bottom_right=None, *_args) -> None:
+        if top_left is not None and bottom_right is not None and top_left.row() == bottom_right.row():
+            self._warn_about_codes(self.model.entry_index(top_left.row()))
         self._refresh_pending()
         if self.edited_only.isChecked() or self.search_box.text().strip():
             # Let the delegate finish committing its edit before resetting the view.
             self._edit_refresh_timer.start(0)
 
     # ------------------------------------------------------------------- edits
+
+    def _warn_about_codes(self, index: Optional[int]) -> None:
+        """Say it at once when a hand edit lost or added a code the game replaces."""
+
+        codes = self._catalogue.changed_codes(index) if self._catalogue is not None and index is not None else ()
+        self.hint_label.setText(
+            f"Check this line's codes: {', '.join(codes[:4])}. The game turns them into keys, names and line breaks."
+            if codes else HINT_TEXT
+        )
 
     def _selected_row(self) -> int:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
@@ -964,6 +1083,13 @@ class TranslationStudioTab(QWidget):
 
     def _on_reset(self) -> None:
         if self._catalogue is None:
+            return
+        lines = self._catalogue.edit_count
+        if lines and QMessageBox.question(
+            self, "Reset all lines?",
+            f"Put all {lines:,} changed line(s) back to the game's text? This cannot be undone.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
             return
         self._catalogue.reset()
         self._refresh_view()
@@ -1025,15 +1151,20 @@ class TranslationStudioTab(QWidget):
 
         category = self.category_box.currentData()
         needle = self.search_box.text()
-        if needle.strip() or category is not None or self.edited_only.isChecked():
+        filtered = bool(needle.strip() or category is not None or self.edited_only.isChecked())
+        if filtered:
             matching = catalogue.find(needle, category=category,
                                       edited_only=self.edited_only.isChecked())
-            if len(matching) > len(shown):
-                scopes.append(("Every line matching this search", self._lines_for(matching)))
+            place = "matching this search"
         else:
-            scopes.append(
-                (f"Every line in {catalogue.language}", self._lines_for(range(len(catalogue))))
-            )
+            matching = range(len(catalogue))
+            place = f"in {game_language_name(catalogue.language)}"
+        # After a stopped run, this is the way to go on without paying twice for a line.
+        unchanged = tuple(index for index in matching if index not in catalogue.edits)
+        if len(unchanged) < len(matching):
+            scopes.append((f"Every unchanged line {place}", self._lines_for(unchanged)))
+        if len(matching) > len(shown) or not filtered:
+            scopes.append((f"Every line {place}", self._lines_for(matching)))
         return scopes
 
     def apply_ai_translations(self, translations: Mapping[int, str]) -> int:
@@ -1074,14 +1205,21 @@ class TranslationStudioTab(QWidget):
             working_language=catalogue.language,
             apply_translations=self.apply_ai_translations,
             parent=self,
+            line_name=lambda index: str(catalogue.row(index).key),
         )
         dialog.exec()
         self._refresh_view()
 
     def _refresh_pending(self) -> None:
+        self._note_draft()
         catalogue = self._catalogue
-        if catalogue is None or not catalogue.edit_count:
-            self.pending_label.setText("No changes.")
+        changed = catalogue is not None and bool(catalogue.edit_count)
+        self.export_fields.setVisible(changed)
+        self.revert_button.setVisible(changed)
+        self.reset_button.setVisible(changed)
+        highlight_next_step((self.load_button, self.export_button), self.export_button if changed else self.load_button)
+        if not changed:
+            self.pending_label.setText("Nothing changed yet.")
             self.export_button.setEnabled(False)
             return
         lines = catalogue.describe_changes()
@@ -1112,10 +1250,26 @@ class TranslationStudioTab(QWidget):
             return f"Export failed: {error}"
         return f"Wrote {len(results)} package(s) to {out_root}"
 
+    def _confirm_changed_codes(self) -> bool:
+        damaged = self._catalogue.lines_with_changed_codes()
+        if not damaged:
+            return True
+        first = damaged[0]
+        answer = QMessageBox.question(
+            self, "Build with changed codes?",
+            f"{len(damaged):,} changed line(s) lost or gained a code such as "
+            f"{self._catalogue.changed_codes(first)[0]}. The game turns these codes into keys, names and line breaks, "
+            f"so such a line can look wrong.\n\nFirst line: {self._catalogue.row(first).key}\n\nBuild the mod anyway?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            self.search_box.setText(self._catalogue.row(first).key)
+        return answer == QMessageBox.Yes
+
     def _on_export_clicked(self) -> None:
         if self._thread is not None or self._export_thread is not None or self._shutdown_requested:
             return
-        if self._catalogue is None or not self._catalogue.edit_count:
+        if self._catalogue is None or not self._catalogue.edit_count or not self._confirm_changed_codes():
             return
         out_root = QFileDialog.getExistingDirectory(self, "Where should the packages go?")
         if out_root:
@@ -1140,7 +1294,7 @@ class TranslationStudioTab(QWidget):
                 self._catalogue, Path(out_root), name, self.mod_author.text().strip(), previous,
             )
             self._export_thread.finished.connect(self._on_worker_thread_finished, Qt.ConnectionType.QueuedConnection)
-            self.export_note.setText("Building mod packages...")
+            self.export_note.setText("Building the mod...")
             self._update_load_controls()
             _run_detached(self._export_thread, self._export_worker, on_done=self._on_exported)
 

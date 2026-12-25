@@ -222,6 +222,9 @@ class ArchiveFilterControlsMixin:
             npc_finder.setEnabled(self.shell.worker_thread is None and remote_session_ready)
         can_apply = self.shell.worker_thread is None and not remote_pending and self.archive_filters_dirty
         self.archive_filter_apply_button.setEnabled(can_apply)
+        # Actions still has Scan and Refresh once a game is loaded, or is being loaded.
+        self.archive_scan_button.setVisible(
+            not (remote_session_ready or remote_pending or getattr(self, "archive_entries", None)))
         self.archive_path_search_button.setEnabled(self.shell.worker_thread is None and not remote_pending)
         remote_starting = bool(
             remote_pending

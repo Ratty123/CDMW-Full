@@ -6,7 +6,6 @@ from pathlib import PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -27,6 +26,7 @@ from cdmw.domain.archives.relationships import (
 from cdmw.domain.mesh.session import InGameMeshSwapScopeSelection
 from cdmw.models import ArchiveEntry
 from cdmw.ui.archive_browser.mesh_swap_scope_preflight import ArchiveMeshSwapScopePreflightResult
+from cdmw.ui.page_header import cell_tint
 
 
 SWAP_SCOPE_INTRO_TEXT = (
@@ -398,9 +398,9 @@ class ArchiveMeshSwapScopeDialogMixin:
                 default_checked = False
             item.setCheckState(0, Qt.Checked if default_checked else Qt.Unchecked)
             if related_entry.extension in {".pab", ".pabc", ".pabv", ".hkx", ".hkt"}:
-                item.setBackground(1, QBrush(QColor("#48facc15")))
+                item.setBackground(1, cell_tint("warning"))
             if self._archive_entry_is_appearance_descriptor(related_entry):
-                item.setBackground(1, QBrush(QColor("#4879c0ff")))
+                item.setBackground(1, cell_tint("ready"))
             companion_tree.addTopLevelItem(item)
 
         for edge in unresolved_relationship_edges[:48]:
@@ -414,7 +414,7 @@ class ArchiveMeshSwapScopeDialogMixin:
                 ]
             )
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
-            item.setBackground(1, QBrush(QColor("#48facc15")))
+            item.setBackground(1, cell_tint("warning"))
             companion_tree.addTopLevelItem(item)
 
         if companion_tree.topLevelItemCount() == 0:
@@ -454,8 +454,8 @@ class ArchiveMeshSwapScopeDialogMixin:
         cancel_button = QPushButton("Cancel")
         continue_button = QPushButton("Continue")
         continue_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(continue_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         def _set_checked_by_predicate(predicate: Callable[[ArchiveEntry], bool], checked: bool) -> None:

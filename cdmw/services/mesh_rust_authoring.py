@@ -95,6 +95,7 @@ from cdmw.services.mesh_dotnet_material_state import (
 )
 from cdmw.services.mesh_free_edit_output import publish_free_edit_output
 from cdmw.services.mesh_morph_profiles import mesh_morph_profile_root
+from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_refit_loading import append_refit_mesh, stage_refit_morph_runtime
 from cdmw.services.mesh_rust_contract import (
     RUST_MESH_AUTHORING_PACKAGE,
@@ -129,6 +130,14 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
+from cdmw.services.mesh_replacement_added_parts import COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts
+from cdmw.services.mesh_single_file_rebuild import (
+    displayed_file_mesh,
+    parts_differ,
+    replacement_rebuilds_parts,
+    selects_file_parts,
+    session_rebuilds_parts,
+)
 
 _CANDIDATE_FILE_RE = re.compile(r"candidate-[0-9]+-[A-Za-z0-9_-]+\.json\Z")
 _STATE_FILE_RE = re.compile(r"state-[0-9]+-[0-9a-f]{10}\.(?:json|bin)\Z")
@@ -7127,7 +7136,7 @@ def _rust_skin_weight_capability(
         return item_set_weight_capability(session)
 
     if str(getattr(session, "mesh_format", "") or "").strip().lower() != "pac":
-        return _RustSkinWeightCapability(False, "Skin-weight editing is currently proven only for PAC LOD 0.")
+        return _RustSkinWeightCapability(False, "Weights can only be changed on the full model (LOD 0) of a .pac file.")
     original_data = bytes(getattr(session, "original_data", b"") or b"")
     source_base = getattr(session, "source_coordinate_base_mesh", None)
     if not original_data or (
@@ -7135,7 +7144,7 @@ def _rust_skin_weight_capability(
     ):
         return _RustSkinWeightCapability(
             False,
-            "Skin-weight editing needs the immutable original PAC bytes and their exact parsed layout.",
+            "Weights need the game's own .pac file. Open the model from Browse Archives.",
         )
     skeleton = getattr(session, "skeleton", None)
     bones = tuple(getattr(skeleton, "bones", ()) or ())
@@ -7143,7 +7152,7 @@ def _rust_skin_weight_capability(
         reason = _bounded_text(getattr(session, "skeleton_resolution_reason", "")).strip()
         return _RustSkinWeightCapability(
             False,
-            reason or "No matching PAB skeleton was attached automatically. Open this PAC from Archive Browser with its skeleton dependencies available.",
+            reason or "No skeleton was found for this model. Open it from Browse Archives so CDMW can find its .pab file.",
         )
     source_key = source_skin_identity(session) if cache is not None else ()
     cached_palette = cache.source_palette if cache is not None else None
@@ -7157,13 +7166,13 @@ def _rust_skin_weight_capability(
     if not palette:
         return _RustSkinWeightCapability(
             False,
-            "The linked PAB does not resolve the PAC bone palette; named weight edits are disabled.",
+            "The skeleton found does not have the bones this model uses, so its weights cannot be changed.",
         )
 
     bone_to_slot: dict[int, int] = {}
     for slot, bone_ordinal in enumerate(palette):
         if not 0 <= bone_ordinal < len(bones):
-            return _RustSkinWeightCapability(False, "The resolved PAC bone palette is outside the linked skeleton.")
+            return _RustSkinWeightCapability(False, "The skeleton found does not have the bones this model uses, so its weights cannot be changed.")
         bone = bones[bone_ordinal]
         try:
             bone_index = int(getattr(bone, "index", bone_ordinal))
@@ -7178,14 +7187,14 @@ def _rust_skin_weight_capability(
     ):
         return _RustSkinWeightCapability(
             False,
-            "Skin-weight editing requires Exact Game Asset output; Free Edit OBJ cannot preserve rig weights.",
+            "Weights cannot be changed in Free Edit: an OBJ file does not hold them. Use Exact Game Asset.",
             palette=palette,
             skeleton_bone_to_palette_slot=bone_to_slot,
         )
     if int(getattr(session, "lod_index", -1)) != 0:
         return _RustSkinWeightCapability(
             False,
-            "Skin-weight editing is currently proven only for PAC LOD 0.",
+            "Weights can only be changed on the full model (LOD 0) of a .pac file.",
             palette=palette,
             skeleton_bone_to_palette_slot=bone_to_slot,
         )
@@ -7194,16 +7203,11 @@ def _rust_skin_weight_capability(
     working_mesh = getattr(session, "working_mesh", None)
     base_submeshes = tuple(getattr(base_mesh, "submeshes", ()) or ())
     working_submeshes = tuple(getattr(working_mesh, "submeshes", ()) or ())
-    if len(base_submeshes) != len(working_submeshes):
-        return _RustSkinWeightCapability(False, "Skin-weight editing requires unchanged PAC part topology.")
+    if not base_submeshes or len(base_submeshes) > len(working_submeshes):
+        return _RustSkinWeightCapability(False, "Weights cannot be changed after a part of the game file was removed.")
     imported = imported or frozenset()
-    replaced = tuple(
-        index
-        for index in sorted(imported)
-        if index < len(base_submeshes)
-        and replacement_skin_part_safe(base_submeshes[index], working_submeshes[index], len(palette))
-    )
-    eligible = tuple(sorted(replaced + tuple(
+    from cdmw.services.mesh_single_file_rebuild import rebuilt_skin_parts
+    exact = tuple(
         index
         for index, (original, current) in enumerate(zip(base_submeshes, working_submeshes))
         if index not in imported and _safe_pac_skin_weight_submesh(
@@ -7211,17 +7215,25 @@ def _rust_skin_weight_capability(
             source_rows_cache=cache.source_rows if cache is not None else None,
             source_key=source_key,
         )
-    )))
+    )
+    replaced = tuple(
+        index
+        for index in sorted(imported)
+        if index < len(base_submeshes)
+        and replacement_skin_part_safe(base_submeshes[index], working_submeshes[index], len(palette))
+    ) + rebuilt_skin_parts(session, base_submeshes, exact, len(palette),
+                           cache.source_rows if cache is not None else {})
+    eligible = tuple(sorted(exact + replaced))
     if not eligible:
         return _RustSkinWeightCapability(
             False,
-            "No part has the proven 40-byte pac_slot_u10x6 layout without protected extra influences.",
+            "No part can have its weights changed: vertices of a cloth part were added or removed, or the game file stores the weights in another form.",
             palette=palette,
             skeleton_bone_to_palette_slot=bone_to_slot,
         )
     return _RustSkinWeightCapability(
         True,
-        "Exact PAC LOD 0 skin-weight replacement is available.",
+        "Weights can be changed.",
         eligible_submesh_indices=eligible,
         palette=palette,
         skeleton_bone_to_palette_slot=bone_to_slot,
@@ -7255,18 +7267,18 @@ def _safe_pac_skin_weight_submesh(
 ) -> bool:
     if not pac_skin_part_layout_matches(original, current, original_data):
         return False
-    vertex_count = len(tuple(getattr(current, "vertices", ()) or ()))
-    row_key = source_key, palette_size, vertex_count
+    original_count = len(tuple(getattr(original, "vertices", ()) or ()))
+    row_key = source_key, palette_size, original_count
     cached_rows = source_rows_cache.get(id(original)) if source_rows_cache is not None else None
     if cached_rows is not None and cached_rows[0] == row_key:
         original_rows_safe = cached_rows[1]
     else:
-        original_rows_safe = _safe_pac_skin_rows(original, vertex_count, palette_size, original_data)
+        original_rows_safe = _safe_pac_skin_rows(original, original_count, palette_size, original_data)
         if source_rows_cache is not None:
             source_rows_cache[id(original)] = row_key, original_rows_safe
     return original_rows_safe and _safe_pac_skin_rows(
         current,
-        vertex_count,
+        len(tuple(getattr(current, "vertices", ()) or ())),
         palette_size,
         original_data,
     )
@@ -8490,10 +8502,11 @@ class RustMeshAuthoringSession:
                         preview_material_binding_count = count_dotnet_own_material_bindings(adopted)
                         texture_unavailable_reason = ""
                 mark("shadow_materials_after_open")
+            shadow_session = shadow_service._session(shadow_view.session_id)
             if neutral_appearance is not None:
-                shadow_session = shadow_service._session(shadow_view.session_id)
                 shadow_session.displayed_appearance = neutral_appearance
                 shadow_session.base_mesh_is_original_parse = False
+            if neutral_appearance is not None or not shadow_session.base_mesh_is_original_parse:
                 shadow_session.source_coordinate_base_mesh = (
                     authoritative_session.base_mesh if authoritative_session.base_mesh_is_original_parse else None
                 )
@@ -8512,10 +8525,11 @@ class RustMeshAuthoringSession:
                 from cdmw.services.mesh_existing_materials import capture_existing_material_textures
                 replacement_state = capture_existing_material_textures(
                     shadow_mesh, replacement_state, archive_source, stop_event)
-            shadow_service._session(shadow_view.session_id).replacement_state = replacement_state
-            shadow_service._session(shadow_view.session_id).hair_state = authoritative_session.hair_state
+            shadow_session = shadow_service._session(shadow_view.session_id)
             if replacement_state is not None and replacement_state.neutral_appearance is not None:
-                shadow_service._session(shadow_view.session_id).replacement_state = replace(replacement_state, neutral_coordinates=True)
+                replacement_state = replace(replacement_state, neutral_coordinates=True)
+            use_replacement_state(shadow_session, replacement_state)
+            shadow_session.hair_state = authoritative_session.hair_state
             shadow_view = _configure_shadow_session_seed(
                 shadow_service, shadow_view, geometry_layer_seed, rigging_seed,
                 authoritative_morph_state, authoritative_view,
@@ -8605,13 +8619,15 @@ class RustMeshAuthoringSession:
         if project_path is None or len(source_hash) != 64:
             return 0.0
         plan = getattr(authoritative_session, "mesh_draft_plan", None)
-        draft = (plan, bytes(getattr(authoritative_session, "original_data", b"") or b"")) if plan is not None else None
+        draft = (plan, archive_source(authoritative_session)) if plan is not None else None
         self.recovery_project_root = Path(project_path).parent
         try:
             restored = self.shadow_service.attach_editor_recovery(
                 self.shadow_session_id, Path(project_path), source_hash,
                 base_generation=str(getattr(authoritative_session, "mesh_layer_loaded_generation", "") or ""),
                 draft=draft,
+                source_mesh=(authoritative_session.base_mesh
+                             if getattr(authoritative_session, "base_mesh_is_original_parse", False) else None),
             )
             shadow = self.shadow_service._session(self.shadow_session_id)
             self.recovery_problem = str(getattr(shadow, "history_recovery_problem", "") or "")
@@ -8853,12 +8869,14 @@ class RustMeshAuthoringSession:
             lod_index=view.lod_index,
             output_policy=view.output_policy,
             free_edit_destination_ready=view.output_destination_ready,
+            rebuilds_parts=session_rebuilds_parts(self.shadow_service._session(self.shadow_session_id)),
         )
 
     def _require_mesh_action_policy(
         self,
         action: str,
         params: Mapping[str, object],
+        selection: MeshEditSelection,
     ) -> None:
         from cdmw.services.mesh_asset_context import is_item_set
         capability_key = (
@@ -8867,17 +8885,23 @@ class RustMeshAuthoringSession:
             and _command_truthy(params.get("auto_uv", False))
             else action
         )
-        if (is_item_set(self.shadow_service._session(self.shadow_session_id).archive_refit_context)
-                and capability_key in ITEM_SET_REBUILD_ACTIONS):
+        shadow_session = self.shadow_service._session(self.shadow_session_id)
+        whole_parts = action == "delete" and _command_truthy(params.get("delete_parts", False))
+        if capability_key in ITEM_SET_REBUILD_ACTIONS and (
+                is_item_set(shadow_session.archive_refit_context)
+                or session_rebuilds_parts(shadow_session) and not (
+                    whole_parts and selects_file_parts(shadow_session, selection))):
             # The service keeps the edit inside one source file, and the writer
-            # rebuilds a part whose lineage the exact route cannot prove.
+            # rebuilds a part whose lineage the exact route cannot prove. A part
+            # made while editing is not in the file, so it can be deleted whole.
+            return
+        if (capability_key in ITEM_SET_REBUILD_ACTIONS and not whole_parts
+                and replacement_rebuilds_parts(shadow_session)):
+            if capability_key == "separate":
+                raise RustMeshValidationError(SEPARATE_REFUSAL)
             return
         view = self.shadow_service.session_view(self.shadow_session_id)
-        if (
-            action == "delete"
-            and _command_truthy(params.get("delete_parts", False))
-            and view.output_policy != MeshOutputPolicy.FREE_EDIT.value
-        ):
+        if whole_parts and view.output_policy != MeshOutputPolicy.FREE_EDIT.value:
             # The same refusal the editor's Parts list gives. Exact output keeps
             # the source Part table, so Finish would fail on the changed count.
             raise RustMeshValidationError(
@@ -8893,14 +8917,15 @@ class RustMeshAuthoringSession:
         )
         if capability is None or capability.authorable:
             return
-        reason = " ".join(
-            part
-            for part in (capability.reason, capability.detail)
-            if str(part).strip()
-        )
         raise RustMeshValidationError(
-            reason or f"Edit Mesh cannot run {action} under the current output policy."
+            capability.message or f"This output cannot save the command {action}."
         )
+
+    def _apply_geometry_command(self, command: MeshEditCommand):
+        if command.action in COPYING_ACTIONS and replacement_rebuilds_parts(
+                self.shadow_service._session(self.shadow_session_id)):
+            return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+        return self.shadow_service.apply_command(self.shadow_session_id, command)
 
     def _mesh_action_command(self, args: Mapping[str, object]) -> MeshEditCommand:
         _require_argument_keys(args, _RUST_MESH_ACTION_ARGUMENTS, "mesh_action")
@@ -8925,11 +8950,9 @@ class RustMeshAuthoringSession:
             self.shadow_session_id,
             args.get("selection"),
         )
-        self._require_mesh_action_policy(action, params)
+        self._require_mesh_action_policy(action, params, selection)
         if action == "copy_normals":
-            session = self.shadow_service._session(self.shadow_session_id)
-            with session.export_lock:
-                params["source_mesh"] = copy.deepcopy(session.base_mesh)
+            params["source_mesh"] = self.shadow_service.original_normals_source(self.shadow_session_id, selection)
         label_value = args.get("label", "")
         if label_value is not None and not isinstance(label_value, str):
             raise RustMeshProtocolError("Mesh authoring action label must be text")
@@ -8989,7 +9012,7 @@ class RustMeshAuthoringSession:
                 raise RustMeshValidationError(
                     "Delete Part cannot remove every Part because the editable mesh must retain geometry."
                 )
-        self._require_mesh_action_policy(action, params)
+        self._require_mesh_action_policy(action, params, selection)
         label_value = args.get("label", "")
         if label_value is not None and not isinstance(label_value, str):
             raise RustMeshProtocolError("Mesh topology label must be text")
@@ -9060,16 +9083,16 @@ class RustMeshAuthoringSession:
             )
             if not selected_submeshes:
                 raise RustMeshValidationError(
-                    "Select one or more vertices or whole parts before editing skin weights."
+                    "Select vertices or whole parts before you change weights."
                 )
             unsupported = sorted(
                 selected_submeshes - set(capability.eligible_submesh_indices)
             )
             if unsupported:
+                parts = session.working_mesh.submeshes
+                names = ", ".join(str(parts[index].name or index) for index in unsupported if index < len(parts))
                 raise RustMeshValidationError(
-                    "Skin-weight editing is unavailable for selected part(s): "
-                    + ", ".join(str(index) for index in unsupported)
-                    + ". The parts must retain the exact 40-byte PAC LOD 0 skin layout."
+                    f"The weights of {names} cannot be changed: vertices of a cloth part were added or removed, or the game file stores them in another form."
                 )
             selected_bone_index = int(getattr(session, "selected_bone_index", -1))
             palette_slot = capability.skeleton_bone_to_palette_slot.get(
@@ -9077,7 +9100,7 @@ class RustMeshAuthoringSession:
             )
             if command == "rig_adjust_weight" and palette_slot is None:
                 raise RustMeshValidationError(
-                    "The selected skeleton bone is not present in the PAC bone palette."
+                    "This model does not use the selected bone, so nothing can be weighted to it."
                 )
             if command == "rig_adjust_weight":
                 # Reject unrepresentable rows before the live service changes
@@ -9179,6 +9202,7 @@ class RustMeshAuthoringSession:
                 )
             )
             if changed_submeshes:
+                from cdmw.services.mesh_single_file_rebuild import file_mesh, part_owner
                 base_parts = (
                     getattr(session, "source_coordinate_base_mesh", None) or session.base_mesh
                 ).submeshes
@@ -9187,7 +9211,8 @@ class RustMeshAuthoringSession:
                     for submesh_index in changed_submeshes
                     if not (
                         replacement_skin_part_safe(
-                            base_parts[submesh_index],
+                            base_parts[submesh_index if submesh_index < len(base_parts)
+                                       else part_owner(file_mesh(session), session.working_mesh.submeshes[submesh_index])],
                             session.working_mesh.submeshes[submesh_index],
                             len(capability.palette),
                         )
@@ -9852,6 +9877,7 @@ class RustMeshAuthoringSession:
             lod_index=view.lod_index,
             output_policy=view.output_policy,
             free_edit_destination_ready=view.output_destination_ready,
+            rebuilds_parts=session_rebuilds_parts(shadow_session),
         )
         state: dict[str, object] = {
             "vertex_parameters": {"capability": RUST_VERTEX_PARAMETERS_CAPABILITY, "max_page_size": 128},
@@ -9929,6 +9955,11 @@ class RustMeshAuthoringSession:
             state["replacement"], state["cloth"], state["jiggle"], state["physics_profiles"])
         from cdmw.services.mesh_rust_hair import hair_ui_state
         state["hair"] = hair_ui_state(self)
+        # How many parts the file has, where commands that add or remove geometry save in it.
+        state["file_parts_only"] = replacement_rebuilds_parts(shadow_session)
+        state["rebuilt_file_parts"] = (
+            len(shadow_session.base_mesh.submeshes)
+            if state["file_parts_only"] or session_rebuilds_parts(shadow_session) else None)
         if self.replacement_comparison != "edit":
             state["authoring_enabled"] = False
         if include_document:
@@ -10234,6 +10265,7 @@ class RustMeshAuthoringSession:
             prepared = self.shadow_service.prepare_working_mesh_replacement(
                 self.shadow_session_id,
                 candidate,
+                editor_candidate=session_rebuilds_parts(shadow_session),
             )
             blockers = _validation_blockers(prepared.validation_report)
             if blockers:
@@ -10486,10 +10518,7 @@ class RustMeshAuthoringSession:
             admitted_document_bytes = self._preflight_topology_command(
                 topology_command
             )
-            result = self.shadow_service.apply_command(
-                self.shadow_session_id,
-                topology_command,
-            )
+            result = self._apply_geometry_command(topology_command)
             self.max_state_document_bytes = max(
                 self.max_state_document_bytes,
                 admitted_document_bytes,
@@ -10507,10 +10536,7 @@ class RustMeshAuthoringSession:
                     current_mesh,
                     expansion_factor=_mesh_action_capacity_factor(mesh_command),
                 )
-            result = self.shadow_service.apply_command(
-                self.shadow_session_id,
-                mesh_command,
-            )
+            result = self._apply_geometry_command(mesh_command)
             self.max_state_document_bytes = max(
                 self.max_state_document_bytes,
                 admitted_document_bytes,
@@ -11277,7 +11303,7 @@ class RustMeshAuthoringSession:
         except Exception as exc:
             self._raise_if_cancelled(stop_event)
             raise RustMeshValidationError(
-                f"Exact game-asset writer rejected Edit Mesh Finish: {exc}"
+                f"The game file could not be written: {exc}"
             ) from exc
         self._raise_if_cancelled(stop_event)
 
@@ -11372,7 +11398,7 @@ class RustMeshAuthoringSession:
         except Exception as exc:
             self._raise_if_cancelled(stop_event)
             raise RustMeshValidationError(
-                f"Free Edit writer rejected Edit Mesh Finish: {exc}"
+                f"The Free Edit package could not be written: {exc}"
             ) from exc
         self._raise_if_cancelled(stop_event)
         return validation
@@ -11641,9 +11667,14 @@ class RustMeshAuthoringSession:
         exact_output_validation: dict[str, object] | None = None
         free_edit_output_validation: dict[str, object] | None = None
         if shadow_view.output_policy == MeshOutputPolicy.EXACT_GAME_ASSET.value:
-            source_base = (authoritative_session.base_mesh
-                if self.neutral_appearance is None and authoritative_session.archive_refit_context is None
-                and authoritative_session.base_mesh_is_original_parse else None)
+            source_base = None
+            if authoritative_session.archive_refit_context is None and authoritative_session.base_mesh_is_original_parse:
+                source_base = authoritative_session.base_mesh
+                if self.neutral_appearance is not None:
+                    # The editor's own base is the edit it was opened on; a part that gained or
+                    # lost vertices before that is judged against the file's part.
+                    shadow = self.shadow_service._session(self.shadow_session_id)
+                    source_base = (displayed_file_mesh(shadow) if parts_differ(source_base, shadow.base_mesh) else None)
             shadow_report = self.shadow_service.validate_export(self.shadow_session_id, original_mesh=source_base)
             self._raise_if_cancelled(stop_event)
             blockers = _validation_blockers(shadow_report)
@@ -11701,6 +11732,7 @@ class RustMeshAuthoringSession:
             hair_state=shadow_session.hair_state,
             replace_hair_state=True,
             replace_output_state=True,
+            editor_candidate=session_rebuilds_parts(shadow_session),
         )
         if prepared.expected_revision != self.base_revision:
             raise RustMeshValidationError(

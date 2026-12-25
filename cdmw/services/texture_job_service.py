@@ -31,7 +31,7 @@ class TextureJobInput:
 def texture_job_relative_path(value: str) -> Path:
     relative = PurePosixPath(str(value).replace("\\", "/"))
     if relative.is_absolute() or not relative.parts or any(part in {"..", "."} or ":" in part for part in relative.parts):
-        raise ValueError("Choose an explicit game-relative texture target.")
+        raise ValueError("Choose which game texture to write, by its path in the game, such as character/texture/name.dds.")
     if relative.suffix.lower() != ".dds":
         raise ValueError("A texture target must end in .dds.")
     return Path(*relative.parts)
@@ -76,7 +76,7 @@ def _texture_job_original(item: TextureJobInput, source_root: Path, stop_event) 
     if item.package_path is not None and item.package_target is not None:
         return materialize_texture_package_asset(item.package_path, item.package_target, source_root)
     raise FileNotFoundError(
-        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Review & Export first.")
+        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Replace first.")
 
 
 @contextmanager

@@ -5,7 +5,7 @@ from types import MappingProxyType
 from cdmw.core.item_recipe_table import parse_item_recipe, encode_item_recipe
 from cdmw.core.item_recipe_links import recipe_item_connections
 from cdmw.core.item_reward_table import parse_item_reward_set, encode_item_reward_set
-from cdmw.core.item_use_reward import parse_item_use_reward, encode_item_use_reward, item_use_references
+from cdmw.core.item_use_reward import parse_item_use_reward, encode_item_use_reward, item_use_list
 from cdmw.core.new_item_record import RecordError, Cursor
 from cdmw.core.structured_binary_editor import parse_pabgh_table
 from cdmw.domain.cancellation import raise_if_cancelled
@@ -44,6 +44,10 @@ def _rows(pair):
 # took 15-30 s a plan; Apply plans every package once or twice.
 _SHARED = {}
 _SHARED_LIMIT = 4
+# The rows of the index read last, as (table, row key) -> (source, decoded row or the reason
+# there is none). A mod base differs from the game in a handful of rows, so planning on one
+# decodes only those again.
+_ROWS = {}
 
 
 def _content_key(snapshot):
@@ -70,7 +74,7 @@ def load_acquisition_index(snapshot, *, stop_event=None):
         result = replace(shared, pairs=MappingProxyType(pairs))
         snapshot._authoring_indexes["acquisition"] = result
         return result
-    unsupported, decoded = {}, {}
+    unsupported, decoded, read = {}, {}, {}
     for name, parser, encoder in (("multichangeinfo", parse_item_recipe, encode_item_recipe),
                                   ("dropsetinfo", parse_item_reward_set, encode_item_reward_set),
                                   ("itemuseinfo", parse_item_use_reward, encode_item_use_reward)):
@@ -78,13 +82,21 @@ def load_acquisition_index(snapshot, *, stop_event=None):
         from cdmw.services.new_item_tables import row_metadata
         for key, (raw, sk, kl) in row_metadata(snapshot, name, stop_event=stop_event).items():
             raise_if_cancelled(stop_event, "Acquisition index cancelled.")
+            known = _ROWS.get((name, key))
+            if known is not None and known[0] == (raw, sk, kl):
+                read[name, key] = known
+                (errors if isinstance(known[1], str) else rows)[key] = known[1]
+                continue
             try:
                 row = parser(raw, name=sk, key_layout=kl)
-                if row.key != key or encoder(row) != raw:
+                # An unedited compact row is written back as the bytes it was read from, and checking
+                # that by encoding it would decode it a second time (half of a first Build Plan).
+                if row.key != key or (getattr(row, "compact_raw", b"") or encoder(row)) != raw:
                     raise RecordError("Static table round trip failed")
                 rows[key] = row
             except (ValueError, UnicodeError) as exc:
                 errors[key] = str(exc)
+            read[name, key] = ((raw, sk, kl), rows[key] if key in rows else errors[key])
         decoded[name] = MappingProxyType(rows)
         unsupported[name] = MappingProxyType(errors)
     names = {}
@@ -107,9 +119,16 @@ def load_acquisition_index(snapshot, *, stop_event=None):
     consumers = []
     for item in snapshot.rows.values():
         raise_if_cancelled(stop_event, "Acquisition index cancelled.")
-        try:
-            _offset, keys = item_use_references(item, all_use_keys)
-        except RecordError:
+        known = _ROWS.get(("iteminfo", item.key))
+        if known is None or known[0] != (item.raw, item.string_key, item.key_layout):
+            try:
+                keys = item_use_list(item)[1]
+            except RecordError:
+                keys = ()
+            known = ((item.raw, item.string_key, item.key_layout), keys)
+        read["iteminfo", item.key] = known
+        keys = known[1]
+        if any(key not in all_use_keys for key in keys):
             continue
         for position, key in enumerate(keys):
             use = uses.get(key)
@@ -124,4 +143,6 @@ def load_acquisition_index(snapshot, *, stop_event=None):
     while len(_SHARED) >= _SHARED_LIMIT:
         _SHARED.pop(next(iter(_SHARED)))
     _SHARED[content] = result
+    _ROWS.clear()
+    _ROWS.update(read)
     return result

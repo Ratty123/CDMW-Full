@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Source-binding and metadata display rules for the standalone Texture Editor UI."""
+"""Source-binding and metadata display rules for the standalone Textures UI."""
 
 import dataclasses
 import html
@@ -125,7 +125,7 @@ def texture_editor_browse_archive_request_path(document: Optional[TextureEditorD
 
 
 def texture_editor_existing_source_status_text(source_path: Path) -> str:
-    return f"{Path(source_path).name} is already open in Texture Editor."
+    return f"{Path(source_path).name} is already open in Textures."
 
 
 def texture_editor_open_source_history_label() -> str:
@@ -133,11 +133,11 @@ def texture_editor_open_source_history_label() -> str:
 
 
 def texture_editor_open_source_status_text(source_path: Path) -> str:
-    return f"Opened {Path(source_path).name} in Texture Editor."
+    return f"Opened {Path(source_path).name} in Textures."
 
 
 def texture_editor_open_source_task_label(source_path: Path) -> str:
-    return f"Opening {Path(source_path).name} in Texture Editor..."
+    return f"Opening {Path(source_path).name} in Textures..."
 
 
 def texture_editor_compare_request_state(

@@ -169,7 +169,7 @@ class WorkspacePanelBuilderMixin:
         hint.setWordWrap(True)
         layout.addWidget(hint)
         grid = QGridLayout()
-        grid.setHorizontalSpacing(5)
+        grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
         for column, axis in enumerate(("X", "Y", "Z"), start=1):
             grid.addWidget(QLabel(axis, frame), 0, column)

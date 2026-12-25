@@ -392,7 +392,7 @@ class ArchiveMeshLaunchFlowMixin:
                 f"{reason}\n\n"
                 f"Target: {target_entry.path}\n"
                 f"Source: {source_entry.path}\n\n"
-                "Select the target in Archive Browser so its dependencies are prepared "
+                "Select the target in Browse Archives so its dependencies are prepared "
                 "again, then choose the source. The swap target stays armed."
             ),
         )
