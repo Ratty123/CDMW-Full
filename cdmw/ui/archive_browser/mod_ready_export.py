@@ -58,6 +58,7 @@ class ArchiveModReadyExportMixin:
         show_texture_resolution_manifest_option: bool = False,
         show_material_authority_report_option: bool = False,
         show_active_file_authority_audit_option: bool = False,
+        remember_title: bool = True,
         parent: Optional[QWidget] = None,
     ) -> Optional[Tuple[Path, ModPackageInfo, bool, bool, ModPackageExportOptions]]:
         dialog_parent = parent if parent is not None else self
@@ -256,10 +257,11 @@ class ArchiveModReadyExportMixin:
         export_options = result[4] if isinstance(result[4], ModPackageExportOptions) else ModPackageExportOptions()
 
         self.textures.mod_ready_export_root_edit.setText(str(export_root))
-        self.textures.mod_ready_package_title_edit.setText(package_info.title)
+        if remember_title:
+            self.textures.mod_ready_package_title_edit.setText(package_info.title)
+            self.textures.mod_ready_package_description_edit.setText(package_info.description)
         self.textures.mod_ready_package_version_edit.setText(package_info.version)
         self.textures.mod_ready_package_author_edit.setText(package_info.author)
-        self.textures.mod_ready_package_description_edit.setText(package_info.description)
         self.textures.mod_ready_create_no_encrypt_checkbox.setChecked(create_no_encrypt_file)
         for profile, checkbox in self.textures.mod_ready_profile_checkboxes.items():
             checkbox.setChecked(profile in set(export_options.export_profiles or export_options.manager_targets))
@@ -323,6 +325,8 @@ class ArchiveModReadyExportMixin:
                 show_texture_resolution_manifest_option=show_texture_resolution_manifest_option,
                 show_material_authority_report_option=show_material_authority_report_option,
                 show_active_file_authority_audit_option=show_active_file_authority_audit_option,
+                # A title that names this one edit is not the title of the next mod.
+                remember_title=not str(initial_package_title or "").strip(),
                 parent=parent,
             )
         return (

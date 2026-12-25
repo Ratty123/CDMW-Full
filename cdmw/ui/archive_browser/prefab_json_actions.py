@@ -60,7 +60,7 @@ class ArchivePrefabJsonActionsMixin:
             QMessageBox.information(
                 self,
                 "Prefab Edit JSON Export Complete",
-                f"Wrote editable Prefab JSON:\n{exported}\n\nChange only file paths and placement names, and keep every text the same length. Other changes are refused on import.",
+                f"Wrote editable Prefab JSON:\n{exported}\n\nTo change a file path or placement name, edit \"value\" in its row under \"editable\" and keep it the same length. Leave everything else as it is.",
             )
             self.shell.set_status_message(f"Exported Prefab Edit JSON for {entry.basename}.")
 
@@ -107,10 +107,9 @@ class ArchivePrefabJsonActionsMixin:
                 return
             resolved_entry, data, patched = result
             if patched == data:
-                # An item package refuses a prefab identical to the game's, so
-                # the unchanged payload can only go out as a loose folder.
-                self.shell.set_status_message("Prefab Edit JSON made no byte changes; writing unchanged payload for review.")
-                self._export_inspected_prefab(resolved_entry, patched, f"Prefab Edit JSON: {document_path.name}")
+                message = "The document changes nothing in the prefab, so no mod was written."
+                QMessageBox.information(self, "Import Prefab Edit JSON", message)
+                self.shell.set_status_message(message)
                 return
             # Choose the output only now that the edit is known to apply.
             self._offer_prefab_export(

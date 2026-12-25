@@ -122,7 +122,7 @@ def _validate_placement_rows(data: bytes, rows: list[Any], decoded: Any | None=N
         value = _as_string(row.get('value'), 'editable.placement_fields[].value').strip()
         key = (field_name, length_offset, value_offset, byte_length, original)
         if key not in current_keys:
-            raise PrefabEditJsonError('Prefab edit JSON placement row does not match the selected prefab.')
+            raise PrefabEditJsonError('Prefab edit JSON placement row does not match the selected prefab. Change only "value" in a row.')
         if key in seen_keys:
             raise PrefabEditJsonError('Prefab edit JSON contains a duplicate placement row.')
         seen_keys.add(key)
