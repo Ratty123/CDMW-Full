@@ -1275,7 +1275,7 @@ It refuses multiple wearable variants, unknown roles, gimmick/craft prefabs,
 and overrides that remove inherited selectors or change the entry structure. A
 character can be added only when its exact selector exists in loaded StringInfo.
 The loaded CharacterInfo records inspected on 2026-11-03 map Kliff/1 to `player_1`,
-Damian/4 to `player_2`, and Oongka/6 to `player_3`. Generic race/gender selectors and
+Damiane/4 to `player_2`, and Oongka/6 to `player_3`. Generic race/gender selectors and
 other player variants are deliberately not inferred from these identities.
 
 The control does not change bodies, skeletons, skin weights, model fit or conditional
@@ -2135,11 +2135,11 @@ Placement.
 The character reference defaults to the template's player rig. Effects and Model &
 Placement reuse Placement & Animations' bare-character choice: the playable rig's nude
 anatomy plus its separate face, never the generic distance proxy that previously made
-Damian look like another body and left Kliff on the bar mannequin. The Effects
+Damiane look like another body and left Kliff on the bar mannequin. The Effects
 workspace's **Character** control shares the compact character-visibility row in
 **Preview**, so it does not reserve a separate band above the viewport.
 
-It can preview **Auto**, Kliff or Damian without changing the template, item output or
+It can preview **Auto**, Kliff or Damiane without changing the template, item output or
 equip compatibility. `EquipTypeInfo`, rather than the model folder's spelling, decides
 the frame. Hand-carried families reuse the selected prefab's primary part and Placement
 & Animations' held body/child socket route; body-, creature- and vehicle-mounted

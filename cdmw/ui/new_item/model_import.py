@@ -694,7 +694,8 @@ def bake_mesh(
     origin: Optional[Sequence[float]] = None,
 ) -> object:
     """A copy of `mesh` (a ParsedMesh) with `placement` applied to its vertices, and its
-    normals and tangents turned with it (scale leaves directions alone, up to a renormalise).
+    normals and tangents turned with it. An uneven scale tilts them too: tangents follow the
+    surface as the vertices do, normals stay square to it.
     The copy keeps everything else: uvs, faces, bones, the preview texture attributes.
     ``origin`` selects the same fitted pivot Model & Placement and the final Builder use."""
 
@@ -732,11 +733,18 @@ def bake_mesh(
         (m[8], m[9], m[10]),
     )
 
-    def array_directions(values):
+    normal_linear = linear
+    if len(set(placement.scale)) > 1 and all(abs(value) > 1e-9 for value in placement.scale):
+        # Rotations are the same either way, so dividing by the scale twice turns
+        # scale-then-rotate into the matrix that keeps normals square to the surface.
+        normal_linear = tuple(tuple(value / (scale * scale) for value in row)
+                              for row, scale in zip(linear, placement.scale))
+
+    def array_directions(values, matrix):
         if np is None or not values or any(len(value) < 3 for value in values):
             return None
         source = np.asarray([value[:3] for value in values], dtype=np.float64)
-        transformed = source @ np.asarray(linear, dtype=np.float64)
+        transformed = source @ np.asarray(matrix, dtype=np.float64)
         lengths = np.linalg.norm(transformed, axis=1)
         live = lengths > 1e-12
         transformed[live] /= lengths[live, None]
@@ -747,9 +755,9 @@ def bake_mesh(
         x, y, z = (float(c) for c in v[:3])
         return (x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14])
 
-    def direction(v):
+    def direction(v, matrix):
         x, y, z = (float(c) for c in v[:3])
-        out = (x * m[0] + y * m[4] + z * m[8], x * m[1] + y * m[5] + z * m[9], x * m[2] + y * m[6] + z * m[10])
+        out = tuple(x * matrix[0][axis] + y * matrix[1][axis] + z * matrix[2][axis] for axis in range(3))
         length = (out[0] * out[0] + out[1] * out[1] + out[2] * out[2]) ** 0.5
         return tuple(c / length for c in out) if length > 1e-12 else (0.0, 0.0, 1.0)
 
@@ -764,17 +772,17 @@ def bake_mesh(
                 submesh.vertices = [tuple(value) for value in transformed.tolist()]
             else:
                 submesh.vertices = [point(v) for v in submesh.vertices]
-        normals = array_directions(submesh.normals)
+        normals = array_directions(submesh.normals, normal_linear)
         submesh.normals = (
             [tuple(value) for value in normals.tolist()]
             if normals is not None
-            else [direction(n) if len(n) >= 3 else n for n in submesh.normals]
+            else [direction(n, normal_linear) if len(n) >= 3 else n for n in submesh.normals]
         )
-        tangents = array_directions(submesh.tangents)
+        tangents = array_directions(submesh.tangents, linear)
         submesh.tangents = (
             [(*value, *original[3:]) for value, original in zip(tangents.tolist(), submesh.tangents)]
             if tangents is not None
-            else [(*direction(t), *t[3:]) if len(t) >= 3 else t for t in submesh.tangents]
+            else [(*direction(t, linear), *t[3:]) if len(t) >= 3 else t for t in submesh.tangents]
         )
         for v in submesh.vertices:
             for axis in range(3):

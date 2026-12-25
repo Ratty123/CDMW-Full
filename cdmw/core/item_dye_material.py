@@ -26,12 +26,24 @@ def has_dye_wiring(wrapper):
             and bool(wrapper.textures.get("_colorBlendingMaskTexture") or wrapper.textures.get("_maskTexture")))
 
 
+def undyed_parts(raw):
+    """The parts no look of this material document gives dye wiring."""
+
+    bindings = material_dye_bindings(raw)
+    return {name for _index, name in bindings} - {
+        name for (_index, name), wrapper in bindings.items() if has_dye_wiring(wrapper)}
+
+
 def copy_dye_materials(target, source, assignments, mask_paths, *, preserve_materials=False):
     """Copy only explicit donor materials at the same exact property indices.
 
 Unedited mappings retain the donor's material and flags. Preserved appearance
 edits keep compatible same-part dye wiring. An RGB mask changes only its proven
 texture parameter, never an inferred or fuzzy material binding.
+
+A shipped model can leave a dyed part without dye wiring in one of its looks (the
+broken look of a shield) or in all of them (some pistols). The part keeps its material
+there, as the game ships it; only another part's mapping needs a donor that is wired.
 """
     from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
 
@@ -39,7 +51,13 @@ texture parameter, never an inferred or fuzzy material binding.
     target_text, target_format = decode_pac_xml_payload(target)
     source_properties = {int(match.group(1)): match.group(2) for match in _PROPERTY.finditer(source_text)}
     selected = {entry.target_submesh:entry for entry in assignments}
-    seen = set()
+    undyed = undyed_parts(source_text)
+    for entry in assignments:
+        if entry.source_submesh in undyed and (entry.source_submesh != entry.target_submesh
+                                              or mask_paths.get(entry.target_submesh)):
+            raise ValueError(f"{entry.source_submesh} has no dye material in this template, so {entry.target_submesh} "
+                             "cannot take its dyes. Choose another source part.")
+    seen, dyed = set(), set()
     edits = []
     for match in _PROPERTY.finditer(target_text):
         property_index = int(match.group(1))
@@ -51,7 +69,8 @@ texture parameter, never an inferred or fuzzy material binding.
                 continue
             donor = donors.get(entry.source_submesh)
             if donor is None or not has_dye_wiring(donor):
-                raise ValueError(f"No proven dye material for {entry.source_submesh}, property {property_index}")
+                seen.add(entry.target_submesh)
+                continue
             material = source_property[donor.start:donor.end]
             original = donors.get(wrapper.submesh_name)
             original_material = source_property[original.start:original.end] if original is not None else None
@@ -81,8 +100,12 @@ texture parameter, never an inferred or fuzzy material binding.
                     raise ValueError("The dye mask parameter is missing or repeated")
             edits.append((match.start(2)+wrapper.start,match.start(2)+wrapper.end,material))
             seen.add(entry.target_submesh)
+            dyed.add(entry.target_submesh)
     if seen != set(selected):
         raise ValueError("Every dye assignment must name an exact target material submesh")
+    for name in sorted(seen - dyed):
+        if selected[name].source_submesh not in undyed:
+            raise ValueError(f"{selected[name].source_submesh} has no dye material that fits {name}. Choose another source part.")
     for start,end,text in sorted(edits,reverse=True):
         target_text = target_text[:start]+text+target_text[end:]
     result = encode_pac_xml_text(target_text, target_format)

@@ -21,7 +21,6 @@ from .static_mesh_geometry import (
     _apply_transform,
     _bbox,
     _center,
-    _compute_anchor_alignment,
     _dims,
     _is_marker_submesh,
     _normalize,
@@ -490,9 +489,13 @@ def _transformed_replacement_sources(
             submesh.normals = [
                 _normalize(
                     _rotate_xyz(
-                        _apply_alignment_roll(
-                            _rotate_between(normal, alignment["source_axis"], alignment["target_axis"]),
-                            alignment,
+                        _normal_under_scale(
+                            _apply_alignment_roll(
+                                _rotate_between(normal, alignment["source_axis"], alignment["target_axis"]),
+                                alignment,
+                            ),
+                            transform,
+                            fit_scale_xyz,
                         ),
                         transform.rotate_xyz_degrees,
                     )
@@ -745,6 +748,24 @@ def _mesh_edit_forward_transformed_delta(
     return _rotate_xyz(value, transform.rotate_xyz_degrees)
 
 
+def _normal_under_scale(
+    normal: tuple[float, float, float],
+    transform: StaticReplacementTransform,
+    fit_scale_xyz: Sequence[float],
+) -> tuple[float, float, float]:
+    """A direction square to the surface after an uneven scale: divided by the scale of each
+    axis, where a point is multiplied by it. An even scale leaves it exactly as it was."""
+
+    manual = transform.scale_xyz or (1.0, 1.0, 1.0)
+    scale = tuple(float(manual[axis]) * float(fit_scale_xyz[axis]) for axis in range(3))
+    largest = max(abs(value) for value in scale)
+    if largest < 1e-12 or all(abs(value - scale[0]) <= 1e-9 * largest for value in scale):
+        return normal
+    if any(abs(value) < 1e-9 * largest for value in scale):
+        return normal  # flattened onto a plane or a line: there is no one answer
+    return tuple(float(normal[axis]) * largest / scale[axis] for axis in range(3))
+
+
 def _mesh_edit_forward_transformed_normal(
     normal: tuple[float, float, float],
     *,
@@ -783,18 +804,28 @@ def _mesh_edit_forward_transformed_normal(
         for index, submesh in enumerate(basis_sources)
         if index not in exempt_indices and (bound_indices is None or index in bound_indices)
     ] or basis_sources
-    alignment_replacement_mesh = copy.copy(basis_mesh)
-    alignment_replacement_mesh.submeshes = list(alignment_bound_sources)
-    alignment = _compute_anchor_alignment(original_mesh, alignment_replacement_mesh, transform)
+    alignment, fit_scale_xyz, _fit_offset = _global_transform_state(
+        original_mesh,
+        basis_mesh,
+        alignment_bound_sources,
+        transform,
+        set(),
+        None,
+        include_grid_floor=False,
+    )
 
-    return _normalize(
-        _rotate_xyz(
+    # Not normalised: the three axes are read as a matrix, and an uneven scale gives
+    # them different lengths. Whoever applies it normalises each result.
+    return _rotate_xyz(
+        _normal_under_scale(
             _apply_alignment_roll(
                 _rotate_between(value, alignment["source_axis"], alignment["target_axis"]),
                 alignment,
             ),
-            transform.rotate_xyz_degrees,
-        )
+            transform,
+            fit_scale_xyz,
+        ),
+        transform.rotate_xyz_degrees,
     )
 
 

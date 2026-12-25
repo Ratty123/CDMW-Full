@@ -612,6 +612,8 @@ class PerksPanel(QGroupBox):
         del draft.socket_items[row]
         self._controller.invalidate_plan()
         self._refresh_chosen()
+        # The next perk takes the removed one's place, so Remove can be pressed again.
+        self.chosen.setCurrentRow(min(row, self.chosen.count() - 1))
 
     def _reset_to_template(self) -> None:
         self.own_perks.setChecked(False)

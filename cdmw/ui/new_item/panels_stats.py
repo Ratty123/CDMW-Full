@@ -291,7 +291,7 @@ class StatsPanel(QGroupBox):
         quick.addWidget(self.one_copper_button)
         self.reset_button = QPushButton("Restore this step")
         self.reset_button.setToolTip(
-            "Return stats, prices, added levels, stack size and enhancement-row ownership to the template."
+            "Return everything on this step to the template: stats, prices, added levels, stack size, item settings, definition, behavior and inventory settings."
         )
         self.reset_button.clicked.connect(self._reset)
         quick.addWidget(self.reset_button)

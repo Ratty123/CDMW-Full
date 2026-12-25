@@ -278,6 +278,33 @@ def test_ladder_curve_tool_and_summary_card(tmp_path, app, stat_game):
         panel.deleteLater()
 
 
+def test_adding_a_listed_raw_stat_shows_its_row_instead_of_doing_nothing(tmp_path, app, stat_game):
+    controller, panel = _stats_panel(tmp_path)
+    try:
+        editor = panel.item_settings.stats
+        assert editor.statistics.rowCount(), "the fixture lists raw statistics"
+        listed = editor._display[-1]
+        for combo, value in ((editor.stat_kind, listed.kind), (editor.stat_level, listed.level), (editor.stat_key, listed.key)):
+            combo.setCurrentIndex(combo.findData(value))
+        editor.statistics.clearSelection()
+        editor._add_stat()
+        assert controller.draft.stat_settings is None
+        assert {index.row() for index in editor.statistics.selectionModel().selectedRows()} == {len(editor._display) - 1}
+    finally:
+        panel.deleteLater()
+
+
+def test_the_stats_equipment_carries_are_read_again_for_new_game_data(tmp_path, app):
+    controller, panel = _stats_panel(tmp_path)
+    try:
+        first = controller._equipment_status_keys()
+        assert first and controller._equipment_status_keys() is first
+        controller.snapshot = None
+        assert controller._equipment_status_keys() == frozenset()
+    finally:
+        panel.deleteLater()
+
+
 def test_cdpatch_companions_attach_validate_and_round_trip_in_drafts(tmp_path, app, stat_game):
     from cdmw.services import cdpatch_service
     from cdmw.ui.new_item.draft_file import decode_draft, encode_draft

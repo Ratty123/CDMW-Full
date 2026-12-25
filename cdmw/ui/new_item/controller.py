@@ -456,8 +456,8 @@ class NewItemStudioController(
         return tuple(sorted(out, key=lambda item: (not item[2], item[1].casefold())))
 
     def _equipment_status_keys(self) -> frozenset:
-        cached = getattr(self, "_equipment_status_cache", None)
-        if cached is not None:
+        source, cached = getattr(self, "_equipment_status_cache", (None, frozenset()))
+        if self.snapshot is not None and source is self.snapshot:
             return cached
         keys = set()
         if self.snapshot is not None:
@@ -467,8 +467,9 @@ class NewItemStudioController(
                 for level in row.enchant_levels:
                     for stat in level.stats:
                         keys.add(int(stat.status_key))
-        self._equipment_status_cache = frozenset(keys)
-        return self._equipment_status_cache
+        cached = frozenset(keys)
+        self._equipment_status_cache = (self.snapshot, cached)
+        return cached
 
     def status_value_range(self, status_key: int):
         """What shipped equipment carries for one stat: `(entries, low, median, high)`,
