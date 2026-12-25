@@ -6571,7 +6571,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 213,
+          "line": 208,
           "sink": "ValueError"
         }
       ]
@@ -105686,7 +105686,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 207,
+          "line": 202,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -105696,7 +105696,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 201,
+          "line": 196,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -105706,7 +105706,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 195,
+          "line": 190,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -105716,7 +105716,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 237,
+          "line": 232,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -230566,7 +230566,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_overlay_export.py",
-          "line": 317,
+          "line": 298,
           "sink": "on_log"
         }
       ]

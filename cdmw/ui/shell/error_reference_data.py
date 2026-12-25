@@ -30182,7 +30182,7 @@ MESSAGE_REFERENCE = [
     "message": "A loose DMM mod needs at least one file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_overlay_export.py": 213
+      "cdmw/services/new_item_overlay_export.py": 208
     }
   },
   {
@@ -32718,7 +32718,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose mod export metadata path escapes the package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_overlay_export.py": 225
+      "cdmw/services/new_item_overlay_export.py": 220
     }
   },
   {
@@ -32726,7 +32726,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose mod file path escapes the package: {rel_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_overlay_export.py": 238
+      "cdmw/services/new_item_overlay_export.py": 233
     }
   },
   {

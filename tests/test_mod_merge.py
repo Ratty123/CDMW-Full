@@ -176,8 +176,9 @@ def test_archive_merge_keeps_all_shop_and_group_rows_for_one_item(tmp_path, meta
 
     _, _, entries, _, folders = make_mods(tmp_path)
     if metadata:
-        path = folders[1] / metadata
-        path.write_text(json.dumps(dict(json.loads(path.read_text()), requires_dlc=True)), encoding="utf-8")
+        path = folders[1] / metadata  # only mods from older versions hold a modinfo.json
+        details = json.loads(path.read_text()) if path.is_file() else {}
+        path.write_text(json.dumps(dict(details, requires_dlc=True)), encoding="utf-8")
     for folder, key in zip(folders, [6600, 6601]):
         shop = {"op": "array_append", "key": key, "field": "stock_data_list",
                 "new": stock_value(stock(key, 1990000, index=5))}

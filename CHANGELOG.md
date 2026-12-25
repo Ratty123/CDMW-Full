@@ -24,6 +24,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Glow**, **Translucency** and **Surface** in **Create New Item** list every part and grey out the ones that cannot be changed, with the reason. A template without a model that can be changed says so, and so does one that cannot have an effect.
 - Saved effects in **Create New Item** ask before you replace one with **Save as...** or delete one.
 - Shops, recipes, rewards and item groups in **Create New Item** say what is wrong with an entry on the step itself, show item names instead of table names, and list the groups you chose first.
+- Mods from **Create New Item** no longer hold a `modinfo.json`. It only repeated what DMM reads from `manifest.json`. Exporting over an older mod removes it there too.
 
 ### Fixed
 
