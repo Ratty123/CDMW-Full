@@ -60,15 +60,15 @@ def build_material_colour_files(state, original, companion_files, *, stop_event=
     if not settings:
         return tuple(companion_files)
     if original.format.casefold() != "pac":
-        raise ValueError("Material colours require a PAC and its material sidecar.")
+        raise ValueError("Material colours need a .pac model with its material file.")
     path = _sidecar_path(state)
     files = {file.path.replace("\\", "/").casefold(): file for file in companion_files}
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
-        raise ValueError("Material colour sources are ambiguous.")
+        raise ValueError("Several material files match this model, so CDMW cannot tell which one the game uses.")
     source = files.get(path, sources.get(path))
     if source is None:
-        raise ValueError("The matching PAC XML is missing. Open this item from the archive to change its colours.")
+        raise ValueError("This model's material file (.pac_xml) was not found. Open the item from Browse Archives to change its colours.")
     raise_if_cancelled(stop_event)
     text, source_format = decode_pac_xml_payload(source.data)
     text = rewrite_material_colours(text, settings)
@@ -104,7 +104,7 @@ def material_colours_ui_state(authoring, replacement, shader_state):
     # A set refuses Import Replacement, not colour edits: its pieces keep their own files.
     reason = "" if item_set else replacement["reason"]
     if session.mesh_format != "pac":
-        reason = "Material colours require a PAC and its material sidecar."
+        reason = "Material colours need a .pac model with its material file."
     elif session.hair_state is not None:
         reason = "Finish the hair workflow before changing material colours."
     bindings = {part.part_id: part for part in session.replacement_state.parts} if session.replacement_state else {}

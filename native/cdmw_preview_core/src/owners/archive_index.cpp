@@ -679,6 +679,29 @@ static int find_bytes(const std::vector<char>& data, const std::vector<unsigned 
     return -1;
 }
 
+static std::optional<std::pair<std::string, std::string>> descriptor_names_filling(
+    const std::vector<char>& data,
+    size_t start,
+    size_t desc_start
+) {
+    if (start >= desc_start || desc_start > data.size()) return std::nullopt;
+    const auto printable = [&data](size_t from, size_t to) {
+        return std::all_of(data.begin() + static_cast<std::ptrdiff_t>(from), data.begin() + static_cast<std::ptrdiff_t>(to),
+            [](char ch) { return ch >= 32 && ch < 127; });
+    };
+    const size_t name_end = start + 1u + static_cast<unsigned char>(data[start]);
+    if (name_end == start + 1u || name_end >= desc_start || !printable(start + 1u, name_end)) return std::nullopt;
+    const std::string name(data.data() + start + 1u, data.data() + name_end);
+    const size_t material_size = static_cast<unsigned char>(data[name_end]);
+    if (material_size == 0) {
+        // One shared name, closed by a zero.
+        if (name_end + 1u != desc_start) return std::nullopt;
+        return std::make_pair(name, name);
+    }
+    if (name_end + 1u + material_size != desc_start || !printable(name_end + 1u, desc_start)) return std::nullopt;
+    return std::make_pair(name, std::string(data.data() + name_end + 1u, data.data() + desc_start));
+}
+
 static std::pair<std::string, std::string> find_descriptor_names(
     const std::vector<char>& data,
     size_t region_start,
@@ -826,5 +849,17 @@ static std::vector<PacDescriptor> find_pac_descriptors(
     std::sort(descriptors.begin(), descriptors.end(), [](const PacDescriptor& a, const PacDescriptor& b) {
         return a.descriptor_offset < b.descriptor_offset;
     });
+    // Read forward, the names are certain. Backward, a character of a long name can
+    // look like its length and cut it off. The part count stands before the first name.
+    const size_t table_end = region_start + 5u + static_cast<size_t>(std::max(0, n_lods)) * 8u;
+    size_t names_start = table_end + 2u;
+    for (PacDescriptor& desc : descriptors) {
+        const size_t desc_start = desc.descriptor_offset;
+        if (const auto names = descriptor_names_filling(data, names_start, desc_start)) {
+            desc.name = names->first;
+            desc.material = names->second;
+        }
+        names_start = desc_start + 40u + static_cast<size_t>(desc.stored_lod_count) * 6u;
+    }
     return descriptors;
 }

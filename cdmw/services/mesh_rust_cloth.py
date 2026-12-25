@@ -66,7 +66,7 @@ def cloth_ui_state(authoring, replacement):
     reason = replacement["reason"]
     blocked_by = ""
     if session.mesh_format != "pac":
-        reason = "Cloth influence requires an original PAC mesh."
+        reason = "Cloth works on .pac models opened from the game."
     elif session.hair_state is not None:
         reason = "Finish the hair workflow before editing cloth influence."
     elif replacement.get("blocked_by") == "morph_refit":
@@ -115,7 +115,7 @@ def cloth_ui_state(authoring, replacement):
             continue
         parts.append(row)
     reason = ("Free Edit exports OBJ; game rig, cloth, jiggle and physics profiles are not preserved."
-              if source_only else metadata["reason"] or ("This PAC has no existing cloth bindings." if not parts else ""))
+              if source_only else metadata["reason"] or ("This model has no cloth to change." if not parts else ""))
     return {"available": not reason, "reason": reason, "parts": [] if source_only else parts,
             "source_only": bool(source_only), "lod_count": metadata["lod_count"],
             "inspected_parts": inspected, "inspection_reason": metadata["reason"], "guides": metadata["guides"]}
@@ -231,7 +231,7 @@ def set_cloth_rule(authoring, snapshot, args, *, entry, dependencies, stop_event
         raise ValueError("Cloth parts must be unique.")
     available = {part["id"] for part in ui["parts"] if part["included"]}
     if not set(keys) <= available:
-        raise ValueError("Choose included parts with existing cloth bindings.")
+        raise ValueError("Choose parts that move as cloth and are included in the mod.")
     rule = None if reset else PacClothRule.from_dict(args.get("rule"))
     state = snapshot.replacement_state or initial_replacement_state(snapshot, entry, dependencies)
     parts = tuple(replace(part, cloth=rule) if part.part_id in keys else part for part in state.parts)

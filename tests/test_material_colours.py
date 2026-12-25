@@ -181,7 +181,7 @@ def test_panel_lists_each_parts_colour_rows_its_sharers_and_why_it_is_blocked():
     assert first["shared"] == ["p0", "p2"] and second["shared"] == ["p1"] and second["rows"] == []
     assert "imported materials" in first["blocked"] and second["blocked"] == "" and third["material_colours"] is None
     session.mesh_format = "pam"
-    assert material_colours_ui_state(authoring, replacement, shader)["reason"].startswith("Material colours require a PAC")
+    assert material_colours_ui_state(authoring, replacement, shader)["reason"].startswith("Material colours need a .pac")
 
 
 PAC = FIXTURE.parents[5] / "model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0109.pac"

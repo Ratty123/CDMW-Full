@@ -144,7 +144,7 @@ def test_a_part_left_out_of_the_mod_takes_no_physics_edit(editor):
     part = _state(editor).cloth["parts"][1]
     _edit(editor, "replacement_cloth", part, rule=PacClothRule(.5).to_dict())
     set_item_set_inclusion(editor.shadow_service, editor.shadow_session_id, [part["id"]], False)
-    with pytest.raises(ValueError, match="Choose included parts"):
+    with pytest.raises(ValueError, match="included in the mod"):
         _edit(editor, "replacement_cloth", part, rule=PacClothRule(.1).to_dict())
     snapshot = editor.shadow_service.capture_export_snapshot(editor.shadow_session_id)
     assert [component.asset_physics_rules for _entry, component in archive_refit_snapshots(snapshot)] == [(), ()]

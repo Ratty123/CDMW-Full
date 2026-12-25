@@ -35,16 +35,16 @@ def build_translucency_files(state, original, companion_files, *, stop_event=Non
     if not settings:
         return tuple(companion_files)
     if original.format.casefold() != "pac":
-        raise ValueError("Translucency requires a PAC and its material sidecar.")
+        raise ValueError("Translucency needs a .pac model with its material file.")
     path = state.target_path.replace("\\", "/").casefold().replace("/model/", "/modelproperty/", 1) + "_xml"
     files = {file.path.replace("\\", "/").casefold(): file for file in companion_files}
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
-        raise ValueError("Translucency material sources are ambiguous.")
+        raise ValueError("Several material files match this model, so CDMW cannot tell which one the game uses.")
     sources = material_source_files(state)
     source = files.get(path, sources.get(path))
     if source is None:
-        raise ValueError("The matching PAC XML is missing. Open this item from the archive to edit translucency.")
+        raise ValueError("This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit translucency.")
     from cdmw.domain.mesh.replacement import ReplacementFile
     from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
     from cdmw.services.translucency_surface import apply_translucency_surface
@@ -74,7 +74,7 @@ def translucency_ui_state(authoring, replacement):
     session = authoring.shadow_service._session(authoring.shadow_session_id)
     reason = replacement["reason"]
     if session.mesh_format != "pac":
-        reason = "Translucency requires a PAC and its material sidecar."
+        reason = "Translucency needs a .pac model with its material file."
     elif session.hair_state is not None:
         reason = "Finish the hair workflow before changing the material shader."
     bindings = {part.part_id: part for part in session.replacement_state.parts} if session.replacement_state else {}

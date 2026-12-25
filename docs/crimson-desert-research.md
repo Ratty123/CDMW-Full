@@ -1076,6 +1076,28 @@ GLB generated DDS and a sidecar retaining all five property variants. This is
 source, fixture and asset-preparation evidence; packaged, visible-UI and in-game
 material appearance remain unverified.
 
+Reviewed 2026-12-25 on game build `1.0.0.4090` (read-only archive inspection and rebuilt
+copies; no game observation):
+
+- The declared LOD0 is the model even when a lower LOD holds more faces. Two shipped files
+  do (`owlent`, `gimmickchain_05_10m`), and an edit can delete most of LOD0. The reader and
+  the preview no longer rank LODs by face count while LOD0 has faces, which replaces the
+  "a lower LOD would outrank it" reason above.
+- A u16 part count stands between the per-LOD offset table and the first part record. A
+  record added elsewhere, or without raising the count, is not part of that list. Reading
+  part names forward from there is exact. The older backward search cut a name when one of
+  its characters equalled its distance from the end, which needs a name of about 48
+  characters or more.
+- 4,823 of 13,393 `.pac_xml` files list each part once per colour variant, in one
+  `_subMeshResources` vector each. Only 15 repeat a name inside one variant, where it stands
+  for several parts.
+- Coincident PAC vertices can follow different cloth guides where layers touch, so equal
+  positions do not identify one binding.
+- [Part rebuild for one file](../cdmw/services/mesh_single_file_rebuild.py) writes a part
+  whose new vertices the exact writer cannot trace from its own records, with the edited
+  mesh at every stored LOD. PAM keeps its own LODs in a separate PAMLOD, which is a
+  different file. In-game appearance of rebuilt parts remains unverified.
+
 Sources: [mesh parser][mesh-parser], [exact capability rules][authoring-capability],
 [PAC builders][pac-builder], [topology builder][pac-topology],
 [PAT reader][pat], [Mesh Editor output notes][mesh-editor].

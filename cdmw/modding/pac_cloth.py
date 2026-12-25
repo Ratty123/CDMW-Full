@@ -47,7 +47,7 @@ def decode_pac_cloth_binding(data: bytes, offset: int):
 def pac_cloth_lods(data: bytes):
     """Require the known 40-byte PAC layout at every stored LOD."""
     if data[:4] != b"PAR ":
-        raise ValueError("Cloth editing requires an original PAC mesh.")
+        raise ValueError("Cloth works on .pac models opened from the game.")
     sections = _parse_par_sections(data)
     by_index = {row["index"]: row for row in sections}
     for section in sections:

@@ -243,6 +243,22 @@ def test_part_names_round_trip_through_the_writer_and_the_descriptor_reader(name
     assert _find_name_strings(region, start, 5 + N_LODS * 8) == (name, name + "_mtl")
 
 
+def test_first_part_keeps_its_whole_name_behind_the_part_count():
+    """Shipped files store the part count in front of the first name (the "0" is 48 from the end)."""
+
+    name = "cd_m0061_0" + "x" * 48
+    prefix = _length_prefixed_ascii(name, "fallback") + _length_prefixed_ascii(name + "_mtl", "fallback")
+    source = make_pac([{"name": "x", "lods": [(TRI, [0, 1, 2])] * 4}], names=[prefix])
+    section0 = next(section for section in _parse_par_sections(source) if section["index"] == 0)
+    region = source[section0["offset"]:section0["offset"] + section0["size"]]
+    table_end = 5 + N_LODS * 8
+    region = region[:table_end] + b"\x01\x00" + region[table_end:]
+
+    descriptor, = _find_pac_descriptors(region, 0, len(region), N_LODS)
+
+    assert (descriptor.name, descriptor.material) == (name, name + "_mtl")
+
+
 @pytest.mark.parametrize("name", ["Ärmel_überwurf", "p" * 121, "bad\tname"])
 def test_name_writer_refuses_names_it_cannot_store_exactly(name):
     with pytest.raises(ValueError, match="PAC part name"):

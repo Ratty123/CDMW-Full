@@ -60,7 +60,7 @@ def guide_authoring_ui_state(authoring, replacement):
     saved = {p.part_id: p for p in state.parts} if state else {}
     reason = replacement["reason"]
     if session.mesh_format != "pac" or session.hair_state is not None:
-        reason = "Guide creation requires an original PAC outside the hair workflow."
+        reason = "New cloth guides work on .pac models opened from the game, and not while Hair Tools is in use."
     rows, palette, levels = [], (), ()
     cache = authoring.cloth_guide_layout_cache
     if not reason:

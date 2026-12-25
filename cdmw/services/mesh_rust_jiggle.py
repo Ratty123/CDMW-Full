@@ -247,7 +247,7 @@ def jiggle_ui_state(authoring, replacement):
     reason = replacement["reason"]
     blocked_by = ""
     if session.mesh_format != "pac":
-        reason = "Jiggle editing requires an original PAC mesh."
+        reason = "Jiggle works on .pac models opened from the game."
     elif session.hair_state is not None:
         reason = "Finish the hair workflow before editing jiggle."
     elif replacement.get("blocked_by") == "morph_refit":
@@ -325,7 +325,7 @@ def jiggle_ui_state(authoring, replacement):
         if not any(source["lod_counts"]) and not (binding and binding.jiggle):
             continue
         parts.append({**part, **source, "rule": rule.to_dict() if rule else None, "preview": preview})
-    reason = metadata["reason"] or ("This PAC has zero vertex jiggle contribution on every vertex." if not parts else "")
+    reason = metadata["reason"] or ("This model has no jiggle to change." if not parts else "")
     return {"available": not reason, "reason": reason, "parts": parts,
             "bone_regions": _jiggle_bone_regions(session, metadata),
             "overlay_parts": overlay_parts, "lod_count": metadata["lod_count"],

@@ -24,6 +24,9 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Composite Preview** opened from a model lists the characters that wear it by name, with a box to filter them.
 - **Textures** exports an edited texture in the format of its original, with matching mipmaps, by default. You can still choose another format.
 - **Inspect File Formats** can open the files of the selected format in **Browse Archives**.
+- **Mesh Editor** can bring back a mesh you edited and exported. **Import Replacement** takes the OBJ, DAE, GLB or FBX with the vertices and parts your edit added, and puts each back where it came from.
+- **Build Mod** in **Mesh Editor** can delete the faces you deleted from every detail level too (experimental), so they are also gone from far away. Turn it on in the Build Mod window. Not checked in game.
+- **AI connections** (experimental) can delete faces from every detail level with Build Mod, and use the mesh commands on a single model.
 
 ### Changed
 
@@ -66,6 +69,9 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Asset Research** reads textures first, so its pages cover far more of them, and finds references and interface size limits in all loaded game files.
 - **Textures** asks before you close CDMW or remove a texture with changes that are not saved or exported.
 - **Upscale** works on the ticked textures without converting them to PNG first. The mod holds only textures that changed, and the log says which textures from earlier runs stay in the same mod folder.
+- **Mesh Editor** accepts every **Mesh** menu command on a single .pac, .pam or .pamlod without **Free Edit**, as an opened set already did. Subdivide, Extrude, Mirror, Duplicate, Create Part and the others are saved in the game's own file. A part that gains vertices uses your full mesh at every distance, and the build says so. Not checked in game.
+- **Rig & Weights** also works on parts that gained vertices, for example after Subdivide or Duplicate. Cloth parts still need their original vertices.
+- **Mesh Editor** says in plain words why something is not possible and what to do instead, before you spend time on it where it can.
 
 ### Fixed
 
@@ -127,6 +133,14 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Model Library** clears the preview when the shown model is no longer selected or was removed, says why a file cannot be previewed, and shows the downloads folder under **Local**.
 - **Item Icons** removes the background of large pictures in a moment, keeps the tags and notes you typed when you choose another icon, and no longer cuts mod names with a dot in them.
 - **AI connections** (experimental) finds the original game texture for **Replace** in all loaded archives, and names the choices when a setting is not one of them.
+- **Mesh Editor**: brushes, **Undo**, **Redo** and **Finish** work after every mesh command. Steps could be lost when weight edits, cloth pins, brush strokes and moves were mixed, and **Finish** could refuse deleted faces together with weight or UV edits.
+- **Mesh Editor** drafts open exactly as you left them. Commands no longer land on other faces after reopening, parts of an opened set keep their place, and a character with added vertices can be finished again.
+- **3D PBR Paint** can be built for models with several colour versions, about one in three. **Build Mod** refused them. The paint goes on every colour version.
+- **Import Replacement** can keep the original cloth on many more models. About half of the cloth models were refused, because layers touch or a simpler detail level is far from the full one.
+- **Import Replacement** counts the extra parts of a very large model that CDMW splits, so the game draws them all.
+- **Morph & Refit** is faster, and a fit that takes too long stops without losing your settings and names the parts. A new body slider can be sculpted and saved while garments are fitted, and clothes for Oongka use Oongka's own body.
+- **Mesh Editor** opens monster and NPC armor with the skeleton that its character uses, and tattoos you placed on a body are still there when you open it again.
+- **Mesh Editor** and the previews show the full model for the few game files that hold a denser lower detail level, and read very long part names completely.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 
