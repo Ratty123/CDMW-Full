@@ -57,7 +57,9 @@ def real(app, profile, tmp_path, preserve_app_appearance):
         yield session
     finally:
         session.close()
-        window.close()
+        # A test may leave texture edits; nobody is here to answer the question about losing them.
+        with patch("cdmw.ui.texture_workflow.close_prompt.unsaved_texture_names", return_value=[]):
+            window.close()
         window.deleteLater()
         app.processEvents()
 
