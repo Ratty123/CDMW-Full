@@ -165,3 +165,15 @@ def test_deleting_faces_in_an_editor_opened_again_deletes_the_chosen_ones(tmp_pa
         assert triangles() == [row for index, row in enumerate(before) if index not in (1, len(before) - 1)]
     finally:
         draft.close()
+
+
+def test_the_parts_of_a_set_are_never_taken_for_those_of_its_first_file():
+    opened = ParsedMesh(submeshes=[_part("coat", 10, preview_texture_path="coat.dds")])
+    draft = ParsedMesh(submeshes=[
+        _part("coat", 10, preview_texture_path="old.dds", _cdmw_mesh_asset_id="first"),
+        _part("boots", 10, preview_texture_path="boots.dds", _cdmw_mesh_asset_id="second"),
+    ])
+
+    _copy_draft_validation_metadata(opened, draft)
+
+    assert [part.preview_texture_path for part in draft.submeshes] == ["coat.dds", "boots.dds"]

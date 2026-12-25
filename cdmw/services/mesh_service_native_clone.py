@@ -80,7 +80,9 @@ def _draft_part_pairs(source: ParsedMesh, target: ParsedMesh) -> list[tuple[obje
     parts = tuple(source.submeshes or ())
     restored = tuple(target.submeshes or ())
     records = [int(getattr(part, "source_descriptor_offset", -1)) for part in parts]
-    if min(records, default=-1) < 0 or len(set(records)) != len(records):
+    # A set holds the parts of several files, whose records repeat each other's places.
+    in_set = any(getattr(part, "_cdmw_mesh_asset_id", "") for part in restored)
+    if in_set or min(records, default=-1) < 0 or len(set(records)) != len(records):
         return list(zip(parts, restored))
     by_record = dict(zip(records, parts))
     pairs = []

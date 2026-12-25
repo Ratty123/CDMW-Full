@@ -1863,10 +1863,14 @@ def test_output_commands_and_the_camera_go_to_the_helper(editor, connect, tmp_pa
     assert sent[-1]["yaw"] == pytest.approx(math.pi / 2) and "pitch" not in sent[-1]
     rig = tmp_path / "rig"
     rig.mkdir()
+    def command_sent():  # the app may answer with a command_result after it
+        return next(message for message in reversed(sent) if "command" in message)
+
     mcp.ok("mesh_output_files", {"action": "rig", "folder": str(rig)})
-    assert sent[-1]["command"] == "replacement_export_rig" and sent[-1]["arguments"] == {"folder": str(rig)}
+    assert command_sent()["command"] == "replacement_export_rig"
+    assert command_sent()["arguments"] == {"folder": str(rig)}
     mcp.ok("mesh_output_files", {"action": "morph_preset", "path": str(tmp_path / "mine.json"), "name": "Mine"})
-    assert sent[-1]["command"] == "morph_export_preset" and sent[-1]["arguments"]["name"] == "Mine"
+    assert command_sent()["command"] == "morph_export_preset" and command_sent()["arguments"]["name"] == "Mine"
     count = len(sent)
     assert mcp.error("mesh_output_files", {"action": "morph_setup",
                                            "path": str(tmp_path / "mine.txt")})["code"] == "invalid_arguments"
