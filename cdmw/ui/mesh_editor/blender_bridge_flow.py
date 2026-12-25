@@ -172,7 +172,7 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
         rows = controller.link.package.get("parts", ())
         keys = source_targets(session, rows)
         if keys:
-            args.update(scope="selected", part_ids=keys)
+            args.update(scope="selected", part_ids=list(dict.fromkeys(keys)))
         elif not args.get("scope"):
             args["scope"] = "entire"
     event["arguments"] = args
