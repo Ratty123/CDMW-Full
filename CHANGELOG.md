@@ -42,6 +42,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Audio & Voiceover** opens on **Voice Lines** in your own language, with **Replace...** on each line. **Sounds** and **Volume** follow, and the raw banks are under **Advanced**. The replacements and volume changes that wait to be exported show at the bottom of every tab and become one mod.
 - **Mod Management** calls Conflict Inspector **Conflicts** and Patch Health **After a game update**, and describes each result in plain words.
 - **Model Library** opens on the models in your own folders. The online catalogue is set up in its own window.
+- **Asset Research** is hidden from the tools on the left unless you turn on **Show Asset Research** under **Settings > General**. A button in another tool that needs it, such as **Resolve In Research** in **Browse Archives**, still opens it. **AI connections** (experimental) can use it either way and can set the switch.
 - **Asset Research** reads the current files when you open it and has its pages in three groups, **Textures**, **References** and **Reports**. Notes open beside any page. **Rebuilt Textures** shows one wide list at a time, and **Review Texture Types** has the picture and its details beside the list.
 - **Search File Text** has the search on top, the other choices under **Options** and **Export Selected** and **Export All** below the results.
 - **Edit Translations** shows language names and puts the text before the internal keys. **Inspect File Formats** opens on the formats you can edit.

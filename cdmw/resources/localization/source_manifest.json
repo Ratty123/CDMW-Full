@@ -1581,12 +1581,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 699,
+          "line": 713,
           "sink": "_create_float_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 707,
+          "line": 721,
           "sink": "_create_float_spin"
         }
       ]
@@ -1666,17 +1666,17 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 238,
+          "line": 240,
           "sink": "setSuffix"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 250,
+          "line": 252,
           "sink": "setSuffix"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 267,
+          "line": 269,
           "sink": "setSuffix"
         }
       ]
@@ -1706,12 +1706,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 590,
+          "line": 604,
           "sink": "_create_int_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 600,
+          "line": 614,
           "sink": "_create_int_spin"
         },
         {
@@ -2267,6 +2267,16 @@
       ]
     },
     {
+      "key": "(hidden until you turn on",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 156,
+          "sink": "python-return:_build_start_sections"
+        }
+      ]
+    },
+    {
       "key": "(identity — at the parent bone)",
       "origins": [
         {
@@ -2471,7 +2481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -2846,7 +2856,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -3031,7 +3041,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -3071,7 +3081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -3658,6 +3668,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 240,
           "sink": "python-return:_build_workflow_core_sections"
+        }
+      ]
+    },
+    {
+      "key": ". It is off at first, because most mods do not need it. A button in another tool that needs Asset Research, such as Resolve In Research in Browse Archives, opens it either way.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1237,
+          "sink": "python-return:_build_utility_sections"
         }
       ]
     },
@@ -4956,7 +4976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 522,
+          "line": 536,
           "sink": "QGroupBox"
         }
       ]
@@ -4976,7 +4996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 479,
+          "line": 493,
           "sink": "QGroupBox"
         }
       ]
@@ -5217,16 +5237,6 @@
       ]
     },
     {
-      "key": ": Asset Research, Search File Text, and Inspect File Formats.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/about_controller.py",
-          "line": 98,
-          "sink": "python-return:_build_about_overview_html"
-        }
-      ]
-    },
-    {
       "key": ": Browse Archives and Model Library.",
       "origins": [
         {
@@ -5258,6 +5268,16 @@
     },
     {
       "key": ": Drafts & Mods and Mod Management.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_controller.py",
+          "line": 98,
+          "sink": "python-return:_build_about_overview_html"
+        }
+      ]
+    },
+    {
+      "key": ": Search File Text, Inspect File Formats, and Asset Research (turn it on in Settings > General).",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_controller.py",
@@ -5376,7 +5396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5406,7 +5426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5566,7 +5586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5576,7 +5596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5756,7 +5776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -5846,7 +5866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5946,7 +5966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -6776,7 +6796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8041,17 +8061,17 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -8061,7 +8081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8071,7 +8091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8081,12 +8101,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1118,
+          "line": 1133,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8121,7 +8141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -10791,7 +10811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -11482,6 +11502,16 @@
       ]
     },
     {
+      "key": "Adds Asset Research to the tools on the left: texture sets, texture types, references and fixed UI sizes. When it is off, a button in another tool that needs it still opens it.",
+      "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 324,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Adds a change for every row the filter matches, not only the 500 listed. The game's value is multiplied, so pressing twice does not stack; 1.00x takes the changes back. Units are not known and these edits have not been tested in game.",
       "origins": [
         {
@@ -11806,7 +11836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 666,
+          "line": 680,
           "sink": "QGroupBox"
         }
       ]
@@ -12456,7 +12486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -12586,7 +12616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 441,
+          "line": 455,
           "sink": "addItem"
         }
       ]
@@ -14136,7 +14166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -14166,7 +14196,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 495,
+          "line": 509,
           "sink": "QCheckBox"
         },
         {
@@ -14191,7 +14221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 677,
+          "line": 691,
           "sink": "addRow"
         }
       ]
@@ -14336,7 +14366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -14446,7 +14476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -15616,7 +15646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 619,
+          "line": 633,
           "sink": "addRow"
         }
       ]
@@ -16036,7 +16066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -16071,17 +16101,17 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 191,
+          "line": 193,
           "sink": "QGroupBox"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1108,
+          "line": 1123,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -17651,7 +17681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17701,7 +17731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17711,7 +17741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17751,7 +17781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17781,7 +17811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -18821,7 +18851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -19666,7 +19696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -20186,7 +20216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -20296,7 +20326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -20306,7 +20336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -20351,7 +20381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 915,
+          "line": 929,
           "sink": "QGroupBox"
         }
       ]
@@ -22001,7 +22031,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 378,
+          "line": 392,
           "sink": "addItem"
         }
       ]
@@ -22296,7 +22326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 303,
+          "line": 305,
           "sink": "QCheckBox"
         }
       ]
@@ -23546,7 +23576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 440,
+          "line": 454,
           "sink": "addItem"
         }
       ]
@@ -23556,7 +23586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 404,
+          "line": 418,
           "sink": "addItem"
         }
       ]
@@ -25101,7 +25131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 939,
+          "line": 953,
           "sink": "QGroupBox"
         }
       ]
@@ -26496,7 +26526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 271,
+          "line": 273,
           "sink": "QCheckBox"
         }
       ]
@@ -27491,7 +27521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -27906,7 +27936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 389,
+          "line": 403,
           "sink": "setToolTip"
         }
       ]
@@ -28011,7 +28041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 312,
+          "line": 314,
           "sink": "setToolTip"
         }
       ]
@@ -28021,7 +28051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -28731,7 +28761,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -29166,7 +29196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -30311,7 +30341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 919,
+          "line": 933,
           "sink": "setToolTip"
         }
       ]
@@ -30696,7 +30726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -31016,7 +31046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31316,7 +31346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31326,7 +31356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31551,7 +31581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31561,7 +31591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -31591,7 +31621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31611,7 +31641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31801,12 +31831,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 579,
+          "line": 587,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 611,
+          "line": 619,
           "sink": "append_log"
         }
       ]
@@ -32616,7 +32646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32626,7 +32656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32636,7 +32666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32666,7 +32696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -34596,7 +34626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 749,
+          "line": 763,
           "sink": "addRow"
         }
       ]
@@ -34606,7 +34636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 742,
+          "line": 756,
           "sink": "addRow"
         }
       ]
@@ -34801,7 +34831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -34976,7 +35006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -35391,7 +35421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 855,
+          "line": 869,
           "sink": "QLabel"
         }
       ]
@@ -37921,7 +37951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -38001,7 +38031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 952,
+          "line": 966,
           "sink": "QPushButton"
         }
       ]
@@ -38286,7 +38316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -40131,7 +40161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -42716,7 +42746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 943,
+          "line": 957,
           "sink": "setToolTip"
         }
       ]
@@ -42946,7 +42976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -42956,7 +42986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -43571,7 +43601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -45906,7 +45936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -46356,7 +46386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 291,
+          "line": 293,
           "sink": "setToolTip"
         }
       ]
@@ -46366,7 +46396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 288,
+          "line": 290,
           "sink": "setToolTip"
         }
       ]
@@ -46616,7 +46646,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -46961,7 +46991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 234,
+          "line": 236,
           "sink": "addItem"
         }
       ]
@@ -47021,7 +47051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -47071,7 +47101,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 232,
+          "line": 234,
           "sink": "addItem"
         }
       ]
@@ -47116,7 +47146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -47826,7 +47856,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 595,
+          "line": 603,
           "sink": "setText"
         }
       ]
@@ -48241,7 +48271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -48311,7 +48341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 868,
+          "line": 882,
           "sink": "QCheckBox"
         }
       ]
@@ -48471,7 +48501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -49291,12 +49321,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -49321,7 +49351,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 656,
+          "line": 670,
           "sink": "addRow"
         }
       ]
@@ -49366,7 +49396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 279,
+          "line": 281,
           "sink": "setToolTip"
         }
       ]
@@ -49396,7 +49426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 272,
+          "line": 274,
           "sink": "setToolTip"
         }
       ]
@@ -49406,7 +49436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 534,
+          "line": 548,
           "sink": "setToolTip"
         }
       ]
@@ -49566,7 +49596,7 @@
         },
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 983,
+          "line": 986,
           "sink": "setToolTip"
         }
       ]
@@ -49951,7 +49981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -50481,7 +50511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -50621,7 +50651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -52271,12 +52301,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -52371,7 +52401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -53151,7 +53181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -54276,7 +54306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 417,
+          "line": 431,
           "sink": "setToolTip"
         }
       ]
@@ -54421,7 +54451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 407,
+          "line": 421,
           "sink": "addItem"
         }
       ]
@@ -55101,7 +55131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 602,
+          "line": 610,
           "sink": "set_status_message"
         }
       ]
@@ -55111,7 +55141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 597,
+          "line": 605,
           "sink": "set_status_message"
         }
       ]
@@ -55821,7 +55851,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 491,
+          "line": 505,
           "sink": "addItem"
         }
       ]
@@ -56436,7 +56466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -57226,7 +57256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -57521,7 +57551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 235,
+          "line": 237,
           "sink": "addRow"
         }
       ]
@@ -57931,7 +57961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -58641,7 +58671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 691,
+          "line": 705,
           "sink": "addRow"
         }
       ]
@@ -58921,7 +58951,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 562,
+          "line": 576,
           "sink": "QCheckBox"
         }
       ]
@@ -58946,7 +58976,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 560,
+          "line": 574,
           "sink": "QCheckBox"
         }
       ]
@@ -58966,7 +58996,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 561,
+          "line": 575,
           "sink": "QCheckBox"
         }
       ]
@@ -59001,7 +59031,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 569,
+          "line": 583,
           "sink": "QCheckBox"
         }
       ]
@@ -59036,7 +59066,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 568,
+          "line": 582,
           "sink": "QCheckBox"
         }
       ]
@@ -59391,12 +59421,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 180,
+          "line": 183,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 182,
+          "line": 185,
           "sink": "setAccessibleName"
         },
         {
@@ -59491,7 +59521,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 487,
+          "line": 501,
           "sink": "addRow"
         },
         {
@@ -59651,7 +59681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -59661,7 +59691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -59876,7 +59906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -60786,7 +60816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -60796,7 +60826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -61246,7 +61276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -61396,7 +61426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -61721,7 +61751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -62041,7 +62071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 445,
+          "line": 459,
           "sink": "setToolTip"
         }
       ]
@@ -62491,7 +62521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -64391,7 +64421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -65191,7 +65221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 886,
+          "line": 900,
           "sink": "setToolTip"
         }
       ]
@@ -66066,7 +66096,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -66641,7 +66671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67346,7 +67376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -67361,7 +67391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -67451,7 +67481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -67656,7 +67686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67846,7 +67876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67866,7 +67896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67906,7 +67936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67926,7 +67956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -68346,7 +68376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -69121,7 +69151,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -69496,7 +69526,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 374,
+          "line": 388,
           "sink": "_performance_group"
         },
         {
@@ -69931,7 +69961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -70341,7 +70371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 211,
+          "line": 213,
           "sink": "QPushButton"
         }
       ]
@@ -70706,7 +70736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 908,
+          "line": 922,
           "sink": "QPushButton"
         },
         {
@@ -71091,7 +71121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 213,
+          "line": 215,
           "sink": "setToolTip"
         }
       ]
@@ -71331,7 +71361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -71351,7 +71381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1103,
+          "line": 1118,
           "sink": "_add_settings_page"
         }
       ]
@@ -71581,7 +71611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 392,
+          "line": 406,
           "sink": "_add_performance_row"
         }
       ]
@@ -73051,7 +73081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -73236,7 +73266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -73731,7 +73761,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -74561,7 +74591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 872,
+          "line": 886,
           "sink": "setToolTip"
         }
       ]
@@ -76571,7 +76601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -76776,7 +76806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -77711,7 +77741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 603,
+          "line": 611,
           "sink": "append_log"
         }
       ]
@@ -79896,7 +79926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -80131,7 +80161,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 563,
+          "line": 577,
           "sink": "QCheckBox"
         }
       ]
@@ -81401,7 +81431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -82701,17 +82731,17 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1095,
+          "line": 1110,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -83471,7 +83501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 241,
+          "line": 243,
           "sink": "setToolTip"
         }
       ]
@@ -83491,7 +83521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 516,
+          "line": 530,
           "sink": "setToolTip"
         }
       ]
@@ -83501,7 +83531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 230,
+          "line": 232,
           "sink": "addRow"
         }
       ]
@@ -83521,7 +83551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 244,
+          "line": 246,
           "sink": "addRow"
         }
       ]
@@ -84331,7 +84361,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 496,
+          "line": 510,
           "sink": "QCheckBox"
         },
         {
@@ -84366,7 +84396,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 497,
+          "line": 511,
           "sink": "QCheckBox"
         },
         {
@@ -84706,7 +84736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -87296,7 +87326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 735,
+          "line": 749,
           "sink": "addRow"
         }
       ]
@@ -87316,7 +87346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 798,
+          "line": 812,
           "sink": "addRow"
         }
       ]
@@ -87511,7 +87541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 193,
+          "line": 196,
           "sink": "setText"
         },
         {
@@ -87551,7 +87581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -87616,7 +87646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 922,
+          "line": 936,
           "sink": "QLabel"
         }
       ]
@@ -88141,7 +88171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 405,
+          "line": 419,
           "sink": "addItem"
         }
       ]
@@ -88226,7 +88256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 616,
+          "line": 630,
           "sink": "setToolTip"
         }
       ]
@@ -88336,7 +88366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 282,
+          "line": 284,
           "sink": "addRow"
         }
       ]
@@ -89066,7 +89096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89076,7 +89106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89086,7 +89116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89236,7 +89266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -89291,7 +89321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -89341,7 +89371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 410,
+          "line": 424,
           "sink": "setToolTip"
         }
       ]
@@ -89436,7 +89466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90096,7 +90126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90146,7 +90176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90176,7 +90206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -90226,7 +90256,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 566,
+          "line": 580,
           "sink": "QCheckBox"
         }
       ]
@@ -90241,7 +90271,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 565,
+          "line": 579,
           "sink": "QCheckBox"
         }
       ]
@@ -90266,7 +90296,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 564,
+          "line": 578,
           "sink": "QCheckBox"
         }
       ]
@@ -90291,7 +90321,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 567,
+          "line": 581,
           "sink": "QCheckBox"
         }
       ]
@@ -90491,7 +90521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 448,
+          "line": 462,
           "sink": "_add_performance_row"
         }
       ]
@@ -90501,7 +90531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 430,
+          "line": 444,
           "sink": "_add_performance_row"
         }
       ]
@@ -90511,7 +90541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 460,
+          "line": 474,
           "sink": "_add_performance_row"
         }
       ]
@@ -90521,7 +90551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 392,
+          "line": 406,
           "sink": "_add_performance_row"
         }
       ]
@@ -90711,7 +90741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 212,
+          "line": 214,
           "sink": "QPushButton"
         }
       ]
@@ -90946,7 +90976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -90966,7 +90996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 909,
+          "line": 923,
           "sink": "QPushButton"
         },
         {
@@ -91231,7 +91261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 216,
+          "line": 218,
           "sink": "setToolTip"
         }
       ]
@@ -91471,7 +91501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -92551,7 +92581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -92621,7 +92651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -93376,7 +93406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 869,
+          "line": 883,
           "sink": "QCheckBox"
         }
       ]
@@ -95011,7 +95041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -95416,7 +95446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 953,
+          "line": 967,
           "sink": "QPushButton"
         },
         {
@@ -97226,7 +97256,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 641,
+          "line": 655,
           "sink": "QCheckBox"
         }
       ]
@@ -97261,7 +97291,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 642,
+          "line": 656,
           "sink": "QCheckBox"
         }
       ]
@@ -97276,7 +97306,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 650,
+          "line": 664,
           "sink": "QCheckBox"
         }
       ]
@@ -97291,7 +97321,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 651,
+          "line": 665,
           "sink": "QCheckBox"
         }
       ]
@@ -99501,7 +99531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -100106,7 +100136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -100131,7 +100161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -100236,7 +100266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -100311,7 +100341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -101121,7 +101151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1113,
+          "line": 1128,
           "sink": "_add_settings_page"
         }
       ]
@@ -101221,7 +101251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -101726,7 +101756,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 223,
+          "line": 225,
           "sink": "addRow"
         },
         {
@@ -101771,7 +101801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -101851,7 +101881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 224,
+          "line": 226,
           "sink": "setToolTip"
         }
       ]
@@ -102081,7 +102111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1095,
+          "line": 1110,
           "sink": "_add_settings_page"
         }
       ]
@@ -103031,7 +103061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1118,
+          "line": 1133,
           "sink": "_add_settings_page"
         }
       ]
@@ -103041,7 +103071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -103221,7 +103251,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -103441,7 +103471,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 493,
+          "line": 507,
           "sink": "addRow"
         },
         {
@@ -103636,7 +103666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 381,
+          "line": 395,
           "sink": "_add_performance_row"
         }
       ]
@@ -104191,7 +104221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -104336,7 +104366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 256,
+          "line": 258,
           "sink": "addRow"
         }
       ]
@@ -105446,7 +105476,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 527,
+          "line": 541,
           "sink": "QCheckBox"
         },
         {
@@ -106826,7 +106856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -107176,7 +107206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 264,
+          "line": 266,
           "sink": "addRow"
         }
       ]
@@ -107186,7 +107216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 270,
+          "line": 272,
           "sink": "addRow"
         }
       ]
@@ -107196,7 +107226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 294,
+          "line": 296,
           "sink": "addRow"
         }
       ]
@@ -107216,7 +107246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -107346,7 +107376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -107941,7 +107971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 403,
+          "line": 417,
           "sink": "addItem"
         }
       ]
@@ -107981,7 +108011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 609,
+          "line": 623,
           "sink": "addRow"
         }
       ]
@@ -108436,7 +108466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -108496,7 +108526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -110751,7 +110781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 406,
+          "line": 420,
           "sink": "addItem"
         }
       ]
@@ -110856,7 +110886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 596,
+          "line": 610,
           "sink": "setToolTip"
         }
       ]
@@ -111876,12 +111906,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -112656,7 +112686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 883,
+          "line": 897,
           "sink": "QLabel"
         }
       ]
@@ -113991,7 +114021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 381,
+          "line": 395,
           "sink": "_add_performance_row"
         }
       ]
@@ -115381,7 +115411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -115976,7 +116006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -116556,7 +116586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -116981,7 +117011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -118471,7 +118501,7 @@
         },
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 226,
+          "line": 229,
           "sink": "setText"
         }
       ]
@@ -119036,7 +119066,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -122531,7 +122561,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 489,
+          "line": 503,
           "sink": "addItem"
         }
       ]
@@ -126141,7 +126171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -128521,7 +128551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128531,7 +128561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128541,7 +128571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128556,7 +128586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128726,7 +128756,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -128996,7 +129026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -129006,7 +129036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -129016,7 +129046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -129361,7 +129391,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 233,
+          "line": 235,
           "sink": "addItem"
         },
         {
@@ -129511,7 +129541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 728,
+          "line": 742,
           "sink": "addRow"
         }
       ]
@@ -129521,7 +129551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 721,
+          "line": 735,
           "sink": "addRow"
         }
       ]
@@ -130357,11 +130387,11 @@
       ]
     },
     {
-      "key": "Note: {value_0} matched DDS file(s) were still unclassified in this run. Current-policy estimate before start: {value_1} would be processed and {value_2} would likely be left unchanged. Open Asset Research > Review Texture Types if you want to review them.",
+      "key": "Note: {value_0} matched DDS file(s) were still unclassified in this run. Current-policy estimate before start: {value_1} would be processed and {value_2} would likely be left unchanged. {value_3}",
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 572,
+          "line": 580,
           "sink": "append_log"
         }
       ]
@@ -131506,7 +131536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 439,
+          "line": 453,
           "sink": "addItem"
         }
       ]
@@ -132031,7 +132061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -132941,7 +132971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -133101,7 +133131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -135131,7 +135161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 181,
+          "line": 184,
           "sink": "setToolTip"
         },
         {
@@ -135811,7 +135841,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -137386,7 +137416,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 626,
+          "line": 640,
           "sink": "addRow"
         }
       ]
@@ -138196,7 +138226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -138541,7 +138571,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -138591,7 +138621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -141306,7 +141336,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 633,
+          "line": 647,
           "sink": "addRow"
         }
       ]
@@ -141821,7 +141851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -143126,12 +143156,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1085,
+          "line": 1100,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -143551,12 +143581,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1103,
+          "line": 1118,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -145836,7 +145866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -147401,7 +147431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 304,
+          "line": 306,
           "sink": "QCheckBox"
         }
       ]
@@ -147526,7 +147556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -148761,7 +148791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 920,
+          "line": 923,
           "sink": "pump_startup_splash"
         }
       ]
@@ -149281,7 +149311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -149701,7 +149731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 805,
+          "line": 819,
           "sink": "addRow"
         }
       ]
@@ -149721,7 +149751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 400,
+          "line": 414,
           "sink": "_performance_group"
         }
       ]
@@ -150181,7 +150211,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -150251,12 +150281,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 502,
+          "line": 516,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -150621,7 +150651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 571,
+          "line": 585,
           "sink": "QCheckBox"
         }
       ]
@@ -150696,7 +150726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 448,
+          "line": 462,
           "sink": "_add_performance_row"
         }
       ]
@@ -150726,7 +150756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 833,
+          "line": 847,
           "sink": "addRow"
         }
       ]
@@ -150736,7 +150766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 826,
+          "line": 840,
           "sink": "addRow"
         }
       ]
@@ -150896,7 +150926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 460,
+          "line": 474,
           "sink": "_add_performance_row"
         }
       ]
@@ -151136,7 +151166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 706,
+          "line": 720,
           "sink": "addRow"
         }
       ]
@@ -151146,7 +151176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 714,
+          "line": 728,
           "sink": "addRow"
         }
       ]
@@ -151391,7 +151421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 819,
+          "line": 833,
           "sink": "addRow"
         }
       ]
@@ -151401,7 +151431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 698,
+          "line": 712,
           "sink": "addRow"
         }
       ]
@@ -151496,7 +151526,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 543,
+          "line": 557,
           "sink": "addRow"
         }
       ]
@@ -152216,7 +152246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 812,
+          "line": 826,
           "sink": "addRow"
         }
       ]
@@ -152506,7 +152536,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 547,
+          "line": 561,
           "sink": "addRow"
         }
       ]
@@ -152516,7 +152546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 599,
+          "line": 613,
           "sink": "addRow"
         }
       ]
@@ -152546,7 +152576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 847,
+          "line": 861,
           "sink": "addRow"
         }
       ]
@@ -152556,7 +152586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 840,
+          "line": 854,
           "sink": "addRow"
         }
       ]
@@ -152566,7 +152596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 854,
+          "line": 868,
           "sink": "addRow"
         }
       ]
@@ -152871,7 +152901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 295,
+          "line": 297,
           "sink": "addRow"
         }
       ]
@@ -153311,7 +153341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 901,
+          "line": 915,
           "sink": "QGroupBox"
         },
         {
@@ -153356,7 +153386,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -153621,7 +153651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 227,
+          "line": 230,
           "sink": "setToolTip"
         }
       ]
@@ -153671,7 +153701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -153856,7 +153886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -155201,7 +155231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -156006,7 +156036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -156526,7 +156556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -158116,12 +158146,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -158151,7 +158181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -158286,7 +158316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/navigation_controller.py",
-          "line": 138,
+          "line": 141,
           "sink": "QPushButton"
         }
       ]
@@ -159421,7 +159451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -160331,7 +160361,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -160676,7 +160706,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -160926,7 +160956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -161136,7 +161166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 925,
+          "line": 939,
           "sink": "QPushButton"
         }
       ]
@@ -161601,7 +161631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 942,
+          "line": 945,
           "sink": "pump_startup_splash"
         }
       ]
@@ -162111,7 +162141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 202,
+          "line": 204,
           "sink": "QCheckBox"
         }
       ]
@@ -162126,7 +162156,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 430,
+          "line": 444,
           "sink": "_add_performance_row"
         }
       ]
@@ -162441,7 +162471,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -165481,7 +165511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -165526,7 +165556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -166291,7 +166321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 503,
+          "line": 517,
           "sink": "QPushButton"
         }
       ]
@@ -168256,7 +168286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -168416,7 +168446,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -168466,7 +168496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 504,
+          "line": 518,
           "sink": "setToolTip"
         }
       ]
@@ -168806,7 +168836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 305,
+          "line": 307,
           "sink": "QCheckBox"
         }
       ]
@@ -172731,7 +172761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 926,
+          "line": 940,
           "sink": "setToolTip"
         }
       ]
@@ -173001,7 +173031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 864,
+          "line": 878,
           "sink": "QGroupBox"
         },
         {
@@ -173021,7 +173051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -173596,7 +173626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -173861,7 +173891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 388,
+          "line": 402,
           "sink": "QCheckBox"
         }
       ]
@@ -177411,7 +177441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -177881,7 +177911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -177901,7 +177931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -181321,7 +181351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185711,7 +185741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185721,7 +185751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185731,7 +185761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185741,7 +185771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185751,7 +185781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185761,7 +185791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185771,7 +185801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185781,7 +185811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185816,8 +185846,18 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 156,
+          "sink": "python-return:_build_start_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 441,
           "sink": "python-return:_build_archive_mesh_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1237,
+          "sink": "python-return:_build_utility_sections"
         }
       ]
     },
@@ -185891,7 +185931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185911,12 +185951,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -185936,12 +185976,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1090,
+          "line": 1105,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -186286,7 +186326,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 494,
+          "line": 508,
           "sink": "QCheckBox"
         },
         {
@@ -186641,7 +186681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 777,
+          "line": 791,
           "sink": "addRow"
         }
       ]
@@ -186651,7 +186691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 791,
+          "line": 805,
           "sink": "addRow"
         }
       ]
@@ -186661,7 +186701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 784,
+          "line": 798,
           "sink": "addRow"
         }
       ]
@@ -186861,7 +186901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -186886,12 +186926,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1113,
+          "line": 1128,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -186916,7 +186956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -186926,7 +186966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -187074,6 +187114,21 @@
     {
       "key": "Show Asset Research",
       "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 323,
+          "sink": "QCheckBox"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 156,
+          "sink": "python-return:_build_start_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1237,
+          "sink": "python-return:_build_utility_sections"
+        },
         {
           "path": "cdmw/ui/shell/compact/registry.py",
           "line": 32,
@@ -187606,7 +187661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/navigation_controller.py",
-          "line": 137,
+          "line": 140,
           "sink": "QPushButton"
         }
       ]
@@ -188101,7 +188156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 456,
+          "line": 470,
           "sink": "QCheckBox"
         }
       ]
@@ -188546,7 +188601,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 570,
+          "line": 584,
           "sink": "QCheckBox"
         }
       ]
@@ -188896,7 +188951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 875,
+          "line": 889,
           "sink": "QCheckBox"
         }
       ]
@@ -188951,7 +189006,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 490,
+          "line": 504,
           "sink": "addItem"
         }
       ]
@@ -189391,7 +189446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 457,
+          "line": 471,
           "sink": "setToolTip"
         }
       ]
@@ -189521,7 +189576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 876,
+          "line": 890,
           "sink": "setToolTip"
         }
       ]
@@ -192291,7 +192346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -192531,7 +192586,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 589,
+          "line": 603,
           "sink": "addRow"
         }
       ]
@@ -192616,7 +192671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -194141,7 +194196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 756,
+          "line": 770,
           "sink": "addRow"
         }
       ]
@@ -194171,7 +194226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 770,
+          "line": 784,
           "sink": "addRow"
         }
       ]
@@ -194181,7 +194236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 763,
+          "line": 777,
           "sink": "addRow"
         }
       ]
@@ -195171,7 +195226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -195416,7 +195471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -195786,7 +195841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 299,
+          "line": 301,
           "sink": "QGroupBox"
         }
       ]
@@ -196986,7 +197041,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 617,
+          "line": 625,
           "sink": "setText"
         }
       ]
@@ -197411,7 +197466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -197611,7 +197666,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 492,
+          "line": 506,
           "sink": "addItem"
         },
         {
@@ -197766,7 +197821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -197991,7 +198046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 205,
+          "line": 208,
           "sink": "setText"
         },
         {
@@ -199271,7 +199326,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -200231,7 +200286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -200766,7 +200821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -200886,7 +200941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -201121,7 +201176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -201726,7 +201781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 606,
+          "line": 620,
           "sink": "setToolTip"
         }
       ]
@@ -201911,12 +201966,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -202031,7 +202086,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202071,7 +202126,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202746,7 +202801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202766,7 +202821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202776,7 +202831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202786,7 +202841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202796,7 +202851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202806,7 +202861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202816,7 +202871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202826,7 +202881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202836,7 +202891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202846,7 +202901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202856,7 +202911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202936,7 +202991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203086,7 +203141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203186,7 +203241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 890,
+          "line": 904,
           "sink": "QLabel"
         }
       ]
@@ -203266,7 +203321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203401,7 +203456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -203571,7 +203626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203581,7 +203636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203591,7 +203646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -204761,7 +204816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -204811,7 +204866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -205191,7 +205246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -206681,7 +206736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1085,
+          "line": 1100,
           "sink": "_add_settings_page"
         }
       ]
@@ -207551,7 +207606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -212111,7 +212166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 200,
+          "line": 202,
           "sink": "addRow"
         }
       ]
@@ -212121,7 +212176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1108,
+          "line": 1123,
           "sink": "_add_settings_page"
         }
       ]
@@ -212541,7 +212596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 902,
+          "line": 916,
           "sink": "setToolTip"
         }
       ]
@@ -212651,7 +212706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 657,
+          "line": 671,
           "sink": "QLabel"
         }
       ]
@@ -212986,7 +213041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -217160,13 +217215,18 @@
       "key": "Tools",
       "origins": [
         {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 319,
+          "sink": "QGroupBox"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 156,
           "sink": "python-return:_build_start_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -218341,7 +218401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -218426,7 +218486,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -218546,7 +218606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -218737,6 +218797,16 @@
       ]
     },
     {
+      "key": "Turn on",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1237,
+          "sink": "python-return:_build_utility_sections"
+        }
+      ]
+    },
+    {
       "key": "Turn on 'Show DMM's mounted files in CDMW' first.",
       "origins": [
         {
@@ -218761,7 +218831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -220441,7 +220511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -222491,7 +222561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -222506,7 +222576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -222566,12 +222636,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1428,
+          "line": 1446,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -223186,7 +223256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -223411,7 +223481,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -223536,7 +223606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -223611,7 +223681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -223836,7 +223906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/navigation_controller.py",
-          "line": 130,
+          "line": 133,
           "sink": "QLabel"
         }
       ]
@@ -223961,7 +224031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -224456,7 +224526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -224706,7 +224776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 528,
+          "line": 542,
           "sink": "QCheckBox"
         }
       ]
@@ -224986,7 +225056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -225411,7 +225481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 253,
+          "line": 255,
           "sink": "setToolTip"
         }
       ]
@@ -225421,7 +225491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 263,
+          "line": 265,
           "sink": "setToolTip"
         }
       ]
@@ -227186,7 +227256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230051,7 +230121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230061,7 +230131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230071,7 +230141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230131,7 +230201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -230146,7 +230216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230156,7 +230226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230176,7 +230246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230221,7 +230291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230231,7 +230301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230281,7 +230351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230326,7 +230396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230526,7 +230596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230641,7 +230711,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230661,7 +230731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230751,7 +230821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 306,
+          "line": 308,
           "sink": "setToolTip"
         }
       ]
@@ -230791,7 +230861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230861,7 +230931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230891,7 +230961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 891,
+          "line": 905,
           "sink": "setToolTip"
         }
       ]
@@ -230921,7 +230991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231091,7 +231161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231101,7 +231171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231111,7 +231181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231121,7 +231191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231486,7 +231556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231496,7 +231566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231506,7 +231576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231516,7 +231586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231526,7 +231596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231536,7 +231606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231546,7 +231616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231556,7 +231626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231566,7 +231636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231576,7 +231646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231756,7 +231826,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231831,7 +231901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -232001,7 +232071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -232551,7 +232621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1090,
+          "line": 1105,
           "sink": "_add_settings_page"
         }
       ]
@@ -232796,7 +232866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 684,
+          "line": 698,
           "sink": "addRow"
         }
       ]
@@ -233001,7 +233071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -234016,7 +234086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -235006,7 +235076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -235056,7 +235126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -236911,7 +236981,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 441,
+          "line": 455,
           "sink": "addItem"
         }
       ]
@@ -236921,7 +236991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237046,7 +237116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237076,7 +237146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237161,12 +237231,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -237196,7 +237266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237261,7 +237331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237316,7 +237386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237596,7 +237666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1108,
+          "line": 1123,
           "sink": "_add_settings_page"
         }
       ]
@@ -237736,7 +237806,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -237791,7 +237861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237811,7 +237881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -238371,7 +238441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -238396,7 +238466,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 440,
+          "line": 454,
           "sink": "addItem"
         }
       ]
@@ -238986,7 +239056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -240891,12 +240961,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -240946,7 +241016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -241021,7 +241091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -241616,7 +241686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -241626,7 +241696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 234,
+          "line": 236,
           "sink": "addItem"
         }
       ]
@@ -241716,7 +241786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 232,
+          "line": 234,
           "sink": "addItem"
         }
       ]
@@ -242076,7 +242146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242086,7 +242156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242216,7 +242286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242536,7 +242606,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 491,
+          "line": 505,
           "sink": "addItem"
         }
       ]
@@ -242896,7 +242966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -243071,7 +243141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -243971,7 +244041,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 2206,
+          "line": 2233,
           "sink": "python-return:current_language_code"
         }
       ]
@@ -244651,7 +244721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -245286,7 +245356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245296,7 +245366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245571,7 +245641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245721,7 +245791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245816,7 +245886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245876,7 +245946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -246151,7 +246221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1095,
+          "line": 1110,
           "sink": "_add_settings_page"
         }
       ]
@@ -247081,7 +247151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247091,7 +247161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247461,6 +247531,11 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 156,
+          "sink": "python-return:_build_start_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 441,
           "sink": "python-return:_build_archive_mesh_sections"
         },
@@ -247468,6 +247543,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 973,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1237,
+          "sink": "python-return:_build_utility_sections"
         }
       ]
     },
@@ -247486,7 +247566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247646,7 +247726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248026,7 +248106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248046,7 +248126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248076,7 +248156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248666,7 +248746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248851,7 +248931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248991,7 +249071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -249286,7 +249366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -251066,7 +251146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -251076,7 +251156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -251351,7 +251431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -251651,7 +251731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -252771,12 +252851,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 233,
+          "line": 235,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -253196,7 +253276,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 439,
+          "line": 453,
           "sink": "addItem"
         },
         {
@@ -253661,7 +253741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -253826,7 +253906,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -253836,7 +253916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -253866,7 +253946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -254361,7 +254441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1085,
+          "line": 1100,
           "sink": "_add_settings_page"
         }
       ]
@@ -254481,7 +254561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1103,
+          "line": 1118,
           "sink": "_add_settings_page"
         }
       ]
@@ -254861,7 +254941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -255766,7 +255846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -255776,7 +255856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -257696,7 +257776,7 @@
         },
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1033,
+          "line": 1036,
           "sink": "_register_detachable_tool"
         }
       ]
@@ -258201,7 +258281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -258656,7 +258736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -258666,7 +258746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -259546,7 +259626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -259566,7 +259646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1040,
+          "line": 1043,
           "sink": "_register_detachable_tool"
         },
         {
@@ -259581,7 +259661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -259591,7 +259671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1090,
+          "line": 1105,
           "sink": "_add_settings_page"
         }
       ]
@@ -260011,12 +260091,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1113,
+          "line": 1128,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1136,
+          "line": 1151,
           "sink": "add"
         }
       ]
@@ -260031,7 +260111,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 490,
+          "line": 504,
           "sink": "addItem"
         }
       ]
@@ -261996,7 +262076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1028,
+          "line": 1031,
           "sink": "_register_detachable_tool"
         }
       ]
@@ -262661,7 +262741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -263256,7 +263336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -263266,7 +263346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -265126,7 +265206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -265146,7 +265226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1482,
+          "line": 1483,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -265271,7 +265351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -265281,7 +265361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1379,
+          "line": 1380,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -265371,7 +265451,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 610,
+          "line": 624,
           "sink": "_create_int_spin"
         },
         {
@@ -270676,7 +270756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/navigation_controller.py",
-          "line": 127,
+          "line": 130,
           "sink": "QLabel"
         }
       ]
@@ -272726,7 +272806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/compact/rail.py",
-          "line": 55,
+          "line": 56,
           "sink": "setAccessibleName"
         }
       ]

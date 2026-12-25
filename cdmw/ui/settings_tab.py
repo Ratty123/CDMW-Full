@@ -90,6 +90,7 @@ from cdmw.domain.localization import (
     canonical_language_code,
 )
 from cdmw.ui.shell.compact.settings import CompactWorkspaceSettingsMixin
+from cdmw.ui.shell.optional_tools import OPTIONAL_TOOL_SETTINGS
 from cdmw.ui.settings_helper_discovery import (
     SettingsHelperDiscoveryMixin,
     asset_authoring_helper_status_text as _asset_authoring_helper_status_text,
@@ -136,6 +137,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
     appearance_change_started = Signal(object)
     appearance_changed = Signal(object)
     crash_capture_changed = Signal(bool)
+    optional_tools_changed = Signal()
     model_preview_settings_changed = Signal(object)
     archive_performance_settings_changed = Signal(object)
     language_changed = Signal(str)
@@ -313,6 +315,18 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "Browse Archives starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
         )
         self.startup_page_layout.addWidget(startup_group)
+
+        tools_group = QGroupBox("Tools")
+        tools_layout = QVBoxLayout(tools_group)
+        tools_layout.setContentsMargins(8, 8, 8, 8)
+        tools_layout.setSpacing(6)
+        self.show_asset_research_checkbox = QCheckBox("Show Asset Research")
+        self.show_asset_research_checkbox.setToolTip(
+            "Adds Asset Research to the tools on the left: texture sets, texture types, references and fixed UI "
+            "sizes. When it is off, a button in another tool that needs it still opens it."
+        )
+        tools_layout.addWidget(self.show_asset_research_checkbox)
+        self.general_page_layout.addWidget(tools_group)
 
         def _performance_group(title: str) -> tuple[QGroupBox, QGridLayout]:
             group = QGroupBox(title)
@@ -997,6 +1011,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.verbose_archive_logs_checkbox,
         ):
             checkbox.toggled.connect(self.schedule_settings_save)
+        self.show_asset_research_checkbox.toggled.connect(self._handle_optional_tools_changed)
         self.archive_preview_cache_limit_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_preview_cache_limit_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.archive_native_preview_cache_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
@@ -1367,6 +1382,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.restore_last_tab_checkbox.setChecked(
             self._read_bool("preferences/restore_last_active_tab", True)
         )
+        self.show_asset_research_checkbox.setChecked(
+            self._read_bool(OPTIONAL_TOOL_SETTINGS["research"], False)
+        )
         self.remember_splitters_checkbox.setChecked(
             self._read_bool("preferences/remember_splitter_sizes", True)
         )
@@ -1484,6 +1502,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "preferences/restore_last_active_tab",
             self.restore_last_tab_checkbox.isChecked(),
         )
+        self.settings.setValue(OPTIONAL_TOOL_SETTINGS["research"], self.show_asset_research_checkbox.isChecked())
         self.settings.setValue(
             "preferences/remember_splitter_sizes",
             self.remember_splitters_checkbox.isChecked(),
@@ -1615,6 +1634,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         previous = self._last_applied_appearance_state or {}
         self.appearance_change_started.emit(self._appearance_change_payload(previous, current))
         self._appearance_apply_timer.start()
+
+    def _handle_optional_tools_changed(self, show: bool) -> None:
+        if not self._settings_ready:
+            return
+        self.settings.setValue(OPTIONAL_TOOL_SETTINGS["research"], show)
+        self.schedule_settings_save()
+        self.optional_tools_changed.emit()
+
     def _handle_language_changed(self) -> None:
         if not self._settings_ready:
             return

@@ -24,6 +24,7 @@ _SETTINGS_CONTROLS = {
     "preferences/load_archives_at_start": "auto_load_archive_checkbox",
     "preferences/prefer_archive_cache_on_startup": "prefer_cache_checkbox",
     "preferences/restore_last_active_tab": "restore_last_tab_checkbox",
+    "preferences/show_asset_research": "show_asset_research_checkbox",
     "preferences/remember_splitter_sizes": "remember_splitters_checkbox",
     "preferences/confirm_archive_extract_cleanup": "confirm_archive_cleanup_checkbox",
     "preferences/capture_crash_details": "capture_crash_details_checkbox",

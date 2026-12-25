@@ -166,7 +166,7 @@ class AboutDocumentationEnglishMixin:
                   <tr><td>Find</td><td><a href="topic:archive_browser">Browse Archives</a> and <a href="topic:model_library">Model Library</a></td></tr>
                   <tr><td>Make</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:mesh_editor">Mesh Editor</a> (with <a href="topic:morph_refit">Morph &amp; Refit</a> and the <a href="topic:blender_bridge">Blender Bridge</a>), <a href="topic:workflow_overview">Textures</a>, <a href="topic:icon_creator">Item Icons</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, and <a href="topic:translation_studio">Edit Translations</a></td></tr>
                   <tr><td>My mods</td><td><a href="topic:projects_conflicts">Drafts &amp; Mods</a> and <a href="topic:mod_management">Mod Management</a></td></tr>
-                  <tr><td>Look things up</td><td><a href="topic:research">Asset Research</a>, <a href="topic:text_search">Search File Text</a>, and <a href="topic:format_explorer">Inspect File Formats</a></td></tr>
+                  <tr><td>Look things up</td><td><a href="topic:text_search">Search File Text</a>, <a href="topic:format_explorer">Inspect File Formats</a>, and <a href="topic:research">Asset Research</a> (hidden until you turn on <b>Show Asset Research</b> in <b>Settings &gt; General</b>)</td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
                 <p><b>Help &gt; Documentation</b> opens the GitHub Wiki manual in your interface language. If CDMW cannot open a browser, it opens the built-in manual.</p>
@@ -1243,6 +1243,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p>Asset Research studies the textures in the current Browse Archives view: how they group into sets, what type each texture is, what refers to them, and how your rebuilt textures compare with the originals. It only reads the archives and does not change game files.</p>
                 <ol>
+                  <li>Turn on <b>Show Asset Research</b> in <b>Settings &gt; General</b>. It is off at first, because most mods do not need it. A button in another tool that needs Asset Research, such as Resolve In Research in Browse Archives, opens it either way.</li>
                   <li>Load the archives in Browse Archives and filter it to the files you want to study.</li>
                   <li>Open Asset Research. It reads the current view by itself; click Refresh to read it again. Find References looks things up in the current archive, and Fixed UI Sizes has its own search.</li>
                   <li>Choose Textures, References or Reports, then a page. On most pages the panel on the right lists the same files; select one to preview it. Review Texture Types and Rebuilt Textures show their own details there instead. Notes opens your notes beside any page.</li>

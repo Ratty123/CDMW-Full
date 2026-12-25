@@ -309,6 +309,9 @@ class SettingsPersistenceMixin:
             load_workflow_profiles_panel_settings(self.textures, defaults)
         if self.textures.chainner_section.is_body_built():
             load_upscale_panel_settings(self.textures, defaults)
+        from cdmw.ui.shell.optional_tools import refresh_listed_tools
+
+        refresh_listed_tools(self)  # an imported profile may have changed the switch
         self._restore_saved_navigation()
         self.textures.setup_section.set_expanded(True)
         self.textures.paths_section.set_expanded(self._read_bool("sections/paths_expanded", False))

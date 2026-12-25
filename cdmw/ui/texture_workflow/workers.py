@@ -569,11 +569,19 @@ class TextureWorkflowWorkerMixin:
             processed_unknowns = int(self._last_build_unknown_review_result.get("processed_unknowns", 0) or 0)
             preserved_unknowns = int(self._last_build_unknown_review_result.get("preserved_unknowns", 0) or 0)
             if unknown_total > 0:
+                from cdmw.ui.shell.optional_tools import tool_is_listed
+
+                review_hint = "Open Asset Research > Review Texture Types if you want to review them."
+                if not tool_is_listed(self.shell, "research"):
+                    review_hint = (
+                        "To review them, turn on Settings > General > Show Asset Research and open "
+                        "Asset Research > Review Texture Types."
+                    )
                 self.shell.append_log(
                     "Note: "
                     f"{unknown_total:,} matched DDS file(s) were still unclassified in this run. "
                     f"Current-policy estimate before start: {processed_unknowns:,} would be processed and {preserved_unknowns:,} would likely be left unchanged. "
-                    "Open Asset Research > Review Texture Types if you want to review them."
+                    f"{review_hint}"
                 )
         if summary.log_csv_path:
             self.shell.append_log(f"CSV log saved to {summary.log_csv_path}")

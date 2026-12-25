@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QTabBar, QVBoxLayout, QWidget
 
 from cdmw.ui.shell.compact.registry import COMPACT_CATEGORY_ORDER, COMPACT_TOOL_SPECS
+from cdmw.ui.shell.optional_tools import tool_is_listed
 
 
 class ClassicNavigation(QWidget):
@@ -42,6 +43,8 @@ class ClassicNavigation(QWidget):
             self.tools.removeTab(0)
         for spec in COMPACT_TOOL_SPECS:
             if spec.category != category or spec.key not in self.shell.tab_registry.widgets:
+                continue
+            if not tool_is_listed(self.shell, spec.key):
                 continue
             label = self.shell.ui_localizer.translate(spec.label).replace("&&", "&").replace("&", "&&")
             index = self.tools.addTab(label)

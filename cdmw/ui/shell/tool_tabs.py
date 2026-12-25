@@ -881,6 +881,9 @@ class ShellToolTabsMixin:
             lambda tab=settings_tab: tab.import_profile_button.setEnabled(self.import_profile_action.isEnabled())
         )
         settings_tab.crash_capture_changed.connect(self._set_crash_capture_enabled)
+        from cdmw.ui.shell.optional_tools import optional_tool_setting_changed
+
+        settings_tab.optional_tools_changed.connect(lambda: optional_tool_setting_changed(self))
         settings_tab.model_preview_settings_changed.connect(self.archive._handle_model_preview_settings_changed)
         settings_tab.archive_performance_settings_changed.connect(
             self.archive._handle_archive_performance_settings_changed
@@ -1053,6 +1056,9 @@ class ShellToolTabsMixin:
         self._build_window_tool_menu_actions()
         if self.classic_navigation is not None:
             self.classic_navigation.refresh_labels()
+        from cdmw.ui.shell.optional_tools import refresh_listed_tools
+
+        refresh_listed_tools(self)
         if getattr(self, "is_compact_shell", False):
             from cdmw.ui.shell.compact.registry import compact_tool_spec
             from cdmw.ui.shell.compact.workspace import sync_compact_workspace_selection

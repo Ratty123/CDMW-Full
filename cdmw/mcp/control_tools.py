@@ -60,6 +60,7 @@ def png_of(pixmap, max_side: int = MAX_PICTURE_SIDE) -> tuple[bytes, int, int]:
 # ----- app.state ----------------------------------------------------------------------------
 def _tools_on_rail(shell) -> list[dict[str, object]]:
     from cdmw.ui.shell.compact.registry import COMPACT_TOOL_SPECS
+    from cdmw.ui.shell.optional_tools import tool_is_listed
 
     widgets = getattr(shell, "_tool_widgets_by_key", {}) or {}
     rows = []
@@ -70,6 +71,8 @@ def _tools_on_rail(shell) -> list[dict[str, object]]:
                                   "available": available}
         if not available:
             row["reason"] = str(widget.toolTip() or "")
+        if not tool_is_listed(shell, spec.key):
+            row["hidden"] = True  # opening it shows its entry again until CDMW closes
         rows.append(row)
     return rows
 
@@ -365,7 +368,8 @@ def control_tools() -> list[Tool]:
     return [
         Tool(name="app.state", family="app", title="App state",
              description="What CDMW shows now: the tool that is open, the tools on the rail and whether each can "
-                         "open, whether the archives are loaded, the dialog that waits for an answer (if any), "
+                         "open (hidden: its entry is off in Settings > General, app_open_tool still opens it), "
+                         "whether the archives are loaded, the dialog that waits for an answer (if any), "
                          "other open windows, and what AI tools may do without asking. Start here.",
              input_schema=object_schema(), effect=READ, route="ui:MainWindow", handler=_state, runs_on=ON_UI),
         Tool(name="app.open_tool", family="app", title="Open a tool",

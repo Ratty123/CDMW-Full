@@ -134,7 +134,7 @@ class AboutControllerMixin:
             <p><b>Find</b>: Browse Archives and Model Library.</p>
             <p><b>Make</b>: Create New Item, Mesh Editor, Textures, Item Icons, Motion &amp; Combat, Audio &amp; Voiceover, and Edit Translations.</p>
             <p><b>My mods</b>: Drafts &amp; Mods and Mod Management.</p>
-            <p><b>Look things up</b>: Asset Research, Search File Text, and Inspect File Formats.</p>
+            <p><b>Look things up</b>: Search File Text, Inspect File Formats, and Asset Research (turn it on in Settings &gt; General).</p>
             <p><b>Help &gt; Documentation</b> opens the online manual on the GitHub Wiki in your browser.</p>
             """
 

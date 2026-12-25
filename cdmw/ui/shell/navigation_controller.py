@@ -57,7 +57,9 @@ class NavigationControllerMixin:
         if saved_key == "new_item_rust_studio":
             saved_key = "new_item_studio"
         saved_widget = self._tool_widgets_by_key.get("mod_management" if saved_key == "mod_package_retrofit" else saved_key)
-        if saved_widget is not None and not saved_widget.isEnabled():
+        from cdmw.ui.shell.optional_tools import tool_is_listed
+
+        if (saved_widget is not None and not saved_widget.isEnabled()) or not tool_is_listed(self, saved_key):
             saved_key = "archive_browser"
         if saved_key == "dashboard":
             self._activate_tool_key("archive_browser")
@@ -80,8 +82,9 @@ class NavigationControllerMixin:
                 "settings",
             ]
             if 0 <= legacy_index < len(legacy_keys):
-                self._activate_tool_key(legacy_keys[legacy_index])
-                return
+                if tool_is_listed(self, legacy_keys[legacy_index]):
+                    self._activate_tool_key(legacy_keys[legacy_index])
+                    return
         self._activate_tool_key("archive_browser")
 
     def _register_detachable_tool(
@@ -422,6 +425,9 @@ class NavigationControllerMixin:
         return self._current_navigation_widget() is widget
 
     def _handle_tool_activated(self, widget: QWidget) -> None:
+        from cdmw.ui.shell.optional_tools import list_opened_tool
+
+        list_opened_tool(self, self._tool_key_for_widget(widget))
         if self.classic_navigation is not None:
             self.classic_navigation.set_active_tool(self._tool_key_for_widget(widget))
         if isinstance(widget, LazyToolTab) and widget.widget_if_created() is None:

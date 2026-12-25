@@ -506,6 +506,7 @@ def test_compact_workspace_executes_rail_footer_status_and_drawer_contracts(tmp_
 
     app = _app()
     settings = create_settings(settings_file_path=tmp_path / "rail-settings.cfg")
+    settings.setValue("preferences/show_asset_research", True)
     owner = _CompactOwner(settings)
     main_tabs = QTabWidget()
     main_tabs.addTab(QLabel("Tool"), "Tool")

@@ -93056,7 +93056,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the control: widget (its id from app_ui) or text (what it says).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/control_tools.py": 280
+      "cdmw/mcp/control_tools.py": 283
     }
   },
   {
@@ -94102,7 +94102,7 @@ MESSAGE_REFERENCE = [
     "message": "Only you can run this command in CDMW: it can change the AI connection settings or the game folder, or it writes into the game.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/control_tools.py": 177
+      "cdmw/mcp/control_tools.py": 180
     }
   },
   {
@@ -100334,7 +100334,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no command {command_id} now. commands_list lists them; the Mesh Editor's and the Texture Editor's exist while their tool is open.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/control_tools.py": 181
+      "cdmw/mcp/control_tools.py": 184
     }
   },
   {
@@ -120864,7 +120864,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a supported numeric preset or value.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 183
+      "cdmw/mcp/settings_tools.py": 184
     }
   },
   {
@@ -120872,7 +120872,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a value from {control.minimum()} to {control.maximum()}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 112
+      "cdmw/mcp/settings_tools.py": 113
     }
   },
   {
@@ -120944,7 +120944,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter a nonnegative whole number.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 178
+      "cdmw/mcp/settings_tools.py": 179
     }
   },
   {
@@ -120952,7 +120952,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter an absolute path or clear the setting.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 134
+      "cdmw/mcp/settings_tools.py": 135
     }
   },
   {
@@ -120960,7 +120960,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter the numeric setting value.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 110
+      "cdmw/mcp/settings_tools.py": 111
     }
   },
   {
@@ -121136,7 +121136,7 @@ MESSAGE_REFERENCE = [
     "message": "No shortcut command matches {command}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 236
+      "cdmw/mcp/settings_tools.py": 237
     }
   },
   {
@@ -121416,7 +121416,7 @@ MESSAGE_REFERENCE = [
     "message": "Settings > Shortcuts is unavailable.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 228
+      "cdmw/mcp/settings_tools.py": 229
     }
   },
   {
@@ -121440,7 +121440,7 @@ MESSAGE_REFERENCE = [
     "message": "Supply the list of paths to ignore.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 167
+      "cdmw/mcp/settings_tools.py": 168
     }
   },
   {
@@ -121448,7 +121448,7 @@ MESSAGE_REFERENCE = [
     "message": "Supply true or false.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 163
+      "cdmw/mcp/settings_tools.py": 164
     }
   },
   {
@@ -121456,7 +121456,7 @@ MESSAGE_REFERENCE = [
     "message": "The Settings control is disabled.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 102
+      "cdmw/mcp/settings_tools.py": 103
     }
   },
   {
@@ -121488,7 +121488,7 @@ MESSAGE_REFERENCE = [
     "message": "The requested command has no editable shortcut row.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 241
+      "cdmw/mcp/settings_tools.py": 242
     }
   },
   {
@@ -121512,7 +121512,7 @@ MESSAGE_REFERENCE = [
     "message": "The value does not match the Settings control.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 115
+      "cdmw/mcp/settings_tools.py": 116
     }
   },
   {
@@ -121520,7 +121520,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no supported Settings control for {raw}.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 194
+      "cdmw/mcp/settings_tools.py": 195
     }
   },
   {
@@ -121656,7 +121656,7 @@ MESSAGE_REFERENCE = [
     "message": "Unrecognized shortcut {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/settings_tools.py": 216
+      "cdmw/mcp/settings_tools.py": 217
     }
   },
   {
@@ -122865,7 +122865,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS to PNG conversion completed with {summary.failed} failed file(s). Review the log for details.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 597
+      "cdmw/ui/texture_workflow/workers.py": 605
     }
   },
   {
@@ -123089,7 +123089,7 @@ MESSAGE_REFERENCE = [
     "message": "Finished DDS -> PNG. Converted/planned={summary.converted}, skipped={summary.skipped}, failed={summary.failed}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 603
+      "cdmw/ui/texture_workflow/workers.py": 611
     }
   },
   {
@@ -134710,6 +134710,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/shell/navigation_controller.py": {},
   "cdmw/ui/shell/navigation_visibility.py": {},
+  "cdmw/ui/shell/optional_tools.py": {},
   "cdmw/ui/shell/path_controller.py": {
     "display": 2
   },

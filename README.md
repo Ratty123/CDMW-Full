@@ -36,7 +36,7 @@ DMM mod packages.
 - **[Mod Management](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mod-management)** — List `.cdmw` item packages, send them to DMM, and check mods after a game update or against each other.
 
 **Look things up**
-- **[Asset Research](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** & **[Search File Text](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Review texture families and references, or search archive and loose text files.
+- **[Asset Research](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** & **[Search File Text](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Review texture families and references (turn on Asset Research in **Settings > General**), or search archive and loose text files.
 - **[Inspect File Formats](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** — Check which file formats and edit operations are supported.
 
 ## Install
