@@ -59,6 +59,7 @@ from cdmw.ui.archive_browser.dmm_added_files import (
     resolve_missing_vanilla_and_launch_mesh_editor,
 )
 from cdmw.ui.widgets import EmptyStateTreeWidget, request_settings_sync
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 _TEXTURE_EXTENSIONS = frozenset({".dds"})
 _PREFAB_EXTENSIONS = frozenset({".prefab"})
@@ -631,8 +632,8 @@ class DmmMountedModsPage(QWidget):
         self.splitter.setSizes([280, 680])
         layout.addWidget(self.splitter, 1)
 
-        primary_buttons = QHBoxLayout()
-        primary_buttons.setSpacing(6)
+        buttons = WrappingLayout()  # one row, or two in a narrow window
+        buttons.setSpacing(6)
         self.filter_browse_button = QPushButton(self.tr("Filter Browse Archives"))
         self.filter_browse_button.setObjectName("mod_management_dmm_filter_browse")
         self.filter_browse_button.setToolTip(
@@ -647,30 +648,24 @@ class DmmMountedModsPage(QWidget):
         self.open_texture_button.setObjectName("mod_management_dmm_open_texture")
         self.open_prefab_button = QPushButton(self.tr("Open Prefab Inspector..."))
         self.open_prefab_button.setObjectName("mod_management_dmm_open_prefab")
+        self.copy_button = QPushButton(self.tr("Copy to Folder..."))
+        self.copy_button.setObjectName("mod_management_dmm_copy_folder")
+        self.show_source_button = QPushButton(self.tr("Show Source File"))
+        self.show_source_button.setObjectName("mod_management_dmm_show_source")
+        self.close_button = QPushButton(self.tr("Close")) if show_close_button else None
         for button in (
             self.filter_browse_button,
             self.show_in_browse_button,
             self.open_mesh_button,
             self.open_texture_button,
             self.open_prefab_button,
+            self.copy_button,
+            self.show_source_button,
+            self.close_button,
         ):
-            primary_buttons.addWidget(button)
-        primary_buttons.addStretch(1)
-        layout.addLayout(primary_buttons)
-
-        secondary_buttons = QHBoxLayout()
-        secondary_buttons.setSpacing(6)
-        self.copy_button = QPushButton(self.tr("Copy to Folder..."))
-        self.copy_button.setObjectName("mod_management_dmm_copy_folder")
-        self.show_source_button = QPushButton(self.tr("Show Source File"))
-        self.show_source_button.setObjectName("mod_management_dmm_show_source")
-        secondary_buttons.addWidget(self.copy_button)
-        secondary_buttons.addWidget(self.show_source_button)
-        secondary_buttons.addStretch(1)
-        self.close_button = QPushButton(self.tr("Close")) if show_close_button else None
-        if self.close_button is not None:
-            secondary_buttons.addWidget(self.close_button)
-        layout.addLayout(secondary_buttons)
+            if button is not None:
+                buttons.addWidget(button)
+        layout.addLayout(buttons)
 
         self.enabled_checkbox.toggled.connect(self._toggle_overlay)
         self.refresh_button.clicked.connect(self.refresh_from_dmm)
@@ -1070,9 +1065,8 @@ class DmmMountedModsPage(QWidget):
             details.append(self.tr("Checking enabled DMM mods for overlaps..."))
         elif self._overlap_analysis is not None and self._overlap_analysis.config_note:
             details.append(self._overlap_analysis.config_note)
-        if details:
-            message = f"{message} ({'; '.join(details)})." if message else "; ".join(details)
-        self.status_label.setText(message)
+        sentences = [text if text.endswith((".", "!", "?")) else f"{text}." for text in (message, *details) if text]
+        self.status_label.setText(" ".join(sentences))
 
     def _rebuild_mod_tree(self) -> None:
         active_counts: dict[str, int] = {}
