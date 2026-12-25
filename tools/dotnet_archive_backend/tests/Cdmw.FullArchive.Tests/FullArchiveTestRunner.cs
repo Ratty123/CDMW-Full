@@ -15,6 +15,7 @@ internal static class FullArchiveTestRunner
     {
         var tests = new (string Name, Func<Task> Run)[]
         {
+            ("cancelled_reply_stays_one_line", CancelledReplyStaysOneLineAsync),
             ("cache_layout_compatibility", CacheLayoutMigrationAsync),
             ("legacy_generation_and_prepared_cache", LegacyGenerationAndPreparedCacheAsync),
             ("native_and_generation_cache", NativeAndGenerationCacheAsync),
@@ -95,7 +96,7 @@ internal static class FullArchiveTestRunner
         }
         if (scannerRecoveryOnly)
         {
-            tests = tests.Where(static test => test.Name is "scanner_error_classification" or "stdio_worker_ping_shutdown" or "archive_failure_source").ToArray();
+            tests = tests.Where(static test => test.Name is "scanner_error_classification" or "cancelled_reply_stays_one_line" or "stdio_worker_ping_shutdown" or "archive_failure_source").ToArray();
         }
         if (archiveDiscoveryOnly)
         {
@@ -176,6 +177,62 @@ internal static class FullArchiveTestRunner
                 throw new InvalidOperationException("Worker error wire fields changed.");
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>A request cancelled while its long reply is going out must not leave half a line behind.</summary>
+    private static async Task CancelledReplyStaysOneLineAsync()
+    {
+        var cacheRoot = TempDirectory("cancelled-reply");
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var output = new CancelOnFirstWriteStream(cancellation);
+            using var writer = new StreamWriter(output, new UTF8Encoding(false), 16 * 1024, leaveOpen: true)
+            {
+                AutoFlush = true,
+                NewLine = "\n",
+            };
+            var server = new WorkerServer(Stream.Null, output, cacheRoot);
+            var request = new WorkerMessage(
+                WorkerProtocol.Version, Guid.NewGuid(), 0, null, WorkerProtocol.Ping, WorkerMessageStatus.Request, null, null);
+            try
+            {
+                await server.WriteAsync(
+                    writer,
+                    WorkerProtocol.Response(request, WorkerMessageStatus.Result, new { text = new string('x', 200_000) }),
+                    cancellation.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            await server.WriteAsync(
+                writer,
+                WorkerProtocol.Response(request, WorkerMessageStatus.Cancelled, new { cancelled = true }),
+                CancellationToken.None);
+            var lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var line in lines)
+            {
+                using var _ = JsonDocument.Parse(line);
+            }
+            if (lines.Length != 2)
+                throw new InvalidOperationException($"Expected two whole messages, found {lines.Length}.");
+        }
+        finally
+        {
+            DeleteDirectory(cacheRoot);
+        }
+    }
+
+    /// <summary>Cancels while the first part of a message is written, as a user choosing another file does.</summary>
+    private sealed class CancelOnFirstWriteStream(CancellationTokenSource cancellation) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Write(buffer.Span);
+            cancellation.Cancel();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private static Task CacheLayoutMigrationAsync()
