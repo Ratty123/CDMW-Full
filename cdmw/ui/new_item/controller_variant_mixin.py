@@ -71,6 +71,14 @@ class NewItemVariantControllerMixin:
             self.model_scene,self.model_placement,tuple(self.draft.glow_parts),tuple(self.draft.glow_color),self.draft.glow_intensity,
             prior.camera if prior else None, dyes_edited)
 
+    @staticmethod
+    def _variant_edited(state):
+        """Whether the export makes anything of this binding that its template does not."""
+        appearance = state.appearance
+        return bool(appearance.custom_model or state.dyes_edited or appearance.dyes != ()
+                    or appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls
+                    or appearance.surface_settings or appearance.template_transform or appearance.body_visibility.wanted)
+
     def _sync_variant_state(self):
         has_effect = bool(self.draft.effect_stem) or any(
             layer.enabled and layer.stem for layer in (self.draft.effect_layers or ())
@@ -100,13 +108,23 @@ class NewItemVariantControllerMixin:
                 variants.append(replace(VariantAppearance(*identity), custom_model=True,
                                         material_route=appearance.material_route,
                                         body_visibility=visibility))
-            elif (appearance.custom_model or state.dyes_edited or appearance.dyes != ()
-                    or appearance.glow_parts or appearance.translucency is not None or appearance.shader_controls
-                    or appearance.surface_settings or appearance.template_transform or appearance.body_visibility.wanted):
+            elif self._variant_edited(state):
                 variants.append(appearance)
         if not variants and (has_effect or self.draft.texture_overrides):
             variants.append(self._variant_states[self._active_variant].appearance)
         self.draft.variants = tuple(variants) if variants else None
+
+    def release_unedited_variant(self) -> None:
+        """Back to no chosen component when none is edited any more: the preview then shows the
+        whole template again, as it did before the first edit chose its main component."""
+        primary = self.primary_variant_identity()
+        if self._active_variant != primary or self._hidden_restore:
+            return
+        self._capture_variant(self._active_variant)
+        if self.draft.excluded_bindings or any(map(self._variant_edited, self._variant_states.values())):
+            return
+        self._variant_states.clear()
+        self._active_variant = None
 
     def select_variant(self, identity):
         if identity not in {key for key,_ in self.variant_choices()}:

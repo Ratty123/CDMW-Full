@@ -235,5 +235,11 @@ pub struct Portal {
 }
 
 pub fn rect_array(rect: egui::Rect) -> [f32; 4] {
-    [rect.min.x, rect.min.y, rect.width(), rect.height()]
+    // A pane scrolled out of view has a clip that ends before it starts: nothing of it is seen.
+    [
+        rect.min.x,
+        rect.min.y,
+        rect.width().max(0.0),
+        rect.height().max(0.0),
+    ]
 }

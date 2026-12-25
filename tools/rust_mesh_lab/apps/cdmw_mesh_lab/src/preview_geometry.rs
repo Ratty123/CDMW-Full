@@ -460,6 +460,20 @@ impl SceneView<'_> {
         self.bounds_of(|part| visible.contains(&part))
     }
 
+    /// Which way two models stand beside each other: to the right of the first view. An item in
+    /// a hand is seen from beside its bearer, where a fixed axis can point at the eye.
+    fn beside(&self) -> Vec3 {
+        let look = vector(
+            self.scene["framing"]["initial_view"].get("view_direction"),
+            Vec3::ZERO,
+        );
+        let right = Vec3::new(look.x, 0.0, look.z).cross(Vec3::Y);
+        if character_indices(self.scene).is_empty() || right.length_squared() < 1.0e-6 {
+            return Vec3::X;
+        }
+        right.normalize()
+    }
+
     pub fn submesh_model_matrix(&self, source_submesh: u32) -> Mat4 {
         let editable = editable_indices(self.scene);
         let reference = reference_indices(self.scene);
@@ -499,13 +513,14 @@ impl SceneView<'_> {
                 .unwrap_or(0.5)
                 .clamp(0.18, 0.82) as f32;
             let side_offset = (extent.max(0.01) * 0.65).max(0.05);
+            let aside = self.beside();
             // The character holds the item, not the original beside it.
             let original = reference.contains(&source_submesh)
                 && !character_indices(self.scene).contains(&source_submesh);
             let translation = if original {
-                Vec3::new(-side_offset * split.recip().min(4.0), 0.0, 0.0)
+                aside * -side_offset * split.recip().min(4.0)
             } else {
-                Vec3::new(side_offset * (1.0 - split).recip().min(4.0), 0.0, 0.0)
+                aside * side_offset * (1.0 - split).recip().min(4.0)
             };
             matrix = Mat4::from_translation(translation) * matrix;
         }
@@ -539,6 +554,10 @@ impl SceneView<'_> {
             visible.extend(character_indices(self.scene));
         } else if !scene_role_indices(self.scene).is_empty() && active == "reference" {
             visible = reference_indices(self.scene);
+            if visible.is_subset(&character_indices(self.scene)) {
+                // Nothing was imported: the item in the scene is the original.
+                visible.extend(editable_indices(self.scene));
+            }
         }
         if let Some(hidden) = self
             .presentation
@@ -904,6 +923,30 @@ mod tests {
         let (all, [item, original, character]) = view(&json!({"comparison_mode": "side_by_side"}));
         assert_eq!(all.len(), 3);
         assert!(character == item && original < item);
+        // The first view looks along X, so the original stands beside the item along Z.
+        scene["framing"]["initial_view"] = json!({"view_direction": [1, -0.3, 0]});
+        let beside = json!({"comparison_mode": "side_by_side"});
+        let view = SceneView {
+            scene: &scene,
+            presentation: &beside,
+            geometry: &geometry,
+        };
+        let apart = view.submesh_model_matrix(0).w_axis - view.submesh_model_matrix(1).w_axis;
+        assert!(apart.x.abs() < 1.0e-5 && apart.z > 0.5, "{apart}");
+        // With nothing imported the item is the original, so its view is not empty.
+        let mut alone = scene.clone();
+        alone["roles"]["reference"]["submesh_indices"] = json!([2]);
+        let original_only = json!({"comparison_mode": "original_only"});
+        let seen = |scene: &Value| {
+            SceneView {
+                scene,
+                presentation: &original_only,
+                geometry: &geometry,
+            }
+            .visible_submeshes()
+        };
+        assert_eq!(seen(&alone), HashSet::from([0, 2]));
+        assert_eq!(seen(&scene), HashSet::from([1, 2]));
         let hidden = json!({"visibility": {"hidden_submesh_indices": [0, 1]}});
         let view = SceneView {
             scene: &scene,

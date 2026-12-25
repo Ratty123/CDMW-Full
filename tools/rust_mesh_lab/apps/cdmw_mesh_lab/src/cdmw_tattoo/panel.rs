@@ -45,6 +45,7 @@ impl LabApplication {
         {
             if active {
                 self.disarm_cdmw_tattoos();
+                self.tattoo_say("");
             } else if let Err(message) = self.start_cdmw_tattoos() {
                 self.tattoo_say(message);
             }
@@ -155,6 +156,7 @@ impl LabApplication {
             self.cdmw_tattoo.picked = Some(id);
             self.cdmw_tattoo.placing = true;
             self.cdmw_tattoo.active = true;
+            self.say_next_tattoo_step();
         }
         let picked = self.cdmw_tattoo.picked;
         let placing = self.cdmw_tattoo.placing;
@@ -182,6 +184,7 @@ impl LabApplication {
         {
             self.cdmw_tattoo.placing = !placing;
             self.cdmw_tattoo.active |= !placing;
+            self.say_next_tattoo_step();
         }
         if let Some((id, mut paper)) = self
             .cdmw_tattoo
@@ -208,7 +211,7 @@ impl LabApplication {
                 ))
                 .clicked()
             {
-                self.cdmw_tattoo.remove_design(id);
+                self.remove_tattoo_design(id);
             }
         }
     }

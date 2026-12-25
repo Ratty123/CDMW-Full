@@ -810,6 +810,12 @@ impl LabApplication {
         }
         self.cancel_active_gesture("Tattoos opened");
         self.cdmw_tattoo.active = true;
+        self.say_next_tattoo_step();
+        Ok(())
+    }
+
+    /// What the mouse does now, or what is missing before it can place something.
+    fn say_next_tattoo_step(&mut self) {
         self.tattoo_say(if self.cdmw_tattoo.listed_designs().next().is_none() {
             "Tattoos are on. Add a design to start."
         } else if self.cdmw_tattoo.placing {
@@ -817,7 +823,24 @@ impl LabApplication {
         } else {
             "Tattoos are on. Choose a design to place it."
         });
-        Ok(())
+    }
+
+    /// Take a design off the list, and the tattoos placed with it off the body.
+    fn remove_tattoo_design(&mut self, id: u64) {
+        let Some(name) = self.cdmw_tattoo.design(id).map(|found| found.name.clone()) else {
+            return;
+        };
+        let before = self.cdmw_tattoo.tattoos.len();
+        self.cdmw_tattoo.remove_design(id);
+        match before - self.cdmw_tattoo.tattoos.len() {
+            0 => self.say_next_tattoo_step(),
+            1 => self.tattoo_say(format!(
+                "Removed {name} and the tattoo placed with it. Undo brings both back."
+            )),
+            placed => self.tattoo_say(format!(
+                "Removed {name} and the {placed} tattoos placed with it. Undo brings them back."
+            )),
+        }
     }
 
     /// The game shows its models mirrored from how their files read. While Tattoos is on

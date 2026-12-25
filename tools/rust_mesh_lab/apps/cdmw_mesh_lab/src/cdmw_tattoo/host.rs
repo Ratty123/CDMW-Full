@@ -200,7 +200,7 @@ impl LabApplication {
                 if self.cdmw_tattoo.design(design).is_none() {
                     return Err(format!("There is no design {design}."));
                 }
-                self.cdmw_tattoo.remove_design(design);
+                self.remove_tattoo_design(design);
             }
             "place" => {
                 let design = id(a, "design_id")?;

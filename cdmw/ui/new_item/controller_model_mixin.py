@@ -1189,5 +1189,6 @@ class NewItemModelControllerMixin:
         else:
             self.draft.model_source = ModelSource.TEMPLATE
             self.invalidate_plan()
+        self.release_unedited_variant()
         self.model_import_changed.emit(None)
         self._cleanup_model_source(previous)

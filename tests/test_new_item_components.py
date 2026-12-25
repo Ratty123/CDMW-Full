@@ -62,6 +62,31 @@ def plan_for(service, snapshot, controller):
     return service.plan(spec_value, snapshot, variant_models=models, variant_scenes=scenes)
 
 
+def test_discarding_the_only_edit_shows_the_whole_template_again(studio):
+    """The first edit chooses the main component, and the preview then draws that one alone. With
+    the import gone every ticked component has to be drawn again."""
+
+    _service, _snapshot, controller = studio
+    whole = [entry.path for entry in controller.template_entries()]
+    placement = controller.model_placement
+    controller.set_model_placement(placement.with_values(offset=(0.1, 0.0, 0.0)))
+    controller.current_spec()
+    assert controller._active_variant == controller.primary_variant_identity()
+    controller.draft.effect_stem = "fx_test"  # an effect belongs to the item, not to one component
+    controller.discard_model()
+    assert controller._active_variant is None
+    assert [entry.path for entry in controller.template_entries()] == whole
+    # A component someone chose or edited stays chosen.
+    controller.select_variant(identity(controller, LB))
+    controller.discard_model()
+    assert controller.current_variant_identity() == identity(controller, LB)
+    controller.draft.body_visibility = SKIN
+    main = controller.primary_variant_identity()
+    controller.select_variant(main)
+    controller.discard_model()
+    assert controller._active_variant == main
+
+
 def test_rows_report_names_roles_sources_and_inclusion_separately(studio):
     _service, snapshot, controller = studio
     worn = rows_by(controller)
@@ -400,6 +425,8 @@ def test_component_list_checkboxes_selection_and_explicit_preview_refresh(studio
         assert "CD_TestComponent_01" in panel.editing_label.text()
         assert "CD_TestComponent_01" in panel.body_visibility_editor.scope.text()
         assert calls == [] and panel._preview_stale and panel.preview_stale_label.isVisibleTo(panel)
+        panel._preview_status("Full textures loaded.")
+        assert panel.preview_status.text() == "", "that was said of the component before"
         assert not panel.capture_inline_button.isEnabled()
         components.item_for(main).setCheckState(0, Qt.CheckState.Unchecked)
         assert main in controller.draft.excluded_bindings and controller.current_variant_identity() == lb

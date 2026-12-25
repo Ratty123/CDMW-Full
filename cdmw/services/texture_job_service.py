@@ -31,7 +31,7 @@ class TextureJobInput:
 def texture_job_relative_path(value: str) -> Path:
     relative = PurePosixPath(str(value).replace("\\", "/"))
     if relative.is_absolute() or not relative.parts or any(part in {"..", "."} or ":" in part for part in relative.parts):
-        raise ValueError("Choose an explicit game-relative texture target.")
+        raise ValueError("Choose which game texture to write, by its path in the game, such as character/texture/name.dds.")
     if relative.suffix.lower() != ".dds":
         raise ValueError("A texture target must end in .dds.")
     return Path(*relative.parts)

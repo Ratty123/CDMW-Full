@@ -4827,3 +4827,11 @@ fn numbers_under_each_other_in_a_cell_stay_inside_their_column() {
     }
     assert!(places.iter().all(|place| place[0] + place[2] <= 364.0));
 }
+
+/// The page beside this one refuses a rectangle with a negative size, and then shows an error in
+/// place of the whole step.
+#[test]
+fn a_preview_scrolled_out_of_sight_has_an_empty_clip() {
+    let below = egui::Rect::from_min_max(egui::pos2(8.0, 370.0), egui::pos2(670.0, 300.0));
+    assert_eq!(rect_array(below), [8.0, 370.0, 662.0, 0.0]);
+}

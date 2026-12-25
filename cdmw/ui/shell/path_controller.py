@@ -69,19 +69,19 @@ class PathControllerMixin:
         return str(Path.cwd())
 
     def _browse_original_dds_root(self) -> None:
-        self._browse_directory(self.textures.original_dds_edit, "Select Original DDS Root")
+        self._browse_directory(self.textures.original_dds_edit, "Choose the folder with the original DDS files")
 
     def _browse_png_root(self) -> None:
-        self._browse_directory(self.textures.png_root_edit, "Select PNG Root")
+        self._browse_directory(self.textures.png_root_edit, "Choose the PNG folder")
 
     def _browse_texture_editor_png_root(self) -> None:
-        self._browse_directory(self.textures.texture_editor_png_root_edit, "Select Textures PNG Root")
+        self._browse_directory(self.textures.texture_editor_png_root_edit, "Choose the PNG folder for edited textures")
 
     def _browse_dds_staging_root(self) -> None:
-        self._browse_directory(self.textures.dds_staging_root_edit, "Select DDS Staging PNG Root")
+        self._browse_directory(self.textures.dds_staging_root_edit, "Choose the folder for PNGs made from DDS files")
 
     def _browse_output_root(self) -> None:
-        self._browse_directory(self.textures.output_root_edit, "Select Output Root")
+        self._browse_directory(self.textures.output_root_edit, "Choose the output folder")
 
     def _browse_csv_log_path(self) -> None:
         self._browse_file(

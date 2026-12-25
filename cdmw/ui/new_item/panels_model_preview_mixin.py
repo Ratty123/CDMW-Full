@@ -75,6 +75,7 @@ class ModelPanelPreviewMixin:
             return
         self._preview_stale = True
         self.preview_stale_label.setVisible(True)
+        self.preview_status.setText("")
         self.capture_inline_button.setEnabled(False)
         # The scene on screen belongs to the previous selection: no gizmo or numbers on it.
         self.preview.set_gizmo_enabled(False)
@@ -110,14 +111,19 @@ class ModelPanelPreviewMixin:
             self.preview.show(build, token=token, framing_key=self._controller.draft.template_key)
             return
         self._clear_preview_stale()
-        show_character = self.show_character.isChecked()
+        # Only Model & Placement has the box: the steps that borrow the viewport show the item alone.
+        # Their camera would otherwise stay where the character's feet are now.
+        editable = self.preview.placement_editable
+        show_character = editable and self.show_character.isChecked()
+        template_key = self._controller.draft.template_key
+        framing_key = template_key if show_character or not self.show_character.isChecked() else (template_key, "alone")
         show_reference = self.show_installed_reference.isChecked() and self._controller.installed_reference is not None
         imported = self._controller.model_import
         template_model = imported is None and self._controller.model_result is None
         source = self._controller.item_preview_source(
             include_character=show_character,
             include_installed_reference=show_reference,
-            editable_template=template_model and self.preview.placement_editable,
+            editable_template=template_model and editable,
         )
         if source is None:
             self.preview.show(None)
@@ -144,7 +150,7 @@ class ModelPanelPreviewMixin:
                     else None
                 ),
                 gizmo_enabled=imported is not None or template_model,
-                framing_key=self._controller.draft.template_key,
+                framing_key=framing_key,
             )
             self._refresh_placement_enabled()
             return
@@ -152,7 +158,7 @@ class ModelPanelPreviewMixin:
             return
         self._preview_mesh_token = token
         self.capture_inline_button.setEnabled(False)
-        self.preview.show(build, token=token, framing_key=self._controller.draft.template_key)
+        self.preview.show(build, token=token, framing_key=framing_key)
 
     def _pick_model_file(self) -> None:
         settings = app_settings()
@@ -402,7 +408,7 @@ class ModelPanelPreviewMixin:
             "Loading model textures…",
             "Fast textures are visible; loading full textures…",
         }
-        self.preview_status.setText("" if self._preview_busy else message)
+        self.preview_status.setText("" if self._preview_busy or self._preview_stale else message)
         if hasattr(self, "_fitting_preview_options"):
             self._fit_preview_options()
         if not self._controller.busy:

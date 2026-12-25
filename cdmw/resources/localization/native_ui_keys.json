@@ -2405,6 +2405,8 @@
   "Remove shape",
   "Remove the selected islands' overrides. They will follow their Part's fitting settings again.",
   "Remove this slider's saved correction only from the selected corrected garments. Other corrections and the body shape are retained.",
+  "Removed {value_0} and the tattoo placed with it. Undo brings both back.",
+  "Removed {value_0} and the {value_1} tattoos placed with it. Undo brings them back.",
   "Rename",
   "Rename geometry layer",
   "Render guide bindings exist, but their guide mesh is missing.",

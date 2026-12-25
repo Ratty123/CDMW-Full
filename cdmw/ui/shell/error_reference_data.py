@@ -31001,7 +31001,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an exact component binding of this template.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_variant_mixin.py": 248
+      "cdmw/ui/new_item/controller_variant_mixin.py": 266
     }
   },
   {
@@ -31678,7 +31678,7 @@ MESSAGE_REFERENCE = [
     "message": "Fast textures remain visible; full textures failed to load: {failure}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/item_preview.py": 1362
+      "cdmw/ui/new_item/item_preview.py": 1382
     }
   },
   {
@@ -33723,7 +33723,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an exact variant binding from this template.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/controller_variant_mixin.py": 113
+      "cdmw/ui/new_item/controller_variant_mixin.py": 131
     }
   },
   {
@@ -34934,7 +34934,7 @@ MESSAGE_REFERENCE = [
     "message": "The icon could not be made from that selection: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 500
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 506
     }
   },
   {
@@ -35223,7 +35223,7 @@ MESSAGE_REFERENCE = [
     "message": "The preview could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/item_preview.py": 1187
+      "cdmw/ui/new_item/item_preview.py": 1204
     }
   },
   {
@@ -35311,7 +35311,7 @@ MESSAGE_REFERENCE = [
     "message": "The resident viewport rejected the preview package.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/item_preview.py": 1322
+      "cdmw/ui/new_item/item_preview.py": 1339
     }
   },
   {
@@ -35713,7 +35713,7 @@ MESSAGE_REFERENCE = [
     "message": "The viewport reported an error.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/item_preview.py": 1365
+      "cdmw/ui/new_item/item_preview.py": 1385
     }
   },
   {
@@ -36266,7 +36266,7 @@ MESSAGE_REFERENCE = [
     "message": "This template has no model variant to dye.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_variant_mixin.py": 312
+      "cdmw/ui/new_item/controller_variant_mixin.py": 330
     }
   },
   {
@@ -37600,7 +37600,7 @@ MESSAGE_REFERENCE = [
     "message": "the icon could not be written to {target}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 498
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 504
     }
   },
   {
@@ -43573,8 +43573,8 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_TATTOOS} placed tattoos.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1236,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 455
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1259,
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 458
     }
   },
   {
@@ -47523,7 +47523,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not add {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1465
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1488
     }
   },
   {
@@ -47675,7 +47675,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1562
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1585
     }
   },
   {
@@ -47731,7 +47731,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1559
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1582
     }
   },
   {
@@ -47787,7 +47787,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not use {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1514
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1537
     }
   },
   {
@@ -60893,7 +60893,7 @@ MESSAGE_REFERENCE = [
     "message": "Place a tattoo first.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1603
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1626
     }
   },
   {
@@ -65892,7 +65892,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view could not show the tattoos: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 985
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1008
     }
   },
   {
@@ -74993,7 +74993,7 @@ MESSAGE_REFERENCE = [
     "message": "it has no see-through parts, so it would cover the whole body",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1491
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1514
     }
   },
   {
@@ -81510,7 +81510,7 @@ MESSAGE_REFERENCE = [
     "message": "the file is too large for a tattoo project",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1530
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1553
     }
   },
   {
@@ -122230,14 +122230,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Choose an explicit game-relative texture target.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/texture_job_service.py": 34
-    }
-  },
-  {
-    "area": "textures",
     "message": "Choose another project name to keep the existing file: {path}",
     "recovery": "internal",
     "sources": {
@@ -122290,6 +122282,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/texture_job_service.py": 180
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Choose which game texture to write, by its path in the game, such as character/texture/name.dds.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/texture_job_service.py": 34
     }
   },
   {

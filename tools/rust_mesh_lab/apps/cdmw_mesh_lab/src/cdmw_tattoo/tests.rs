@@ -980,8 +980,13 @@ fn a_removed_design_leaves_the_list_and_undo_brings_it_back() {
     let design = first(&mut app, "wolf.png");
     let tattoo = front(0.1, 0.1);
     put(&mut app.cdmw_tattoo, tattoo, 0.03, false, false);
-    app.cdmw_tattoo.remove_design(design);
+    app.remove_tattoo_design(design);
     assert_eq!((listed(&app), app.cdmw_tattoo.tattoos.len()), (0, 0));
+    assert!(
+        app.cdmw_tattoo
+            .message
+            .starts_with("Removed wolf.png and the tattoo")
+    );
     app.start_cdmw_tattoos().unwrap();
     assert!(app.cdmw_tattoo.message.contains("Add a design"));
     app.step_cdmw_tattoo_history(false);
@@ -996,6 +1001,9 @@ fn a_removed_design_leaves_the_list_and_undo_brings_it_back() {
     app.cdmw_tattoo.placing = false;
     app.start_cdmw_tattoos().unwrap();
     assert!(app.cdmw_tattoo.message.contains("Choose a design"));
+    // Nothing on the body goes with it this time, so the next step is all there is to say.
+    app.remove_tattoo_design(design);
+    assert!(app.cdmw_tattoo.message.contains("Add a design"));
 }
 
 /// A limb bent like a U on each side of the body: two stretches of it hang side by side,

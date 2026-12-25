@@ -1410,11 +1410,17 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
             "item_preview_source",
             side_effect=lambda *, include_character=False, editable_template=False, **_: routed.append(include_character),
         ), patch.object(panel, "isVisible", return_value=True):
+            tab.show_step(2)
+            routed.clear()
             panel.show_character.setChecked(True)
+            self.assertEqual(routed, [True])
+            tab.show_step(0)
+            self.assertEqual(routed[-1], False, "the steps before show the item alone")
+            tab.show_step(2)
+            self.assertEqual(routed[-1], True)
 
         self.assertTrue(panel.show_character.isChecked())
         self.assertEqual(panel.view_mode.currentData(), view, "every view shows the character")
-        self.assertEqual(routed, [True])
         tab.close()
         tab.deleteLater()
 
