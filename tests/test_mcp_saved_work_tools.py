@@ -110,11 +110,15 @@ def test_the_list_names_its_view_and_a_busy_app_says_so(combine):
 
 
 def test_the_list_is_read_even_when_the_page_was_never_shown(combine):
+    from cdmw.services.mesh_saved_work_service import create_project
     from cdmw.ui.mesh_editor.saved_work_page import SavedWorkPage
 
     page = SavedWorkPage(draft_root=combine.drafts)
     try:
         client = RailClient(combine.tmp, widgets={"saved_work": page})
         assert len(client.ok("saved.list")["rows"]) == 2 and not page.isVisible()
+        # Work saved since then is in the next answer, although nobody opened the page.
+        create_project(combine.drafts, "Made meanwhile")
+        assert "Made meanwhile" in [project["name"] for project in client.ok("saved.list")["projects"]]
     finally:
         page.deleteLater()

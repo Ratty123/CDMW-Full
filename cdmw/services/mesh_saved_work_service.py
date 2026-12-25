@@ -997,6 +997,8 @@ def register_combined_mod(
     paths = target_paths_from_record({"target_paths": list(target_paths)})
     if not paths:
         raise ValueError("A combined mod needs at least one game file.")
+    # The list names the first file: a model says more about the mod than its physics or its table.
+    paths = tuple(sorted(paths, key=lambda path: not path.casefold().endswith(_MESH_SUFFIXES)))
     root = Path(draft_root).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(mod_root).resolve()

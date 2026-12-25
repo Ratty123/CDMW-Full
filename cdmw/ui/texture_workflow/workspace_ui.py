@@ -697,14 +697,12 @@ class TextureJobUiMixin:
         self.job.recolor_analysis = analysis
         if analysis is None:
             return
-        # Rows of the mod before this one go, except the textures that were opened.
-        for key in [key for key, asset in self.job.assets.items()
-                    if asset.package_target is not None and asset.package_path != Path(analysis.package_path)
-                    and asset.session is None and asset.replacement_item is None]:
-            del self.job.assets[key]
-            self.job.selected.discard(key)
-            if self.job.active_asset_key == key:
-                self.job.active_asset_key = ""
+        # Rows of the mod before this one go, except textures with changes that are not saved.
+        self._drop_recolor_rows([
+            key for key, asset in self.job.assets.items()
+            if asset.package_target is not None and asset.package_path != Path(analysis.package_path)
+            and asset.replacement_item is None
+        ])
         for target in analysis.targets:
             identity = f"{analysis.package_path}:{target.game_path}"
             asset = next((item for item in self.job.assets.values()
@@ -725,6 +723,31 @@ class TextureJobUiMixin:
             asset.package_path = Path(analysis.package_path)
         self._refresh_texture_assets()
         self._select_recolorable_asset(Path(analysis.package_path))
+
+    def _drop_recolor_rows(self, keys) -> None:
+        """Take rows off the list together with their open textures; unsaved changes keep theirs."""
+
+        editor = created_tool_widget(self.editor_container)
+        opened = {id(self.job.assets[key].session) for key in keys if self.job.assets[key].session is not None}
+        closing: set[int] = set()
+        if opened and editor is not None and hasattr(editor, "unsaved_sessions") and not editor._busy():
+            closing = opened - {id(session) for session in editor.unsaved_sessions()}
+        self._syncing_texture_assets = True
+        try:
+            if closing:
+                editor._close_document_tabs(
+                    [index for index, session in enumerate(self.job.sessions) if id(session) in closing]
+                )
+        finally:
+            self._syncing_texture_assets = False
+        for key in keys:
+            session = self.job.assets[key].session
+            if session is not None and id(session) not in closing:
+                continue
+            del self.job.assets[key]
+            self.job.selected.discard(key)
+            if self.job.active_asset_key == key:
+                self.job.active_asset_key = ""
 
     def _select_recolorable_asset(self, package_path: Path) -> None:
         """Show a texture of the mod that was just analyzed, so its recolor can be previewed at once."""

@@ -68,6 +68,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Search File Text** also looks in the game's own text files by default, such as `.pac_xml`, `.app_xml` and `.html`. It searches several files at a time, and says when it stopped early because there were too many matches.
 - **Asset Research** reads textures first, so its pages cover far more of them, and finds references and interface size limits in all loaded game files.
 - **Textures** asks before you close CDMW or remove a texture with changes that are not saved or exported.
+- **3D PBR Paint** in **Mesh Editor** has **Apply to Mesh**, undo and export at the top of its panel, numbers the parts as the **Parts** list does, and no longer warns in red about a handful of shared pixels.
 - **Upscale** works on the ticked textures without converting them to PNG first. The mod holds only textures that changed, and the log says which textures from earlier runs stay in the same mod folder.
 - **Mesh Editor** accepts every **Mesh** menu command on a single .pac, .pam or .pamlod without **Free Edit**, as an opened set already did. Subdivide, Extrude, Mirror, Duplicate, Create Part and the others are saved in the game's own file. A part that gains vertices uses your full mesh at every distance, and the build says so. Not checked in game.
 - **Rig & Weights** also works on parts that gained vertices, for example after Subdivide or Duplicate. Cloth parts still need their original vertices.
@@ -80,7 +81,9 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Drafts & Mods** says when a mod brings a model of its own, and why a mod without a model cannot be continued.
 - **Blender Bridge** leaves out the cube of an empty Blender scene when it reads your own pieces.
 - **Create New Item** shows the whole model again after you import one that is longer than the one before it.
-- **Recolor** lists only the textures of the mod that is open.
+- **Recolor** lists only the textures of the mod that is open. A texture of another mod with changes that are not saved stays in the list.
+- **Textures** lists a game texture once when you open it again from **Browse Archives**.
+- **Browse Archives** no longer keeps the yellow outline of a part on the next model you select.
 - **Edit Game Table Values** opens large tables such as Items faster.
 - **Create New Item** shows the right step number in the status bar.
 - The part list in **Browse Archives** no longer disappears when you come back from another tab, such as **Create New Item**.

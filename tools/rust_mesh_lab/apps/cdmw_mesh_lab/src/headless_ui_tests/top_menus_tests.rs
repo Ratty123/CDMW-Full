@@ -211,8 +211,9 @@ fn the_parts_list_is_above_every_tab() -> TestResult {
             .ok_or("tab button")?;
         ui.click_at(place.center());
         ui.settle_layout();
-        let part = ui.label_rect("1: Part B").ok_or("the Parts list")?;
-        assert!(part.bottom() < place.top(), "{tab:?}: {part:?}, {place:?}");
+        // 3D PBR Paint names its part the same way, below the tabs.
+        ui.label_rect_where("1: Part B", |part| part.bottom() < place.top())
+            .ok_or_else(|| format!("the Parts list above {tab:?} at {place:?}"))?;
     }
     Ok(())
 }

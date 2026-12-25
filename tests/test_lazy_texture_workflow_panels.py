@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -201,6 +202,9 @@ class LazyTextureWorkflowPanelTests(unittest.TestCase):
             target for target in analysis.targets if target.target_kind == "material_color"
         ))
         self.assertTrue(analysis.targets)
+        first = analysis.targets[0]
+        analysis = dataclasses.replace(analysis, targets=(*analysis.targets, dataclasses.replace(
+            first, target_id=f"{first.target_id}:2", game_path=f"{first.game_path}.second")))
         textures = window.textures
         textures.set_texture_mode("recolor")
         recolor = window.recolor_variants_tab.ensure_widget()
@@ -232,6 +236,39 @@ class LazyTextureWorkflowPanelTests(unittest.TestCase):
         self.assertEqual({other}, {asset.package_path for asset in textures.job.assets.values()})
         self.assertEqual(len(analysis.targets), len(textures.job.assets))
         self.assertLessEqual(textures.job.selected, set(textures.job.assets))
+
+        # A texture of that mod that opened by itself goes with its mod; one with unsaved changes stays.
+        self._open_pictures(window, Path(settings.fileName()).parent, tuple(textures.job.assets.values())[:2])
+        opened, painted = tuple(textures.job.assets.values())[:2]
+        self.assertTrue(opened.session is not None and painted.session is not None)
+        unsaved = painted.session
+        editor.unsaved_sessions = lambda: [unsaved]
+        recolor.analysis = analysis
+        recolor._populate_targets_tree()
+        self.assertEqual([unsaved], editor._sessions)
+        self.assertEqual({other, source}, {asset.package_path for asset in textures.job.assets.values()})
+        self.assertEqual([painted], [asset for asset in textures.job.assets.values() if asset.package_path == other])
+        self.assertEqual(len(analysis.targets) + 1, len(textures.job.assets))
+
+    def _open_pictures(self, window, folder: Path, assets) -> None:
+        """Open one small picture per row, as choosing the row does for a mod's own texture."""
+
+        import dataclasses
+        from PIL import Image
+
+        editor = window.texture_editor_tab.ensure_widget()
+        for index, asset in enumerate(assets):
+            picture = folder / f"opened-{index}.png"
+            Image.new("RGBA", (8, 8), (90, 80, 70, 255)).save(picture)
+            asset.source_path = picture
+            asset.binding = dataclasses.replace(asset.binding, source_path=str(picture))
+            editor.open_source_path(picture, binding=asset.binding)
+            deadline = time.monotonic() + 20
+            while len(editor._sessions) <= index or editor._busy():
+                self.assertLess(time.monotonic(), deadline)
+                QApplication.processEvents()
+                time.sleep(0.005)
+        window.textures._synchronize_texture_job()
 
 
 if __name__ == "__main__":

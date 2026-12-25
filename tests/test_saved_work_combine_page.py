@@ -149,7 +149,7 @@ def test_combine_reason_refuses_drafts_item_packages_and_missing_folders(tmp_pat
     assert saved_work_combine.combine_reason([row(), row()]) == ""
     assert saved_work_combine.combine_reason([row(), row(is_built_mod=False)]) == saved_work_combine.REASON_NOT_BUILT
     assert saved_work_combine.combine_reason([row(), row(is_item_package=True)]) == \
-        saved_work_combine.REASON_NOT_BUILT
+        saved_work_combine.REASON_NEW_ITEMS
     assert saved_work_combine.combine_reason([row(), row(mod_root=tmp_path / "gone")]) == \
         saved_work_combine.REASON_MISSING
     assert saved_work_combine.combine_reason([row(), row()], busy=True) == saved_work_combine.REASON_BUSY

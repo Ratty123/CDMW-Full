@@ -33,14 +33,20 @@ def _state(tab, args):
 def _list(call):
     args = {"count": 100, **call.arguments}
 
-    def read_once():
+    def start_reading():
+        # The page reads its list each time it is shown. A page nobody looks at may not have
+        # read it yet, or not since a mod was built.
         tab = page(call, "saved_work")
-        if not tab.list_was_read and not tab.background_jobs:
-            tab.refresh()  # The page reads its list when it is shown, and it may not have been yet.
-        return tab.list_was_read
+        before = tab.lists_read
+        if before and tab.isVisible():
+            return -1
+        tab.refresh()
+        return before
 
+    before = call.context.ui_call(start_reading)
     deadline = time.monotonic() + 60
-    while not call.context.ui_call(read_once) and time.monotonic() < deadline:
+    while (call.context.ui_call(lambda: page(call, "saved_work").lists_read) == before
+           and time.monotonic() < deadline):
         time.sleep(0.05)
         call.check_cancelled()
     return call.context.ui_call(lambda: _state(page(call, "saved_work"), args))

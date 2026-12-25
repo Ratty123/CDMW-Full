@@ -248,6 +248,8 @@ class PlacementStudioTab(QWidget):
 
         self._progress = QProgressBar()
         self._progress.setRange(0, 0)  # indeterminate: the sweep length is not known up front
+        self._progress.setTextVisible(False)
+        self._progress.setFixedWidth(240)  # as on every page that is still opening
         self._progress.setVisible(False)
 
         self._action = QPushButton("Prepare Motion && Combat")
@@ -273,7 +275,7 @@ class PlacementStudioTab(QWidget):
         picture.setPixmap(quiet_icon("motion", PICTURE_EXTENT).pixmap(PICTURE_EXTENT, PICTURE_EXTENT))
         panel_layout.addWidget(picture)
         panel_layout.addWidget(self._status)
-        panel_layout.addWidget(self._progress)
+        panel_layout.addWidget(self._progress, 0, Qt.AlignmentFlag.AlignHCenter)
         panel_layout.addLayout(buttons)
         panel_layout.addStretch(1)
 

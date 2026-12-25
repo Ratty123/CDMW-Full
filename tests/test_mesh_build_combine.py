@@ -440,6 +440,10 @@ def test_saved_work_records_every_target_file_and_reads_old_records(tmp_path):
     row = next(item for item in list_saved_work(drafts) if item.row_id == record["id"])
     assert row.game_files == (UPPER, SHOULDER) and record["combined_from"] == [new_row.row_id, "old"]
     assert record["output_kind"] == "combined"
+    # The list names a model first, not the physics file that sorts before it.
+    physics = "character/bin/cloth.hkx"
+    record = register_combined_mod(drafts, mod_root=combined, target_paths=(physics, UPPER))
+    assert record["target_paths"] == [UPPER, physics] and record["source_archive_path"] == UPPER
 
 
 def test_drafts_and_added_folders_record_their_files(reporter_builds, tmp_path):

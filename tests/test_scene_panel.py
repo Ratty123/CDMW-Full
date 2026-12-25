@@ -390,6 +390,14 @@ def test_nothing_is_selected_until_a_hover_or_a_click() -> None:
     panel.select_part(1)
     panel.select_part(-1)  # empty space clicked in the view
     assert panel.tree.currentItem() is None and highlights[-1] == ()
+    # The next model does not take over the wire of the part chosen in the one before.
+    panel.select_part(1)
+    panel.set_parts([{**batch, "editor_identity": {**batch["editor_identity"], "source_model_path": SCABBARD}}
+                     for batch in _sword_batches()])
+    assert panel.tree.currentItem() is None and highlights[-1] == ()
+    panel.hover_part(1)
+    panel.set_parts(_sword_batches())
+    assert highlights[-1] == ()
 
 
 def test_files_are_listed_in_the_set_s_order_as_the_parts_list_lists_them() -> None:

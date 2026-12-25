@@ -43,7 +43,8 @@ from cdmw.services.mesh_saved_work_service import SavedWorkRow
 COMMAND_ID = "saved_work.combine"
 LABEL = "Combine Selected Mods..."
 REASON_TOO_FEW = "Select two or more built mods to combine them."
-REASON_NOT_BUILT = "Select only built mods. Drafts and item packages cannot be combined."
+REASON_NOT_BUILT = "Select only built mods. A draft has to be built first."
+REASON_NEW_ITEMS = "New items are put into one mod in the Combine into one mod tab."
 REASON_MISSING = "A selected mod's folder no longer exists."
 REASON_BUSY = "Wait for the current combine to finish."
 ENABLED_TIP = "Write the selected built mods into one new mod. The selected mods are kept as they are."
@@ -59,7 +60,9 @@ def combine_reason(rows: Sequence[SavedWorkRow], *, busy: bool = False) -> str:
 
     if busy:
         return REASON_BUSY
-    if any(not row.is_built_mod or row.is_item_package for row in rows):
+    if any(row.is_item_package for row in rows):
+        return REASON_NEW_ITEMS
+    if any(not row.is_built_mod for row in rows):
         return REASON_NOT_BUILT
     if len(rows) < 2:
         return REASON_TOO_FEW

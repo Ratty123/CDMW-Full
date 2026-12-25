@@ -235,8 +235,9 @@ class SavedWorkPage(QWidget):
         self._statuses: dict[str, str] = {}
         self._hash_cache: dict[object, str] = {}
         self._token = 0
-        #: Whether the list was read, so an AI tool that asks before the page was ever shown reads it first.
-        self.list_was_read = False
+        #: How often the list has been read, 0 until the page is first shown. An AI tool that
+        #: asks while the page is not on screen has it read again and waits for this to change.
+        self.lists_read = 0
         #: File work under way, and how the last action ended. An AI tool waits for both and
         #: takes the error itself, instead of leaving a message open in the user's window.
         self.background_jobs = 0
@@ -627,7 +628,7 @@ class SavedWorkPage(QWidget):
     def _list_done(self, token: int, result: object, error: str) -> None:
         if token != self._token:
             return
-        self.list_was_read = True
+        self.lists_read += 1
         if error:
             self._rows, self._projects = (), ()
             self._populate()

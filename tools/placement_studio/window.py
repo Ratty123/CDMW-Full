@@ -215,7 +215,7 @@ _LAZY_TAB_NAMES = {
         "_blend_advice _blend_durations _blend_space _blend_window "
         "_advanced_mode_buttons _advanced_page_box _advanced_tabs _behaviour_apply "
         "_blend_add_button _blend_box _blend_data _blend_path _blend_read_button _blend_rows "
-        "_blend_status _blend_table "
+        "_blend_status _blend_table _blend_columns "
         "_behaviour_badge _behaviour_disabled _behaviour_guide_button _behaviour_header "
         "_behaviour_page _behaviour_pending _behaviour_reset _behaviour_rig _behaviour_scalers "
         "_behaviour_section _behaviour_table _behaviour_value _behaviour_what _chain_detail "

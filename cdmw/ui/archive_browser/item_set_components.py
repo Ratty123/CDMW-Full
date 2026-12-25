@@ -85,6 +85,7 @@ class ItemSetComponentsWidget(QWidget):
         self.opens_editor = bool(opens_editor)
         self.active = False
         self._updating = False
+        self._highlighted: tuple[int, ...] = ()
         self._scope: tuple[str, ...] = ()
         self._hidden_keys: set[tuple[str, int]] = set()
         self._keys: dict[int, tuple[str, int]] = {}
@@ -244,6 +245,8 @@ class ItemSetComponentsWidget(QWidget):
         self.active = bool(self._parts)
         self.edit_set_button.setEnabled(bool(self._parts))
         self.setVisible(self.active)
+        if self._highlighted:
+            self._current_changed(None, None)  # Its row is gone, so the view shows no selection wire.
         self.partsChanged.emit()
 
     def _order_files_as_the_set(self, scope: tuple[str, ...]) -> None:
@@ -403,6 +406,10 @@ class ItemSetComponentsWidget(QWidget):
         self.tree.clearSelection()
         self._current_changed(None, None)
 
+    def _highlight(self, indices: tuple[int, ...]) -> None:
+        self._highlighted = indices
+        self.highlightRequested.emit(indices)
+
     def hover_part(self, index: int) -> None:
         """A part under the pointer in the 3D view (-1: none) is highlighted while hovered."""
 
@@ -410,7 +417,7 @@ class ItemSetComponentsWidget(QWidget):
         if part is None:
             self._restore_highlight()
         elif not self._updating:
-            self.highlightRequested.emit((int(index),))
+            self._highlight((int(index),))
 
     def select_part(self, index: int) -> None:
         """A part clicked in the 3D view is selected here too; -1 (empty space) clears."""
@@ -424,12 +431,12 @@ class ItemSetComponentsWidget(QWidget):
 
     def _item_hovered(self, item: QTreeWidgetItem) -> None:
         if not self._updating and self._indices_for(item):
-            self.highlightRequested.emit(self._indices_for(item))
+            self._highlight(self._indices_for(item))
 
     def _restore_highlight(self) -> None:
         if not self._updating:
             current = self.tree.currentItem() if self.tree.selectedItems() else None
-            self.highlightRequested.emit(self._indices_for(current))
+            self._highlight(self._indices_for(current))
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
         kind = event.type()
@@ -462,7 +469,7 @@ class ItemSetComponentsWidget(QWidget):
             selected = bool(self._indices_for(current))
             self.isolate_button.setEnabled(selected)
             self.isolate_button.setToolTip(ISOLATE_TIP if selected else ISOLATE_HINT)
-            self.highlightRequested.emit(self._indices_for(current))
+            self._highlight(self._indices_for(current))
 
     def _isolate(self) -> None:
         self.isolate_item(self.tree.currentItem())

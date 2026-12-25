@@ -1117,6 +1117,13 @@ pub(super) fn pbr_overlap_warning(
         return None;
     }
     let percent = stats.overlap_fraction() * 100.0;
+    if percent < 0.05 {
+        // A few texels along a seam: worth a line, not a red warning about "0.0%".
+        return Some(PbrOverlapWarning {
+            text: "Less than 0.1% of this part's texels are shared by overlapping UVs".to_owned(),
+            blocks_clean_paint: false,
+        });
+    }
     let shared = if stats.mirrored_texels > 0 {
         format!(
             "{percent:.1}% of this part's texels are shared by overlapping UVs ({} by a mirrored island)",
@@ -1307,9 +1314,10 @@ impl LabApplication {
             .iter()
             .any(|s| s.lod_index == self.active_lod_index && s.material_index == slot);
         let short_label = match submesh {
-            Some(s) if !s.name.is_empty() => format!("{} · {}", slot + 1, s.name),
-            Some(s) if !s.material.is_empty() => format!("{} · {}", slot + 1, s.material),
-            _ => format!("Part {}", slot + 1),
+            // The same number and name as in the Parts list and on the 3D view.
+            Some(s) if !s.name.is_empty() => format!("{slot}: {}", s.name),
+            Some(s) if !s.material.is_empty() => format!("{slot}: {}", s.material),
+            _ => format!("Part {slot}"),
         };
         let mut details = vec![short_label.clone()];
         if let Some(s) = submesh
@@ -3877,18 +3885,19 @@ impl LabApplication {
             return;
         }
         let painter = ui.painter().with_clip_rect(rectangle);
-        let pill_pos = rectangle.right_top() + egui::vec2(-12.0, 12.0);
+        // Under the view's own first line: the view buttons take the right corner.
+        let corner = rectangle.left_top() + egui::vec2(12.0, 36.0);
         painter.text(
-            pill_pos,
-            egui::Align2::RIGHT_TOP,
+            corner,
+            egui::Align2::LEFT_TOP,
             crate::localization::tr("3D Paint Active · LMB Paint · Alt Eyedropper · RMB Orbit"),
             egui::TextStyle::Monospace.resolve(ui.style()),
             Color32::from_rgb(255, 210, 120),
         );
         if !self.cdmw_pbr_paint.last_message.is_empty() {
             painter.text(
-                pill_pos + egui::vec2(0.0, 18.0),
-                egui::Align2::RIGHT_TOP,
+                corner + egui::vec2(0.0, 18.0),
+                egui::Align2::LEFT_TOP,
                 crate::localization::tr(&self.cdmw_pbr_paint.last_message),
                 egui::TextStyle::Monospace.resolve(ui.style()),
                 Color32::from_gray(225),
@@ -4303,11 +4312,6 @@ impl LabApplication {
         let mut start_clicked = false;
         let mut end_clicked = false;
         let mut bake_clicked = false;
-        let mut undo_clicked = false;
-        let mut redo_clicked = false;
-        let mut apply_clicked = false;
-        let mut build_mod_clicked = false;
-        let mut export_clicked = false;
 
         ui.horizontal_wrapped(|ui| {
             let start_label = if self.cdmw_pbr_paint.session.is_some() {
@@ -4379,6 +4383,10 @@ impl LabApplication {
             ui.small(crate::localization::tr(
                 "Starts a non-destructive 16-bit PBR layer stack or live BlackSpace shader mask.",
             ));
+            return;
+        }
+        self.draw_pbr_paint_actions(ui);
+        if self.cdmw_pbr_paint.session.is_none() {
             return;
         }
 
@@ -5034,8 +5042,17 @@ impl LabApplication {
         if layer_changed {
             self.sync_pbr_paint_to_renderer();
         }
+    }
 
-        ui.separator();
+    /// Undo, and what puts the painting on the model: in reach without scrolling past
+    /// the brush and the layers.
+    fn draw_pbr_paint_actions(&mut self, ui: &mut egui::Ui) {
+        let mut undo_clicked = false;
+        let mut redo_clicked = false;
+        let mut apply_clicked = false;
+        let mut build_mod_clicked = false;
+        let mut export_clicked = false;
+
         let (can_undo, can_redo) = self
             .cdmw_pbr_paint
             .session
@@ -5043,6 +5060,23 @@ impl LabApplication {
             .map_or((false, false), |s| {
                 (s.history().can_undo(), s.history().can_redo())
             });
+        if self.cdmw_mode() {
+            ui.horizontal_wrapped(|ui| {
+                let apply = crate::localization::tr("Apply to Mesh");
+                if ui
+                    .add(crate::cdmw_ui::cdmw_primary_button(ui, apply, true))
+                    .clicked()
+                {
+                    apply_clicked = true;
+                }
+                if ui
+                    .button(crate::localization::tr("Apply & Build DMM Mod..."))
+                    .clicked()
+                {
+                    build_mod_clicked = true;
+                }
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -5082,20 +5116,6 @@ impl LabApplication {
             .on_disabled_hover_text(crate::localization::tr(
                 "Layered Full PBR uses Apply to Mesh to bake into a mod",
             ));
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(crate::localization::tr("Apply to Mesh"))
-                    .clicked()
-                {
-                    apply_clicked = true;
-                }
-                if ui
-                    .button(crate::localization::tr("Apply & Build DMM Mod..."))
-                    .clicked()
-                {
-                    build_mod_clicked = true;
-                }
-            });
         }
 
         if undo_clicked
@@ -5763,6 +5783,13 @@ mod tests {
             pbr_overlap_warning(&cdmw_bake::UvOverlapStats::default(), PbrPaintMode::FullPbr),
             None
         );
+        let few = cdmw_bake::UvOverlapStats {
+            claimed_texels: 100_000,
+            overlap_texels: 20,
+            ..Default::default()
+        };
+        let few = pbr_overlap_warning(&few, PbrPaintMode::FullPbr).expect("a line about it");
+        assert!(!few.blocks_clean_paint && few.text.starts_with("Less than 0.1%"), "{few:?}");
     }
 
     #[test]

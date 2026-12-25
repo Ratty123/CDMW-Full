@@ -9922,7 +9922,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue generation changed; refresh the archives.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 194
+      "cdmw/core/archive_resident_index.py": 196
     }
   },
   {
@@ -9930,7 +9930,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue has no source provenance.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 205
+      "cdmw/core/archive_resident_index.py": 207
     }
   },
   {
@@ -9938,7 +9938,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue header is truncated.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 212
+      "cdmw/core/archive_resident_index.py": 214
     }
   },
   {
@@ -9954,7 +9954,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue manifest is unexpectedly large.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 188
+      "cdmw/core/archive_resident_index.py": 190
     }
   },
   {
@@ -9962,7 +9962,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue ranges/version are invalid.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 218
+      "cdmw/core/archive_resident_index.py": 220
     }
   },
   {
@@ -9970,7 +9970,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue source escapes its package root.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 202
+      "cdmw/core/archive_resident_index.py": 204
     }
   },
   {
@@ -9978,7 +9978,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue string is out of bounds.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 290
+      "cdmw/core/archive_resident_index.py": 292
     }
   },
   {
@@ -10098,7 +10098,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive dependency row is out of bounds.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 527
+      "cdmw/core/archive_resident_index.py": 529
     }
   },
   {
@@ -10378,7 +10378,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive mount table is unexpectedly large.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 240,
+      "cdmw/core/archive_resident_index.py": 242,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemSources.cs": 46
     }
   },
@@ -10772,7 +10772,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive source changed: {file}. Refresh the archives.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 355
+      "cdmw/core/archive_resident_index.py": 357
     }
   },
   {
@@ -10780,7 +10780,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive source changed: {name}. Refresh the archives.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 350
+      "cdmw/core/archive_resident_index.py": 352
     }
   },
   {
@@ -12178,7 +12178,7 @@ MESSAGE_REFERENCE = [
     "message": "Dependency index does not match its catalogue.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 454
+      "cdmw/core/archive_resident_index.py": 456
     }
   },
   {
@@ -13720,7 +13720,7 @@ MESSAGE_REFERENCE = [
     "message": "Mounted archive is missing: {mount.name}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 268
+      "cdmw/core/archive_resident_index.py": 270
     }
   },
   {
@@ -13728,7 +13728,7 @@ MESSAGE_REFERENCE = [
     "message": "Mounted archive is outside the game folder: {mount.name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 253
+      "cdmw/core/archive_resident_index.py": 255
     }
   },
   {
@@ -16297,7 +16297,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index has entries missing from its resident catalogue: {pamt}. Refresh the archives.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 422
+      "cdmw/core/archive_resident_index.py": 424
     }
   },
   {
@@ -16305,7 +16305,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index inventory does not match its resident catalogue. Refresh the archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 424
+      "cdmw/core/archive_resident_index.py": 426
     }
   },
   {
@@ -16313,7 +16313,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index no longer matches its resident catalogue: {pamt}. Refresh the archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 419
+      "cdmw/core/archive_resident_index.py": 421
     }
   },
   {
@@ -18297,7 +18297,7 @@ MESSAGE_REFERENCE = [
     "message": "Truncated dependency index.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_resident_index.py": 446
+      "cdmw/core/archive_resident_index.py": 448
     }
   },
   {
@@ -43170,7 +43170,7 @@ MESSAGE_REFERENCE = [
     "message": "3D Paint error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3715
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3723
     }
   },
   {
@@ -44106,7 +44106,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3558
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3566
     }
   },
   {
@@ -44122,7 +44122,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply publish failed: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3550
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3558
     }
   },
   {
@@ -44482,7 +44482,7 @@ MESSAGE_REFERENCE = [
     "message": "Bake failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1293
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1300
     }
   },
   {
@@ -44490,7 +44490,7 @@ MESSAGE_REFERENCE = [
     "message": "Bake install failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1286
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1293
     }
   },
   {
@@ -46727,7 +46727,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing mod folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1155
+      "cdmw/services/mesh_saved_work_service.py": 1157
     }
   },
   {
@@ -46784,7 +46784,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose between 1 and 64 models that this folder contains.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1226
+      "cdmw/services/mesh_saved_work_service.py": 1228
     }
   },
   {
@@ -47387,7 +47387,7 @@ MESSAGE_REFERENCE = [
     "message": "Combining was cancelled. Nothing was written.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_combine.py": 323
+      "cdmw/ui/mesh_editor/saved_work_combine.py": 326
     }
   },
   {
@@ -47571,7 +47571,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not discard the kept paint layers: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2336
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2344
     }
   },
   {
@@ -47595,7 +47595,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not keep the paint layers: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2411
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2419
     }
   },
   {
@@ -47603,7 +47603,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load {name}: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3839
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3847
     }
   },
   {
@@ -47763,7 +47763,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not tell CDMW about the kept paint layers: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2423
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2431
     }
   },
   {
@@ -47771,7 +47771,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not tell CDMW about the paint session: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2084
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2092
     }
   },
   {
@@ -48019,7 +48019,7 @@ MESSAGE_REFERENCE = [
     "message": "Decal error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3804
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3812
     }
   },
   {
@@ -49110,7 +49110,7 @@ MESSAGE_REFERENCE = [
     "message": "Export error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5205
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5225
     }
   },
   {
@@ -49118,7 +49118,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5140
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5160
     }
   },
   {
@@ -50505,7 +50505,7 @@ MESSAGE_REFERENCE = [
     "message": "GPU texture sync warning: {err}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3269
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3277
     }
   },
   {
@@ -51636,7 +51636,7 @@ MESSAGE_REFERENCE = [
     "message": "Height to Normal failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2119
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2127
     }
   },
   {
@@ -53385,7 +53385,7 @@ MESSAGE_REFERENCE = [
     "message": "Kept paint layers for {part_label} could not be read ({err}). They stay kept until you paint here.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2176
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2184
     }
   },
   {
@@ -53537,7 +53537,7 @@ MESSAGE_REFERENCE = [
     "message": "Layer init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1880
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1888
     }
   },
   {
@@ -56385,7 +56385,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or unreadable texture for {} on {part_label}.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1773
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1781
     }
   },
   {
@@ -56417,7 +56417,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing source texture hash for Apply to Mesh.",
     "recovery": "integrity",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3385
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3393
     }
   },
   {
@@ -57762,7 +57762,7 @@ MESSAGE_REFERENCE = [
     "message": "No editable direct texture hashes found.",
     "recovery": "integrity",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3506
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3514
     }
   },
   {
@@ -60257,7 +60257,7 @@ MESSAGE_REFERENCE = [
     "message": "Paint geometry refresh failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2566
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2574
     }
   },
   {
@@ -60273,7 +60273,7 @@ MESSAGE_REFERENCE = [
     "message": "PaintSession init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1844
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1852
     }
   },
   {
@@ -64011,7 +64011,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved work could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 636
+      "cdmw/ui/mesh_editor/saved_work_page.py": 637
     }
   },
   {
@@ -65200,7 +65200,7 @@ MESSAGE_REFERENCE = [
     "message": "Stack init failed: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1704
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1712
     }
   },
   {
@@ -65820,7 +65820,7 @@ MESSAGE_REFERENCE = [
     "message": "That did not work: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 624
+      "cdmw/ui/mesh_editor/saved_work_page.py": 625
     }
   },
   {
@@ -67341,7 +67341,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod folder no longer contains the edited mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1327
+      "cdmw/services/mesh_saved_work_service.py": 1329
     }
   },
   {
@@ -67349,7 +67349,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod folder no longer exists.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1375
+      "cdmw/services/mesh_saved_work_service.py": 1377
     }
   },
   {
@@ -67357,7 +67357,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod folder's material files exceed the 1 GiB limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1455
+      "cdmw/services/mesh_saved_work_service.py": 1457
     }
   },
   {
@@ -67867,7 +67867,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected mods could not be checked: {error}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_combine.py": 373
+      "cdmw/ui/mesh_editor/saved_work_combine.py": 376
     }
   },
   {
@@ -68614,7 +68614,7 @@ MESSAGE_REFERENCE = [
     "message": "This draft was made from another version of the game file and has no saved copy of it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1571
+      "cdmw/services/mesh_saved_work_service.py": 1573
     }
   },
   {
@@ -68656,7 +68656,7 @@ MESSAGE_REFERENCE = [
     "message": "This folder contains too many models. Choose a smaller folder.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1109
+      "cdmw/services/mesh_saved_work_service.py": 1111
     }
   },
   {
@@ -68664,7 +68664,7 @@ MESSAGE_REFERENCE = [
     "message": "This folder holds more than one copy of the same game file. Choose the folder of a single mod or variant.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1106
+      "cdmw/services/mesh_saved_work_service.py": 1108
     }
   },
   {
@@ -68824,7 +68824,7 @@ MESSAGE_REFERENCE = [
     "message": "This mod changes no model, so there is nothing to continue here. Drafts & Mods lists mods with a changed model; My mods > Mod Management lists every mod.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1236
+      "cdmw/services/mesh_saved_work_service.py": 1238
     }
   },
   {
@@ -68832,7 +68832,7 @@ MESSAGE_REFERENCE = [
     "message": "This mod folder is already in the list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_saved_work_service.py": 1268
+      "cdmw/services/mesh_saved_work_service.py": 1270
     }
   },
   {
@@ -70693,7 +70693,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: 0 UV texels covered on {part_label} (check UVs)",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1968
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1976
     }
   },
   {
@@ -76135,7 +76135,7 @@ MESSAGE_REFERENCE = [
     "message": "missing CDMW bridge",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3532
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3540
     }
   },
   {
@@ -76183,7 +76183,7 @@ MESSAGE_REFERENCE = [
     "message": "missing baked albedo map",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3437
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3445
     }
   },
   {
@@ -76191,7 +76191,7 @@ MESSAGE_REFERENCE = [
     "message": "missing baked material map",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3441
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3449
     }
   },
   {
@@ -76376,7 +76376,7 @@ MESSAGE_REFERENCE = [
     "message": "missing painted composite",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3305
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 3313
     }
   },
   {
@@ -80483,7 +80483,7 @@ MESSAGE_REFERENCE = [
     "message": "save cancelled",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2408,
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 2416,
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint_persist.rs": 384
     }
   },
@@ -83420,7 +83420,7 @@ MESSAGE_REFERENCE = [
     "message": "{part_label} warning: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1966
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1974
     }
   },
   {
@@ -83701,7 +83701,7 @@ MESSAGE_REFERENCE = [
     "message": "{shared}. A stroke there paints every surface that uses them.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1135
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 1142
     }
   },
   {
@@ -84694,7 +84694,7 @@ MESSAGE_REFERENCE = [
     "message": "A requested draft or mod is absent from Drafts & Mods.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/saved_work_tools.py": 57
+      "cdmw/mcp/saved_work_tools.py": 63
     }
   },
   {
@@ -87615,7 +87615,7 @@ MESSAGE_REFERENCE = [
     "message": "Combine into One Mod closed before producing an output.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/saved_work_tools.py": 240
+      "cdmw/mcp/saved_work_tools.py": 246
     }
   },
   {
@@ -87623,7 +87623,7 @@ MESSAGE_REFERENCE = [
     "message": "Combine into One Mod did not finish in time.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/saved_work_tools.py": 250
+      "cdmw/mcp/saved_work_tools.py": 256
     }
   },
   {
@@ -89032,7 +89032,7 @@ MESSAGE_REFERENCE = [
     "message": "Drafts & Mods has no project {project}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/saved_work_tools.py": 67
+      "cdmw/mcp/saved_work_tools.py": 73
     }
   },
   {
@@ -115783,7 +115783,7 @@ MESSAGE_REFERENCE = [
     "message": "Motion & Combat could not open. {error}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/tab.py": 488
+      "tools/placement_studio/tab.py": 490
     }
   },
   {

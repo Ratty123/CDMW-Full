@@ -1706,6 +1706,7 @@
   "Length-grain scale",
   "Lengthen",
   "Lengths",
+  "Less than 0.1% of this part's texels are shared by overlapping UVs",
   "Let these garments follow body Shape sliders. Apply to update the current preview.",
   "Lets the net veil and layered glass replace any equipment material, including ones the source checks refuse (Cloth, Cloth_Ver2 and others). Every row of the material is deleted and written anew; only the textures kept below carry over. Colours the source mixes from dye or layers are lost.",
   "Light",

@@ -9,6 +9,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from cdmw.constants import APP_TITLE
+from cdmw.core.filesystem import logical_path, resolve_logical_path
 from cdmw.domain.textures.editor_presets import (
     MATCH_ORIGINAL_DDS_FORMAT,
     texture_editor_dds_format_label,
@@ -355,7 +356,9 @@ class TextureEditorFileIoUiMixin:
         if not raw:
             return ""
         try:
-            return os.path.normcase(os.path.abspath(os.path.expanduser(raw)))
+            # The preview cache hands out extended-length Windows paths, an open document
+            # keeps the plain one: both are the same file.
+            return os.path.normcase(os.path.abspath(os.path.expanduser(str(logical_path(raw)))))
         except Exception:
             return ""
 
@@ -489,7 +492,7 @@ class TextureEditorFileIoUiMixin:
                 return None
             for existing_path in existing_session_paths:
                 try:
-                    if Path(existing_path).expanduser().resolve() == resolved_source:
+                    if resolve_logical_path(existing_path) == resolve_logical_path(resolved_source):
                         return ("existing", request_id, resolved_source, texture_binding)
                 except Exception:
                     continue
