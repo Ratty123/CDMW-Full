@@ -697,6 +697,14 @@ class TextureJobUiMixin:
         self.job.recolor_analysis = analysis
         if analysis is None:
             return
+        # Rows of the mod before this one go, except the textures that were opened.
+        for key in [key for key, asset in self.job.assets.items()
+                    if asset.package_target is not None and asset.package_path != Path(analysis.package_path)
+                    and asset.session is None and asset.replacement_item is None]:
+            del self.job.assets[key]
+            self.job.selected.discard(key)
+            if self.job.active_asset_key == key:
+                self.job.active_asset_key = ""
         for target in analysis.targets:
             identity = f"{analysis.package_path}:{target.game_path}"
             asset = next((item for item in self.job.assets.values()

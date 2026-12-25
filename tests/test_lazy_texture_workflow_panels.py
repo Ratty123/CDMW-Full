@@ -225,6 +225,14 @@ class LazyTextureWorkflowPanelTests(unittest.TestCase):
         self.assertFalse(textures.job.accept(operation))
         self.assertEqual(assets, textures.job.assets)
 
+        # Once the other mod is read, only its own textures and colors are listed.
+        other = source.parent / "other-mod"
+        recolor.analysis = dataclasses.replace(analysis, package_path=type(analysis.package_path)(other))
+        recolor._populate_targets_tree()
+        self.assertEqual({other}, {asset.package_path for asset in textures.job.assets.values()})
+        self.assertEqual(len(analysis.targets), len(textures.job.assets))
+        self.assertLessEqual(textures.job.selected, set(textures.job.assets))
+
 
 if __name__ == "__main__":
     unittest.main()

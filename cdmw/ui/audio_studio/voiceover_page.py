@@ -140,7 +140,7 @@ class VoiceoverPage(QWidget):
             self.table.setColumnWidth(col, width)
         header.setSectionResizeMode(_REPLACE_COLUMN, QHeaderView.ResizeMode.Fixed)
         self.columns = ListColumns(self.table, "audio_voice_lines", (_SUBTITLE_COLUMN, 1, 2, 3, 0, 5, 4),
-                                   least={_SUBTITLE_COLUMN: 40, 0: 24, 5: 16}, fixed={_REPLACE_COLUMN: button_width},
+                                   least={_SUBTITLE_COLUMN: 70, 1: 16, 0: 24, 5: 16}, fixed={_REPLACE_COLUMN: button_width},
                                    spare=_SUBTITLE_COLUMN)
         self.table.setMinimumHeight(140)
         layout.addWidget(self.table, 1)
