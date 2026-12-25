@@ -294,3 +294,48 @@ def test_an_opened_mesh_takes_the_rig_its_own_character_is_built_on(tied_rigs, p
     found = character_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
 
     assert (found and found.path) == expected
+
+
+HORSE = "character/model/4_riding/r0002_00_fourfeet/r0002_00_horse/r0002_00_horse.pab"
+GOLEM_HORSE = ("character/model/4_riding/cd_r0002_00_fourfeet/cd_r0002_00_golemhorse/"
+               "cd_r0002_00_golemhorse.pab")
+PIG = "character/model/2_mon/m0002_00_fourfeet/m0002_00_pig/m0002_00_pig.pab"
+HORSE_HELMET = ("character/model/4_riding/cd_r0002_00_fourfeet/cd_r0002_00_horse/armor/hel/"
+                "cd_r0002_00_horse_hel_0008.pac")
+PIG_PREFAB = "character/prefab/4_riding/cd_r0036_pig/cd_r0036_00_pig_0001.prefabdata_xml"
+
+
+@pytest.mark.parametrize("palette_hits", [1, 22])
+def test_horse_armour_takes_the_horse_rig_and_not_another_mount_s(monkeypatch, palette_hits):
+    # Every mount's rig resolves a horse helmet's palette, and the only descriptor that looks
+    # compatible by name is the pig's.
+    palette = tuple(range(1, palette_hits + 1))
+    monkeypatch.setattr(skeleton_resolver, "pac_bone_palette_candidates", lambda _data: (palette,))
+    monkeypatch.setattr(skeleton_resolver, "parse_pab", lambda _data, path: SimpleNamespace(bones=palette, path=path))
+    monkeypatch.setattr(skeleton_resolver, "_skeleton_palette_hits", lambda *_args, **_kwargs: len(palette))
+
+    selected, report = _resolve_among(HORSE_HELMET, (GOLEM_HORSE, HORSE, PIG), {PIG_PREFAB: _nude(PIG)})
+
+    assert selected.path == HORSE
+    assert report.confidence == "palette"
+    assert report.descriptor_path == ""
+
+
+def test_another_family_s_descriptor_still_counts_when_the_own_rig_does_not_fit(monkeypatch):
+    monkeypatch.setattr(skeleton_resolver, "pac_bone_palette_candidates", lambda _data: ((1,),))
+    monkeypatch.setattr(skeleton_resolver, "parse_pab", lambda _data, path: SimpleNamespace(bones=(1,), path=path))
+    monkeypatch.setattr(skeleton_resolver, "_skeleton_palette_hits",
+                        lambda skeleton, *_args, **_kwargs: int(skeleton.path == PIG))
+
+    selected, report = _resolve_among(HORSE_HELMET, (GOLEM_HORSE, HORSE, PIG), {PIG_PREFAB: _nude(PIG)})
+
+    assert selected.path == PIG
+    assert report.descriptor_path == PIG_PREFAB
+
+
+def _resolve_among(model: str, rigs: tuple[str, ...], descriptors: dict[str, bytes]):
+    entries = [_entry(path) for path in (model, *rigs, *descriptors)]
+    return skeleton_resolver.resolve_skeleton_for_model(
+        entries[0], (), archive_entries_by_normalized_path={entry.path: (entry,) for entry in entries},
+        archive_entries_by_basename={Path(entry.path).name: (entry,) for entry in entries},
+        pac_data=b"PAR \x00", read_entry_data=lambda entry: descriptors.get(entry.path, b"PAR "))
