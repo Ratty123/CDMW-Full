@@ -125,15 +125,27 @@ def linked_tool_location(
     link_color: str = "",
     text_color: str = "",
     bold_links: bool = False,
+    shorten: Optional[Callable[[str, str], str]] = None,
 ) -> str:
-    """Render in-app tool names as links while leaving guidance as plain text."""
+    """Render in-app tool names as links while leaving guidance as plain text.
+
+    ``shorten(before, label)`` may cut a plain name that has too little room
+    after the text before it.
+    """
+
+    before = ""
 
     def linked(alternative: str) -> str:
+        nonlocal before
         source = alternative.strip()
-        label = escape(translate_active_ui_text(source))
+        name = translate_active_ui_text(source)
         tool_key = _TOOL_KEYS.get(source)
         if tool_key is None:
-            return label
+            shown = shorten(before, name) if shorten is not None else name
+            before += name + " > "
+            return escape(shown)
+        before += name + " > "
+        label = escape(name)
         parts: list[str] = []
         if link_color:
             parts.append(f"color: {escape(link_color)}")
@@ -150,6 +162,39 @@ def linked_tool_location(
     if text_color:
         return f'<span style="color: {escape(text_color)}">{rendered}</span>'
     return rendered
+
+
+class _ToolLink(QLabel):
+    """Where a format is used: the link stays whole, a long name after it ends in dots."""
+
+    def __init__(self, location: str) -> None:
+        super().__init__(linked_tool_location(location))
+        self._location = location
+        self._look: dict[str, object] = {}
+
+    def set_look(self, **look: object) -> None:
+        self._look = look
+        self._write()
+
+    def resizeEvent(self, event) -> None:  # type: ignore[override]
+        super().resizeEvent(event)
+        self._write()
+
+    def _write(self) -> None:
+        font = QFont(self.font())
+        plain = QFontMetrics(font)
+        if self._look.get("bold_links"):
+            font.setWeight(QFont.Weight.DemiBold)
+        links = QFontMetrics(font)
+        room = self.width() - 16  # the padding of its style
+
+        def shorten(before: str, name: str) -> str:
+            left = room - links.horizontalAdvance(before)
+            return plain.elidedText(name, Qt.ElideRight, left) if left > 0 else name
+
+        text = linked_tool_location(self._location, shorten=shorten, **self._look)  # type: ignore[arg-type]
+        if text != self.text():
+            self.setText(text)
 
 
 class FormatExplorerTab(QWidget):
@@ -364,7 +409,7 @@ class FormatExplorerTab(QWidget):
                 tooltip = location + ("\n\n" + guidance if guidance else "")
                 where = QTableWidgetItem("")
                 where.setToolTip(tooltip)
-                link = QLabel(linked_tool_location(row.tool))
+                link = _ToolLink(row.tool)
                 link.setObjectName("FormatExplorerToolLink")
                 link.setStyleSheet("QLabel#FormatExplorerToolLink { background: transparent; padding: 0px 8px; }")
                 link.setTextFormat(Qt.RichText)
@@ -491,13 +536,12 @@ class FormatExplorerTab(QWidget):
         muted_text = colors["muted"].name()
         for row_index in range(self.table.rowCount()):
             label = self.table.cellWidget(row_index, 5)
-            if not isinstance(label, QLabel):
+            if not isinstance(label, _ToolLink):
                 continue
             location = str(label.property("sourceLocation") or "")
             is_selected = row_index == selected
             if is_selected:
-                html = linked_tool_location(
-                    location,
+                label.set_look(
                     link_color=selected_link,
                     text_color=selected_text,
                     bold_links=True,
@@ -508,12 +552,10 @@ class FormatExplorerTab(QWidget):
                     for seg in location.split(" > ")
                     for alt in seg.split(" / ")
                 )
-                html = linked_tool_location(
-                    location,
+                label.set_look(
                     link_color=normal_link,
                     text_color="" if has_link else muted_text,
                 )
-            label.setText(html)
 
     # ---------------------------------------------------------------- selection
 

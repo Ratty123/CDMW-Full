@@ -261,8 +261,11 @@ class ListColumns(QObject):
 class ListBesideView(QObject):
     """A list pane is as wide as its list needs; the view beside it gets the rest.
 
-    A width the user dragged stays theirs.
+    A width the user dragged stays theirs. An empty or very short list keeps
+    room for its buttons and for the message that stands in its place.
     """
+
+    LEAST_WIDTH = 240
 
     def __init__(self, splitter: QSplitter, pane: int, wanted: Callable[[], int], *,
                  view: int | None = None, share: float = 0.5) -> None:
@@ -305,7 +308,7 @@ class ListBesideView(QObject):
         total = sizes[self._pane] + sizes[self._view]
         if total <= 1:
             return
-        wanted = self._user_width() or min(self._wanted(), int(total * self._share))
+        wanted = self._user_width() or min(max(self._wanted(), self.LEAST_WIDTH), int(total * self._share))
         width = max(pane.minimumSizeHint().width(), pane.minimumWidth(), min(wanted, total - view.minimumWidth()))
         if width != sizes[self._pane]:
             sizes[self._pane], sizes[self._view] = width, max(1, total - width)

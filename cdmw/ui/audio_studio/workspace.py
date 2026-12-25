@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from cdmw.ui.advanced_tabs import AdvancedTabs
 from cdmw.ui.audio_studio.config_page import SoundConfigPage
@@ -22,9 +22,13 @@ from cdmw.ui.audio_studio.hirc_page import HircEventsPage
 from cdmw.ui.audio_studio.mixer_page import BusMixerPage
 from cdmw.ui.audio_studio.replacements import ReplacementTray
 from cdmw.ui.audio_studio.sounds_page import SoundsPage
+from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
-from cdmw.ui.page_header import page_layout, use_page_tabs
+from cdmw.ui.page_header import PANEL_GAP, page_layout, use_page_tabs
 from cdmw.workers.audio_studio_workers import AudioStudioTaskRunner
+
+
+AUDIO_NOT_SCANNED_TEXT = "Scan the game archives in Browse Archives, then play and replace their voice lines and sounds here."
 
 
 class _CurrentPageTabWidget(AdvancedTabs):
@@ -136,12 +140,19 @@ class AudioStudioWorkspace(QWidget):
         self.tabs.addTab(self.mixer_page, "Volume")
         self.tabs.add_advanced_tab(self.hirc_page, "Sound Banks")
         self.tabs.add_advanced_tab(self.config_page, "Sound Configs")
-        layout.addWidget(self.tabs, 1)
+        work_area = QWidget(self)
+        work_layout = QVBoxLayout(work_area)
+        work_layout.setContentsMargins(0, 0, 0, 0)
+        work_layout.setSpacing(PANEL_GAP)
+        work_layout.addWidget(self.tabs, 1)
+        self.empty_state = ActionEmptyState(AUDIO_NOT_SCANNED_TEXT, "", "shell.open.archive_browser", icon="audio")
+        self.work_switch = EmptyStateSwitch(work_area, self.empty_state, self)
+        layout.addWidget(self.work_switch, 1)
         self.replacements = ReplacementTray(self)
         use_page_tabs(self.tabs, (self.tabs.advanced_button, self.status_label, self.experimental_label,
                                   self.reload_button, self.replacements.write_button))
         self.mixer_page.changes_changed.connect(self.replacements.refresh)
-        layout.addWidget(self.replacements)
+        work_layout.addWidget(self.replacements)
         self.tabs.currentChanged.connect(lambda _idx: self.tabs.updateGeometry())
         self.tabs.currentChanged.connect(self._tab_changed)
 
@@ -173,6 +184,7 @@ class AudioStudioWorkspace(QWidget):
                 reset_vo()
         self._mixer_loaded = self._configs_loaded = self._names_done = self._scan_found_nothing = False
         mapping = self._mapping()
+        self.work_switch.set_empty(False)
         if not mapping:
             game_root = self._game_root()
             if game_root and Path(game_root).is_dir():
@@ -186,6 +198,7 @@ class AudioStudioWorkspace(QWidget):
             # Not latched: the next time the tool is shown it tries again.
             self._loaded_once = False
             self._status("Scan the game in Browse Archives first", True)
+            self.work_switch.set_empty(True)
             return
         self._start_names_load(mapping)
 

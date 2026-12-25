@@ -19,6 +19,7 @@ from cdmw.ui.archive_browser.mesh_import_setup_state import (
     in_game_mesh_swap_banner_cancel_text,
 )
 
+from cdmw.ui.archive_browser.list_empty_state import ArchiveListEmptyState
 from cdmw.ui.archive_browser.model import ArchiveBrowserTreeView
 from cdmw.ui.archive_browser.remote_finder_warmup import RemoteItemFinderWarmupController
 from cdmw.ui.archive_browser.remote_window_bridge import ArchiveRemoteWindowBridge
@@ -86,10 +87,7 @@ class ArchiveFilesPanelMixin:
         archive_files_layout = archive_files_group.body_layout
         archive_files_layout.setSpacing(0)
 
-        self.archive_tree = ArchiveBrowserTreeView(
-            "No archive files loaded",
-            "Scan archive packages to browse, preview, extract, and route files.",
-        )
+        self.archive_tree = ArchiveBrowserTreeView()
         self.archive_tree.setHeaderLabels(["Name", "Item Name", "Role / Type", "Size", "Comp", "Package", "State", "Path"])
         self.archive_tree.set_archive_providers(
             row_provider=self._archive_browser_row_payload,
@@ -143,4 +141,5 @@ class ArchiveFilesPanelMixin:
             archive_header.setSectionResizeMode(QHeaderView.Interactive)
             self._apply_archive_tree_header_settings()
         archive_files_layout.addWidget(self.archive_tree)
+        self.archive_list_empty_state = ArchiveListEmptyState(self)
         self.archive_splitter.addWidget(archive_files_group)
