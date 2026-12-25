@@ -13,6 +13,7 @@ Rules this module keeps (`I7`):
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,6 +62,22 @@ def addon_version() -> str:
     from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
 
     return str(protocol.ADDON_VERSION)
+
+
+def addon_version_note(connected: str) -> str:
+    """What to do when the add-on in a connected Blender is not the one this CDMW brings; empty when it is."""
+
+    ours = addon_version()
+    theirs = str(connected or "").strip()
+    # Add-ons before 3.1 did not say which version they are.
+    have, need = (tuple(int(part) for part in re.findall(r"\d+", text)) for text in (theirs, ours))
+    if have < need:
+        return (f"The CDMW Bridge add-on in Blender is outdated ({theirs or '3.0.0'}, this CDMW brings {ours}). "
+                "Click Install / Update Bridge in Blender, then restart Blender.")
+    if have > need:
+        return (f"The CDMW Bridge add-on in Blender ({theirs}) is newer than this CDMW ({ours}). "
+                "Update CDMW, or click Install / Update Bridge in Blender to get the matching add-on.")
+    return ""
 
 
 def installed_addon_version(work_dir: Path | str) -> str:

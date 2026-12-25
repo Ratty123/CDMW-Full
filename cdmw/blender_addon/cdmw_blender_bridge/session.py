@@ -10,10 +10,12 @@ import atexit
 import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
 import time
+import traceback
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +25,7 @@ import bpy
 
 from . import blender_io, originals, shared_rig
 from .core import checks, features, mailbox, protocol, registry
-from .core.names import body_of
+from .core.names import body_label, body_of
 from .i18n import tr
 
 HEARTBEAT_SECONDS = 2.0
@@ -39,6 +41,17 @@ ACTIVE_PUMP_INTERVAL = 0.05
 IDLE_PUMP_INTERVAL = 0.25
 DAEMON_RETRY_SECONDS = 15.0
 CDMW_CLOSE_COOLDOWN_SECONDS = 15.0
+#: How long a started CDMW may take before the panel stops saying that it is starting.
+CDMW_START_SECONDS = 120.0
+#: A link whose CDMW has been silent for this long is not joined, whatever its process id says.
+JOIN_HEARTBEAT_SECONDS = 30.0
+#: Checks without a sign of life, one a second, before CDMW counts as gone. The process id decides
+#: sooner; the higher number is for an id that some other program uses by now.
+SILENT_CHECKS_WITHOUT_PROCESS = 2
+SILENT_CHECKS = 15
+#: Unanswered greetings are repeated: the answer may have gone to a Blender that just left.
+HELLO_AGAIN_SECONDS = 5.0
+QUEUED_SEND_SECONDS = 90.0
 CAPABILITIES = (
     "edit_v1",
     "replacement_v1",
@@ -60,14 +73,47 @@ _last_auto_connect = 0.0
 _last_daemon_start = 0.0
 _daemon_cooldown_until = 0.0
 _daemon_starting = False
+_cdmw_launched_at = 0.0
+#: Another Blender has the link to CDMW, so this one stays off it.
+_used_elsewhere = False
 _search_callbacks: list = []
 _shutting_down = False
 _pending_gui_send: dict[str, Any] | None = None
 _last_hub_state: dict[str, Any] = {}
+#: What CDMW was still busy with when it went away. The next link takes it over.
+_cut_off: dict[str, Any] = {}
 
 
 def is_daemon_starting() -> bool:
-    return bool(_daemon_starting)
+    if _user_disconnected:
+        return False
+    now = time.time()
+    return ((_daemon_starting and now - _last_daemon_start < CDMW_START_SECONDS)
+            or now - _cdmw_launched_at < CDMW_START_SECONDS / 2)
+
+
+def is_user_disconnected() -> bool:
+    return _user_disconnected
+
+
+def is_used_elsewhere() -> bool:
+    """Whether another Blender holds the link to CDMW."""
+
+    return _used_elsewhere and hub_session() is None
+
+
+def cut_off_message() -> str:
+    """What did not finish because CDMW closed, or nothing."""
+
+    return str(_cut_off.get("error") or "")
+
+
+def note_cdmw_launched() -> None:
+    """The user started CDMW: it registers its own link, so no engine is needed next to it."""
+
+    global _cdmw_launched_at, _daemon_cooldown_until
+    _cdmw_launched_at = time.time()
+    _daemon_cooldown_until = max(_daemon_cooldown_until, _cdmw_launched_at + CDMW_START_SECONDS / 2)
 
 
 def queue_send_when_gui_ready(
@@ -145,6 +191,33 @@ def record_recent(root: Path | None, asset_path: str, name: str, kind: str) -> N
 def set_user_disconnected(value: bool) -> None:
     global _user_disconnected
     _user_disconnected = bool(value)
+
+
+#: The folders typed in Blender, for a CDMW that is not connected yet.
+_folders_to_send: tuple[str, str] | None = None
+
+
+def send_folders(game_root: str, dmm_mods_root: str) -> bool:
+    """Tell CDMW which folders to use, now or once it connects. Returns whether it was now."""
+
+    global _folders_to_send
+    hub = hub_session()
+    if hub is not None and hub.state == "connected":
+        _folders_to_send = None
+        hub.send_config_update(game_root=game_root, dmm_mods_root=dmm_mods_root)
+        return True
+    _folders_to_send = (game_root, dmm_mods_root)
+    return False
+
+
+def _readable_error(exc: BaseException) -> str:
+    """An exception for the panel; the details are in Blender's console."""
+
+    if isinstance(exc, SendRefused):
+        found = next((f for f in exc.summary.get("findings", ()) if f.get("severity") == checks.BLOCK), None)
+        return checks.plain_explanation(found, translate=tr) if found else tr("Import or select a mesh to export.")
+    # Blender puts "Error: " in front of what went wrong inside an operator.
+    return re.sub(r"^(?:Error: )+", "", str(exc)).strip() or type(exc).__name__
 
 
 def register_search_callback(callback) -> None:
@@ -276,6 +349,8 @@ class BridgeSession:
         self.state = "connecting"
         self.sync = "in_sync"
         self.last_result: dict[str, Any] = {}
+        #: What was sent and has no answer yet: message number -> the piece in the panel's list.
+        self.waiting_for: dict[int, str] = {}
         self._sent_edits: dict[int, _SentEdit] = {}
         self.last_error = ""
         #: Imports that failed, kept so the panel can offer them again.
@@ -287,15 +362,25 @@ class BridgeSession:
         self._last_status = 0.0
         self._last_dirty: bool | None = None
         self._send_count = 0
+        self._last_hello = 0.0
+        self._last_restart = 0.0
+        #: A message that cannot be read stopped the link; Reconnect goes on after it.
+        self._unreadable = False
+        self._read_failures = 0
+        self._peer_checked = 0.0
+        self._silent_checks = 0
+        self._peer_pid = 0
         self.rig: dict[str, Any] = {}
         self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
+        self._part_counts: Counter[str] = Counter()
         #: Pieces changed since the panel last checked them.
         self.unchecked: set[str] = set()
         #: What that check found, by the row in the panel's list.
         self.reports: dict[str, dict[str, Any]] = {}
         self._loading_package = False
+        self._before_load: blender_io.SceneBefore | None = None
         # Hub browse & multi-asset state
         self.archives_loaded = False
         self.archive_entries = 0
@@ -340,11 +425,49 @@ class BridgeSession:
             "version_note": features.version_note(blender_io.blender_version(), tested),
         })
         self.state = "waiting_package" if not report["missing"] else "faulted"
+        self._last_hello = time.time()
         if report["missing"]:
             self.last_error = str(features.FeatureError(report["missing"]))
+        elif self.link_kind != "hub" and self.package:
+            self.state = "connected"  # CDMW's mesh is here already; no new one is on its way.
         self._heartbeat(force=True)
 
-    def goodbye(self, reason: str = "closed", *, redraw: bool = True) -> None:
+    def resume(self) -> None:
+        """Go on with a link that stopped, after the message that could not be read."""
+
+        if self._unreadable:
+            bad = self.mailbox.last_received + 1
+            if self.link_kind == "hub" or not self.mailbox.resume_at("package_ready", after=bad):
+                self.mailbox.skip_all()
+            self._unreadable = False
+        self.last_error = self._drop_requests()
+        self.hello()
+
+    def _drop_requests(self) -> str:
+        """Nothing that was asked of CDMW so far will be answered. Returns what the user should hear."""
+
+        waiting = [entry for entry in (self._active_pull, *self._pull_queue)
+                   if entry is not None and not entry.get("cancelled")]
+        unanswered = self.export_pending or self.sync == "return_waiting"
+        self._pull_queue.clear()
+        self._active_pull = None
+        self.pull_pending = False
+        self.batch_target_armature = ""
+        self.search_pending = False
+        self.export_pending = False
+        if self._sent_edits or self.sync == "return_waiting":
+            self._sent_edits.clear()
+            self.sync = "edited_in_blender" if self.touched else "in_sync"
+        self.waiting_for = {}
+        self.failed_pulls.extend(waiting)
+        if self.failed_pulls:
+            names = [str(entry.get("label") or entry["path"]) for entry in self.failed_pulls]
+            return tr("The connection to CDMW ended before this was added: {name}", name=", ".join(names[:3]))
+        return tr("The connection to CDMW ended before it answered. Send it again.") if unanswered else ""
+
+    def goodbye(self, reason: str = "closed", *, redraw: bool = True, tell_cdmw: bool = True) -> None:
+        """Leave the link. The scene keeps everything; the next hub link takes it over."""
+
         if self.closed:
             return
         if self.link_kind == "hub":
@@ -365,12 +488,29 @@ class BridgeSession:
         self.batch_errors.clear()
         self.batch_target_armature = ""
         try:
-            self.mailbox.send("goodbye", {"reason": reason})
+            if tell_cdmw:
+                self.mailbox.send("goodbye", {"reason": reason})
         finally:
             self.closed = True
             _sessions.pop(self.link_id, None)
             if redraw:
                 _tag_redraw()
+
+    def _leave_absent_cdmw(self) -> None:
+        """CDMW closed or crashed: end the link and keep what it was busy with for the next one."""
+
+        message = self._drop_requests()
+        if message:
+            _cut_off.update(error=message, pulls=list(self.failed_pulls))
+        self.state = "closed"
+        self.goodbye("cdmw_closed", tell_cdmw=False)
+
+    def _take_over_cut_off(self) -> None:
+        if not _cut_off:
+            return
+        self.failed_pulls = list(_cut_off.get("pulls") or ())
+        self.last_error = str(_cut_off.get("error") or "")
+        _cut_off.clear()
 
     def reset_scene_state(self) -> None:
         """Clear per-scene Hub state (after File > Open) and adopt any orphaned scene assets."""
@@ -386,6 +526,7 @@ class BridgeSession:
         self.active_animation = {}
         self.last_export_result = {}
         self.last_result = {}
+        self.waiting_for = {}
         self.export_asset_id = ""
         self._sent_edits.clear()
         self.sync = "in_sync"
@@ -638,23 +779,66 @@ class BridgeSession:
             mailbox.write_heartbeat(self.root, "blender", pid=os.getpid(), extra={"link_id": self.link_id})
             self._last_heartbeat = now
 
+    def _taken_over(self) -> bool:
+        """The user connected another Blender, which wrote its own heartbeat over this one's."""
+
+        return time.time() - self._last_heartbeat >= HEARTBEAT_SECONDS and _other_blender(self.root)
+
+    def _cdmw_is_gone(self) -> bool:
+        """Whether CDMW ended without saying so; looked at once a second."""
+
+        now = time.monotonic()
+        if now - self._peer_checked < 1.0:
+            return False
+        self._peer_checked = now
+        beat = mailbox.read_heartbeat(self.root, "cdmw") or {}
+        self._peer_pid = int(beat.get("pid") or 0) or self._peer_pid
+        age = mailbox.heartbeat_age(self.root, "cdmw") if beat else None
+        if age is not None and age <= protocol.HEARTBEAT_STALE_SECONDS:
+            self._silent_checks = 0
+            return False
+        self._silent_checks += 1
+        if self._peer_pid:
+            from . import ui
+
+            if not ui._pid_alive(self._peer_pid):
+                return self._silent_checks >= SILENT_CHECKS_WITHOUT_PROCESS
+        # A long import or export holds CDMW's heartbeat back.
+        busy = self.pull_pending or self.export_pending or self.search_pending
+        return not busy and self._silent_checks >= SILENT_CHECKS
+
     # -- the pump ------------------------------------------------------------
     def pump(self) -> list[str]:
         """Read CDMW's messages, refresh the heartbeat and status; return handled types."""
 
         if self.closed:
             return []
+        if self._taken_over():
+            self.goodbye("other_blender", tell_cdmw=False)
+            return []
         handled = []
-        try:
-            for message in self.mailbox.receive(self._handle):
-                handled.append(message["type"])
-        except protocol.ProtocolError as exc:
-            self.state = "faulted"
-            self.last_error = f"{exc.code}: {exc}"
-            self._pull_queue.clear()
-            self._active_pull = None
-            self.pull_pending = False
-            self.batch_target_armature = ""
+        if self.state != "faulted":
+            try:
+                for message in self.mailbox.receive(self._take):
+                    handled.append(message["type"])
+                self._read_failures = 0
+            except protocol.ProtocolError as exc:
+                self._unreadable = True
+                self.state = "faulted"
+                self._drop_requests()
+                self.last_error = tr("A message from CDMW could not be read ({error}).", error=f"{exc.code}: {exc}")
+            except OSError as exc:
+                # A virus scanner holds a file for a moment; only trouble that lasts is worth a word.
+                self._read_failures += 1
+                if self._read_failures == 20:
+                    self.last_error = tr("Blender cannot read CDMW's files: {error}", error=str(exc))
+        if not self.closed and self._cdmw_is_gone():
+            self._leave_absent_cdmw()
+        if self.closed:
+            return handled
+        if (self.link_kind == "hub" and self.state == "waiting_package"
+                and time.time() - self._last_hello >= HELLO_AGAIN_SECONDS):
+            self.hello()
         self._heartbeat()
         self._report_status()
         adopted = (
@@ -666,6 +850,25 @@ class BridgeSession:
         if handled or adopted:
             _tag_redraw()
         return handled
+
+    def _take(self, message: Mapping[str, Any]) -> None:
+        """Handle one message. It counts as read even when that fails: again would fail again."""
+
+        try:
+            self._handle(message)
+        except Exception as exc:  # noqa: BLE001 - told to the user, and to CDMW
+            traceback.print_exc()
+            self.last_error = _readable_error(exc)
+            if message["type"] != "package_ready":
+                return
+            self.last_error = tr("Blender could not open what CDMW sent: {error}", error=self.last_error)
+            if self.state == "waiting_package":
+                self.state = "connected"
+            try:
+                self.mailbox.send("loaded", {"generation": message["body"].get("generation"), "assets": [],
+                                             "parts": [], "error": self.last_error})
+            except OSError:
+                pass
 
     def _handle(self, message: Mapping[str, Any]) -> None:
         kind = message["type"]
@@ -679,23 +882,19 @@ class BridgeSession:
                 load_error = ""
                 try:
                     self._load_package(body)
-                except protocol.ProtocolError:
-                    self._pull_queue.clear()
-                    self._active_pull = None
-                    self.pull_pending = False
-                    self.batch_target_armature = ""
-                    raise
-                except Exception as exc:  # noqa: BLE001
-                    load_error = str(exc) or type(exc).__name__
+                except Exception as exc:  # noqa: BLE001 - shown with the piece it belongs to
+                    traceback.print_exc()
+                    load_error = _readable_error(exc)
                 self._on_pull_completed(error=load_error or str(body.get("error") or ""))
             else:
                 self.pull_pending = False
                 self._load_package(body)
         elif kind == "hub_status":
-            global _daemon_starting, _pending_gui_send
+            global _cdmw_launched_at, _daemon_starting, _pending_gui_send
             self.link_kind = "hub"
             self.state = "connected"
             _daemon_starting = False
+            self._take_over_cut_off()
             was_loaded = self.archives_loaded
             self.archives_loaded = bool(body.get("archives_loaded", False))
             self.archive_entries = int(body.get("archive_entries", 0) or 0)
@@ -704,11 +903,16 @@ class BridgeSession:
             self.bundled_addon_version = str(body.get("bundled_addon_version", "") or self.bundled_addon_version)
             self.live_link_available = bool(body.get("live_link_available", False))
             self.gui_running = bool(body.get("gui_running", True))
+            if self.gui_running:
+                _cdmw_launched_at = 0.0
             self._adopt_orphaned_hub_assets()
+            if _folders_to_send is not None:
+                send_folders(*_folders_to_send)
             if _pending_gui_send is not None:
                 age = time.time() - float(_pending_gui_send.get("queued_at", 0.0) or 0.0)
-                if age >= 90.0:
+                if age >= QUEUED_SEND_SECONDS:
                     _pending_gui_send = None
+                    self.last_error = tr("CDMW took too long to open. Send it again.")
                 elif self.gui_running:
                     queued = _pending_gui_send
                     _pending_gui_send = None
@@ -719,7 +923,7 @@ class BridgeSession:
                             asset_id=str(queued.get("asset_id") or "__auto__"),
                         )
                     except Exception as exc:  # noqa: BLE001
-                        self.last_error = str(exc)
+                        self.last_error = _readable_error(exc)
             if self.archives_loaded and (
                 not was_loaded
                 or (self.search_seq == 0 and not self.search_results and not self.search_pending)
@@ -767,8 +971,13 @@ class BridgeSession:
         elif kind == "return_result":
             from . import textures
 
-            self.last_result = dict(body)
-            sent = self._sent_edits.pop(int(body.get("return_seq", 0)), None)
+            seq = int(body.get("return_seq", 0))
+            # Sending a piece again makes CDMW drop the earlier send. That is not news about the piece.
+            replaced = body.get("outcome") == "superseded" and seq not in self.waiting_for
+            piece = self.waiting_for.pop(seq, "")
+            if not replaced:
+                self.last_result = {**body, "piece": piece}
+            sent = self._sent_edits.pop(seq, None)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
                 if sent is not None:
@@ -782,11 +991,11 @@ class BridgeSession:
                     self.unchecked.update(pieces)
                     self._last_dirty = None
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
-            elif body.get("outcome") == "superseded":
+            elif body.get("outcome") == "superseded" and not replaced:
                 self.sync = "cdmw_changed"
             elif self.sync == "return_waiting":
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
-            if self._sent_edits:
+            if self._sent_edits or self.waiting_for:
                 self.sync = "return_waiting"
         elif kind == "cdmw_changed":
             self.sync = "both_changed" if self._dirty() else "cdmw_changed"
@@ -810,10 +1019,16 @@ class BridgeSession:
             if clean:
                 self.baseline.update(self._fingerprints(pieces=clean, include_textures=False))
         elif kind == "link_closing":
+            if body.get("restart") and time.time() - self._last_restart > HELLO_AGAIN_SECONDS:
+                # CDMW could not read a message and goes on from the next greeting.
+                self._last_restart = time.time()
+                self._drop_requests()
+                self.last_error = tr("CDMW could not read the last message. Send it again.")
+                self.hello()
+                return
             global _daemon_cooldown_until
             _daemon_cooldown_until = max(_daemon_cooldown_until, time.time() + CDMW_CLOSE_COOLDOWN_SECONDS)
-            self.state = "closed"
-            self.goodbye("cdmw_closed")
+            self._leave_absent_cdmw()
 
     def _load_package(self, body: Mapping[str, Any]) -> None:
         if body.get("error"):
@@ -827,7 +1042,16 @@ class BridgeSession:
         self._loading_package = True
         try:
             with blender_io.paused_editing() as pause:
-                label = self._load_package_files(body, pause)
+                known = dict(self.pulled_assets)
+                self._before_load = before = blender_io.SceneBefore()
+                try:
+                    label = self._load_package_files(body, pause)
+                except Exception:
+                    # Half an import is worse than none, above all when it was to replace an edited piece.
+                    self.pulled_assets = known
+                    before.undo()
+                    raise
+                before.finish()
                 if label:
                     blender_io.push_undo(tr("Import {name}", name=label))
         finally:
@@ -847,7 +1071,7 @@ class BridgeSession:
             self.state = "connected"
             self.mailbox.send("loaded", {"generation": int(package["generation"]), "assets": [], "parts": [],
                                          "rig": package.get("target")})
-            return str(package.get("target") or "")
+            return body_label(str(package.get("target") or ""))
         if package.get("kind") in {"animation", "pulled_animation"}:
             asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
             asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
@@ -895,12 +1119,14 @@ class BridgeSession:
                 self.mailbox.send("loaded", {"generation": generation, "assets": [], "parts": []})
                 return ""
         existing = blender_io.tagged_parts(self.link_id)
+        replaced = set() if is_append else self._edits_to_replace(existing)
         attach_armature = None
         if package.get("attach_selected_rig"):
             target_name = self.batch_target_armature if self._active_pull else _active_armature_name()
             attach_armature = _import_armature(target_name)
         loaded = []
         all_imported = []
+        came_back: list[list] = []
         image_hashes: dict[int, str] = {}
         source_path = str(package.get("source_path", "") or "")
         asset_sources = dict(package.get("asset_sources") or {})
@@ -914,7 +1140,11 @@ class BridgeSession:
             mine = [o for o in existing if str(o.get("cdmw_asset_id")) == aid]
             if mine:
                 created = blender_io.import_glb(glb)
-                updated = blender_io.update_in_place(mine, created)
+                updated = blender_io.bring_back_parts(mine, created, package, asset, link_id=self.link_id,
+                                                      generation=generation)
+                updated += blender_io.update_in_place(mine, [obj for obj in created if blender_io.is_alive(obj)
+                                                             and obj not in updated])
+                originals.drop_object_edits(obj for obj in updated if self._piece_of(obj) in replaced)
                 rows = [r for r in package.get("parts", ()) if str(r.get("asset_id")) == aid]
                 for obj in updated:
                     obj["cdmw_generation"] = generation
@@ -943,6 +1173,8 @@ class BridgeSession:
                     image_hashes=image_hashes,
                 )
                 all_imported.extend(new_objs)
+                if not is_append and self.package:
+                    came_back.append(new_objs)  # All of it was deleted here; its rig may still be in the scene.
                 for obj in new_objs:
                     if piece_source_path:
                         obj["cdmw_source_path"] = piece_source_path
@@ -973,12 +1205,19 @@ class BridgeSession:
         elif package.get("kind") == "pulled_mesh" and self._pull_choice("share_rig", True) and all_imported:
             self._keep_added_parts()
             shared_rig.join(all_imported, name=shared_rig.rig_name(source_path))
+        for objects in came_back:
+            shared_rig.rejoin(objects)
         if send_opts.get("material_preview"):
             blender_io.set_viewport_shading("MATERIAL")
-        from . import ui as _ui
-
-        recent_label = str(package.get("display_name") or package.get("source") or "")
-        record_recent(_ui.bridge_root(), source_path, recent_label, str(package.get("kind") or "mesh"))
+        if int(package.get("models_in_file") or 1) > 1:
+            self.notice = tr("That file holds {count} models. Only {name} was added.",
+                             count=int(package["models_in_file"]), name=str(package.get("source") or ""))
+        elif package.get("rig_missing"):
+            self.notice = tr("CDMW found no skeleton that fits {name}, so it came without a rig. Its weights stay in "
+                             "CDMW and are kept when you send it back.",
+                             name=str(package.get("display_name") or package.get("source") or ""))
+        if not is_append:
+            self._note_recent(source_path, str(package.get("display_name") or package.get("source") or ""), "mesh")
         if "reference" in refs and not any(o.get("cdmw_reference") for o in bpy.data.objects):
             blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
         if is_append and self.package:
@@ -1000,6 +1239,9 @@ class BridgeSession:
             self.package = package
         self.generation = generation
         self.last_error = ""
+        if replaced:
+            self.notice = tr("CDMW sent this piece again and it took the place of your changes. "
+                             "Undo brings them back.")
         if isinstance(package.get("start"), dict):
             pause.forget()
             _start_mode(loaded, package.get("start"))
@@ -1017,6 +1259,7 @@ class BridgeSession:
             self.touched = set()
             self.unchecked.clear()
             self.sync = "in_sync"
+        self._part_counts = Counter(self._piece_of(obj) for obj in blender_io.tagged_parts(self.link_id))
         for obj in loaded:
             self.reports.pop(str(obj["cdmw_asset_id"]), None)
             self.reports.pop(str(obj.get("cdmw_piece") or ""), None)
@@ -1051,8 +1294,8 @@ class BridgeSession:
         """Decide about pieces that are already in the scene before anything is loaded over them.
 
         Without a choice, a piece the artist has not touched is refreshed in place and an
-        edited one is left alone. "replace" removes the old piece first so nothing of the edit
-        lingers on it, such as a modifier or a moved object.
+        edited one is left alone. "replace" takes the old piece out of the way first, so nothing
+        of the edit lingers on the new one, such as a modifier or a moved object.
         """
 
         choice = str(self._pull_choice("on_existing", ""))
@@ -1067,7 +1310,7 @@ class BridgeSession:
         kept: list[str] = []
         for aid in clashes:
             if choice == "replace":
-                blender_io.remove_objects(live[aid])
+                self._before_load.set_aside(live[aid])
                 originals.hide(aid)
             elif choice == "keep" or self._piece_is_edited(live[aid]):
                 kept.append(aid)
@@ -1082,6 +1325,19 @@ class BridgeSession:
             "assets": [a for a in package["assets"] if str(a["asset_id"]) not in kept],
             "parts": [row for row in package.get("parts", ()) if str(row.get("asset_id")) not in kept],
         }
+
+    @staticmethod
+    def _piece_of(obj) -> str:
+        return str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id") or "")
+
+    def _edits_to_replace(self, objects: list) -> set[str]:
+        """Pieces of an edit link with changes CDMW has not taken, just before it sends them anew."""
+
+        if not self.baseline or not objects:
+            return set()
+        self._note_deleted_parts()
+        lost = set(self.baseline) - {self._piece_of(obj) for obj in objects}
+        return set(self.dirty_assets(pieces=set(self.touched) | lost))
 
     def _piece_is_edited(self, objects: list) -> bool:
         pieces = {str(obj.get("cdmw_piece") or obj["cdmw_asset_id"]) for obj in objects}
@@ -1202,13 +1458,17 @@ class BridgeSession:
             matrix_vals = [float(v) for col in obj.matrix_world for v in col]
             digest.update(struct.pack(f"<{len(matrix_vals)}f", *matrix_vals))
             if getattr(mesh, "shape_keys", None):
-                sk = [(k.name, float(k.value)) for k in mesh.shape_keys.key_blocks]
-                digest.update(repr(sk).encode())
+                for key in mesh.shape_keys.key_blocks:
+                    digest.update(repr((key.name, float(key.value), bool(key.mute))).encode())
+                    points = np.empty(len(key.data) * 3, dtype="<f4") if np is not None else [0.0] * (len(key.data) * 3)
+                    key.data.foreach_get("co", points)
+                    digest.update(memoryview(points) if np is not None else struct.pack(f"<{len(points)}f", *points))
             if getattr(obj, "vertex_groups", None):
+                digest.update(repr([group.name for group in obj.vertex_groups]).encode())
                 for vertex in mesh.vertices:
                     if vertex.groups:
                         digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
-            digest.update(repr([tuple(m.type for m in obj.modifiers)]).encode())
+            digest.update(repr([blender_io.modifier_state(m) for m in obj.modifiers]).encode())
             tex_state: dict[str, list[str]] = {}
             for role, img, _mat in textures.iter_role_images(obj):
                 if role == material_factors.ROLE:
@@ -1231,6 +1491,15 @@ class BridgeSession:
     def note_touched(self, piece: str) -> None:
         self.touched.add(piece)
         self.unchecked.add(piece)
+
+    def _note_deleted_parts(self) -> None:
+        """Blender does not say which piece a deleted mesh was part of, so compare what is left of each."""
+
+        left = Counter(self._piece_of(obj) for obj in blender_io.tagged_parts(self.link_id))
+        for piece, count in left.items():
+            if count < self._part_counts[piece]:
+                self.note_touched(piece)
+        self._part_counts = left
 
     def recheck_everything(self) -> None:
         """After an Undo nothing remembered about the pieces can be trusted."""
@@ -1267,6 +1536,7 @@ class BridgeSession:
         if now - self._last_status < STATUS_SECONDS:
             return
         self._last_status = now
+        self._note_deleted_parts()
         # The depsgraph handler marks touched pieces; no per-vertex walk runs on Blender's main
         # thread each second. Before reporting a clean-to-dirty transition, verify fingerprints
         # for the touched pieces so spurious post-import notifications do not mark an unedited scene dirty.
@@ -1451,6 +1721,7 @@ class BridgeSession:
         active = self._active_pull or {}
         rows = [{"kind": "mesh", "path": str(row["path"]), "armature": str(active.get("armature") or ""),
                  "label": str(row.get("item_name") or row.get("name") or row["path"]),
+                 "outfit": str(active.get("path") or ""),
                  "options": {**dict(active.get("options") or {}), "item_name": str(row.get("item_name") or "")}}
                 for row in body.get("pieces") or () if isinstance(row, Mapping) and row.get("path")]
         waiting = {entry["path"] for entry in self._pull_queue}
@@ -1494,6 +1765,8 @@ class BridgeSession:
             label = active.get("label") or active["path"]
             self.batch_errors.append(f"{label}: {error}")
             self.failed_pulls.append(active)
+        elif active and not cancelled and "request" not in active and not active.get("outfit"):
+            self._note_recent(str(active["path"]), str(active.get("label") or ""), str(active.get("kind") or "mesh"))
         if self._pull_queue:
             self._start_next_queued_pull()
             return
@@ -1504,7 +1777,14 @@ class BridgeSession:
         if self.batch_total == 1:
             self.last_error = error
         elif self.batch_errors:
-            self.last_error = f"{self.batch_failed}/{self.batch_total} failed: {self.batch_errors[-1]}"
+            self.last_error = tr("{failed} of {total} could not be added. {error}", failed=self.batch_failed,
+                                 total=self.batch_total, error=self.batch_errors[-1])
+
+    @staticmethod
+    def _note_recent(path: str, name: str, kind: str) -> None:
+        from . import ui
+
+        record_recent(ui.bridge_root(), path, name, kind)
 
     def error_details(self) -> str:
         """Everything known about the problem on show, for the clipboard."""
@@ -1598,7 +1878,6 @@ class BridgeSession:
                 "kind": "animation",
                 "route": "animation",
                 "label": str(anim_meta.get("clip_name") or anim_meta.get("source") or "Animation"),
-                "mode_label": "Animation Clip (.paa)",
                 "asset_id": str(anim_meta.get("asset_id") or "animation"),
                 "source_path": str(anim_meta.get("source_path") or ""),
                 "skeleton_path": str(anim_meta.get("skeleton_path") or ""),
@@ -1643,7 +1922,6 @@ class BridgeSession:
                     "kind": "mesh_replacement" if is_kitbash else "mesh_edit",
                     "route": "replacement" if is_kitbash else "edit",
                     "label": label,
-                    "mode_label": "Full Replacement (topology changed)" if is_kitbash else "Mesh Edit / Replacement",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": True,
@@ -1664,11 +1942,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": (
-                        "Full Replacement (topology changed)"
-                        if not rep_summary["blocked"]
-                        else "Needs Quick Fix before Export"
-                    ),
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1688,7 +1961,6 @@ class BridgeSession:
                     "kind": "mesh_edit",
                     "route": "edit",
                     "label": label,
-                    "mode_label": "Exact Edit (keeps cloth & weights)",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": True,
@@ -1705,7 +1977,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": "Full Replacement (topology changed)",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1726,11 +1997,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": (
-                        "Full Replacement (topology changed)"
-                        if not rep_summary["blocked"]
-                        else "Needs Quick Fix before Export"
-                    ),
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1744,7 +2010,6 @@ class BridgeSession:
                 "kind": "mesh_edit",
                 "route": "edit",
                 "label": label,
-                "mode_label": "Needs Quick Fix before Export",
                 "asset_id": asset_id,
                 "source_path": source_path,
                 "ready": False,
@@ -1770,7 +2035,6 @@ class BridgeSession:
                 "kind": "animation",
                 "route": "animation",
                 "label": str(self.active_animation.get("clip_name") or "Animation"),
-                "mode_label": "Animation Clip (.paa)",
                 "asset_id": str(self.active_animation.get("asset_id") or "animation"),
                 "source_path": str(self.active_animation.get("source_path") or ""),
                 "skeleton_path": str(self.active_animation.get("skeleton_path") or ""),
@@ -1805,7 +2069,6 @@ class BridgeSession:
             "kind": "new_item",
             "route": "new_item",
             "label": str(models[0].name),
-            "mode_label": "Custom Model (Create New Item)",
             "asset_id": "model",
             "source_path": "",
             "ready": ready,
@@ -1818,7 +2081,6 @@ class BridgeSession:
             "kind": "none",
             "route": "edit",
             "label": "",
-            "mode_label": "Import or select a mesh first",
             "asset_id": "",
             "source_path": "",
             "ready": False,
@@ -2094,12 +2356,24 @@ class BridgeSession:
     def pull_rig(self, target: str) -> dict[str, Any]:
         """Ask CDMW for a target rig and reference body (Blender-first)."""
 
-        return self._queue_pulls([{"request": "rig_pull_request", "kind": "rig", "path": str(target)}])
+        return self._queue_pulls([{"request": "rig_pull_request", "kind": "rig", "path": str(target),
+                                   "label": body_label(str(target))}])
 
     def send_return(self, route: str = "edit", *, include_textures: bool = False,
                     asset_id: str | None = None) -> dict[str, Any]:
         if route not in protocol.RETURN_ROUTES:
             raise ValueError(route)
+        message = self._export_return(route, include_textures=include_textures, asset_id=asset_id)
+        # A newer send of the same piece takes the place of the earlier one.
+        piece = MODEL_TARGET if route == "new_item" else ""
+        if not piece and self.link_kind == "hub":
+            piece = str(message["body"].get("asset_id") or "")
+        self.waiting_for = {seq: other for seq, other in self.waiting_for.items() if other != piece}
+        self.waiting_for[int(message["seq"])] = piece
+        self.last_result = {}
+        return message
+
+    def _export_return(self, route: str, *, include_textures: bool, asset_id: str | None) -> dict[str, Any]:
         target_id = (
             self.active_pulled_asset_id(asset_id or "")
             if self.link_kind == "hub" and route not in {"new_item", "animation"}
@@ -2267,8 +2541,33 @@ def open_link(link_root: Path | str, link_id: str) -> BridgeSession:
     if existing is not None and not existing.closed:
         return existing
     session = BridgeSession(link_root, link_id)
+    # What an earlier Blender left unread was not meant for this one, and may be what ended it.
+    if session.link_kind == "hub":
+        session.mailbox.skip_all()
+    else:
+        session.mailbox.resume_at("package_ready", after=session.mailbox.last_received)
     session.hello()
     return session
+
+
+def _other_blender(link_root: Path) -> bool:
+    """Whether another Blender that is still running uses this link."""
+
+    from . import ui
+
+    beat = mailbox.read_heartbeat(link_root, "blender")
+    if beat is None or beat["pid"] == os.getpid():
+        return False
+    age = mailbox.heartbeat_age(link_root, "blender")
+    return age is not None and age <= protocol.HEARTBEAT_STALE_SECONDS and ui._pid_alive(beat["pid"])
+
+
+def _cdmw_answers(link_root: Path, row: Mapping[str, Any]) -> bool:
+    """Whether the CDMW behind a listed link shows signs of life, not just a process id in use."""
+
+    age = mailbox.heartbeat_age(link_root, "cdmw")
+    listed = time.time() - float(row.get("updated_at") or 0.0)
+    return min(listed, listed if age is None else age) <= JOIN_HEARTBEAT_SECONDS
 
 
 _persistent = getattr(getattr(getattr(bpy, "app", None), "handlers", None), "persistent", None) or (lambda fn: fn)
@@ -2344,30 +2643,37 @@ def on_undo(_dummy=None, _more=None) -> None:
 def on_load_post(_dummy=None) -> None:
     """Reset per-scene Hub state and adopt orphaned CDMW assets after loading a .blend file."""
 
-    hub = hub_session()
-    if hub is None or hub.closed:
-        return
-    hub.reset_scene_state()
     from . import clipping
 
     clipping.turn_off()
+    hub = hub_session()
+    if hub is not None and not hub.closed:
+        hub.reset_scene_state()
     _tag_redraw()
 
 
-def _auto_connect_hub() -> bool:
+def _auto_connect_hub(*, take_over: bool = False) -> bool:
+    """Join the CDMW that is running. Returns whether there is one, joined or in use elsewhere."""
+
+    global _used_elsewhere
     from . import ui
 
+    _used_elsewhere = False
     root = ui.bridge_root()
     if root is None:
         return False
-    links = registry.live_links(root, ui._pid_alive)
+    links = [row for row in registry.live_links(root, ui._pid_alive) if _cdmw_answers(root / row["folder"], row)]
     target = next((row for row in links if row.get("kind") == "hub"), None)
     if target is None and not _sessions and len(links) == 1:
         target = links[0]
-    if target is not None and get_session(target["link_id"]) is None:
+    if target is None:
+        return False
+    if get_session(target["link_id"]) is None:
+        if not take_over and _other_blender(root / target["link_id"]):
+            _used_elsewhere = target.get("kind") == "hub"
+            return _used_elsewhere
         open_link(root / target["link_id"], target["link_id"])
-        return True
-    return target is not None
+    return True
 
 
 _daemon_proc = None
@@ -2454,9 +2760,13 @@ def pump_all() -> float | None:
                 or session.export_pending
             ):
                 busy = True
-        except Exception as exc:  # noqa: BLE001 - a broken link must not kill Blender's timers
-            session.state = "faulted"
-            session.last_error = f"{type(exc).__name__}: {exc}"
+        except OSError:
+            pass  # A file held up for a moment; the next tick tries again.
+        except Exception as exc:  # noqa: BLE001 - one failed tick must not end the link or Blender's timers
+            problem = f"{type(exc).__name__}: {exc}"
+            if session.last_error != problem:
+                traceback.print_exc()
+                session.last_error = problem
     try:
         from . import clipping, pieces
 
@@ -2468,7 +2778,7 @@ def pump_all() -> float | None:
         try:
             from . import previews
 
-            if previews.state().get("status") == "loading":
+            if hub_session() is not None and previews.state().get("status") == "loading":
                 busy = True
         except Exception:  # noqa: BLE001
             pass
@@ -2501,7 +2811,8 @@ register_exit_handler()
 
 __all__ = [
     "BridgeSession", "CAPABILITIES", "MODEL_TARGET", "SendRefused", "active_sessions", "edit_session", "get_session",
-    "hub_session", "is_daemon_starting", "load_bookmarks", "on_load_post", "on_undo", "open_link", "pump_all",
+    "cut_off_message", "hub_session", "is_daemon_starting", "is_used_elsewhere", "is_user_disconnected",
+    "load_bookmarks", "note_cdmw_launched", "on_load_post", "on_undo", "open_link", "pump_all",
     "queue_send_when_gui_ready", "record_recent", "register_exit_handler", "register_search_callback",
     "set_user_disconnected", "toggle_favorite", "unregister_exit_handler", "unregister_search_callback",
 ]

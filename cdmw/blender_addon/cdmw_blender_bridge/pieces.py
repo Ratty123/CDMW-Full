@@ -40,6 +40,8 @@ class Row:
     parts: tuple[str, ...] = ()
     extras: tuple[str, ...] = ()
     hidden: bool = False
+    #: Of several meshes in this row, the ones a send would take.
+    chosen: tuple[str, ...] = ()
 
     @property
     def id(self) -> str:
@@ -149,9 +151,15 @@ def _model_row(current, taken: set[str]) -> Row | None:
               and "cdmw_part_index" not in obj.keys() and obj.name in bpy.context.view_layer.objects]
     if not models:
         return None
-    label = models[0].name if len(models) == 1 else tr("Your own meshes ({count})", count=len(models))
+    # Like Blender's own exporters: with some of them selected, only those are sent.
+    chosen = [obj for obj in models if obj.select_get()] or models
+    if len(chosen) < len(models):
+        label = tr("Your own meshes ({chosen} of {count} selected)", chosen=len(chosen), count=len(models))
+    else:
+        label = models[0].name if len(models) == 1 else tr("Your own meshes ({count})", count=len(models))
     return Row(current.link_id, session.MODEL_TARGET, session.MODEL_TARGET, label, "model",
-               parts=tuple(o.name for o in models), hidden=_is_hidden(models))
+               parts=tuple(o.name for o in models), hidden=_is_hidden(models),
+               chosen=tuple(o.name for o in chosen))
 
 
 def _collect() -> list[Row]:
@@ -260,13 +268,13 @@ def refresh(*, force: bool = False) -> bool:
     now = time.monotonic()
     if not force and not _state.stale and now - _state.refreshed_at < LIST_REFRESH_SECONDS:
         return False
-    before = {row.id: (row.parts, row.extras) for row in _state.rows}
+    before = {row.id: (row.parts, row.extras, row.chosen) for row in _state.rows}
     _state.rows = _collect()
     _state.stale = False
     _state.refreshed_at = now
     for row in _state.rows:
         # A part that was added, removed or deleted changes what would be sent.
-        if row.id in before and before[row.id] != (row.parts, row.extras) and row.session is not None:
+        if row.id in before and before[row.id] != (row.parts, row.extras, row.chosen) and row.session is not None:
             row.session.unchecked.add(row.key)
         elif row.id not in before and (row.extras or row.kind == "model") and row.session is not None:
             row.session.unchecked.add(row.key)
@@ -290,6 +298,8 @@ def follow_selection() -> bool:
     if now == _state.selection:
         return False
     _state.selection = now
+    if any(row.chosen for row in _state.rows):
+        _state.stale = True
     state = list_state()
     if state is None:
         return False

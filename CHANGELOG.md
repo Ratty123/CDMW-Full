@@ -15,6 +15,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, and export an edited animation as a motion pack. A template for a new item can be picked by its in-game name.
 - **Mesh Editor** can put something new in an armor without removing any of it. **Add** in the **Import** tab joins your model to a game part, which keeps what it has; your model uses that part's material. **Combine…** below the **Parts** list moves small parts into one of them, which frees the others for a new model with its own material. Moving cloth keeps moving. Both work on .pac models. **Combine…** worked in game with one armor; **Add** has not been checked in game. AI connections (experimental) can use them too.
 - **New part** (experimental) in **Mesh Editor**'s **Import** tab adds your model to a .pac model as a part of its own, with its own material. All game parts stay as they are. Choose which game part it starts as a copy of; that part gives it its bone and cloth settings. Undo, drafts and **Build Mod** keep new parts. Not tested in game yet. AI connections (experimental) can use it too.
+- **Blender Bridge** has **Apply without Textures**. When CDMW cannot tell which game texture a painted one from Blender belongs to, you can now apply the shape, weights and UVs and leave the textures out. **AI connections** (experimental) can do the same.
 
 ### Changed
 
@@ -37,6 +38,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor** shows whole part names where they fit and keeps both ends of longer ones, says why commands in the **UV** menu are grey, and highlights **Build Mod...** after **Finish Edit Mesh**. The **Parts** list no longer shifts under the pointer.
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
+- **Blender Bridge** has a new add-on, 3.3.0. Choose **Install / Update Bridge in Blender** once. Its tooltips now say what each button does, and every button name and tooltip is translated. CDMW's own messages about Blender are clearer and translated too. The add-on is also tested with Blender 4.5 LTS and 5.2 LTS.
 
 ### Fixed
 
@@ -57,6 +59,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **After a game update** in **Mod Management** (called Patch Health before) shows a project with table recipes as **Up to date** after a build, and one project or mod that cannot be checked no longer stops the whole audit.
 - **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
 - Damaged item packages, ship part drafts and projects are refused with a clear message.
+- **Blender Bridge** accepts meshes you cut or extend in Blender. After **Subdivide**, **Bevel** or **Inset**, CDMW refused the mesh with "Invalid CDMW vertex identity attribute", and other new vertices took over normals and cloth data from the wrong place.
+- **Blender Bridge** no longer loses edits. A failed **Replace** keeps your piece, a piece you kept can be sent again, and changed shape keys, modifiers, vertex groups and deleted parts count as edits. Hidden, excluded and locked meshes can be sent.
+- **Blender Bridge** plays an animation on the character already in your scene, at the right speed. Before, the clip brought a second rig and the character stood still. **Clip Editor** applies it to the clip you sent, not to the one that is playing.
+- **Blender Bridge** gives **Oongka** his own body on the skeleton the game uses for him, and **Damiane** her own body. Oongka came with the body and skeleton of another people, so his armor did not fit the rig.
+- **Blender Bridge** gives weapons, props and creatures a skeleton only when it has their bones. Many came with Kliff's skeleton and wrong bone names. Without a fitting skeleton, CDMW keeps the weights and puts them back when you send the model.
+- **Blender Bridge** keeps working after a problem. One failed request or unreadable message no longer ends the connection, a click on **Edit in Blender** while Blender is still starting no longer opens a second one, an up-to-date add-on is used instead of a copy, and Blender notices when CDMW closes and joins it again after a restart.
+- **Build Mod...** in Blender no longer writes into a mod folder that belongs to another mod with the same name.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

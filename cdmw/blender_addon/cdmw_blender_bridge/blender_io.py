@@ -508,7 +508,7 @@ def load_rig(glb_path: Path | str, *, target: str = "", rig_display: str = "stic
         for obj in armatures:
             obj["cdmw_rig"] = True
     else:
-        armatures = [obj for obj in armatures if _is_alive(obj)]
+        armatures = [obj for obj in armatures if is_alive(obj)]
     reference = _collection(REFERENCE_COLLECTION)
     _move_to(others, reference)
     reference.hide_select = True
@@ -519,7 +519,7 @@ def load_rig(glb_path: Path | str, *, target: str = "", rig_display: str = "stic
     return [*armatures, *others]
 
 
-def _is_alive(obj) -> bool:
+def is_alive(obj) -> bool:
     try:
         return bool(obj.name)
     except ReferenceError:
@@ -540,7 +540,7 @@ def load_reference(glb_path: Path | str) -> list:
 
 
 def tagged_animation_objects(link_id: str | None = None) -> list:
-    """Armatures and animation objects loaded for a CDMW Clip Editor bridge link."""
+    """What carries the clip of a link: its tagged rig, or the one armature it can only be."""
 
     objs = [
         obj for obj in bpy.data.objects
@@ -549,69 +549,128 @@ def tagged_animation_objects(link_id: str | None = None) -> list:
     ]
     if objs:
         return objs
-    return [obj for obj in bpy.data.objects if obj.type == "ARMATURE" and not obj.get("cdmw_reference")]
+    armatures = [obj for obj in bpy.data.objects if obj.type == "ARMATURE" and not obj.get("cdmw_reference")]
+    active = getattr(getattr(bpy.context.view_layer, "objects", None), "active", None)
+    if active in armatures:
+        return [active]
+    return armatures if len(armatures) == 1 else []
 
 
-def _set_scene_frame_range(package: Mapping[str, Any]) -> None:
+@contextmanager
+def _clip_timing(package: Mapping[str, Any]):
+    """Run the scene at the game's 30 frames a second before a clip is read.
+
+    Blender's importer turns seconds into frames with the scene's own rate, so a clip that
+    came into a 24 fps scene would play, and go back, a fifth too fast.
+    """
+
     scene = bpy.context.scene
     frame_end = package.get("frame_end")
-    if isinstance(frame_end, int) and frame_end >= 1:
-        render = getattr(scene, "render", None)
-        if render is not None:
-            render.fps = 30
-            render.fps_base = 1.0
-        scene.frame_start = int(package.get("frame_start", 0) or 0)
-        scene.frame_end = int(frame_end)
+    if not isinstance(frame_end, int) or frame_end < 1:
+        yield
+        return
+    render = getattr(scene, "render", None)
+    before = (render.fps, render.fps_base) if render is not None else None
+    if render is not None:
+        render.fps, render.fps_base = 30, 1.0
+    try:
+        yield
+    except BaseException:
+        if before is not None:
+            render.fps, render.fps_base = before
+        raise
+    scene.frame_start = int(package.get("frame_start", 0) or 0)
+    scene.frame_end = int(frame_end)
+
+
+def _action_of(obj):
+    return getattr(getattr(obj, "animation_data", None), "action", None)
+
+
+def _posable_bones(armature) -> set[str]:
+    return {bone.name for bone in getattr(getattr(armature, "data", None), "bones", ()) or ()}
+
+
+def _rig_for_clip(source, link_id: str):
+    """The rig a clip should move: the chosen one, else the clip's earlier rig, else the only one."""
+
+    armatures = [obj for obj in bpy.data.objects
+                 if obj.type == "ARMATURE" and obj is not source and not obj.get("cdmw_reference")]
+    active = getattr(getattr(bpy.context.view_layer, "objects", None), "active", None)
+    if getattr(active, "type", "") == "MESH":
+        active = active.find_armature()
+    earlier = [obj for obj in armatures if obj.get("cdmw_link_id") == link_id
+               and "animation" in (obj.get("cdmw_role"), obj.get("cdmw_anim_role"))]
+    choice = active if active in armatures else (earlier or armatures if len(earlier or armatures) == 1 else [None])[0]
+    if choice is None:
+        return None
+    wanted = _posable_bones(source)
+    # A rig that knows few of the bones, such as a horse's for a rider's clip, cannot play it.
+    return choice if len(wanted & _posable_bones(choice)) * 2 >= len(wanted) else None
+
+
+def _move_clip(source, rig) -> None:
+    """Hand the clip on `source` over to `rig`; the armature it arrived on is no longer needed."""
+
+    if rig.animation_data is None:
+        rig.animation_data_create()
+    rig.animation_data.action = _action_of(source)
+    if hasattr(rig.animation_data, "action_slot"):
+        # A slot is named after the object it was made for, so it is not found by itself here.
+        rig.animation_data.action_slot = source.animation_data.action_slot
+
+
+def _play_clip(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str) -> tuple[list, Any]:
+    """Import a clip; return its new objects and, when a rig in the scene took it over, that rig."""
+
+    with _clip_timing(package):
+        created = import_glb(glb_path)
+    source = next((obj for obj in created if obj.type == "ARMATURE" and _action_of(obj) is not None), None)
+    rig = _rig_for_clip(source, link_id) if source is not None else None
+    if rig is None:
+        return created, None
+    _move_clip(source, rig)
+    bones = source.data
+    remove_objects(created)
+    if bones.users == 0:
+        bpy.data.armatures.remove(bones)
+    return [], rig
+
+
+def take_off_clip(objects: Iterable) -> None:
+    """Remove a clip from the scene. A rig that wears models stays, without the motion."""
+
+    alone = []
+    for obj in objects:
+        if obj.type != "ARMATURE" or not any(
+                item.find_armature() == obj for item in bpy.data.objects if item.type == "MESH"):
+            alone.append(obj)
+            continue
+        if obj.animation_data is not None:
+            obj.animation_data.action = None
+        for bone in obj.pose.bones:
+            bone.matrix_basis.identity()
+        for key in ("cdmw_role", "cdmw_anim_role", "cdmw_anim_asset_id", "cdmw_clip_name"):
+            if key in obj.keys():
+                del obj[key]
+    remove_objects(alone)
 
 
 def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int) -> list:
-    """Bake a pulled `.paa` GLB onto the selected Armature, or spawn its matching rig."""
+    """Play a pulled `.paa` clip on the rig in the scene, or bring in its own rig when none fits."""
 
     asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
     asset_id = str(asset_meta.get("asset_id") or "animation")
-    view_objs = getattr(getattr(bpy.context, "view_layer", None), "objects", None)
-    active_obj = getattr(view_objs, "active", None)
-    if active_obj is not None and getattr(active_obj, "type", "") == "ARMATURE" and not active_obj.get("cdmw_reference"):
-        created = import_glb(glb_path)
-        action = None
-        for obj in created:
-            if getattr(obj, "type", "") != "ARMATURE":
-                continue
-            anim_data = getattr(obj, "animation_data", None)
-            cand = getattr(anim_data, "action", None) if anim_data is not None else None
-            if cand is not None:
-                fcurves = getattr(cand, "fcurves", ()) or ()
-                if not fcurves or any(str(getattr(fc, "data_path", "")).startswith("pose.bones[") for fc in fcurves):
-                    action = cand
-                    break
-        if action is not None:
-            if active_obj.animation_data is None:
-                active_obj.animation_data_create()
-            active_obj.animation_data.action = action
-            active_obj["cdmw_link_id"] = link_id
-            active_obj["cdmw_generation"] = int(generation)
-            active_obj["cdmw_anim_asset_id"] = asset_id
-            active_obj["cdmw_anim_role"] = "animation"
-            active_obj["cdmw_clip_name"] = str(package.get("clip_name") or package.get("source") or "")
-            active_obj["cdmw_source_path"] = str(package.get("source_path") or "")
-            active_obj["cdmw_skeleton_path"] = str(package.get("skeleton_path") or "")
-            for tmp_obj in created:
-                if tmp_obj is not active_obj:
-                    try:
-                        bpy.data.objects.remove(tmp_obj, do_unlink=True)
-                    except Exception:  # noqa: BLE001
-                        pass
-            _set_scene_frame_range(package)
-            return [active_obj]
-        for tmp_obj in created:
-            try:
-                if tmp_obj.name in bpy.data.objects:
-                    bpy.data.objects.remove(tmp_obj, do_unlink=True)
-            except Exception:  # noqa: BLE001
-                pass
-    loaded = load_animation(glb_path, package, link_id=link_id, generation=generation)
+    created, rig = _play_clip(glb_path, package, link_id=link_id)
+    if rig is not None:
+        loaded = [rig]
+        rig["cdmw_link_id"] = link_id
+        rig["cdmw_generation"] = int(generation)
+    else:
+        loaded = _file_animation(created, package, link_id=link_id, generation=generation)
+        for obj in loaded:
+            obj["cdmw_asset_id"] = asset_id
     for obj in loaded:
-        obj["cdmw_asset_id"] = asset_id
         obj["cdmw_anim_asset_id"] = asset_id
         obj["cdmw_anim_role"] = "animation"
         obj["cdmw_clip_name"] = str(package.get("clip_name") or package.get("source") or "")
@@ -622,9 +681,21 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
 
 def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int,
                    rig_display: str = "stick") -> list:
-    """Import an animation GLB from Clip Editor into ``CDMW/<clip>`` and tag its hierarchy."""
+    """Open a clip from the Clip Editor, on the rig it already has here when it was sent before."""
 
-    created = import_glb(glb_path)
+    created, rig = _play_clip(glb_path, package, link_id=link_id)
+    if rig is None:
+        return _file_animation(created, package, link_id=link_id, generation=generation, rig_display=rig_display)
+    rig["cdmw_link_id"] = link_id
+    rig["cdmw_generation"] = int(generation)
+    rig["cdmw_role"] = "animation"
+    return [rig]
+
+
+def _file_animation(created: list, package: Mapping[str, Any], *, link_id: str, generation: int,
+                    rig_display: str = "stick") -> list:
+    """Tag a clip's own rig, put it in ``CDMW/<clip>`` and make it the active object."""
+
     stem = str(package.get("clip_name") or package.get("source") or "Animation")
     root = _collection(ROOT_COLLECTION)
     target = _collection(f"{ROOT_COLLECTION}/{stem}", root)
@@ -635,7 +706,6 @@ def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id:
         obj["cdmw_generation"] = int(generation)
         obj["cdmw_asset_id"] = "animation"
         obj["cdmw_role"] = "animation"
-    _set_scene_frame_range(package)
     armatures = [obj for obj in created if obj.type == "ARMATURE"]
     focus = armatures[0] if armatures else (created[0] if created else None)
     if focus is not None:
@@ -689,6 +759,42 @@ def remove_objects(objects: Iterable) -> None:
             bpy.data.meshes.remove(data)
 
 
+class SceneBefore:
+    """What the scene held before an import, so that a failed import leaves nothing behind.
+
+    `set_aside` takes a piece out of the way while its replacement loads. `finish` then deletes
+    it, and `undo` deletes what the import made and gives the piece back as it was.
+    """
+
+    def __init__(self) -> None:
+        self._objects = {_id_key(obj) for obj in bpy.data.objects}
+        self._collections = {_id_key(collection) for collection in bpy.data.collections}
+        self._aside: list[tuple[Any, str, str, str]] = []
+
+    def set_aside(self, objects: Iterable) -> None:
+        for obj in objects:
+            self._aside.append((obj, str(obj.get("cdmw_link_id") or ""), obj.name, obj.data.name))
+            # Without its link nothing takes it for a piece of the scene, and the new one gets its name.
+            obj["cdmw_link_id"] = ""
+            obj.name = _truncate_id_name(f"cdmw_old_{obj.name}")
+            obj.data.name = _truncate_id_name(f"cdmw_old_{obj.data.name}")
+
+    def finish(self) -> None:
+        remove_objects(obj for obj, *_rest in self._aside)
+        self._aside.clear()
+
+    def undo(self) -> None:
+        remove_objects(obj for obj in bpy.data.objects if _id_key(obj) not in self._objects)
+        for collection in list(bpy.data.collections):
+            if _id_key(collection) not in self._collections and not collection.all_objects:
+                bpy.data.collections.remove(collection)
+        for obj, link_id, name, mesh_name in self._aside:
+            obj["cdmw_link_id"] = link_id
+            obj.name = name
+            obj.data.name = mesh_name
+        self._aside.clear()
+
+
 def update_in_place(tagged: list, created: list) -> list:
     """Swap freshly imported Parts onto the existing tagged objects; discard the rest."""
 
@@ -715,6 +821,31 @@ def update_in_place(tagged: list, created: list) -> list:
                 updated.append(target)
     remove_objects(obj for obj in created if obj.name in bpy.data.objects and obj not in updated)
     return updated
+
+
+def bring_back_parts(tagged: list, created: list, package: Mapping[str, Any], asset: Mapping[str, Any], *,
+                     link_id: str, generation: int) -> list:
+    """Of a freshly imported piece, keep the Parts the scene lost and hang them where the others are."""
+
+    here = {_part_key(obj) for obj in tagged}
+    lost = tag_objects((obj for obj in created if _part_key(obj) not in here), package, asset,
+                       link_id=link_id, generation=generation)
+    if not lost:
+        return []
+    rows = {int(row["part_index"]): row for row in _part_rows(package, str(asset["asset_id"]))}
+    for obj in lost:
+        row = rows[int(obj["cdmw_part_index"])]
+        obj["cdmw_piece"] = str(row.get("piece") or asset["asset_id"])
+        shown = str(row.get("piece_display_name") or asset.get("display_name") or "").strip()
+        if shown:
+            obj["cdmw_display_name"] = shown
+    armature = next((rig for rig in (obj.find_armature() for obj in tagged) if rig is not None), None)
+    if armature is not None:
+        attach_meshes_to_armature(lost, armature)
+    home = next(iter(tagged[0].users_collection), None)
+    if home is not None:
+        _move_to(lost, home)
+    return lost
 
 
 # -- PBR wiring with the DirectX -> OpenGL normal flip ------------------------------
@@ -1007,40 +1138,74 @@ def _source_names(objects: Iterable):
 
 @contextmanager
 def _selection(objects: Iterable):
+    """Select exactly these objects for an export, wherever the artist has hidden them.
+
+    Blender's exporter takes the selection, and an object in a hidden, excluded or locked
+    collection cannot be selected. Such an object is shown and unlocked for the export only.
+    """
+
     view_layer = bpy.context.view_layer
-    previous = [obj for obj in view_layer.objects if obj.select_get()]
+    # A list entry is empty after its object was deleted, until Blender catches up.
+    previous = [obj for obj in view_layer.objects if obj is not None and obj.select_get()]
     active = view_layer.objects.active
     mode = bpy.context.mode
     if mode != "OBJECT" and bpy.ops.object.mode_set.poll():
         bpy.ops.object.mode_set(mode="OBJECT")
     for obj in previous:
         obj.select_set(False)
-    hidden_eye = []
-    hidden_viewport = []
+    objects = list(objects)
+    shown_in = bpy.context.scene.collection
+    linked: list = []
+    changed: list[tuple[Any, str]] = []
+    hidden_eye: list = []
     try:
+        for obj in objects:
+            for lock in ("hide_viewport", "hide_select"):
+                if getattr(obj, lock, False):
+                    changed.append((obj, lock))
+                    setattr(obj, lock, False)
+            if not _can_be_selected(obj, view_layer) and shown_in.objects.get(obj.name) is None:
+                shown_in.objects.link(obj)
+                linked.append(obj)
+        if linked:
+            view_layer.update()
         for obj in objects:
             if obj.hide_get():
                 hidden_eye.append(obj)
                 obj.hide_set(False)
-            if getattr(obj, "hide_viewport", False):
-                hidden_viewport.append(obj)
-                obj.hide_viewport = False
             obj.select_set(True)
         yield
     finally:
         for obj in view_layer.objects:
-            obj.select_set(False)
+            if obj is not None:
+                obj.select_set(False)
+        for obj in hidden_eye:
+            obj.hide_set(True)
+        for obj, lock in changed:
+            setattr(obj, lock, True)
+        for obj in linked:
+            shown_in.objects.unlink(obj)
         for obj in previous:
             if obj.name in view_layer.objects:
                 obj.select_set(True)
-        for obj in hidden_eye:
-            obj.hide_set(True)
-        for obj in hidden_viewport:
-            obj.hide_viewport = True
         view_layer.objects.active = active
         restore = _MODE_RESTORE.get(mode)
         if restore and active is not None and active.name in view_layer.objects and bpy.ops.object.mode_set.poll():
             bpy.ops.object.mode_set(mode=restore)
+
+
+def _can_be_selected(obj, view_layer) -> bool:
+    """Whether a collection that holds this object is on, shown and not locked in this view layer."""
+
+    def usable(layer, locked: bool, hidden: bool) -> bool:
+        collection = layer.collection
+        locked = locked or bool(getattr(collection, "hide_select", False))
+        hidden = hidden or bool(layer.hide_viewport) or bool(getattr(collection, "hide_viewport", False))
+        if not layer.exclude and not locked and not hidden and collection.objects.get(obj.name) is not None:
+            return True
+        return any(usable(child, locked, hidden) for child in layer.children)
+
+    return usable(view_layer.layer_collection, False, False)
 
 
 def _json_safe_provenance_value(value: Any) -> Any:
@@ -1249,20 +1414,23 @@ def export_objects(objects: list, path: Path | str) -> dict[str, Any]:
 
 
 def export_animation(objects: list, path: Path | str) -> dict[str, Any]:
-    """Export the linked animation hierarchy with ``PINNED_ANIMATION_EXPORT`` (animations enabled)."""
+    """Export the motion of a clip's rig with ``PINNED_ANIMATION_EXPORT`` (animations enabled)."""
 
     require_features()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    selected = []
-    seen = set()
-    for obj in objects:
-        for candidate in (obj, *getattr(obj, "children_recursive", ())):
-            if candidate not in seen:
-                seen.add(candidate)
-                selected.append(candidate)
+    rigs = [obj for obj in objects if obj.type == "ARMATURE"]
+    selected = list(rigs)
+    if not rigs:
+        # An older CDMW sends a clip as one object per bone.
+        for obj in objects:
+            selected.extend(item for item in (obj, *getattr(obj, "children_recursive", ())) if item not in selected)
+    options = dict(features.PINNED_ANIMATION_EXPORT)
+    if rigs and not any(_action_of(rig) for rig in rigs):
+        # Motion from the Nonlinear Animation editor, constraints or drivers alone.
+        options["export_animation_mode"] = "SCENE"
     with object_mode(), _selection(selected):
-        result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_ANIMATION_EXPORT)
+        result = bpy.ops.export_scene.gltf(filepath=str(path), **options)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF animation exporter did not finish.")
     glb_verify.parse_glb(path.read_bytes())
@@ -1397,6 +1565,33 @@ def snapshot(obj) -> dict[str, Any]:
         "modifiers": modifiers, "transform_changed": transform_changed, "shape_keys": shape_keys,
         "unreturned": unreturned, "vertex_count": count,
     }
+
+
+#: Modifier settings that change what Blender shows of the modifier, not the shape it makes.
+_MODIFIER_VIEW = {"rna_type", "name", "type", "is_active", "show_expanded", "show_in_editmode", "show_on_cage",
+                  "execution_time", "persistent_uid", "use_pin_to_last", "show_group_selector"}
+
+
+def modifier_state(modifier) -> tuple:
+    """The kind and every setting of a modifier, to notice when the artist changes one."""
+
+    kind = str(modifier.type)
+    settings: list[tuple[str, Any]] = []
+    for prop in getattr(getattr(modifier, "bl_rna", None), "properties", ()):
+        # Which rig object a piece hangs on is not an edit: imported pieces come to share one.
+        if prop.identifier in _MODIFIER_VIEW or (kind == "ARMATURE" and prop.identifier == "object"):
+            continue
+        value = getattr(modifier, prop.identifier, None)
+        if prop.type == "POINTER":
+            settings.append((prop.identifier, str(getattr(value, "name", ""))))
+        elif prop.type != "COLLECTION" and not prop.is_readonly:
+            settings.append((prop.identifier, tuple(value) if getattr(prop, "is_array", False) else value))
+    if kind == "NODES":
+        for key in sorted(modifier.keys()):
+            value = modifier[key]
+            settings.append((key, list(value) if hasattr(value, "__len__") and not isinstance(value, str)
+                             else getattr(value, "name", value)))
+    return kind, tuple(settings)
 
 
 def tagged_parts(link_id: str | None = None) -> list:
@@ -1597,6 +1792,7 @@ def finite(value: float) -> bool:
 
 
 __all__ = [
+    "SceneBefore", "bring_back_parts", "modifier_state",
     "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "associated_extra_objects",
     "blender_version", "configure_imported_armatures", "export_parts", "extra_objects", "import_glb", "load_asset",
     "load_reference", "material_provenance_of", "normalize_provenance", "option_report", "require_features",

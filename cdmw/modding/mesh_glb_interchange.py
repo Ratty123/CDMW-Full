@@ -46,6 +46,7 @@ from .mesh_obj_importer import (
     _validate_obj_sidecar_stable_ids,
     roundtrip_companion_path,
 )
+from .mesh_interchange_identity import number_new_vertices
 from .mesh_neutral_appearance import displayed_skin, rest_skeleton
 from .mesh_parser import ParsedMesh, SubMesh
 from .scene_geometry_utils import _bbox, _restore_interchange_coordinates
@@ -287,9 +288,9 @@ def _recover_vertex_ids(submesh, entry):
         return []  # Older packages retain their existing positional contract.
     ids = list(getattr(submesh, "interchange_vertex_ids", ()) or ())
     if ids:
-        if len(ids) != len(submesh.vertices) or any(not 0 <= i < len(vertices) for i in ids):
+        if len(ids) != len(submesh.vertices) or any(i >= len(vertices) for i in ids):
             raise ValueError("Edited mesh contains invalid CDMW vertex identifiers.")
-        return ids
+        return number_new_vertices(ids, submesh.vertices, vertices)
     # FBX and some Blender exports drop custom attributes. Only recover a
     # missing identifier from unambiguous, unchanged source coordinates.
     lookup = {}

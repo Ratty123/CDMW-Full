@@ -488,8 +488,9 @@ def test_blender_flow_and_mcp_new_fixes(app):
         controller=SimpleNamespace(busy=False, draft=SimpleNamespace(template_key=None)),
         open_model_source=lambda p: queued.append(p),
     )
-    msg = _start_new_item_import(page, "model.glb")
-    assert msg == "Choose a template first." and len(queued) == 1
+    # The page keeps the model until a template is chosen, so Blender hears that it was taken.
+    accepted, text = _start_new_item_import(page, "model.glb")
+    assert accepted and "Choose a template" in text and len(queued) == 1
 
     published = []
     tab_widget = QWidget()

@@ -1866,7 +1866,11 @@ structure, vertex identity, Part names, influence limits) before import.
   selected meshes to smaller copies of the imported images. These are authoring
   controls. The 8192 option establishes no in-game maximum for a material slot.
   Applying a returned texture to an existing DDS retains the destination dimensions.
-- *Several pieces in one scene.* Add-on 3.2.0 hangs pieces of the same character on one shared rig, brings in the
+- *Oongka's body.* `cd_phm_oongka_00000.app_xml` names the prefab `pom_00_nude_00_0001_oongka`, whose data file puts
+  `5_pom/nude/pom_00_nude_00_0001.pac` on `1_phm/phm_01.pab` with a body scale of 1.09007. The bone table of that body
+  resolves on Kliff's skeleton and on no other player skeleton. `14_ptm` has a skeleton of its own, and add-ons up to 3.2.0
+  gave its body for Oongka. The bridge does not apply the body scale. Evidence: shipped files, December 2026.
+- *Several pieces in one scene.* Since add-on 3.2.0, the add-on hangs pieces of the same character on one shared rig, brings in the
   pieces of an armor set or worn item found by its in-game name, and keeps the untouched mesh of each piece for
   comparing and going back. Evidence: 11 tests in a real Blender 5.3.1 on owned fixtures, and a separate check with
   shipped Kliff armor pieces in 5.1.1 and 5.3.1. Open: a whole shipped outfit from the search to Build Mod.
@@ -1902,16 +1906,17 @@ slice that would have built it recorded that this would need refit-aware applies
 Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets are not stopped: only the pieces
 Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
 
-**Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and Blender 5.3.1 on
-Linux (50 tests in six suites, `84cc77f`), most of them in a real Blender and one in a visible window, with owned
-fixtures. The new panel of add-on 3.2.0 has not been run on Windows. Blender 4.5 LTS is the manifest minimum, but no
-other version has a proof. Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
+**Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and, for add-on
+3.3.0, with 4.5.3 LTS, 5.2.3 LTS and 5.3.1 on Linux (61 tests in seven suites, `981ebd6`), most of them in a real
+Blender, with owned fixtures. 5.1.1, 5.2.3 and 5.3.1 also ran one test in a visible window. The panel of
+add-on 3.2.0 and later has not been run on Windows. Other versions show an "untested version" note. Live checks above used
+separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at
 every stored LOD; an Archive Refit return gate; behaviour with a user's own Blender add-ons; Live Link with the
 game (runtime disabled), the add-on's presence in a packaged build, and
-the add-on's translated text (only German was looked at in a running Blender, and most button tooltips are still English).
+the add-on's translated text (only German was looked at in a running Blender).
 
 Sources: Blender Bridge service (`cdmw/services/blender_bridge/`), add-on (`cdmw/blender_addon/cdmw_blender_bridge/`),
 pure rules (`cdmw/domain/mesh/blender_bridge.py`), proofs (`tests/blender_bridge_proofs/`),

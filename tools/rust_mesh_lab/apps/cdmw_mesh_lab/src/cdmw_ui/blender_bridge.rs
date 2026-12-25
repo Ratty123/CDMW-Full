@@ -268,7 +268,7 @@ impl LabApplication {
             if state_bool(&bridge, "pending_cloth_drop")
                 && cdmw_tool_button_row(ui, "Drop old cloth binding", !self.cdmw_busy())
                     .on_hover_text(crate::localization::tr(
-                        "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
+                        "The replaced Parts become plain skeletal mesh until you bind cloth again under Cloth.",
                     ))
                     .clicked()
             {
@@ -550,6 +550,30 @@ impl LabApplication {
                     label: "Apply Blender Edit",
                 });
             }
+        }
+        // A texture that fits no game texture must not hold back the shape.
+        let has_textures = review
+            .get("textures")
+            .and_then(Value::as_array)
+            .is_some_and(|rows| !rows.is_empty());
+        if can_apply
+            && has_textures
+            && ui
+                .add_enabled(
+                    !busy,
+                    Button::new(crate::localization::tr("Apply without Textures")),
+                )
+                .clicked()
+        {
+            let mut arguments = json!({"token": token, "skip_textures": true});
+            if pauses.contains(&"BOTH_CHANGED") {
+                arguments["choice"] = json!("apply_blender");
+            }
+            actions.push(UiAction::CdmwCommand {
+                command: "blender_bridge_apply",
+                arguments,
+                label: "Apply Blender Edit",
+            });
         }
         if route == "replacement"
             && ui

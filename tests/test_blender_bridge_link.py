@@ -75,8 +75,11 @@ def test_link_states_follow_the_plan():
                             ("hello", "connected")):
         status = advance(status, event, now=1, pid=9)
         assert status.state == expected
+    # A Blender that greets late or again is always welcome; only a closed link stays closed.
+    for state in ("none", "exporting", "blender_missing", "blender_closed", "faulted"):
+        assert advance(LinkStatus(state=state), "hello", now=0, pid=9).state == "connected"
     with pytest.raises(ValueError):
-        advance(LinkStatus(), "hello", now=0)
+        advance(LinkStatus(state="closed"), "hello", now=0)
     waiting = LinkStatus(state="waiting_hello", since=0)
     assert check_liveness(waiting, now=59, heartbeat_age=None, pid_alive=True).state == "waiting_hello"
     assert check_liveness(waiting, now=61, heartbeat_age=None, pid_alive=True).state == "blender_missing"
@@ -760,7 +763,7 @@ def test_headless_bridge_daemon_and_version_tracking(tmp_path):
     from tests.test_blender_bridge_bodies import _archive, _body_pac
     from types import SimpleNamespace
 
-    assert launcher.addon_version() == "3.2.0"
+    assert launcher.addon_version() == "3.3.0"
     assert "--bridge-daemon" in launcher.daemon_launch_info()["command"]
 
     work_dir = tmp_path / "install"

@@ -200,11 +200,16 @@ def import_animation(path, skeleton, template: MotionClip, *, animation: int = 0
     matched: List[str] = []
     unmatched: List[str] = []
     bones_animated = {}
+    moved_before = {track.name_hash for track in template.tracks if track.animated}
     for node, data in channels.items():
         name = nodes[node].get("name", f"node {node}") if node < len(nodes) else f"node {node}"
         bone = _bone_for(name, by_name)
         if bone is None:
             unmatched.append(name)
+            continue
+        if bone.name_hash not in moved_before and _rests_throughout(bone, data):
+            # Blender writes a track for every bone of an armature, moving or not. One that only
+            # holds the bind pose would pin a bone the game moves by other means.
             continue
         matched.append(bone.name)
         bones_animated[bone.name_hash] = (bone, data)
@@ -241,6 +246,22 @@ def import_animation(path, skeleton, template: MotionClip, *, animation: int = 0
     )
     return ImportReport(clip, tuple(sorted(matched)), tuple(sorted(unmatched)), last / FPS,
                         str(chosen.get("name", "")))
+
+
+def _rests_throughout(bone, data) -> bool:
+    """True when every key of a bone is its bind pose, give or take the file's rounding."""
+
+    bind = bind_transform(bone)
+    for path_name, (times, values, _step, is_cubic) in data.items():
+        keys = values[1::3] if is_cubic else values
+        rest = getattr(bind, path_name)
+        for key in keys:
+            if path_name == "rotation":
+                if abs(sum(a * b for a, b in zip(quat_normalize(key), rest))) < 1.0 - 1e-6:
+                    return False
+            elif any(abs(a - b) > 1e-4 for a, b in zip(key, rest)):
+                return False
+    return True
 
 
 def _track(bone, data, last: int, template: BoneTrack) -> BoneTrack:

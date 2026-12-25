@@ -7,6 +7,7 @@ import importlib
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -216,6 +217,7 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
     class _Obj:
         def __init__(self, name, data=None, **props):
             self.name = name
+            self.type = "MESH"
             self.data = data
             self._props = props
 
@@ -256,6 +258,7 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
         sess._last_dirty = False
         sess.touched = set()
         sess.unchecked = set()
+        sess._part_counts = Counter()
         sess.baseline = {"piece_a": "h_a", "piece_b": "h_b"}
         sent: list[tuple[str, dict]] = []
         sess.mailbox = SimpleNamespace(send=lambda kind, body: sent.append((kind, body)))

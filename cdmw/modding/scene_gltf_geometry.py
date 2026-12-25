@@ -6,6 +6,7 @@ import math
 import struct
 from typing import Any, Sequence
 
+from .mesh_interchange_identity import NEW_VERTEX_ID
 from .mesh_parser import SubMesh, _compute_smooth_normals
 from .scene_geometry_utils import _normalize_vec, _safe_int
 from .scene_gltf_uv import transform_gltf_uv
@@ -133,9 +134,10 @@ def _parse_gltf_primitive(
     )
     if "_CDMW_VERTEX_ID" in attributes:
         ids = _read_gltf_accessor(payload, int(attributes["_CDMW_VERTEX_ID"]), expected_components=1)
-        if len(ids) != len(positions) or any(v[0] < 0 or int(v[0]) != v[0] for v in ids):
+        if len(ids) != len(positions) or not all(math.isfinite(v[0]) for v in ids):
             raise ValueError("Invalid CDMW vertex identity attribute.")
-        submesh.interchange_vertex_ids = [int(row[0]) for row in ids]
+        # Subdivide, Bevel, Inset and the like blend the numbers of the vertices around a new one.
+        submesh.interchange_vertex_ids = [int(v[0]) if v[0] >= 0 and int(v[0]) == v[0] else NEW_VERTEX_ID for v in ids]
     if authored_tangents:
         setattr(submesh, "tangent_signs", [float(row[3]) for row in tangents])
     if len(vertex_colors) == len(positions):

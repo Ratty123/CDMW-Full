@@ -378,9 +378,12 @@ def blender_bridge_tools() -> list[Tool]:
              EDIT, _send("blender_bridge_review")),
         tool("apply", "Apply Blender's edit",
              "Apply the reviewed return as one Mesh Editor Undo step. 'choice' apply_blender is required when "
-             "both sides changed.",
-             EDIT, _send("blender_bridge_apply", lambda a: {k: a[k] for k in ("token", "choice") if k in a}),
-             {"token": _TOKEN, "choice": {"type": "string", "enum": ["apply_blender"]}}, ("token",)),
+             "both sides changed. 'skip_textures' leaves out the textures Blender sent and applies the rest, for "
+             "when CDMW cannot tell which game texture one of them belongs to.",
+             EDIT, _send("blender_bridge_apply",
+                         lambda a: {k: a[k] for k in ("token", "choice", "skip_textures") if k in a}),
+             {"token": _TOKEN, "choice": {"type": "string", "enum": ["apply_blender"]},
+              "skip_textures": {"type": "boolean"}}, ("token",)),
         tool("discard", "Discard Blender's return",
              "Discard the waiting return; the mesh is unchanged and Blender is told.",
              EDIT, _send("blender_bridge_discard")),

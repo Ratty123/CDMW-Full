@@ -78,8 +78,8 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
             while process.poll() is None and time.monotonic() < deadline:
                 if hub is not None:
                     hub.poll()
-                    if beside is not None:
-                        beside()
+                if beside is not None:
+                    beside()
                 time.sleep(0.02)
         finally:
             if process.poll() is None:
@@ -143,7 +143,7 @@ def test_a_rig_is_shared_only_when_every_bone_matches(tmp_path):
         assert not shared_rig.same_rig(first, rig_with("Hip", "Spine", "Neck"))
         first["cdmw_reference"] = True
         assert shared_rig.find_match(rig_with("Hip", "Spine")) is None, "a reference body's rig is not the artist's"
-        assert shared_rig.rig_name("character/model/1_pc/14_ptm/nude/x.pac") == "Oongka Rig"
+        assert shared_rig.rig_name("character/model/1_pc/5_pom/nude/x.pac") == "Oongka Rig"
         assert shared_rig.rig_name("object/cd_door_01.pac") == "cd_door_01 Rig"
     """)
 

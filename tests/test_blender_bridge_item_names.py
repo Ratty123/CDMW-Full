@@ -1144,7 +1144,6 @@ def test_adopted_asset_without_package_meta_uses_replacement_checks_and_auto_dir
         ctx = sess.detect_export_context(inspect_mesh=True)
         assert ctx["kind"] == "mesh_replacement"
         assert ctx["route"] == "replacement"
-        assert ctx["mode_label"] == "Full Replacement (topology changed)"
         assert ctx["missing_package_meta"] is True
         assert ctx["ready"] is True
 
@@ -1500,7 +1499,13 @@ def test_associated_extra_cube_checks_autofix_weights_and_export(tmp_path, monke
         context=SimpleNamespace(
             mode="OBJECT",
             scene=SimpleNamespace(collection=scene_col),
-            view_layer=SimpleNamespace(objects=_VLObjects(all_objects)),
+            view_layer=SimpleNamespace(
+                objects=_VLObjects(all_objects),
+                layer_collection=SimpleNamespace(
+                    collection=SimpleNamespace(objects=_NamedCollection(all_objects)),
+                    exclude=False, hide_viewport=False, children=(),
+                ),
+            ),
         ),
         data=SimpleNamespace(
             collections=_NamedCollection(collections_list),

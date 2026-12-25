@@ -68,6 +68,9 @@ PINNED_EXPORT: dict[str, Any] = {
 PINNED_ANIMATION_EXPORT: dict[str, Any] = {
     **PINNED_EXPORT,
     "export_animations": True,
+    # Only the motion now on the rig. By default Blender writes every action of the file that would
+    # fit it, and CDMW reads one.
+    "export_animation_mode": "ACTIVE_ACTIONS",
     "export_rest_position_armature": False,
     "export_apply": False,
 }
@@ -122,7 +125,7 @@ def version_note(version: tuple[int, int, int], tested: list[str]) -> str:
     major_minor = ".".join(map(str, version[:2]))
     if label in tested or major_minor in tested:
         return ""
-    return f"Blender {label} is an untested version; its glTF options passed the feature check."
+    return f"Blender {label} is an untested version. It has the export options the bridge needs."
 
 
 __all__ = ["FeatureError", "MINIMUM_BLENDER", "PINNED_ANIMATION_EXPORT", "PINNED_EXPORT", "PINNED_IMPORT",

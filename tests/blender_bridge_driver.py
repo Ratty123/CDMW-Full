@@ -67,6 +67,15 @@ def act(action):
         mesh.to_mesh(obj.data)
         mesh.free()
         obj.data.update()
+    elif kind == "subdivide":
+        obj = part(action.get("part", 0), action.get("asset"))
+        for other in bpy.context.view_layer.objects:
+            other.select_set(other is obj)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.subdivide(number_cuts=action.get("cuts", 1))
+        bpy.ops.object.mode_set(mode="OBJECT")
     elif kind == "delete_faces":
         import bmesh
 

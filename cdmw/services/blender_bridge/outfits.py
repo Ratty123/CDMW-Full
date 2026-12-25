@@ -34,6 +34,8 @@ _MATERIAL_WORDS = frozenset(("chain", "chainmail", "cloth", "fabric", "leahter",
                              "platearmor"))
 _NUMERAL = re.compile(r"[IVX]+")
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
+#: Oongka shares Kliff's skeleton and wears what was made for Kliff, except for a few pieces of his own.
+_WEARS_TOO = {"om": "hm"}
 #: A word used by the items of more families than this says nothing about one outfit.
 _MAX_FAMILIES_PER_WORD = 25
 
@@ -248,9 +250,10 @@ class OutfitCatalog:
             raise ValueError("Load the game archives in CDMW first.")
         prefabs = {item.item_id: self._prefabs(index, item) for item in outfit.items}
         wanted = self._wearer(prefabs.values(), body)
+        preferred = {_WEARS_TOO.get(wanted): 1, wanted: 0}
         found: dict[str, WornItem] = {}
         for item in outfit.items:
-            own = sorted(prefabs[item.item_id], key=lambda row: prefab_group(row[0])[1] != wanted)
+            own = sorted(prefabs[item.item_id], key=lambda row: preferred.get(prefab_group(row[0])[1], 2))
             for model in self._worn(index, item, own):
                 found.setdefault(model, item)
         if not found:
@@ -261,7 +264,7 @@ class OutfitCatalog:
     def _wearer(prefabs: Iterable[Sequence[tuple[str, tuple[str, ...]]]], body: str) -> str:
         offered = Counter(group for rows in prefabs for group in dict.fromkeys(prefab_group(path)[1] for path, _ in rows))
         asked = str(body or "").lower()[1:]
-        if asked in offered or not offered:
+        if asked in offered or not offered or _WEARS_TOO.get(asked) in offered:
             return asked
         order = {"hm": 0, "hw": 1, "tm": 2}
         return min(offered, key=lambda group: (-offered[group], order.get(group, 3)))

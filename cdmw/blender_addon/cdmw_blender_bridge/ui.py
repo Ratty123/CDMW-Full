@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
+import traceback
 from pathlib import Path
 
 import bpy
@@ -20,7 +20,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools, session
 from .core import checks, registry
-from .core.names import SLOT_LABELS, friendly_name
+from .core.names import SLOT_LABELS, body_label, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
 from .i18n import TEXT_CONTEXT, tr
 
@@ -31,12 +31,6 @@ _suppress_selection_updates: bool = False
 _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
 _TEXTURE_SIZES = [(str(pixels), label, f"{pixels} px") for pixels, label in TEXTURE_LIMITS]
-
-_STARTER_TARGETS = {
-    "Kliff 1_phm": "Kliff",
-    "Damiane 2_phw": "Damiane",
-    "Oongka 14_ptm": "Oongka",
-}
 
 _CATEGORY_ITEMS = [
     ("all", tr("All"), tr("Show all asset types")),
@@ -292,6 +286,25 @@ def _pin_export(operator, context, current):
     return ctx
 
 
+def _export_name(ctx) -> str:
+    """The name in the panel's list. A mod folder gets the file's name when that is not plain ASCII."""
+
+    label = next((row.label for row in pieces.rows() if row.key == ctx.get("asset_id")), "") or str(ctx.get("label") or "")
+    source = Path(str(ctx.get("source_path") or "").replace("\\", "/")).stem
+    return label if label.isascii() or not source else source
+
+
+def _could_not_export(operator, current, exc: Exception) -> set[str]:
+    """Blender's exporter can fail for reasons of its own; say so in the panel instead of nowhere."""
+
+    traceback.print_exception(exc)
+    text = tr("Blender could not export this: {error}", error=session._readable_error(exc))
+    if current is not None:
+        current.last_error = text
+    operator.report({"ERROR"}, text)
+    return {"CANCELLED"}
+
+
 def _archive_pending(state, hub):
     return getattr(state, "browse_source", "") == "ARCHIVE" and bool(getattr(hub, "search_pending", False))
 
@@ -495,7 +508,8 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
         for row in rows:
             item = state.search_results.add()
             path = str(row.get("path", "") or "")
-            kind = str(row.get("kind", "mesh") or "mesh")
+            # Up to 3.2 the list kept the kind of the package instead, such as "pulled_character".
+            kind = str(row.get("kind", "mesh") or "mesh").removeprefix("pulled_")
             item.path = path
             item.name = path.rsplit("/", 1)[-1]
             item.display_name = str(row.get("name", "") or item.name)
@@ -626,40 +640,65 @@ def _on_preview_angle_changed(self, _context) -> None:
 
 # -- preferences & scene state --------------------------------------------------
 
+def apply_import_defaults(*, force: bool = False) -> None:
+    """Give scenes the import choices from the add-on preferences, unless they were chosen there already."""
+
+    global _suppress_search_updates
+    prefs = addon_preferences()
+    if prefs is None:
+        return
+    _suppress_search_updates = True
+    try:
+        for scene in bpy.data.scenes:
+            state = getattr(scene, "cdmw_bridge", None)
+            for name, wanted in (("hide_lods", prefs.default_hide_lods), ("load_textures", prefs.default_load_textures)):
+                if state is not None and (force or not state.is_property_set(name)) and getattr(state, name) != wanted:
+                    setattr(state, name, bool(wanted))
+    finally:
+        _suppress_search_updates = False
+
+
+@session._persistent
+def _on_file_loaded(_dummy=None) -> None:
+    apply_import_defaults()
+
+
 class CDMWBridgePreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
     auto_start_engine: BoolProperty(
         name=tr("Start CDMW in the background when it is closed"),
-        description="Lets you add game files without opening the CDMW window",
+        description=tr("Lets you add game files without opening the CDMW window"),
         default=True,
         translation_context=TEXT_CONTEXT,
     )
     cdmw_folder: StringProperty(
-        name="CDMW Folder",
-        description="Folder containing CDMW.exe or workspace/blender_bridge (for manual .zip installs)",
+        name=tr("CDMW Folder"),
+        description=tr("The folder with CDMW.exe. Only needed when you installed this add-on from a .zip"),
         subtype="DIR_PATH",
         default="",
     )
     game_folder: StringProperty(
-        name="Game / Package Folder",
-        description="Crimson Desert installation or package root containing archives",
+        name=tr("Game Folder"),
+        description=tr("The folder Crimson Desert is installed in"),
         subtype="DIR_PATH",
         default="",
     )
     dmm_mods_folder: StringProperty(
-        name="DMM Mods Folder",
-        description="Default output folder for Build DMM Mod...",
+        name=tr("DMM Mods Folder"),
+        description=tr("Where Build Mod writes your mods"),
         subtype="DIR_PATH",
         default="",
     )
     default_hide_lods: BoolProperty(
-        name="Hide LOD meshes by default",
+        name=tr("Hide LODs"),
         default=True,
+        update=lambda self, _context: apply_import_defaults(force=True),
     )
     default_load_textures: BoolProperty(
-        name="Load textures on import",
+        name=tr("Textures"),
         default=False,
+        update=lambda self, _context: apply_import_defaults(force=True),
     )
 
     def draw(self, context):
@@ -671,7 +710,7 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
         row = layout.row(align=True)
         row.prop(self, "default_hide_lods")
         row.prop(self, "default_load_textures")
-        layout.operator("cdmw.bridge_apply_preferences", text=tr("Apply Engine Settings"), icon="FILE_REFRESH")
+        layout.operator("cdmw.bridge_apply_preferences", text=tr("Use These Folders"), icon="FILE_REFRESH")
 
 
 class CDMWBridgeBatchItem(bpy.types.PropertyGroup):
@@ -689,8 +728,8 @@ class CDMWBridgeSearchItem(bpy.types.PropertyGroup):
     ext: StringProperty()
     category: StringProperty()
     selected: BoolProperty(
-        name="Select",
-        description="Include this asset in the batch import selection",
+        name=tr("Show Me"),
+        description=tr("Tick this to add it together with others"),
         default=False,
         update=_on_search_item_selected_changed,
     )
@@ -741,46 +780,46 @@ def _result_icon(item) -> str:
 
 class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     browse_source: EnumProperty(
-        name="Source",
+        name=tr("Source"),
         items=[
-            ("ARCHIVE", "Archives", "Search mounted game archives"),
-            ("FAVORITES", "Favorites", "Show bookmarked assets"),
-            ("RECENTS", "Recents", "Show recently imported assets"),
+            ("ARCHIVE", tr("Game"), ""),
+            ("FAVORITES", tr("Favorites"), ""),
+            ("RECENTS", tr("Recently added"), ""),
         ],
         default="ARCHIVE",
         update=_on_browse_source_changed,
     )
     browse_category: EnumProperty(
-        name="Category",
+        name=tr("Category"),
         items=_CATEGORY_ITEMS,
         default="all",
         update=_on_search_filter_changed,
         translation_context=TEXT_CONTEXT,
     )
     search_query: StringProperty(
-        name="Search",
-        description="Filter meshes, outfits, characters, or animations by name or path",
+        name=tr("Search game files"),
+        description=tr("Part of a name or path"),
         options={"TEXTEDIT_UPDATE"},
         update=_on_search_typed,
     )
     hide_lods: BoolProperty(
         name=tr("Hide LODs"),
-        description="Hide _lod and .pamlod entries from search results",
+        description=tr("Leave out the simpler models that the game shows from far away"),
         default=True,
         update=_on_search_filter_changed,
         translation_context=TEXT_CONTEXT,
     )
     load_textures: BoolProperty(name=tr("Textures"), default=False, translation_context=TEXT_CONTEXT)
     texture_max_dimension: EnumProperty(
-        name="Texture limit",
-        description="Longest edge of imported textures. CDMW uses the saved mesh export setting",
-        items=[("0", "CDMW", "Use CDMW's mesh export texture limit"), *_TEXTURE_SIZES],
+        name=tr("Texture limit"),
+        description=tr("The longest side of the textures that come with a piece"),
+        items=[("0", "CDMW", ""), *_TEXTURE_SIZES],
         default="0",
     )
     load_skeleton: BoolProperty(name=tr("Skeleton & Weights"), default=True, translation_context=TEXT_CONTEXT)
     load_poses: BoolProperty(name=tr("Test Poses"), default=True, translation_context=TEXT_CONTEXT)
     rig_display: EnumProperty(
-        name="Rig Display",
+        name=tr("Rig Display"),
         items=[
             ("stick", tr("Stick"), tr("Thin stick bones (recommended)")),
             ("hidden", tr("Hidden"), tr("Hide armature in viewport while keeping weights")),
@@ -792,13 +831,13 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     )
     share_rig: BoolProperty(
         name=tr("Share One Rig"),
-        description="Put pieces of the same character on one armature, so they pose together",
+        description=tr("Put pieces of the same character on one armature, so they pose together"),
         default=True,
         translation_context=TEXT_CONTEXT,
     )
     on_existing: EnumProperty(
-        name="Already in the scene",
-        description="What to do with a piece that is already in this scene",
+        name=tr("Already in the scene"),
+        description=tr("What to do with a piece that is already in this scene"),
         items=[
             ("keep", tr("Keep Mine"), tr("Leave the piece in the scene as it is")),
             ("replace", tr("Replace"), tr("Throw away the piece in the scene and add the untouched one")),
@@ -810,23 +849,23 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     )
     auto_material_preview: BoolProperty(
         name=tr("Material Preview"),
-        description="Switch Solid viewport to Material Preview when textures are loaded",
+        description=tr("Switch the view to Material Preview when a piece comes with textures"),
         default=True,
         translation_context=TEXT_CONTEXT,
     )
     show_preview: BoolProperty(
-        name="Live Preview",
-        description="Render textured preview via CDMW",
+        name=tr("CDMW Preview"),
+        description=tr("Show a picture of the highlighted piece"),
         default=True,
         update=_on_search_index_changed,
     )
     preview_angle: EnumProperty(
         name="View",
         items=[
-            ("front", tr("Front"), "Front view"),
-            ("back", tr("Back"), "Back view"),
-            ("left", tr("Left"), "Left side view"),
-            ("right", tr("Right"), "Right side view"),
+            ("front", tr("Front"), ""),
+            ("back", tr("Back"), ""),
+            ("left", tr("Left"), ""),
+            ("right", tr("Right"), ""),
         ],
         default="front",
         update=_on_preview_angle_changed,
@@ -834,7 +873,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     )
     attach_selected_rig: BoolProperty(
         name=tr("Attach to Selected Rig"),
-        description="Bind imported mesh onto the active Armature instead of creating a new rig",
+        description=tr("Put what you add on the rig that is selected, without a new one"),
         default=False,
         translation_context=TEXT_CONTEXT,
     )
@@ -842,19 +881,19 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     search_index: IntProperty(default=0, update=_on_search_index_changed)
     batch_queue: CollectionProperty(type=CDMWBridgeBatchItem)
     include_textures: BoolProperty(
-        name="Include modified textures",
-        description="Send the textures you painted along with the shape",
+        name=tr("Send changed textures"),
+        description=tr("Send the textures you painted along with the shape"),
         default=False,
     )
     weight_donor: PointerProperty(
-        name="Copy weights from",
-        description="The mesh to copy weights from. Leave it empty to use the body",
+        name=tr("Copy weights from"),
+        description=tr("The mesh to copy weights from. Leave it empty to use the body"),
         type=getattr(bpy.types, "Object", None),
         poll=lambda state, obj: _is_donor(state, obj),
     )
     dmm_mod_title: StringProperty(
-        name="Mod Name",
-        description="Folder name created in DMM Mods folder",
+        name=tr("Mod Name"),
+        description=tr("The name of the new folder in your mods folder"),
         default="My_CrimsonDesert_Mod",
     )
 
@@ -914,8 +953,8 @@ def _spawn_cdmw_gui() -> tuple[bool, str]:
 
 class CDMW_OT_launch_cdmw(bpy.types.Operator):
     bl_idname = "cdmw.bridge_launch_cdmw"
-    bl_label = "Open CDMW"
-    bl_description = "Start Crimson Desert Mod Workbench so Blender can connect"
+    bl_label = tr("Open CDMW")
+    bl_description = tr("Start Crimson Desert Mod Workbench so Blender can connect")
 
     def execute(self, context):
         ok, err = _spawn_cdmw_gui()
@@ -923,6 +962,7 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
             self.report({"ERROR"}, err)
             return {"CANCELLED"}
         session.set_user_disconnected(False)
+        session.note_cdmw_launched()
         session._last_auto_connect = 0.0
         session._auto_connect_hub()
         ensure_timer()
@@ -932,37 +972,33 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
 
 class CDMW_OT_apply_preferences(bpy.types.Operator):
     bl_idname = "cdmw.bridge_apply_preferences"
-    bl_label = "Apply Engine Settings"
-    bl_description = "Push Game Folder and DMM Mods Folder settings to the CDMW engine"
+    bl_label = tr("Use These Folders")
+    bl_description = tr("Tell CDMW which game folder and mods folder to use")
 
     def execute(self, context):
         prefs = addon_preferences()
         if prefs is None:
             return {"CANCELLED"}
-        scene = getattr(context, "scene", None)
-        state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
-        if state is not None:
-            state.load_textures = bool(getattr(prefs, "default_load_textures", False))
-            state.hide_lods = bool(getattr(prefs, "default_hide_lods", True))
-        hub = _hub()
-        game_dir = _abspath(getattr(prefs, "game_folder", ""))
-        dmm_dir = _abspath(getattr(prefs, "dmm_mods_folder", ""))
-        if hub is not None and hub.state == "connected":
-            hub.send_config_update(game_root=game_dir, dmm_mods_root=dmm_dir)
-            self.report({"INFO"}, tr("Updated CDMW engine settings."))
+        folders = [_abspath(getattr(prefs, name, "")) for name in ("game_folder", "dmm_mods_folder")]
+        missing = next((folder for folder in folders if folder and not Path(folder).is_dir()), "")
+        if missing:
+            self.report({"ERROR"}, tr("This folder does not exist: {path}", path=missing))
+            return {"CANCELLED"}
+        if session.send_folders(*folders):
+            self.report({"INFO"}, tr("CDMW uses these folders now."))
             return {"FINISHED"}
         session.set_user_disconnected(False)
         session._last_auto_connect = 0.0
         session._auto_connect_hub()
         ensure_timer()
-        self.report({"INFO"}, tr("Saved settings. Starting CDMW engine..."))
+        self.report({"INFO"}, tr("CDMW uses these folders once it is connected."))
         return {"FINISHED"}
 
 
 class CDMW_OT_connect(bpy.types.Operator):
     bl_idname = "cdmw.bridge_connect"
-    bl_label = "Reconnect"
-    bl_description = "Connect or reconnect to the CDMW engine"
+    bl_label = tr("Reconnect")
+    bl_description = tr("Connect this Blender to CDMW")
     link_id: StringProperty(default="")
 
     def execute(self, context):
@@ -971,19 +1007,22 @@ class CDMW_OT_connect(bpy.types.Operator):
             self.report({"ERROR"}, tr("CDMW's bridge folder is unknown. Start Edit in Blender from CDMW once."))
             return {"CANCELLED"}
         session.set_user_disconnected(False)
-        if self.link_id:
-            session.open_link(root / self.link_id, self.link_id)
-        else:
-            session._last_auto_connect = 0.0
-            session._auto_connect_hub()
         ensure_timer()
+        if self.link_id:
+            current = session.open_link(root / self.link_id, self.link_id)
+            if current.state == "faulted":
+                current.resume()
+            return {"FINISHED"}
+        session._last_auto_connect = 0.0
+        if not session._auto_connect_hub(take_over=True) and daemon_launch_config() is None:
+            self.report({"WARNING"}, tr("CDMW is not running. Start it first."))
         return {"FINISHED"}
 
 
 class CDMW_OT_disconnect(bpy.types.Operator):
     bl_idname = "cdmw.bridge_disconnect"
-    bl_label = "Disconnect"
-    bl_description = "Leave the CDMW link; scene objects stay in Blender"
+    bl_label = tr("Disconnect")
+    bl_description = tr("Disconnect from CDMW. Everything in the scene stays")
 
     def execute(self, context):
         session.set_user_disconnected(True)
@@ -996,8 +1035,8 @@ class CDMW_OT_disconnect(bpy.types.Operator):
 
 class CDMW_OT_search(bpy.types.Operator):
     bl_idname = "cdmw.bridge_search"
-    bl_label = "Search"
-    bl_description = "Search Crimson Desert archives via CDMW"
+    bl_label = tr("Search game files")
+    bl_description = tr("Search the game files")
 
     def execute(self, context):
         state = getattr(context.scene, "cdmw_bridge", None)
@@ -1017,8 +1056,8 @@ class CDMW_OT_search(bpy.types.Operator):
 
 class CDMW_OT_set_category(bpy.types.Operator):
     bl_idname = "cdmw.bridge_set_category"
-    bl_label = "Category"
-    bl_description = "Filter archive search by asset category"
+    bl_label = tr("Category")
+    bl_description = tr("Show only this kind of game file")
     category: StringProperty(default="all")
 
     def execute(self, context):
@@ -1038,9 +1077,11 @@ class CDMW_OT_set_category(bpy.types.Operator):
 
 class CDMW_OT_set_source(bpy.types.Operator):
     bl_idname = "cdmw.bridge_set_source"
-    bl_label = "Favorites or Recent"
-    bl_description = "Show your favorites or what you added last. Click again to go back to all game files"
-    source: EnumProperty(items=[("ARCHIVE", "Archives", ""), ("FAVORITES", "Favorites", ""), ("RECENTS", "Recents", "")])
+    bl_label = tr("Favorites")
+    bl_description = tr("Show your favorites or what you added last. Click again to go back to all game files")
+    source: EnumProperty(items=[
+        ("ARCHIVE", tr("Game"), ""), ("FAVORITES", tr("Favorites"), ""), ("RECENTS", tr("Recently added"), ""),
+    ])
 
     @classmethod
     def description(cls, context, properties):
@@ -1056,8 +1097,8 @@ class CDMW_OT_set_source(bpy.types.Operator):
 
 class CDMW_OT_toggle_favorite(bpy.types.Operator):
     bl_idname = "cdmw.bridge_toggle_favorite"
-    bl_label = "Bookmark"
-    bl_description = "Save or remove this item from CDMW Favorites"
+    bl_label = tr("Favorites")
+    bl_description = tr("Add this to your favorites, or take it out again")
 
     def execute(self, context):
         state = getattr(context.scene, "cdmw_bridge", None)
@@ -1073,8 +1114,8 @@ class CDMW_OT_toggle_favorite(bpy.types.Operator):
 
 class CDMW_OT_import_asset(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_asset"
-    bl_label = "Import Selected"
-    bl_description = "Import the selected Crimson Desert asset into this scene"
+    bl_label = tr("Add to Scene")
+    bl_description = tr("Add the highlighted piece to this scene")
     path: StringProperty(default="")
     kind: StringProperty(default="")
 
@@ -1103,13 +1144,13 @@ class CDMW_OT_import_asset(bpy.types.Operator):
 
 class CDMW_OT_batch_select(bpy.types.Operator):
     bl_idname = "cdmw.bridge_batch_select"
-    bl_label = "Batch Selection"
-    bl_description = "Select shown items or clear the batch import queue"
+    bl_label = tr("Tick All")
+    bl_description = tr("Tick or untick pieces, to add several at once")
     action: EnumProperty(
         items=[
-            ("ALL", "Select Shown", "Select all currently listed items"),
-            ("NONE", "Unselect Shown", "Unselect all currently listed items"),
-            ("CLEAR", "Clear Selection", "Clear all selected items"),
+            ("ALL", tr("Tick All"), ""),
+            ("NONE", tr("Clear"), ""),
+            ("CLEAR", tr("Clear"), ""),
         ],
         default="CLEAR",
     )
@@ -1149,8 +1190,8 @@ class CDMW_OT_batch_select(bpy.types.Operator):
 
 class CDMW_OT_import_batch(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_batch"
-    bl_label = "Add to Scene"
-    bl_description = "Add the ticked pieces, or the highlighted one when nothing is ticked"
+    bl_label = tr("Add to Scene")
+    bl_description = tr("Add the ticked pieces, or the highlighted one when nothing is ticked")
 
     def execute(self, context):
         hub = _hub()
@@ -1162,8 +1203,8 @@ class CDMW_OT_import_batch(bpy.types.Operator):
 
 class CDMW_OT_cancel_batch(bpy.types.Operator):
     bl_idname = "cdmw.bridge_cancel_batch"
-    bl_label = "Stop"
-    bl_description = "Stop adding pieces. What is already in the scene stays"
+    bl_label = tr("Stop")
+    bl_description = tr("Stop adding pieces. What is already in the scene stays")
 
     def execute(self, context):
         hub = _hub()
@@ -1185,12 +1226,12 @@ class CDMW_OT_resize_textures(bpy.types.Operator):
     bl_idname = "cdmw.bridge_resize_textures"
     bl_label = tr("Resize Selected Textures")
     bl_translation_context = TEXT_CONTEXT
-    bl_description = "Use smaller working copies or restore the original import on selected meshes"
+    bl_description = tr("Make the textures of the selected meshes smaller, or bring the imported ones back")
     bl_options = {"REGISTER", "UNDO"}
 
     limit: EnumProperty(
-        name="Texture limit",
-        items=[("0", tr("Original size"), "Restore the image imported into Blender"), *_TEXTURE_SIZES],
+        name=tr("Texture limit"),
+        items=[("0", tr("Original size"), ""), *_TEXTURE_SIZES],
         default="2048",
         translation_context=TEXT_CONTEXT,
     )
@@ -1218,8 +1259,8 @@ class CDMW_OT_resize_textures(bpy.types.Operator):
 
 class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
     bl_idname = "cdmw.bridge_import_local"
-    bl_label = "Crimson Desert Local File (.pac/.pam/.paa/.cdmw)..."
-    bl_description = "Import a local .pac, .pam, .pamlod, .paa, or .cdmw file via CDMW"
+    bl_label = tr("Crimson Desert Local File (.pac/.pam/.paa/.cdmw)...")
+    bl_description = tr("Add a game file from your computer")
     filename_ext = ".pac"
     filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa;*.cdmw", options={"HIDDEN"})
 
@@ -1244,8 +1285,8 @@ class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
 
 class CDMW_OT_refresh_preview(bpy.types.Operator):
     bl_idname = "cdmw.bridge_refresh_preview"
-    bl_label = "Refresh Preview"
-    bl_description = "Re-render the selected asset preview in CDMW"
+    bl_label = tr("CDMW Preview")
+    bl_description = tr("Draw the preview picture again")
 
     def execute(self, context):
         state = getattr(context.scene, "cdmw_bridge", None)
@@ -1327,7 +1368,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
     bl_label = tr("Add from Game")
     bl_translation_context = TEXT_CONTEXT
-    bl_description = "Browse and import Crimson Desert outfits, weapons, characters, and animations"
+    bl_description = tr("Find outfits, weapons, characters and animations, and add them to this scene")
 
     def invoke(self, context, event):
         global _import_popup_width
@@ -1365,7 +1406,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             return
         session.set_popup_region(getattr(context, "region_popup", None))
         if hub is None:
-            layout.label(text=tr("CDMW engine is starting or disconnected."), icon="INFO")
+            layout.label(text=tr("CDMW is not connected yet."), icon="INFO")
             row = layout.row(align=True)
             if cdmw_launch_config() is not None:
                 row.operator("cdmw.bridge_launch_cdmw", text=tr("Open CDMW"), icon="PLAY")
@@ -1393,7 +1434,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
                          else tr("Set your Game Folder in Settings to browse archives."), icon="INFO")
             return
         if hub.search_error and state.browse_source == "ARCHIVE":
-            layout.label(text=hub.search_error, icon="ERROR")
+            panel.draw_text(layout, context, hub.search_error, icon="ERROR",
+                            width=_import_popup_width * _ui_scale(context))
 
         show_preview = bool(getattr(state, "show_preview", True))
         _width, split_factor, list_rows, icon_scale = _import_popup_metrics(
@@ -1412,6 +1454,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         if show_preview:
             _draw_preview_box(right, state, icon_scale=icon_scale)
         self._draw_choice(right, state, hub)
+        if hub.last_error:
+            room = _import_popup_width * _ui_scale(context) * ((1.0 - split_factor) if show_preview else 1.0)
+            panel.draw_text(right, context, hub.last_error, icon="ERROR", width=room)
         self._draw_options(layout, state)
 
     @staticmethod
@@ -1461,8 +1506,6 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         label = tr("Add {count} to Scene", count=len(items)) if len(items) > 1 else tr("Add to Scene")
         add.operator("cdmw.bridge_import_batch", text=label, icon="IMPORT", depress=bool(items))
         panel.draw_progress(layout, hub)
-        if hub.last_error:
-            layout.label(text=hub.last_error, icon="ERROR")
 
     @staticmethod
     def _draw_options(layout, state) -> None:
@@ -1506,8 +1549,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
 
 class CDMW_OT_pull_rig(bpy.types.Operator):
     bl_idname = "cdmw.bridge_pull_rig"
-    bl_label = "Spawn Character Starter"
-    bl_description = "Import a Crimson Desert skeleton and reference body into the scene"
+    bl_label = tr("Add a Body")
+    bl_description = tr("Add a character's body and rig, to fit clothes on")
     target: StringProperty()
 
     def execute(self, context):
@@ -1516,7 +1559,7 @@ class CDMW_OT_pull_rig(bpy.types.Operator):
             self.report({"ERROR"}, tr("Connect to CDMW first."))
             return {"CANCELLED"}
         hub.pull_rig(self.target)
-        self.report({"INFO"}, tr("Asked CDMW for {target}.", target=self.target))
+        self.report({"INFO"}, tr("Asked CDMW for {target}.", target=tr(body_label(self.target))))
         return {"FINISHED"}
 
 
@@ -1532,8 +1575,8 @@ def _is_donor(_state, obj) -> bool:
 
 class CDMW_OT_auto_bind(bpy.types.Operator):
     bl_idname = "cdmw.bridge_auto_bind"
-    bl_label = "Auto-Bind to Rig"
-    bl_description = "Attach selected meshes to the Crimson Desert Armature and transfer weights"
+    bl_label = tr("Auto-Bind")
+    bl_description = tr("Attach the selected meshes to the character's rig and copy weights from the body")
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -1555,8 +1598,8 @@ class CDMW_OT_auto_bind(bpy.types.Operator):
 
 class CDMW_OT_transfer_weights(bpy.types.Operator):
     bl_idname = "cdmw.bridge_transfer_weights"
-    bl_label = "Transfer Weights"
-    bl_description = "Copy skin weights from the reference body or selected donor mesh and clamp to 6/4 bones"
+    bl_label = tr("Transfer Weights")
+    bl_description = tr("Copy weights from the body, or from the mesh you picked, within the game's bone limit")
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -1578,10 +1621,12 @@ class CDMW_OT_transfer_weights(bpy.types.Operator):
 
 class CDMW_OT_clean_weights(bpy.types.Operator):
     bl_idname = "cdmw.bridge_clean_weights"
-    bl_label = "Clean & Limit Weights"
-    bl_description = "Normalize weights, limit bone influences per vertex, and remap missing bones"
+    bl_label = tr("Clean Up")
+    bl_description = tr(
+        "Tidy the weights up: every vertex adds up to 1, within the game's bone limit, on bones the rig has"
+    )
     bl_options = {"REGISTER", "UNDO"}
-    max_influences: IntProperty(name="Max Bones", default=6, min=1, max=8)
+    max_influences: IntProperty(name=tr("Max Bones"), default=6, min=1, max=8)
 
     def execute(self, context):
         targets = rig_tools.selected_meshes(context)
@@ -1602,10 +1647,12 @@ class CDMW_OT_clean_weights(bpy.types.Operator):
 
 class CDMW_OT_mirror_weights(bpy.types.Operator):
     bl_idname = "cdmw.bridge_mirror_weights"
-    bl_label = "Mirror Weights"
-    bl_description = "Mirror Left/Right bone weights across X=0"
+    bl_label = tr("Mirror Weights")
+    bl_description = tr("Copy the weights of one side to the other")
     bl_options = {"REGISTER", "UNDO"}
-    direction: EnumProperty(items=[("L_TO_R", "Left to Right", ""), ("R_TO_L", "Right to Left", "")], default="L_TO_R")
+    direction: EnumProperty(
+        items=[("L_TO_R", tr("Mirror L to R"), ""), ("R_TO_L", tr("Mirror R to L"), "")], default="L_TO_R",
+    )
 
     def execute(self, context):
         targets = rig_tools.selected_meshes(context)
@@ -1619,13 +1666,13 @@ class CDMW_OT_mirror_weights(bpy.types.Operator):
 
 class CDMW_OT_rig_display(bpy.types.Operator):
     bl_idname = "cdmw.bridge_rig_display"
-    bl_label = "Rig Display"
-    bl_description = "Toggle armature visibility or switch between Stick and Octahedral bones"
+    bl_label = tr("Rig Display")
+    bl_description = tr("Show, hide or change how the rig is drawn")
     mode: EnumProperty(
         items=[
-            ("toggle_hide", "Toggle Visibility", ""),
-            ("stick", "Stick", ""),
-            ("octahedral", "Octahedral", ""),
+            ("toggle_hide", tr("Show or Hide"), ""),
+            ("stick", tr("Stick"), ""),
+            ("octahedral", tr("Octahedral"), ""),
         ],
         default="stick",
     )
@@ -1657,8 +1704,8 @@ class CDMW_OT_rig_display(bpy.types.Operator):
 
 class CDMW_OT_check(bpy.types.Operator):
     bl_idname = "cdmw.bridge_check"
-    bl_label = "Check"
-    bl_description = "Inspect the active target for export readiness"
+    bl_label = tr("Check Now")
+    bl_description = tr("Look for problems before you send it")
     route: StringProperty(default="auto")
     target_asset_id: StringProperty(default="__auto__")
     link_id: StringProperty(default="")
@@ -1676,16 +1723,17 @@ class CDMW_OT_check(bpy.types.Operator):
         if issues:
             self.report({"WARNING"}, checks.plain_explanation(issues[0], translate=tr))
         else:
-            self.report({"INFO"}, tr(ctx["mode_label"]))
+            self.report({"INFO"}, tr("No problems found. It goes back as a full replacement.")
+                        if route == "replacement" else tr("No problems found."))
         return {"FINISHED"}
 
 
 class CDMW_OT_send(bpy.types.Operator):
     bl_idname = "cdmw.bridge_send"
-    bl_label = "Send to CDMW"
-    bl_description = "Send the active asset back into CDMW's Mesh Editor, Create New Item, or Clip Editor"
+    bl_label = tr("Send to CDMW")
+    bl_description = tr("Send your changes to CDMW. They open in the Mesh Editor, Create New Item or the Clip Editor")
     route: StringProperty(default="auto")
-    include_textures: BoolProperty(name="Include modified textures", default=False)
+    include_textures: BoolProperty(name=tr("Send changed textures"), default=False)
     target_asset_id: StringProperty(default="__auto__")
     link_id: StringProperty(default="")
 
@@ -1719,6 +1767,7 @@ class CDMW_OT_send(bpy.types.Operator):
                 asset_id=target_id or target,
             )
             session.set_user_disconnected(False)
+            session.note_cdmw_launched()
             ensure_timer()
             self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
             return {"FINISHED"}
@@ -1728,6 +1777,8 @@ class CDMW_OT_send(bpy.types.Operator):
             pieces.remember_for(current, target, exc.summary)
             self.report({"WARNING"}, tr("Not sent yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         sent_body = message.get("body", {}) if isinstance(message, dict) else {}
         tex_warns = list(sent_body.get("texture_warnings") or ())
         if tex_warns:
@@ -1741,7 +1792,7 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     bl_idname = "cdmw.bridge_export_dmm_mod"
     bl_label = tr("Crimson Desert DMM Mod...")
     bl_translation_context = TEXT_CONTEXT
-    bl_description = "Build a ready-to-enable DMM mod folder directly from Blender"
+    bl_description = tr("Build a mod folder that you can switch on in DMM")
 
     mod_title: StringProperty(name=tr("Mod Name"), default="My_CrimsonDesert_Mod", translation_context=TEXT_CONTEXT)
     output_dir: StringProperty(name=tr("DMM Mods Folder"), subtype="DIR_PATH", default="", translation_context=TEXT_CONTEXT)
@@ -1764,8 +1815,9 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         ctx = _pin_export(self, context, current)
         if not ctx:
             return {"CANCELLED"}
-        if ctx.get("label"):
-            self.mod_title = f"{ctx['label']}_Mod"
+        name = _export_name(ctx)
+        if name:
+            self.mod_title = f"{name}_Mod"
         return context.window_manager.invoke_props_dialog(self, width=480)
 
     def draw(self, context):
@@ -1789,14 +1841,16 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
             pieces.remember_for(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         self.report({"INFO"}, tr("Building DMM mod..."))
         return {"FINISHED"}
 
 
 class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
     bl_idname = "cdmw.bridge_export_game_file"
-    bl_label = "Crimson Desert Game File (.pac/.pam/.paa)..."
-    bl_description = "Export the active asset directly as a .pac, .pam, .pamlod, or .paa file"
+    bl_label = tr("Crimson Desert Game File (.pac/.pam/.paa)...")
+    bl_description = tr("Save this piece as a game file")
     filename_ext = ".pac"
     filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa", options={"HIDDEN"})
     target_asset_id: StringProperty(default="__auto__")
@@ -1817,7 +1871,8 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
         if src:
             ext = Path(src).suffix.lower() or ".pac"
             self.filename_ext = ext
-            self.filepath = f"{ctx.get('label') or 'export'}{ext}"
+            # The game only finds the file under the name it already has.
+            self.filepath = Path(src.replace("\\", "/")).name
         return super().invoke(context, event)
 
     def execute(self, context):
@@ -1836,29 +1891,37 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
             pieces.remember_for(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         self.report({"INFO"}, tr("Exporting game file..."))
         return {"FINISHED"}
 
 
 class CDMW_OT_live_preview(bpy.types.Operator):
     bl_idname = "cdmw.bridge_live_preview"
-    bl_label = "Preview in Game"
-    bl_description = "Send the linked edit to Live Link in Crimson Desert"
+    bl_label = tr("Preview in Game")
+    bl_description = tr("Show this edit in the running game")
 
     def execute(self, context):
         hub = _hub()
         if hub is None or not hub.live_link_available:
             self.report({"WARNING"}, tr("Live Link is not connected in CDMW."))
             return {"CANCELLED"}
-        hub.export_direct("live_preview")
+        try:
+            hub.export_direct("live_preview")
+        except session.SendRefused as exc:
+            self.report({"WARNING"}, session._readable_error(exc))
+            return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, hub, exc)
         self.report({"INFO"}, tr("Requested Live Edit preview in game."))
         return {"FINISHED"}
 
 
 class CDMW_OT_autofix(bpy.types.Operator):
     bl_idname = "cdmw.bridge_autofix"
-    bl_label = "Fix"
-    bl_description = "Fix this issue automatically in one Undo step"
+    bl_label = tr("Fix")
+    bl_description = tr("Fix this for you. One Undo takes it back")
     bl_options = {"REGISTER", "UNDO"}
     fixer: EnumProperty(items=[(name, name.replace("_", " ").title(), "") for name in autofix.FIXERS])
     link_id: StringProperty(default="")
@@ -1913,8 +1976,8 @@ class CDMW_OT_autofix(bpy.types.Operator):
 
 class CDMW_OT_select(bpy.types.Operator):
     bl_idname = "cdmw.bridge_select"
-    bl_label = "Select"
-    bl_description = "Select the affected vertices"
+    bl_label = tr("Show Me")
+    bl_description = tr("Select the affected vertices")
     part: StringProperty()
     elements: StringProperty()
     use_vertex_ids: BoolProperty(default=False)
@@ -1968,8 +2031,8 @@ class CDMW_OT_select(bpy.types.Operator):
 
 class CDMW_OT_pose(bpy.types.Operator):
     bl_idname = "cdmw.bridge_pose"
-    bl_label = "Test Pose"
-    bl_description = "Preview a CDMW Test Pose; export always uses Rest Pose"
+    bl_label = tr("Test Poses")
+    bl_description = tr("Pose the rig to see how the piece bends. What you send is always the rest pose")
     bl_options = {"REGISTER", "UNDO"}
     pose: StringProperty()
     link_id: StringProperty(default="")
@@ -2034,7 +2097,7 @@ class CDMW_PT_settings_popover(bpy.types.Panel):
             layout.prop(prefs, "game_folder", text=tr("Game"))
             layout.prop(prefs, "dmm_mods_folder", text=tr("DMM Mods"))
             layout.prop(prefs, "auto_start_engine")
-            layout.operator("cdmw.bridge_apply_preferences", text=tr("Apply Engine Settings"), icon="FILE_REFRESH")
+            layout.operator("cdmw.bridge_apply_preferences", text=tr("Use These Folders"), icon="FILE_REFRESH")
         row = layout.row(align=True)
         if cdmw_launch_config() is not None:
             row.operator("cdmw.bridge_launch_cdmw", text=tr("Open CDMW"), icon="PLAY")
@@ -2117,10 +2180,13 @@ def register() -> None:
         bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(session.on_load_post)
+        bpy.app.handlers.load_post.append(_on_file_loaded)
     for name in ("undo_post", "redo_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is not None and session.on_undo not in handlers:
             handlers.append(session.on_undo)
+    # While add-ons are being switched on, Blender does not give them the scenes yet.
+    bpy.app.timers.register(apply_import_defaults, first_interval=0.1)
     ensure_timer()
 
 
@@ -2136,6 +2202,7 @@ def unregister() -> None:
         bpy.app.handlers.depsgraph_update_post.remove(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(session.on_load_post)
+        bpy.app.handlers.load_post.remove(_on_file_loaded)
     for name in ("undo_post", "redo_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is not None and session.on_undo in handlers:

@@ -131,6 +131,34 @@ fn both_changed_offers_the_two_stated_choices() -> TestResult {
 }
 
 #[test]
+fn a_return_with_textures_can_be_applied_without_them() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 4, "route": "edit"});
+    state["review"] = json!({"token": "t", "route": "edit", "pauses": [], "parts": [],
+                             "warnings": [], "textures": []});
+    let mut ui = bridge_ui(state.clone())?;
+    ui.reveal("Apply")?;
+    assert!(ui.label_rect("Apply without Textures").is_none());
+
+    state["review"]["textures"] = json!([{"part_index": 0, "role": "base_color"}]);
+    let mut ui = bridge_ui(state.clone())?;
+    let actions = ui.actions_from_click("Apply without Textures")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "t", "skip_textures": true}))
+    );
+
+    state["review"]["pauses"] = json!(["BOTH_CHANGED"]);
+    let mut ui = bridge_ui(state)?;
+    let actions = ui.actions_from_click("Apply without Textures")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "t", "skip_textures": true, "choice": "apply_blender"}))
+    );
+    Ok(())
+}
+
+#[test]
 fn a_replacement_return_continues_in_import_replacement() -> TestResult {
     let mut state = connected();
     state["return_waiting"] = json!({"seq": 5, "route": "replacement"});

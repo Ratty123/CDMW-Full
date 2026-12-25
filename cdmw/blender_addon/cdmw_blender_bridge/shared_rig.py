@@ -18,7 +18,7 @@ TOLERANCE = 1e-3
 
 
 #: The playable characters' folders under `character/model/1_pc`.
-CHARACTERS = {"1_phm": "Kliff", "2_phw": "Damiane", "14_ptm": "Oongka"}
+CHARACTERS = {"1_phm": "Kliff", "2_phw": "Damiane", "5_pom": "Oongka"}
 
 
 def rig_name(source: str) -> str:
@@ -67,19 +67,29 @@ def find_match(armature, *, skip: Iterable = ()) -> Any | None:
     return next((obj for obj in candidates if same_rig(obj, armature)), None)
 
 
+def rejoin(created: Iterable) -> Any | None:
+    """Hang freshly imported meshes on an armature that is already in the scene, if one fits."""
+
+    objects = list(created)
+    armatures = [obj for obj in objects if getattr(obj, "type", "") == "ARMATURE"]
+    shared = find_match(armatures[0]) if len(armatures) == 1 else None
+    if shared is not None:
+        blender_io.attach_meshes_to_armature(objects, shared)
+    return shared
+
+
 def join(created: Iterable, *, name: str = "") -> Any | None:
     """Hang freshly imported meshes on the shared armature; make their own the shared one if none fits."""
 
     objects = list(created)
+    shared = rejoin(objects)
+    if shared is not None:
+        shared["cdmw_rig"] = True
+        return shared
     armatures = [obj for obj in objects if getattr(obj, "type", "") == "ARMATURE"]
     if len(armatures) != 1:
         return None
     own = armatures[0]
-    shared = find_match(own)
-    if shared is not None:
-        blender_io.attach_meshes_to_armature(objects, shared)
-        shared["cdmw_rig"] = True
-        return shared
     own["cdmw_rig"] = True
     if name:
         own.name = blender_io._truncate_id_name(name)
@@ -88,4 +98,4 @@ def join(created: Iterable, *, name: str = "") -> Any | None:
     return own
 
 
-__all__ = ["CHARACTERS", "find_match", "join", "rig_name", "same_rig"]
+__all__ = ["CHARACTERS", "find_match", "join", "rejoin", "rig_name", "same_rig"]

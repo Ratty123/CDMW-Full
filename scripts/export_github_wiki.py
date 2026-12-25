@@ -182,7 +182,7 @@ _CONTROLS = (
     "Update Mods", "Leave It Out", "Blender Bridge", "Edit in Blender", "Edit in Blender (Experimental)",
     "Install / Update Bridge in Blender", "Fast Apply (clean edits)",
     "Paint Weights in Blender (Experimental)...", "New painting (Experimental)...", "Export loose files (Experimental)",
-    "Review Blender's return", "Apply Blender's version",
+    "Review Blender's return", "Apply Blender's version", "Apply without Textures",
     "Update Blender instead", "Continue in Import Replacement", "Drop old cloth binding", "Choose blender.exe...",
     "Send to Create New Item", "Pull Target Rig & Reference Body from CDMW",
     "Other Body Source", "DMM Body Mod...", "Local .pac File...", "Cross-Body / Port Outfit",
