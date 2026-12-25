@@ -198798,6 +198798,11 @@
           "path": "cdmw/services/game_table_edits.py",
           "line": 245,
           "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/game_table_speed.py",
+          "line": 78,
+          "sink": "raise_if_cancelled"
         }
       ]
     },
@@ -270441,7 +270446,7 @@
       "origins": [
         {
           "path": "cdmw/services/game_table_speed.py",
-          "line": 67,
+          "line": 108,
           "sink": "ValueError"
         }
       ]

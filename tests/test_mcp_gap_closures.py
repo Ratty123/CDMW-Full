@@ -401,7 +401,7 @@ def test_action_chart_finder_and_link_clip(monkeypatch, tmp_path: Path) -> None:
         ),
     )
     monkeypatch.setattr(
-        "cdmw.services.action_chart_edit_service.chart_scan",
+        "cdmw.services.chart_scan_cache.chart_scan",
         lambda *_a, **_kw: SimpleNamespace(includes={"actionchart/bin__/kliff.paac": ["dualweapon.paac"]}),
     )
 
