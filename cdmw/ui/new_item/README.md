@@ -9,6 +9,9 @@ other mod managers are not offered because they are not updated for the DLC.
 The compact base/DLC authoring tables are supported; exported items still require
 in-game verification. This does not re-enable archive installation.
 
+`MOD_FOLDER_TOOLS_ENABLED` (`cdmw/constants.py`) is off, so **Merge mods** and **Check mods
+for game updates** are hidden in current builds. The passages about them describe retained code.
+
 ## Contents
 
 - [Shader experiments and transparency](#shader-experiments-and-transparency)
@@ -826,6 +829,11 @@ cannot reproduce the source transparency.
 Existing exported or installed items need a new plan and export to replace an earlier
 automatic glass conversion.
 
+Glow, Translucency and Surface list every part of the template. A part whose material
+cannot glow, or that has no colour texture to change, is greyed with the reason
+(`NO_GLOW`, `NO_COLOUR`), and a template without an editable model says so (`NO_MODEL`).
+A part whose material names no surface map gets one when its look is changed.
+
 ## Placement and appearance
 
 The step has three columns. **Components** sits left of the viewport in a compact
@@ -1253,6 +1261,22 @@ Issued item keys and model stems remain reserved across restarts, including afte
 more than 200 plans, so older exports absent from the current archive snapshot do
 not lose their reservations. Reservations already discarded by an older build
 cannot be recovered from settings alone.
+
+An item keeps the key and stem of its last finished plan (`NewItemDraft.issued_identity`,
+saved with the draft) when it is planned again for the same mod, so an exported item that
+is changed and written again is the same item in a save. The plan warns with
+`item_key.reused` that the earlier export has to be replaced, not enabled beside the new
+one. A new item, another template or a different existing-mod base gets a new key.
+
+### Recent items
+
+Step 1 lists the last 20 items worked on, finished or not (`new_item_recent.py`,
+`recent_items.py`). The draft is saved in the workspace while the item is edited; an
+untouched template is not listed. **Open** loads it as a new draft with its settings and
+issued key, and **Remove from List** forgets the entry only. An imported model is read
+again from its file and placed as before. Transferred weights, Mesh Editor part edits,
+added bones and the models of further components are not kept; the log says which of them
+to import again.
 
 ### Wearable by
 
@@ -1698,6 +1722,11 @@ respond visibly to hovering and pressing. Variant families use the source prefix
 separator retain the bounded numeric suffix grouping. Generated layer and emitter labels
 use the same readable names; custom layer names and exact exported effect references
 stay unchanged.
+
+**Save as...** asks before it replaces a saved effect of the same name, and **Delete** asks
+before it removes one. The `new_item.effects` MCP tool needs `replace` for the first.
+An effect sits in a copy of the template's model files, so templates without a `.pac`
+(ship parts, for example) cannot have one; step 5 says so instead of failing in Build plan.
 
 ### Thumbnails and catalogue preparation
 
@@ -2379,7 +2408,10 @@ was reopened. For mesh-session, draft and edited-result recovery, see
 [Mesh Editor's reopening routes](../mesh_editor/README.md#edit-export-and-reopen).
 
 If output completion is uncertain, inspect the named final folder and ZIP before
-retrying. A new export refuses an existing destination. An add-to-existing operation
+retrying. A new export asks before it replaces a mod folder CDMW wrote earlier, and names
+the items in it that the new mod does not hold; the question is bound to the folder's
+content at that moment (`approved_revision`). A folder CDMW did not write, or one holding
+other files, is still refused. An add-to-existing operation
 has different intent: review its base and rebuild before retrying; do not treat it
 as a fresh-folder export. None of these offline checks establishes installed or
 in-game appearance.
@@ -2866,7 +2898,8 @@ template dyes are incompatible with imported materials, preview/export omit them
 Build plan records an actionable warning. Explicit mappings are still validated.
 Template copies, including the other models of a copied prefab, keep their shipped dye
 rows as the game ships them, even where a row names a part its own material does not
-wire. Build plan refuses only when a Glow, Translucency or shader edit removed wiring the
+wire. A template part without a dye material stays undyed and Build plan names it.
+Build plan refuses only when a Glow, Translucency or shader edit removed wiring the
 template had; the error names the model and part. Select that variant under
 **Preview > Variant**, then map its dye parts or use **Clear dyes**.
 Material preview and export call the same preparation function. The preview is a
@@ -3084,6 +3117,11 @@ and checks the rebuilt palette and every weighted index. Rigid helmets keep thei
 prefab attachment; deforming headgear uses its character rig.
 
 #### Added bones (Skeleton Edit JSON)
+
+The template's skeleton is the one its prefab descriptor names, or the best match for the
+model's bone palette. A creature's armour takes the skeleton its own folder is named after
+when that holds the palette, so a horse helmet uses the horse and not the pig or the golem
+horse (`_own_folder_rig` in `cdmw/core/skeleton_resolver.py`). Weapons, bags and tools have none.
 
 The **Rig** row lets an import weight to bones appended to the template's skeleton;
 the **Rig** label's tooltip lists the three steps. **Add bones…** reads the current

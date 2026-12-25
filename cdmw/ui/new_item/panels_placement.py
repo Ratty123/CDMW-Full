@@ -24,11 +24,10 @@ from PySide6.QtWidgets import (
 
 from dataclasses import replace
 
-from cdmw.domain.new_item.rules import SWAP_NOT_FOR_DMM
 from cdmw.domain.new_item.spec import ItemGroupsChoice, Placement, PlacementKind, UNLIMITED_STOCK
 from cdmw.services.new_item_snapshot import NewItemSnapshotError
 from cdmw.ui.new_item.controller import NewItemStudioController
-from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel
+from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel, note
 
 class PlacementPanel(QGroupBox):
     set_copper_price_requested = Signal()
@@ -489,12 +488,13 @@ class PlacementPanel(QGroupBox):
             self.requirement_note.set_note(f"A new line in {draft.store_name or 'the chosen shop'}: the item sells there freely, next to what the shop already has.", OK)
         else:
             if not requirement:
-                line = ("This shop line sells freely.", OK)
+                line = note("This shop line sells freely.", OK)
             elif self.keep_requirement.isChecked():
-                line = (f"Kept: the buyer needs the knowledge of {requirement} first.", WARN)
+                line = note(f"Kept: the buyer needs the knowledge of {requirement} first.", WARN)
             else:
-                line = (f"This line normally needs the knowledge of {requirement}; the new item will sell freely instead.", OK)
-            self.requirement_note.set_lines(((SWAP_NOT_FOR_DMM, WARN), line))
+                line = note(f"This line normally needs the knowledge of {requirement}; the new item will sell freely instead.", OK)
+            self.requirement_note.set_lines((note(
+                "DMM cannot replace shop entries. For an item that goes to DMM, choose Add a new shop entry.", WARN), line))
 
     def refresh_price_state(self) -> None:
         """Show the ItemInfo price that the selected shop line will consume."""

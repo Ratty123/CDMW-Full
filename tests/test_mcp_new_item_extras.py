@@ -283,3 +283,21 @@ def test_stage_test_dyes_finish_and_step4_through_the_studio_tool(page, tmp_path
     assert studio(action="companion", path=str(path))["step4"]["companions"] == ["bags"]
     assert client.call("new_item.studio", action="companion", path=str(tmp_path / "missing.cdpatch"))["error"]["code"] == "unavailable"
     assert studio(action="companion", remove_row=0)["step4"]["companions"] == []
+
+
+def test_recent_items_are_listed_continued_and_forgotten(page):
+    client, tab = page
+    tab.recent_items.flush()
+    wait_for(lambda: client.ok("new_item.draft_file", action="list")["recent_items"], timeout=60)
+    item, = client.ok("new_item.draft_file", action="list")["recent_items"]
+    assert item["title"] == "MCP Sword"
+    client.ok("new_item.set", fields={"display_names": {"eng": "Another Sword"}})
+
+    client.ok("new_item.draft_file", action="continue", recent_id=item["recent_id"], replace_work=True)
+    wait_for(lambda: tab.controller.draft.display_names.get("eng") == "MCP Sword", timeout=60)
+
+    refused = client.call("new_item.draft_file", action="forget", recent_id="not-an-item")
+    assert refused["error"]["code"] == "invalid_arguments"
+    client.ok("new_item.draft_file", action="forget", recent_id=item["recent_id"])
+    wait_for(lambda: item["recent_id"] not in {
+        row["recent_id"] for row in client.ok("new_item.draft_file", action="list")["recent_items"]}, timeout=60)

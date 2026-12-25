@@ -163,7 +163,7 @@ def has_errors(issues: Iterable[ValidationIssue]) -> bool:
     return any(issue.is_error for issue in issues)
 
 
-#: Shown where a shop entry is replaced and again in the review; the export refuses it.
+#: Shown in the review when a shop entry is replaced; the export refuses it.
 SWAP_NOT_FOR_DMM = ("DMM can only add shop entries, so an item that replaces one cannot be sent to DMM or written as a "
                     "DMM mod folder. Choose Add a new shop entry instead.")
 

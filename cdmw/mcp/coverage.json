@@ -1844,10 +1844,10 @@
     {
       "id": "new_item.draft_file",
       "area": "Create New Item",
-      "what": "Save and load draft settings, continue or update an item package, check mod updates, and merge mod folders",
+      "what": "Save and load draft settings, list, continue and forget recent items, continue or update an item package, check mod updates, and merge mod folders",
       "class": "output",
       "tool": "new_item.draft_file",
-      "note": "The approval class follows the action. Replacing an existing item package is destructive-class."
+      "note": "The approval class follows the action. Replacing an existing item package and forgetting a recent item are destructive-class."
     },
     {
       "id": "new_item.advanced_tables",

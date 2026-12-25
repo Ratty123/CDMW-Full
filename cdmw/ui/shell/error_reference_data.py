@@ -3681,6 +3681,7 @@ ERROR_REFERENCE = [
       "There is no file {original}.",
       "There is no language file {source}.",
       "There is no mod folder or ZIP at {source}.",
+      "There is no recent item with this id. List them first.",
       "There is no such row in Model Library.",
       "These factors change no value: {detail}",
       "These values change nothing.",
@@ -7840,6 +7841,20 @@ ERROR_REFERENCE = [
   },
   {
     "group": "new_item",
+    "code": "item_key.reused",
+    "messages": [
+      "CDMW gave this item key to an item it built before. Use it again only for the same item."
+    ],
+    "sources": [
+      "cdmw/ui/new_item/controller.py"
+    ],
+    "severity": [
+      "warning"
+    ],
+    "recovery": "internal"
+  },
+  {
+    "group": "new_item",
     "code": "item_key.taken",
     "messages": [
       "Item key {spec.item_key} is already used."
@@ -8084,9 +8099,21 @@ ERROR_REFERENCE = [
   },
   {
     "group": "new_item",
+    "code": "placement.store_without_lines",
+    "messages": [
+      "{store} sells nothing in this game version, so there is no shop entry to copy. Choose another shop."
+    ],
+    "sources": [
+      "cdmw/domain/new_item/rules.py"
+    ],
+    "severity": [],
+    "recovery": "internal"
+  },
+  {
+    "group": "new_item",
     "code": "placement.swap_not_for_dmm",
     "messages": [
-      "DMM can only add stock lines, so a Swap placement cannot be sent to DMM or written as a DMM mod folder. Choose Add to shop for an item that goes to DMM."
+      "DMM can only add shop entries, so an item that replaces one cannot be sent to DMM or written as a DMM mod folder. Choose Add a new shop entry instead."
     ],
     "sources": [
       "cdmw/domain/new_item/rules.py"
@@ -24644,7 +24671,7 @@ MESSAGE_REFERENCE = [
     "message": "The template physics uses an unverified collision layout.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_hkx_copy.py": 30
+      "cdmw/core/archive_hkx_copy.py": 42
     }
   },
   {
@@ -30091,7 +30118,7 @@ MESSAGE_REFERENCE = [
     "message": "A ZIP already exists at {zip_path}. Choose a different name or export without a ZIP.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_service.py": 748
+      "cdmw/services/new_item_service.py": 772
     }
   },
   {
@@ -30139,7 +30166,7 @@ MESSAGE_REFERENCE = [
     "message": "A generated icon on the template's model will look like the template's icon; that is allowed, but check it is what you want.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 573
+      "cdmw/domain/new_item/rules.py": 580
     }
   },
   {
@@ -30147,7 +30174,7 @@ MESSAGE_REFERENCE = [
     "message": "A look edits the cloned effect's named colours, brightness, particle scale, spawn counts and lifetimes in place; which of them the game honours is unproven until the first in-game look.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 392
+      "cdmw/domain/new_item/rules.py": 400
     }
   },
   {
@@ -30171,7 +30198,7 @@ MESSAGE_REFERENCE = [
     "message": "A mod folder or ZIP already exists for {root.name}. Choose another mod name or add to the existing mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_service.py": 756
+      "cdmw/services/new_item_service.py": 784
     }
   },
   {
@@ -30187,7 +30214,7 @@ MESSAGE_REFERENCE = [
     "message": "A numeric localization reference disagrees with its text key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_definition.py": 138
+      "cdmw/services/new_item_definition.py": 144
     }
   },
   {
@@ -30203,7 +30230,7 @@ MESSAGE_REFERENCE = [
     "message": "A placement price is a non-negative 32-bit integer.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 421
+      "cdmw/domain/new_item/rules.py": 426
     }
   },
   {
@@ -30219,7 +30246,7 @@ MESSAGE_REFERENCE = [
     "message": "A quantity cannot be edited through both legacy and full-width settings.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 346
+      "cdmw/domain/new_item/rules.py": 354
     }
   },
   {
@@ -30275,7 +30302,7 @@ MESSAGE_REFERENCE = [
     "message": "A secondary description language is unavailable in this source.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_definition.py": 274
+      "cdmw/services/new_item_definition.py": 279
     }
   },
   {
@@ -30291,7 +30318,7 @@ MESSAGE_REFERENCE = [
     "message": "A socket unlock material is missing from the active item table.",
     "recovery": "missing",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 537
+      "cdmw/domain/new_item/rules.py": 542
     }
   },
   {
@@ -30307,7 +30334,7 @@ MESSAGE_REFERENCE = [
     "message": "A stem was given but the item keeps the template's model and icon, so it is not used.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 492
+      "cdmw/domain/new_item/rules.py": 497
     }
   },
   {
@@ -30315,7 +30342,7 @@ MESSAGE_REFERENCE = [
     "message": "A stock count is 1 or more (0xFFFFFFFF for unlimited).",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 425
+      "cdmw/domain/new_item/rules.py": 430
     }
   },
   {
@@ -30379,7 +30406,7 @@ MESSAGE_REFERENCE = [
     "message": "Adding a stock entry is not available in this build; swap an existing entry instead.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 562
+      "cdmw/domain/new_item/rules.py": 567
     }
   },
   {
@@ -30395,7 +30422,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous layered material binding: {row.submesh_name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_template_materials.py": 55
+      "cdmw/services/new_item_template_materials.py": 56
     }
   },
   {
@@ -30419,7 +30446,7 @@ MESSAGE_REFERENCE = [
     "message": "An English display name is required; other languages default to it.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 268
+      "cdmw/domain/new_item/rules.py": 276
     }
   },
   {
@@ -30427,7 +30454,7 @@ MESSAGE_REFERENCE = [
     "message": "An effect is named `<stem>.<kind>.effect`, with a shipped level, action, gimmick, system or sequencer reference.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 351
+      "cdmw/domain/new_item/rules.py": 359
     }
   },
   {
@@ -30491,7 +30518,7 @@ MESSAGE_REFERENCE = [
     "message": "An item named {name} already exists.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 476
+      "cdmw/domain/new_item/rules.py": 481
     }
   },
   {
@@ -30515,7 +30542,7 @@ MESSAGE_REFERENCE = [
     "message": "An item supports at most 16 effect layers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 175
+      "cdmw/domain/new_item/rules.py": 183
     }
   },
   {
@@ -30524,7 +30551,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/new_item/authoring_rules.py": 99,
-      "cdmw/domain/new_item/rules.py": 230
+      "cdmw/domain/new_item/rules.py": 238
     }
   },
   {
@@ -30533,7 +30560,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/new_item/authoring_rules.py": 97,
-      "cdmw/domain/new_item/rules.py": 228
+      "cdmw/domain/new_item/rules.py": 236
     }
   },
   {
@@ -30549,7 +30576,7 @@ MESSAGE_REFERENCE = [
     "message": "Another mesh was opened while this model was being prepared.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1322
+      "cdmw/ui/new_item/tab.py": 1360
     }
   },
   {
@@ -30565,7 +30592,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply the imported placement for {state.appearance.model_path} in step 3.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 648
+      "cdmw/ui/new_item/controller.py": 702
     }
   },
   {
@@ -30597,7 +30624,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive read failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 468
+      "cdmw/ui/new_item/tab.py": 470
     }
   },
   {
@@ -30629,7 +30656,7 @@ MESSAGE_REFERENCE = [
     "message": "At most {MAX_SOCKET_ITEMS} socket items fit the row.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 398
+      "cdmw/domain/new_item/rules.py": 406
     }
   },
   {
@@ -30646,7 +30673,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/new_item_behavior.py": 38,
-      "cdmw/services/new_item_definition.py": 54
+      "cdmw/services/new_item_definition.py": 61
     }
   },
   {
@@ -30707,6 +30734,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "CDMW gave this item key to an item it built before. Use it again only for the same item.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/controller.py": 687
+    }
+  },
+  {
+    "area": "items",
     "message": "Cancelled.",
     "recovery": "cancelled",
     "sources": {
@@ -30718,7 +30753,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot add the model's bones to {path}: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 874
+      "cdmw/services/new_item_planning.py": 882
     }
   },
   {
@@ -30726,7 +30761,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot add the model's bones to {path}: {exc} {labels} were weighted to different versions of these bones. Select each variant so its model is weighted to the current bones, then build the plan again.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 870
+      "cdmw/services/new_item_planning.py": 878
     }
   },
   {
@@ -30734,7 +30769,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot carry the template's bone offsets: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 825
+      "cdmw/services/new_item_planning.py": 833
     }
   },
   {
@@ -30742,7 +30777,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot copy prefab {item.path}: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 969
+      "cdmw/services/new_item_planning.py": 977
     }
   },
   {
@@ -30758,7 +30793,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot create a separate mod from source tables containing other custom items: {detail}. Unmount existing item mods and read the archives again before building the plan, or rebuild with Add to existing mod.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_service.py": 463
+      "cdmw/services/new_item_service.py": 485
     }
   },
   {
@@ -30774,7 +30809,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot prepare equipment visibility rules: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1289
+      "cdmw/services/new_item_planning.py": 1297
     }
   },
   {
@@ -30814,7 +30849,7 @@ MESSAGE_REFERENCE = [
     "message": "Check compatibility with the merge action first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 226
+      "cdmw/mcp/new_item_files.py": 247
     }
   },
   {
@@ -30854,7 +30889,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a source item with an independent numeric secondary description.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_definition.py": 272
+      "cdmw/services/new_item_definition.py": 277
     }
   },
   {
@@ -30862,7 +30897,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a store.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 411
+      "cdmw/domain/new_item/rules.py": 419
     }
   },
   {
@@ -30894,7 +30929,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a template item first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/state.py": 469
+      "cdmw/ui/new_item/state.py": 477
     }
   },
   {
@@ -30902,7 +30937,15 @@ MESSAGE_REFERENCE = [
     "message": "Choose a template item.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 248
+      "cdmw/domain/new_item/rules.py": 256
+    }
+  },
+  {
+    "area": "items",
+    "message": "Choose a template or import a model first to edit surface colour and reflections.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/panels_model.py": 1664
     }
   },
   {
@@ -30918,7 +30961,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an effect first. The Layers editor supports at most 16 layers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 153
+      "cdmw/mcp/new_item_effects.py": 156
     }
   },
   {
@@ -30926,7 +30969,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an effect first; it has no emitters to edit.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 80
+      "cdmw/mcp/new_item_effects.py": 81
     }
   },
   {
@@ -30942,7 +30985,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_output.py": 114
+      "cdmw/mcp/new_item_output.py": 115
     }
   },
   {
@@ -30966,7 +31009,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose existing shops. Unavailable: {unknown}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/new_item_fields.py": 223
+      "cdmw/mcp/new_item_fields.py": 217
     }
   },
   {
@@ -30974,7 +31017,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose existing source mod folders.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 175
+      "cdmw/mcp/new_item_files.py": 196
     }
   },
   {
@@ -31006,7 +31049,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose which stock entry the new item replaces.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 413
+      "cdmw/domain/new_item/rules.py": 421
     }
   },
   {
@@ -31022,7 +31065,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloned enhancement rows are unproven in game; sharing the template's rows is the verified form.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 569
+      "cdmw/domain/new_item/rules.py": 576
     }
   },
   {
@@ -31030,7 +31073,7 @@ MESSAGE_REFERENCE = [
     "message": "Close the current transparency painter first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 192
+      "cdmw/mcp/new_item_model.py": 195
     }
   },
   {
@@ -31071,7 +31114,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the layers: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/new_item/panels_model.py": 1873
+      "cdmw/ui/new_item/panels_model.py": 1893
     }
   },
   {
@@ -31079,7 +31122,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not start loading the installed character reference model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 403
+      "cdmw/mcp/new_item_model.py": 406
     }
   },
   {
@@ -31120,15 +31163,15 @@ MESSAGE_REFERENCE = [
     "message": "DLC ItemInfo identity differs from its directory.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 808
+      "cdmw/services/new_item_snapshot.py": 832
     }
   },
   {
     "area": "items",
-    "message": "DMM can only add stock lines, so a Swap placement cannot be sent to DMM or written as a DMM mod folder. Choose Add to shop for an item that goes to DMM.",
+    "message": "DMM can only add shop entries, so an item that replaces one cannot be sent to DMM or written as a DMM mod folder. Choose Add a new shop entry instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 416
+      "cdmw/domain/new_item/rules.py": 424
     }
   },
   {
@@ -31160,7 +31203,7 @@ MESSAGE_REFERENCE = [
     "message": "Drafts & Mods is unavailable in this workspace.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 65
+      "cdmw/mcp/new_item_files.py": 66
     }
   },
   {
@@ -31168,7 +31211,7 @@ MESSAGE_REFERENCE = [
     "message": "Drop defaults and separate socket overrides cannot both own the same field.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 319
+      "cdmw/domain/new_item/rules.py": 327
     }
   },
   {
@@ -31360,7 +31403,7 @@ MESSAGE_REFERENCE = [
     "message": "Effect indexing failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 325
+      "cdmw/ui/new_item/tab.py": 327
     }
   },
   {
@@ -31448,7 +31491,7 @@ MESSAGE_REFERENCE = [
     "message": "Enable Plain PBR materials to export animated or RGB glow.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1223
+      "cdmw/services/new_item_materials.py": 1227
     }
   },
   {
@@ -31456,7 +31499,7 @@ MESSAGE_REFERENCE = [
     "message": "Enable Plain PBR materials to export translucency.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1221,
+      "cdmw/services/new_item_materials.py": 1225,
       "cdmw/services/new_item_translucency.py": 133,
       "cdmw/services/new_item_transparency_paint.py": 63
     }
@@ -31474,7 +31517,7 @@ MESSAGE_REFERENCE = [
     "message": "Enchant level {edit.level} is negative.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 279
+      "cdmw/domain/new_item/rules.py": 287
     }
   },
   {
@@ -31498,7 +31541,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter a valid colour, for example #ff8844.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 304
+      "cdmw/mcp/new_item_effects.py": 310
     }
   },
   {
@@ -31522,7 +31565,7 @@ MESSAGE_REFERENCE = [
     "message": "Equipment compatibility hash has no source definition.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/new_item_definition.py": 230
+      "cdmw/services/new_item_definition.py": 236
     }
   },
   {
@@ -31530,7 +31573,7 @@ MESSAGE_REFERENCE = [
     "message": "Equipment slot or index has no source definition.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_definition.py": 233
+      "cdmw/services/new_item_definition.py": 239
     }
   },
   {
@@ -31594,7 +31637,7 @@ MESSAGE_REFERENCE = [
     "message": "Experimental SkinnedMeshTranslucent: thickness and extinction control absorption. Viewport transmission is approximate; game refraction and lighting may differ.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1122,
+      "cdmw/services/new_item_materials.py": 1126,
       "cdmw/services/new_item_translucency.py": 160
     }
   },
@@ -31619,7 +31662,7 @@ MESSAGE_REFERENCE = [
     "message": "Find the effect in the library first with the search action.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 349
+      "cdmw/mcp/new_item_effects.py": 355
     }
   },
   {
@@ -31683,7 +31726,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the item an internal name.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 241
+      "cdmw/domain/new_item/rules.py": 249
     }
   },
   {
@@ -31731,7 +31774,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported weights belong to another template variant; import against this variant again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/model_import.py": 1424
+      "cdmw/ui/new_item/model_import.py": 1432
     }
   },
   {
@@ -31779,7 +31822,31 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages cannot include a mod base.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/new_item_workers.py": 219
+      "cdmw/workers/new_item_workers.py": 221
+    }
+  },
+  {
+    "area": "items",
+    "message": "Ingredient {row + 1}: every number has to be a whole number.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 272
+    }
+  },
+  {
+    "area": "items",
+    "message": "Ingredient {row + 1}: the kind is item or group.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 275
+    }
+  },
+  {
+    "area": "items",
+    "message": "Ingredient {row + 1}: the quantity starts at 1 and no number can be negative.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 277
     }
   },
   {
@@ -31787,7 +31854,7 @@ MESSAGE_REFERENCE = [
     "message": "Installed character models are fitting references only and cannot be exported.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/model_import.py": 1404
+      "cdmw/ui/new_item/model_import.py": 1412
     }
   },
   {
@@ -31795,7 +31862,7 @@ MESSAGE_REFERENCE = [
     "message": "Installing into the game is no longer available. Write a mod folder, or send the item to DMM.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/new_item_service.py": 716
+      "cdmw/services/new_item_service.py": 739
     }
   },
   {
@@ -31819,7 +31886,7 @@ MESSAGE_REFERENCE = [
     "message": "Internal names are ASCII letters, digits and underscores, starting with a letter, at most 64 characters.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 244
+      "cdmw/domain/new_item/rules.py": 252
     }
   },
   {
@@ -31931,7 +31998,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid definition value, range or duplicate entry.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/new_item/item_definition_editor.py": 258
+      "cdmw/ui/new_item/item_definition_editor.py": 262
     }
   },
   {
@@ -32011,7 +32078,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid layer name or visibility.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 178
+      "cdmw/domain/new_item/rules.py": 186
     }
   },
   {
@@ -32152,22 +32219,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
-    "message": "Invalid recipe ingredient",
-    "recovery": "input",
-    "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 282
-    }
-  },
-  {
-    "area": "items",
-    "message": "Invalid recipe output",
-    "recovery": "input",
-    "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 292
-    }
-  },
-  {
-    "area": "items",
     "message": "Invalid required package pin.",
     "recovery": "input",
     "sources": {
@@ -32235,7 +32286,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid underlying-parts choice.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 200
+      "cdmw/domain/new_item/rules.py": 208
     }
   },
   {
@@ -32307,7 +32358,7 @@ MESSAGE_REFERENCE = [
     "message": "Inventory-use templates keep their source appearance; equipment model and effect authoring require an equipment template.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 469
+      "cdmw/domain/new_item/rules.py": 474
     }
   },
   {
@@ -32384,10 +32435,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
-    "message": "Item groups {sorted(missing)} are outside the current search results.",
+    "message": "Item groups {sorted(missing)} are not in this game version.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/new_item_fields.py": 164
+      "cdmw/mcp/new_item_fields.py": 163
     }
   },
   {
@@ -32419,7 +32470,7 @@ MESSAGE_REFERENCE = [
     "message": "Item key {spec.item_key} is already used.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 481
+      "cdmw/domain/new_item/rules.py": 486
     }
   },
   {
@@ -32427,7 +32478,7 @@ MESSAGE_REFERENCE = [
     "message": "Item keys are positive 32-bit integers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 251
+      "cdmw/domain/new_item/rules.py": 259
     }
   },
   {
@@ -32475,7 +32526,7 @@ MESSAGE_REFERENCE = [
     "message": "Item {edit.item_key} is priced twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 301
+      "cdmw/domain/new_item/rules.py": 309
     }
   },
   {
@@ -32483,7 +32534,7 @@ MESSAGE_REFERENCE = [
     "message": "Item {key} is not in the snapshot.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 99
+      "cdmw/mcp/new_item_files.py": 120
     }
   },
   {
@@ -32491,7 +32542,7 @@ MESSAGE_REFERENCE = [
     "message": "Item {template.key} is not in the table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 464
+      "cdmw/domain/new_item/rules.py": 469
     }
   },
   {
@@ -32515,7 +32566,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo has an inconsistent or duplicate row identity.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 685
+      "cdmw/services/new_item_snapshot.py": 704
     }
   },
   {
@@ -32587,7 +32638,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo row {entry.row_id} did not decode: {exc} Source: {pair.payload_entry.path} ({pair.payload_entry.pamt_path}); row offset 0x{start}, length {end - start} bytes.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 802
+      "cdmw/services/new_item_snapshot.py": 826
     }
   },
   {
@@ -32595,7 +32646,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo row {row.row_id} did not decode: {exc} {scope}Source: {iteminfo.payload_entry.path} ({iteminfo.payload_entry.pamt_path}); row offset 0x{start}, length {end - start} bytes.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 702
+      "cdmw/services/new_item_snapshot.py": 721
     }
   },
   {
@@ -32619,7 +32670,7 @@ MESSAGE_REFERENCE = [
     "message": "Level {edit.level} of {template.internal_name} has no buy price in item {edit.item_key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 518
+      "cdmw/domain/new_item/rules.py": 523
     }
   },
   {
@@ -32627,7 +32678,7 @@ MESSAGE_REFERENCE = [
     "message": "Level {edit.level} of {template.internal_name} has no {edit.status_key} entry; adding stats needs the stat-block rebuild, which this build does not have.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 514
+      "cdmw/domain/new_item/rules.py": 519
     }
   },
   {
@@ -32635,7 +32686,7 @@ MESSAGE_REFERENCE = [
     "message": "Level {edit.level} prices item {edit.item_key} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 293
+      "cdmw/domain/new_item/rules.py": 301
     }
   },
   {
@@ -32643,7 +32694,7 @@ MESSAGE_REFERENCE = [
     "message": "Level {edit.level} sets stat {edit.status_key} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 283
+      "cdmw/domain/new_item/rules.py": 291
     }
   },
   {
@@ -32651,7 +32702,7 @@ MESSAGE_REFERENCE = [
     "message": "Localisation key {value} already exists.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 503
+      "cdmw/domain/new_item/rules.py": 508
     }
   },
   {
@@ -32659,7 +32710,7 @@ MESSAGE_REFERENCE = [
     "message": "Localisation keys are short ASCII identifiers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 258
+      "cdmw/domain/new_item/rules.py": 266
     }
   },
   {
@@ -32683,7 +32734,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose root does not exist or is not a folder: {root}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_service.py": 738
+      "cdmw/services/new_item_service.py": 762
     }
   },
   {
@@ -32699,7 +32750,7 @@ MESSAGE_REFERENCE = [
     "message": "Map icon has no qualified StringInfo binding.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_definition.py": 164
+      "cdmw/services/new_item_definition.py": 170
     }
   },
   {
@@ -32707,7 +32758,7 @@ MESSAGE_REFERENCE = [
     "message": "Map icon registry has conflicting filename attributes.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_definition.py": 194
+      "cdmw/services/new_item_definition.py": 200
     }
   },
   {
@@ -32715,7 +32766,7 @@ MESSAGE_REFERENCE = [
     "message": "Map icon texture binding is missing or ambiguous.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_definition.py": 204
+      "cdmw/services/new_item_definition.py": 210
     }
   },
   {
@@ -32723,7 +32774,7 @@ MESSAGE_REFERENCE = [
     "message": "Map icon texture is missing or unsupported.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/new_item_definition.py": 199
+      "cdmw/services/new_item_definition.py": 205
     }
   },
   {
@@ -32747,7 +32798,7 @@ MESSAGE_REFERENCE = [
     "message": "Max stack count is a positive 32-bit integer.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 305
+      "cdmw/domain/new_item/rules.py": 313
     }
   },
   {
@@ -32755,7 +32806,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor changes could not be used: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 1155
+      "cdmw/ui/new_item/controller_model_mixin.py": 1167
     }
   },
   {
@@ -32851,7 +32902,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or ambiguous {language} localization dependency {key}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_definition.py": 152
+      "cdmw/services/new_item_definition.py": 158
     }
   },
   {
@@ -32859,7 +32910,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or blocked item definition dependency {key}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_definition.py": 43
+      "cdmw/services/new_item_definition.py": 50
     }
   },
   {
@@ -32908,7 +32959,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/new_item_behavior.py": 35,
-      "cdmw/services/new_item_definition.py": 50,
+      "cdmw/services/new_item_definition.py": 57,
       "cdmw/services/new_item_settings.py": 103
     }
   },
@@ -32925,7 +32976,7 @@ MESSAGE_REFERENCE = [
     "message": "Model stems are lowercase letters, digits and underscores, at most 64 characters, no path separators.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 254
+      "cdmw/domain/new_item/rules.py": 262
     }
   },
   {
@@ -32933,7 +32984,7 @@ MESSAGE_REFERENCE = [
     "message": "Multiple installed models matched {model_path}: {matches[:5]}",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 394
+      "cdmw/mcp/new_item_model.py": 397
     }
   },
   {
@@ -33093,7 +33144,7 @@ MESSAGE_REFERENCE = [
     "message": "No deferred page {index}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 778
+      "cdmw/ui/new_item/tab.py": 786
     }
   },
   {
@@ -33101,7 +33152,7 @@ MESSAGE_REFERENCE = [
     "message": "No icon registry ({ICON_REGISTRY_PATH}) in the archives; the generated icon will not draw until it is registered there.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1175
+      "cdmw/services/new_item_planning.py": 1183
     }
   },
   {
@@ -33109,7 +33160,7 @@ MESSAGE_REFERENCE = [
     "message": "No image in {source} matched the new item closely enough; pick a file instead.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/new_item_workers.py": 296
+      "cdmw/workers/new_item_workers.py": 299
     }
   },
   {
@@ -33117,7 +33168,7 @@ MESSAGE_REFERENCE = [
     "message": "No installed DMM character mod matched {mod_filter}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 360
+      "cdmw/mcp/new_item_model.py": 363
     }
   },
   {
@@ -33125,7 +33176,7 @@ MESSAGE_REFERENCE = [
     "message": "No installed model matched {model_path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 396
+      "cdmw/mcp/new_item_model.py": 399
     }
   },
   {
@@ -33149,7 +33200,7 @@ MESSAGE_REFERENCE = [
     "message": "No shipped effect is named {stem}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 498
+      "cdmw/domain/new_item/rules.py": 503
     }
   },
   {
@@ -33157,7 +33208,7 @@ MESSAGE_REFERENCE = [
     "message": "No shipped item carries more than {MAX_SHIPPED_SOCKET_ITEMS} socket items; more is unproven in game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 400
+      "cdmw/domain/new_item/rules.py": 408
     }
   },
   {
@@ -33165,7 +33216,7 @@ MESSAGE_REFERENCE = [
     "message": "No shop placement: the item will exist but nothing in the game hands it out.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 408
+      "cdmw/domain/new_item/rules.py": 416
     }
   },
   {
@@ -33173,7 +33224,7 @@ MESSAGE_REFERENCE = [
     "message": "No shop price is set. Add one before placing the item in a shop.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 524
+      "cdmw/domain/new_item/rules.py": 529
     }
   },
   {
@@ -33197,7 +33248,7 @@ MESSAGE_REFERENCE = [
     "message": "No texture registry (meta/0.pathc) was found beside the archives; the new textures will not draw when installed directly until it is rebuilt.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1205
+      "cdmw/services/new_item_planning.py": 1213
     }
   },
   {
@@ -33221,7 +33272,7 @@ MESSAGE_REFERENCE = [
     "message": "Not Abyss Gear socket items (nothing shipped embeds them): {', '.join((str(k) for k in odd))}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 549
+      "cdmw/domain/new_item/rules.py": 554
     }
   },
   {
@@ -33237,7 +33288,7 @@ MESSAGE_REFERENCE = [
     "message": "Not item keys: {', '.join((str(k) for k in unknown))}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 545
+      "cdmw/domain/new_item/rules.py": 550
     }
   },
   {
@@ -33269,7 +33320,7 @@ MESSAGE_REFERENCE = [
     "message": "Open Model Library and find a model first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 285
+      "cdmw/mcp/new_item_model.py": 288
     }
   },
   {
@@ -33286,7 +33337,31 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/ui/new_item/item_preview.py": 126,
-      "cdmw/ui/new_item/model_import.py": 901
+      "cdmw/ui/new_item/model_import.py": 909
+    }
+  },
+  {
+    "area": "items",
+    "message": "Output {row + 1}: every number has to be a whole number.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 287
+    }
+  },
+  {
+    "area": "items",
+    "message": "Output {row + 1}: the minimum starts at 1 and the maximum cannot be lower.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 289
+    }
+  },
+  {
+    "area": "items",
+    "message": "Output {row + 1}: the result level goes from -1 to 32767.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 291
     }
   },
   {
@@ -33310,7 +33385,7 @@ MESSAGE_REFERENCE = [
     "message": "Paint points must be within the {width} by {height} mask.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 215
+      "cdmw/mcp/new_item_model.py": 218
     }
   },
   {
@@ -33318,7 +33393,7 @@ MESSAGE_REFERENCE = [
     "message": "Painted transparency needs separate material textures. Import these atlas parts separately before painting.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 906,
+      "cdmw/services/new_item_materials.py": 910,
       "cdmw/services/new_item_shader_controls.py": 45,
       "cdmw/services/new_item_transparency_paint.py": 55
     }
@@ -33368,7 +33443,7 @@ MESSAGE_REFERENCE = [
     "message": "Parts sharing one material need the same surface settings.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/new_item_surface.py": 103
+      "cdmw/services/new_item_surface.py": 110
     }
   },
   {
@@ -33440,7 +33515,7 @@ MESSAGE_REFERENCE = [
     "message": "Prices are unsigned 32-bit; {edit.price} is not.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 291
+      "cdmw/domain/new_item/rules.py": 299
     }
   },
   {
@@ -33448,7 +33523,7 @@ MESSAGE_REFERENCE = [
     "message": "Read the archives first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 96
+      "cdmw/mcp/new_item_files.py": 117
     }
   },
   {
@@ -33584,15 +33659,7 @@ MESSAGE_REFERENCE = [
     "message": "Run imported skin preflight against the selected template before Apply placement.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/model_import.py": 1422
-    }
-  },
-  {
-    "area": "items",
-    "message": "Search for the previously selected groups before removing them, or clear the filter.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/mcp/new_item_fields.py": 168
+      "cdmw/ui/new_item/model_import.py": 1430
     }
   },
   {
@@ -33600,7 +33667,7 @@ MESSAGE_REFERENCE = [
     "message": "Select a model first.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 293
+      "cdmw/mcp/new_item_model.py": 296
     }
   },
   {
@@ -33624,7 +33691,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an effect layer.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 159
+      "cdmw/mcp/new_item_effects.py": 162
     }
   },
   {
@@ -33640,7 +33707,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an output that produces the new item",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 295
+      "cdmw/ui/new_item/recipe_editor.py": 346
     }
   },
   {
@@ -33672,7 +33739,7 @@ MESSAGE_REFERENCE = [
     "message": "Skin weights could not be prepared: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 837
+      "cdmw/ui/new_item/controller_model_mixin.py": 849
     }
   },
   {
@@ -33696,7 +33763,7 @@ MESSAGE_REFERENCE = [
     "message": "Socket items are positive 32-bit item keys.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 396
+      "cdmw/domain/new_item/rules.py": 404
     }
   },
   {
@@ -33808,7 +33875,7 @@ MESSAGE_REFERENCE = [
     "message": "Stack count cannot be edited through both legacy and inventory settings.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 311
+      "cdmw/domain/new_item/rules.py": 319
     }
   },
   {
@@ -33816,7 +33883,7 @@ MESSAGE_REFERENCE = [
     "message": "Stat values are signed 32-bit; {edit.value} is not.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 281
+      "cdmw/domain/new_item/rules.py": 289
     }
   },
   {
@@ -33840,7 +33907,7 @@ MESSAGE_REFERENCE = [
     "message": "Static table round trip failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_acquisition_index.py": 84
+      "cdmw/services/new_item_acquisition_index.py": 95
     }
   },
   {
@@ -33848,7 +33915,7 @@ MESSAGE_REFERENCE = [
     "message": "Stem {stem} cannot be used: {reason}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 490
+      "cdmw/domain/new_item/rules.py": 495
     }
   },
   {
@@ -33872,7 +33939,7 @@ MESSAGE_REFERENCE = [
     "message": "StoreInfo did not decode: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 745
+      "cdmw/services/new_item_snapshot.py": 765
     }
   },
   {
@@ -33888,7 +33955,7 @@ MESSAGE_REFERENCE = [
     "message": "StoreInfo entries carry no price of their own; the shop prices the item from its buy-price list, so this price is not written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 423
+      "cdmw/domain/new_item/rules.py": 428
     }
   },
   {
@@ -33912,7 +33979,7 @@ MESSAGE_REFERENCE = [
     "message": "Surface edits on imported models require Plain PBR materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 213
+      "cdmw/domain/new_item/rules.py": 221
     }
   },
   {
@@ -33920,7 +33987,7 @@ MESSAGE_REFERENCE = [
     "message": "Surface material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_surface.py": 87
+      "cdmw/services/new_item_surface.py": 94
     }
   },
   {
@@ -33952,7 +34019,7 @@ MESSAGE_REFERENCE = [
     "message": "Template dyes were omitted for {old_model}: the imported materials do not support the template dye setup. Add explicit dye mappings to enable dyes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_dyes.py": 244
+      "cdmw/services/new_item_dyes.py": 247
     }
   },
   {
@@ -33960,7 +34027,7 @@ MESSAGE_REFERENCE = [
     "message": "Template material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_template_model.py": 326
+      "cdmw/services/new_item_template_model.py": 339
     }
   },
   {
@@ -33992,7 +34059,7 @@ MESSAGE_REFERENCE = [
     "message": "Template placement requires complete independent PAC vertex records at every LOD.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_template_model.py": 109
+      "cdmw/services/new_item_template_model.py": 118
     }
   },
   {
@@ -34024,7 +34091,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture overrides are written to DMM mod folders only. Reset them under Appearance > Texture maps to write an item package.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/new_item_planning.py": 884
+      "cdmw/services/new_item_planning.py": 892
     }
   },
   {
@@ -34032,7 +34099,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture overrides need the item's own copy of the model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 887
+      "cdmw/services/new_item_planning.py": 895
     }
   },
   {
@@ -34048,7 +34115,7 @@ MESSAGE_REFERENCE = [
     "message": "That bonus is not selected at this level.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 228
+      "cdmw/mcp/new_item_effects.py": 234
     }
   },
   {
@@ -34120,7 +34187,7 @@ MESSAGE_REFERENCE = [
     "message": "The Emitters editor is not ready; pick an effect first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 387
+      "cdmw/mcp/new_item_effects.py": 393
     }
   },
   {
@@ -34145,7 +34212,7 @@ MESSAGE_REFERENCE = [
     "message": "The Layers editor is not ready.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 356
+      "cdmw/mcp/new_item_effects.py": 362
     }
   },
   {
@@ -34153,8 +34220,8 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor revision could not be captured safely.",
     "recovery": "stale",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 1072,
-      "cdmw/ui/new_item/model_import.py": 991
+      "cdmw/ui/new_item/controller_model_mixin.py": 1084,
+      "cdmw/ui/new_item/model_import.py": 999
     }
   },
   {
@@ -34258,7 +34325,7 @@ MESSAGE_REFERENCE = [
     "message": "The ZIP changed since you chose to replace it. Check {zip_path} and try again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 752
+      "cdmw/services/new_item_service.py": 776
     }
   },
   {
@@ -34314,7 +34381,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive list is empty and no game folder is set. Set the game folder in the Archive Browser first, then come back.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 427
+      "cdmw/ui/new_item/tab.py": 429
     }
   },
   {
@@ -34346,7 +34413,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives could not be read for a new item. {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 480
+      "cdmw/ui/new_item/tab.py": 482
     }
   },
   {
@@ -34394,7 +34461,7 @@ MESSAGE_REFERENCE = [
     "message": "The clone needs its own internal name.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 478
+      "cdmw/domain/new_item/rules.py": 483
     }
   },
   {
@@ -34491,7 +34558,15 @@ MESSAGE_REFERENCE = [
     "message": "The description key must differ from the name key.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 260
+      "cdmw/domain/new_item/rules.py": 268
+    }
+  },
+  {
+    "area": "items",
+    "message": "The destination changed or is a link. Check {root} before exporting again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_service.py": 782
     }
   },
   {
@@ -34507,7 +34582,7 @@ MESSAGE_REFERENCE = [
     "message": "The draft cannot be saved: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 40
+      "cdmw/mcp/new_item_files.py": 41
     }
   },
   {
@@ -34659,7 +34734,7 @@ MESSAGE_REFERENCE = [
     "message": "The effect look's colour is three components between 0 and 1.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 390
+      "cdmw/domain/new_item/rules.py": 398
     }
   },
   {
@@ -34667,7 +34742,7 @@ MESSAGE_REFERENCE = [
     "message": "The effect look's {name} is a factor between 0.05 and 20 (1 = as shipped).",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 383
+      "cdmw/domain/new_item/rules.py": 391
     }
   },
   {
@@ -34683,7 +34758,7 @@ MESSAGE_REFERENCE = [
     "message": "The effect position is three metre-scale numbers within 5 of the item's origin.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 364
+      "cdmw/domain/new_item/rules.py": 372
     }
   },
   {
@@ -34691,7 +34766,7 @@ MESSAGE_REFERENCE = [
     "message": "The effect rotation is three Euler degrees about the item's axes (x, then y, then z), each within 180.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 370
+      "cdmw/domain/new_item/rules.py": 378
     }
   },
   {
@@ -34699,7 +34774,7 @@ MESSAGE_REFERENCE = [
     "message": "The effect scale is a factor between 0.01 and 10.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 358
+      "cdmw/domain/new_item/rules.py": 366
     }
   },
   {
@@ -34747,7 +34822,7 @@ MESSAGE_REFERENCE = [
     "message": "The game derives this key from the item key; a different key is carried in the row but the name stays blank in game. Leave it unset to allocate the derived one.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 264
+      "cdmw/domain/new_item/rules.py": 272
     }
   },
   {
@@ -34843,7 +34918,7 @@ MESSAGE_REFERENCE = [
     "message": "The icon could not be made from that selection: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 488
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 505
     }
   },
   {
@@ -34859,7 +34934,7 @@ MESSAGE_REFERENCE = [
     "message": "The icon source {source} does not exist.",
     "recovery": "missing",
     "sources": {
-      "cdmw/workers/new_item_workers.py": 283
+      "cdmw/workers/new_item_workers.py": 286
     }
   },
   {
@@ -34876,6 +34951,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/new_item_variants.py": 222
+    }
+  },
+  {
+    "area": "items",
+    "message": "The imported model has no colour texture. Import it with one, or turn off Plain PBR materials on step 3 to use the template's materials.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_materials.py": 765
     }
   },
   {
@@ -34915,7 +34998,7 @@ MESSAGE_REFERENCE = [
     "message": "The item enhances through the template's own transition rows, which name the template.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 571
+      "cdmw/domain/new_item/rules.py": 578
     }
   },
   {
@@ -34931,7 +35014,7 @@ MESSAGE_REFERENCE = [
     "message": "The item package changed since you opened it. Reopen it to load the current version or write your changes to a new file.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/new_item/controller_task_mixin.py": 406
+      "cdmw/ui/new_item/controller_task_mixin.py": 447
     }
   },
   {
@@ -34939,7 +35022,7 @@ MESSAGE_REFERENCE = [
     "message": "The item would be added to {root}, not to {folder}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_output.py": 130
+      "cdmw/mcp/new_item_output.py": 129
     }
   },
   {
@@ -34947,7 +35030,7 @@ MESSAGE_REFERENCE = [
     "message": "The kept settings belong to another template than the package. Remove the package from the list and add it again to continue from the package itself.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/new_item/continue_launch.py": 43
+      "cdmw/ui/new_item/continue_launch.py": 45
     }
   },
   {
@@ -34955,7 +35038,7 @@ MESSAGE_REFERENCE = [
     "message": "The listed item groups are ignored while the template's groups are selected.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 429
+      "cdmw/domain/new_item/rules.py": 434
     }
   },
   {
@@ -34987,7 +35070,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 776
+      "cdmw/ui/new_item/panels_output.py": 801
     }
   },
   {
@@ -34995,7 +35078,7 @@ MESSAGE_REFERENCE = [
     "message": "The model could not be read: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 645
+      "cdmw/ui/new_item/controller_model_mixin.py": 654
     }
   },
   {
@@ -35003,7 +35086,7 @@ MESSAGE_REFERENCE = [
     "message": "The model no longer has the part a texture override names: {detail}. Reset it under Appearance > Texture maps.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1019,
+      "cdmw/services/new_item_planning.py": 1027,
       "cdmw/services/new_item_variants.py": 472
     }
   },
@@ -35020,7 +35103,7 @@ MESSAGE_REFERENCE = [
     "message": "The new model family needs its own stem.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 486
+      "cdmw/domain/new_item/rules.py": 491
     }
   },
   {
@@ -35028,7 +35111,7 @@ MESSAGE_REFERENCE = [
     "message": "The new model's dye identity collides with an existing record.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_dyes.py": 253
+      "cdmw/services/new_item_dyes.py": 256
     }
   },
   {
@@ -35044,7 +35127,7 @@ MESSAGE_REFERENCE = [
     "message": "The package is written, but Drafts & Mods could not list it: {type(exc).__name__}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_continue_mixin.py": 145
+      "cdmw/ui/new_item/controller_continue_mixin.py": 146
     }
   },
   {
@@ -35092,7 +35175,7 @@ MESSAGE_REFERENCE = [
     "message": "The placement could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 994
+      "cdmw/ui/new_item/controller_model_mixin.py": 1006
     }
   },
   {
@@ -35100,7 +35183,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 698
+      "cdmw/ui/new_item/panels_output.py": 726
     }
   },
   {
@@ -35108,7 +35191,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan names no archive to install into.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 932
+      "cdmw/services/new_item_service.py": 960
     }
   },
   {
@@ -35132,7 +35215,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous archive group escapes the mod package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 674
+      "cdmw/services/new_item_service.py": 697
     }
   },
   {
@@ -35140,7 +35223,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous loose file escapes the mod package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 681
+      "cdmw/services/new_item_service.py": 704
     }
   },
   {
@@ -35148,7 +35231,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous overlap file escapes the mod package.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_service.py": 660
+      "cdmw/services/new_item_service.py": 683
     }
   },
   {
@@ -35156,7 +35239,7 @@ MESSAGE_REFERENCE = [
     "message": "The primary variant's exact model binding is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_service.py": 350
+      "cdmw/services/new_item_service.py": 365
     }
   },
   {
@@ -35220,7 +35303,7 @@ MESSAGE_REFERENCE = [
     "message": "The reward consumer is outside the loaded choices.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_fields.py": 271
+      "cdmw/mcp/new_item_fields.py": 265
     }
   },
   {
@@ -35309,7 +35392,7 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/domain/new_item/authoring_rules.py": 34,
-      "cdmw/domain/new_item/rules.py": 533,
+      "cdmw/domain/new_item/rules.py": 538,
       "cdmw/services/new_item_planning.py": 572
     }
   },
@@ -35318,7 +35401,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected reward consumer changed while its details loaded.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_fields.py": 276
+      "cdmw/mcp/new_item_fields.py": 270
     }
   },
   {
@@ -35382,7 +35465,7 @@ MESSAGE_REFERENCE = [
     "message": "The snapshot describes a different template than the spec names.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 461
+      "cdmw/domain/new_item/rules.py": 466
     }
   },
   {
@@ -35390,7 +35473,7 @@ MESSAGE_REFERENCE = [
     "message": "The snapshot finished with an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/controller_task_mixin.py": 140
+      "cdmw/ui/new_item/controller_task_mixin.py": 142
     }
   },
   {
@@ -35406,7 +35489,7 @@ MESSAGE_REFERENCE = [
     "message": "The source item table already contains custom items: {detail}. Their records would be included in the exported tables. To create a separate mod, unmount existing item mods and read the archives again before building the plan. To extend a mod folder, select it with Add to existing mod. Source: {snapshot.iteminfo.payload_entry.pamt_path}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1343
+      "cdmw/services/new_item_planning.py": 1351
     }
   },
   {
@@ -35422,7 +35505,7 @@ MESSAGE_REFERENCE = [
     "message": "The staged effect could not be applied.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 377
+      "cdmw/mcp/new_item_effects.py": 383
     }
   },
   {
@@ -35470,7 +35553,7 @@ MESSAGE_REFERENCE = [
     "message": "The template changed. Choose the fitting reference again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_model_mixin.py": 394
+      "cdmw/ui/new_item/controller_model_mixin.py": 403
     }
   },
   {
@@ -35510,7 +35593,7 @@ MESSAGE_REFERENCE = [
     "message": "The template has a description; the clone needs a description key too (leave both keys unset to allocate them together).",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 505
+      "cdmw/domain/new_item/rules.py": 510
     }
   },
   {
@@ -35523,10 +35606,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "The template has no dye material for {', '.join(undyed)}, so dyes do not change it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_dyes.py": 245
+    }
+  },
+  {
+    "area": "items",
     "message": "The template has no editable model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_template_model.py": 195
+      "cdmw/services/new_item_template_model.py": 205
     }
   },
   {
@@ -35534,15 +35625,7 @@ MESSAGE_REFERENCE = [
     "message": "The template has no {role} at {item.path}; the clone goes without one.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 943
-    }
-  },
-  {
-    "area": "items",
-    "message": "The template {self.template.string_key} has no display {what} in the game's text tables (entry {key} is missing in every language). The game ships it without text, so it cannot be used as a template; choose another one.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/services/new_item_planning.py": 746
+      "cdmw/services/new_item_planning.py": 951
     }
   },
   {
@@ -35558,7 +35641,7 @@ MESSAGE_REFERENCE = [
     "message": "The template's socket boundary has not been decoded.",
     "recovery": "format",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 535
+      "cdmw/domain/new_item/rules.py": 540
     }
   },
   {
@@ -35582,7 +35665,7 @@ MESSAGE_REFERENCE = [
     "message": "The transparency painter could not be prepared.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 211
+      "cdmw/mcp/new_item_model.py": 214
     }
   },
   {
@@ -35590,7 +35673,7 @@ MESSAGE_REFERENCE = [
     "message": "The transparency painter is still preparing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 259
+      "cdmw/mcp/new_item_model.py": 262
     }
   },
   {
@@ -35598,7 +35681,7 @@ MESSAGE_REFERENCE = [
     "message": "The transparency stroke is still preparing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 264
+      "cdmw/mcp/new_item_model.py": 267
     }
   },
   {
@@ -35622,7 +35705,7 @@ MESSAGE_REFERENCE = [
     "message": "The visual effect is grafted into every compatible prefab the item owns as an EffectComponent. Compatibility is checked structurally; verify the final placement and fit in game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 499
+      "cdmw/domain/new_item/rules.py": 504
     }
   },
   {
@@ -35630,7 +35713,7 @@ MESSAGE_REFERENCE = [
     "message": "The visual-effect donor prefab could not be read: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_effect_targets.py": 102
+      "cdmw/services/new_item_effect_targets.py": 105
     }
   },
   {
@@ -35646,7 +35729,7 @@ MESSAGE_REFERENCE = [
     "message": "The {code} display name is empty; leave the language out to fall back to English.",
     "recovery": "empty",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 274
+      "cdmw/domain/new_item/rules.py": 282
     }
   },
   {
@@ -35678,7 +35761,15 @@ MESSAGE_REFERENCE = [
     "message": "The {language} table has no localization for perk {source.string_key}: {old_key}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 786
+      "cdmw/services/new_item_planning.py": 794
+    }
+  },
+  {
+    "area": "items",
+    "message": "There is already a saved effect named {a['saved_name']}. Give replace to save over it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_effects.py": 126
     }
   },
   {
@@ -35695,7 +35786,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/new_item_advanced.py": 321,
-      "cdmw/mcp/new_item_output.py": 91
+      "cdmw/mcp/new_item_output.py": 92
     }
   },
   {
@@ -35703,7 +35794,23 @@ MESSAGE_REFERENCE = [
     "message": "There is no item package at {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 134
+      "cdmw/mcp/new_item_files.py": 155
+    }
+  },
+  {
+    "area": "items",
+    "message": "There is no knowledge with this key; 0 removes the requirement.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/recipe_editor.py": 299
+    }
+  },
+  {
+    "area": "items",
+    "message": "There is no recent item with this id. List them first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/new_item_files.py": 77
     }
   },
   {
@@ -35711,7 +35818,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no saved effect named {a['saved_name']}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 129
+      "cdmw/mcp/new_item_effects.py": 132
     }
   },
   {
@@ -35727,7 +35834,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no store named {store}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 556
+      "cdmw/domain/new_item/rules.py": 561
     }
   },
   {
@@ -35735,7 +35842,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such effect layer.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 147
+      "cdmw/mcp/new_item_effects.py": 150
     }
   },
   {
@@ -35743,7 +35850,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such emitter.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 83
+      "cdmw/mcp/new_item_effects.py": 84
     }
   },
   {
@@ -35751,7 +35858,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such equipment preset.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 217
+      "cdmw/mcp/new_item_effects.py": 223
     }
   },
   {
@@ -35759,7 +35866,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such imported part in Skin weights.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 93
+      "cdmw/mcp/new_item_model.py": 94
     }
   },
   {
@@ -35767,7 +35874,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such model component.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 443
+      "cdmw/mcp/new_item_model.py": 446
     }
   },
   {
@@ -35775,7 +35882,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such recipe output on the page.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_fields.py": 202
+      "cdmw/mcp/new_item_fields.py": 196
     }
   },
   {
@@ -35783,7 +35890,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such row in Model Library.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 289
+      "cdmw/mcp/new_item_model.py": 292
     }
   },
   {
@@ -35799,7 +35906,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no such selected perk.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 202
+      "cdmw/mcp/new_item_effects.py": 208
     }
   },
   {
@@ -35911,7 +36018,7 @@ MESSAGE_REFERENCE = [
     "message": "This emitter has no property {parameter['key']}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 96
+      "cdmw/mcp/new_item_effects.py": 97
     }
   },
   {
@@ -35924,10 +36031,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "This is not a recent item.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/new_item_recent.py": 39
+    }
+  },
+  {
+    "area": "items",
     "message": "This item changes shared equipment descriptors. To combine several custom items, use the previous exported mod as the base; independently exported copies of these descriptors can overwrite each other's rules.",
     "recovery": "conflict",
     "sources": {
       "cdmw/services/new_item_body_visibility.py": 364
+    }
+  },
+  {
+    "area": "items",
+    "message": "This item could not be kept in Recent items: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/tab.py": 1168
     }
   },
   {
@@ -35999,7 +36122,15 @@ MESSAGE_REFERENCE = [
     "message": "This paint mode has one mask target.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 219
+      "cdmw/mcp/new_item_model.py": 222
+    }
+  },
+  {
+    "area": "items",
+    "message": "This part has no colour texture, so its look cannot be changed.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/panels_model.py": 1664
     }
   },
   {
@@ -36015,7 +36146,7 @@ MESSAGE_REFERENCE = [
     "message": "This part is unavailable in the Translucency editor.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 166
+      "cdmw/mcp/new_item_model.py": 167
     }
   },
   {
@@ -36047,7 +36178,7 @@ MESSAGE_REFERENCE = [
     "message": "This reward entry already has a selected operation.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/reward_editor.py": 168
+      "cdmw/ui/new_item/reward_editor.py": 169
     }
   },
   {
@@ -36143,7 +36274,7 @@ MESSAGE_REFERENCE = [
     "message": "This template owns no clonable prefab that can carry a visual effect.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_effect_targets.py": 92
+      "cdmw/services/new_item_effect_targets.py": 95
     }
   },
   {
@@ -36215,7 +36346,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency materials were not found in the exported model: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1121
+      "cdmw/services/new_item_materials.py": 1125
     }
   },
   {
@@ -36224,7 +36355,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/new_item/authoring_rules.py": 74,
-      "cdmw/domain/new_item/rules.py": 237
+      "cdmw/domain/new_item/rules.py": 245
     }
   },
   {
@@ -36296,7 +36427,7 @@ MESSAGE_REFERENCE = [
     "message": "UI texture registry data exceeds its bound.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/new_item_definition.py": 177
+      "cdmw/services/new_item_definition.py": 183
     }
   },
   {
@@ -36304,7 +36435,7 @@ MESSAGE_REFERENCE = [
     "message": "UI texture registry scan exceeds its bound.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/new_item_definition.py": 173
+      "cdmw/services/new_item_definition.py": 179
     }
   },
   {
@@ -36376,15 +36507,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown item group key(s): {', '.join((str(k) for k in unknown))}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 567
-    }
-  },
-  {
-    "area": "items",
-    "message": "Unknown knowledge requirement",
-    "recovery": "input",
-    "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 298
+      "cdmw/domain/new_item/rules.py": 574
     }
   },
   {
@@ -36400,7 +36523,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown loose-mod manager profile {manager}; one of {', '.join(LOOSE_EXPORT_PROFILES)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 474
+      "cdmw/services/new_item_service.py": 496
     }
   },
   {
@@ -36488,7 +36611,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/new_item/panels_template.py": 328
+      "cdmw/ui/new_item/panels_template.py": 369
     }
   },
   {
@@ -36544,7 +36667,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported UI texture registry XML.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/new_item_definition.py": 187
+      "cdmw/services/new_item_definition.py": 193
     }
   },
   {
@@ -36552,7 +36675,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported UI texture registry declaration.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/new_item_definition.py": 180
+      "cdmw/services/new_item_definition.py": 186
     }
   },
   {
@@ -36968,7 +37091,7 @@ MESSAGE_REFERENCE = [
     "message": "Use a Create New Item package filename ending in .cdmw.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 132
+      "cdmw/mcp/new_item_files.py": 153
     }
   },
   {
@@ -36995,7 +37118,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/new_item_advanced.py": 266,
       "cdmw/mcp/new_item_workflow.py": 53,
       "cdmw/ui/new_item/mod_merge_dialog.py": 191,
-      "cdmw/ui/new_item/mod_update_dialog.py": 172
+      "cdmw/ui/new_item/mod_update_dialog.py": 173
     }
   },
   {
@@ -37003,7 +37126,7 @@ MESSAGE_REFERENCE = [
     "message": "Wait for the selected template to finish loading.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_files.py": 33
+      "cdmw/mcp/new_item_files.py": 34
     }
   },
   {
@@ -37035,7 +37158,7 @@ MESSAGE_REFERENCE = [
     "message": "a generated icon needs the spec's stem to be allocated",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1229
+      "cdmw/services/new_item_planning.py": 1237
     }
   },
   {
@@ -37043,7 +37166,7 @@ MESSAGE_REFERENCE = [
     "message": "a model family with that stem already exists",
     "recovery": "conflict",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 440
+      "cdmw/domain/new_item/rules.py": 445
     }
   },
   {
@@ -37067,7 +37190,7 @@ MESSAGE_REFERENCE = [
     "message": "enchant level {level} for {what} is negative",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1236
+      "cdmw/services/new_item_planning.py": 1244
     }
   },
   {
@@ -37075,7 +37198,7 @@ MESSAGE_REFERENCE = [
     "message": "enchant level {level} for {what} skips level {len(levels)}; levels are added one at a time",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1238
+      "cdmw/services/new_item_planning.py": 1246
     }
   },
   {
@@ -37091,7 +37214,7 @@ MESSAGE_REFERENCE = [
     "message": "icon registry: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1181
+      "cdmw/services/new_item_planning.py": 1189
     }
   },
   {
@@ -37099,7 +37222,7 @@ MESSAGE_REFERENCE = [
     "message": "ignore",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1070
+      "cdmw/services/new_item_planning.py": 1078
     }
   },
   {
@@ -37219,7 +37342,7 @@ MESSAGE_REFERENCE = [
     "message": "missing family files: {', '.join(missing)}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 398
+      "cdmw/ui/new_item/controller.py": 427
     }
   },
   {
@@ -37243,7 +37366,7 @@ MESSAGE_REFERENCE = [
     "message": "no archive entries were given",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 658
+      "cdmw/services/new_item_snapshot.py": 674
     }
   },
   {
@@ -37307,7 +37430,7 @@ MESSAGE_REFERENCE = [
     "message": "plain-PBR route: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 765
+      "cdmw/services/new_item_materials.py": 769
     }
   },
   {
@@ -37331,8 +37454,8 @@ MESSAGE_REFERENCE = [
     "message": "replace",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 812,
-      "cdmw/ui/new_item/model_import.py": 1284,
+      "cdmw/services/new_item_materials.py": 816,
+      "cdmw/ui/new_item/model_import.py": 1292,
       "cdmw/ui/new_item/rust_ui_tab.py": 339
     }
   },
@@ -37357,7 +37480,7 @@ MESSAGE_REFERENCE = [
     "message": "texture registry: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1218
+      "cdmw/services/new_item_planning.py": 1226
     }
   },
   {
@@ -37365,7 +37488,7 @@ MESSAGE_REFERENCE = [
     "message": "texture {request.path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1204
+      "cdmw/services/new_item_planning.py": 1212
     }
   },
   {
@@ -37397,7 +37520,7 @@ MESSAGE_REFERENCE = [
     "message": "the archives have no English localisation table",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 836
+      "cdmw/services/new_item_snapshot.py": 860
     }
   },
   {
@@ -37429,7 +37552,7 @@ MESSAGE_REFERENCE = [
     "message": "the archives have no {PAPPT_PATH}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 717
+      "cdmw/services/new_item_snapshot.py": 736
     }
   },
   {
@@ -37453,7 +37576,7 @@ MESSAGE_REFERENCE = [
     "message": "the icon could not be written to {target}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 486
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 503
     }
   },
   {
@@ -37461,16 +37584,8 @@ MESSAGE_REFERENCE = [
     "message": "the import carries {len(xml_keys)} .pac_xml sidecar(s), not one",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 810,
+      "cdmw/services/new_item_materials.py": 814,
       "cdmw/services/new_item_translucency.py": 137
-    }
-  },
-  {
-    "area": "items",
-    "message": "the import owns no material wrapper with a base colour texture; nothing to route",
-    "recovery": "empty",
-    "sources": {
-      "cdmw/services/new_item_materials.py": 761
     }
   },
   {
@@ -37479,7 +37594,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/new_item_cloth_check.py": 119,
-      "cdmw/services/new_item_planning.py": 1416
+      "cdmw/services/new_item_planning.py": 1424
     }
   },
   {
@@ -37487,7 +37602,7 @@ MESSAGE_REFERENCE = [
     "message": "the imported build carries no rebuilt mesh data",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1393
+      "cdmw/services/new_item_planning.py": 1401
     }
   },
   {
@@ -37519,7 +37634,7 @@ MESSAGE_REFERENCE = [
     "message": "the spec asks for a generated icon but no icon was built",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1166
+      "cdmw/services/new_item_planning.py": 1174
     }
   },
   {
@@ -37527,7 +37642,7 @@ MESSAGE_REFERENCE = [
     "message": "the spec asks for a generated icon; give an icon or an image to build one from",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 432
+      "cdmw/services/new_item_service.py": 448
     }
   },
   {
@@ -37535,7 +37650,7 @@ MESSAGE_REFERENCE = [
     "message": "the spec imports a model but no build was given",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 910
+      "cdmw/services/new_item_planning.py": 918
     }
   },
   {
@@ -37543,7 +37658,7 @@ MESSAGE_REFERENCE = [
     "message": "the spec needs a stem and none is allocated",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1267
+      "cdmw/services/new_item_planning.py": 1275
     }
   },
   {
@@ -37551,7 +37666,7 @@ MESSAGE_REFERENCE = [
     "message": "the spec's {name} is not allocated",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1264
+      "cdmw/services/new_item_planning.py": 1272
     }
   },
   {
@@ -37559,7 +37674,15 @@ MESSAGE_REFERENCE = [
     "message": "the template has no enchant level to copy for {what}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1241
+      "cdmw/services/new_item_planning.py": 1249
+    }
+  },
+  {
+    "area": "items",
+    "message": "the {language} table has no entry {key} to copy for {self.template.string_key}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_planning.py": 754
     }
   },
   {
@@ -37607,7 +37730,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported part-prefab table layout",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 62
+      "cdmw/ui/new_item/tab.py": 63
     }
   },
   {
@@ -37631,7 +37754,7 @@ MESSAGE_REFERENCE = [
     "message": "{code} is not one of the shipped language tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 272
+      "cdmw/domain/new_item/rules.py": 280
     }
   },
   {
@@ -37671,7 +37794,7 @@ MESSAGE_REFERENCE = [
     "message": "{detail} Set uniform_scale to false to enter all three axes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_model.py": 78
+      "cdmw/mcp/new_item_model.py": 79
     }
   },
   {
@@ -37687,7 +37810,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.status_key} is not a StatusInfo key.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 511
+      "cdmw/domain/new_item/rules.py": 516
     }
   },
   {
@@ -37759,7 +37882,23 @@ MESSAGE_REFERENCE = [
     "message": "{item.path} names none of the family's meshes, so it cannot be re-pathed",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_planning.py": 971
+      "cdmw/services/new_item_planning.py": 979
+    }
+  },
+  {
+    "area": "items",
+    "message": "{item.title} could not be continued: its template {item.template_name} is not in this game version.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/tab.py": 1163
+    }
+  },
+  {
+    "area": "items",
+    "message": "{item.title} could not be continued: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/new_item/tab.py": 1160
     }
   },
   {
@@ -37823,7 +37962,7 @@ MESSAGE_REFERENCE = [
     "message": "{launch.title} could not be continued: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1170
+      "cdmw/ui/new_item/tab.py": 1207
     }
   },
   {
@@ -37831,7 +37970,7 @@ MESSAGE_REFERENCE = [
     "message": "{launch.title} could not be continued: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/tab.py": 1159
+      "cdmw/ui/new_item/tab.py": 1190
     }
   },
   {
@@ -37879,7 +38018,7 @@ MESSAGE_REFERENCE = [
     "message": "{material}: could not encode the {role} texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_template_materials.py": 339
+      "cdmw/services/new_item_template_materials.py": 444
     }
   },
   {
@@ -37919,7 +38058,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} has conflicting base/DLC identities for key {entry.row_id}.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 786,
+      "cdmw/services/new_item_snapshot.py": 806,
       "cdmw/services/new_item_tables.py": 48
     }
   },
@@ -37928,7 +38067,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} has duplicate row {entry.row_id}.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_snapshot.py": 777
+      "cdmw/services/new_item_snapshot.py": 797
     }
   },
   {
@@ -37984,7 +38123,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} must be an integer in 0..{maximum}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 331
+      "cdmw/domain/new_item/rules.py": 339
     }
   },
   {
@@ -38088,7 +38227,7 @@ MESSAGE_REFERENCE = [
     "message": "{parameter['key']} cannot be edited on this emitter.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 99
+      "cdmw/mcp/new_item_effects.py": 100
     }
   },
   {
@@ -38096,7 +38235,7 @@ MESSAGE_REFERENCE = [
     "message": "{parameter['key']} takes {len(spins)} values.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_effects.py": 102
+      "cdmw/mcp/new_item_effects.py": 103
     }
   },
   {
@@ -38120,7 +38259,7 @@ MESSAGE_REFERENCE = [
     "message": "{part.prefab_path} names no mesh to re-path to the imported model",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1047,
+      "cdmw/services/new_item_planning.py": 1055,
       "cdmw/services/new_item_variants.py": 492
     }
   },
@@ -38177,7 +38316,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} cannot carry the visual effect: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_effect_targets.py": 120
+      "cdmw/services/new_item_effect_targets.py": 123
     }
   },
   {
@@ -38193,7 +38332,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is shared by every character on that rig. {PAB_APPEND_NOTES[2]} {PAB_APPEND_NOTES[3]}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 877
+      "cdmw/services/new_item_planning.py": 885
     }
   },
   {
@@ -38305,7 +38444,7 @@ MESSAGE_REFERENCE = [
     "message": "{row.submesh_name}: RGB glow needs a source glow texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_template_model.py": 230
+      "cdmw/services/new_item_template_model.py": 243
     }
   },
   {
@@ -38313,7 +38452,7 @@ MESSAGE_REFERENCE = [
     "message": "{row.submesh_name}: cannot decode material texture {item.source_texture_path}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_template_materials.py": 284
+      "cdmw/services/new_item_template_materials.py": 383
     }
   },
   {
@@ -38321,15 +38460,7 @@ MESSAGE_REFERENCE = [
     "message": "{row.submesh_name}: cannot prepare {purpose}; missing texture {path}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_template_materials.py": 190
-    }
-  },
-  {
-    "area": "items",
-    "message": "{row.submesh_name}: the layered material could not produce a base colour texture.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/new_item_template_materials.py": 296
+      "cdmw/services/new_item_template_materials.py": 286
     }
   },
   {
@@ -38337,7 +38468,15 @@ MESSAGE_REFERENCE = [
     "message": "{row.submesh_name}: the layered surface maps could not be prepared; check the material's detail masks.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_template_materials.py": 298
+      "cdmw/services/new_item_template_materials.py": 400
+    }
+  },
+  {
+    "area": "items",
+    "message": "{row.submesh_name}: this part has no colour texture of its own, so its look cannot be changed. Leave this part as it is, or import a model.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/new_item_template_materials.py": 395
     }
   },
   {
@@ -38361,7 +38500,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.model_import.label} is imported but its placement is not applied yet: step 3, Apply the placement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 640
+      "cdmw/ui/new_item/controller.py": 694
     }
   },
   {
@@ -38385,7 +38524,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.template.string_key} has no icon file to shape the new one after",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 1170
+      "cdmw/services/new_item_planning.py": 1178
     }
   },
   {
@@ -38401,7 +38540,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.template.string_key}'s family has no .pac to replace",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 904
+      "cdmw/services/new_item_planning.py": 912
     }
   },
   {
@@ -38409,7 +38548,7 @@ MESSAGE_REFERENCE = [
     "message": "{snapshot.row(spec.template_key).string_key} has no icon file to shape the new one after",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 290
+      "cdmw/services/new_item_service.py": 304
     }
   },
   {
@@ -38417,7 +38556,7 @@ MESSAGE_REFERENCE = [
     "message": "{source.name}: animated/RGB glow requires a separate material part; split this atlas before applying it.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_materials.py": 913
+      "cdmw/services/new_item_materials.py": 917
     }
   },
   {
@@ -38433,7 +38572,7 @@ MESSAGE_REFERENCE = [
     "message": "{source.name}: source {source.alpha_mode}{detail} opacity is retained in the base DDS, but the plain-PBR game shader has no verified mapping for this alpha mode; the exported material does not support the source transparency behavior.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 933
+      "cdmw/services/new_item_materials.py": 937
     }
   },
   {
@@ -38441,7 +38580,7 @@ MESSAGE_REFERENCE = [
     "message": "{source.name}: the source is double-sided; the plain-PBR export has no verified two-sided game shader mapping.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 939
+      "cdmw/services/new_item_materials.py": 943
     }
   },
   {
@@ -38457,7 +38596,7 @@ MESSAGE_REFERENCE = [
     "message": "{source_name}: RGB glow needs a source glow texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1005
+      "cdmw/services/new_item_materials.py": 1009
     }
   },
   {
@@ -38465,7 +38604,7 @@ MESSAGE_REFERENCE = [
     "message": "{source_name}: translucent emission keeps the emissive map, colour and strength, but the game's translucent shader does not draw glow.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1093
+      "cdmw/services/new_item_materials.py": 1097
     }
   },
   {
@@ -38481,7 +38620,15 @@ MESSAGE_REFERENCE = [
     "message": "{store} does not stock {placement.old_item_name}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 560
+      "cdmw/domain/new_item/rules.py": 565
+    }
+  },
+  {
+    "area": "items",
+    "message": "{store} sells nothing in this game version, so there is no shop entry to copy. Choose another shop.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/new_item/rules.py": 569
     }
   },
   {
@@ -38497,7 +38644,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.internal_name} has no equip type; only equipment can be cloned into a new item.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 467
+      "cdmw/domain/new_item/rules.py": 472
     }
   },
   {
@@ -38505,7 +38652,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.internal_name} has no price in item {edit.item_key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 521
+      "cdmw/domain/new_item/rules.py": 526
     }
   },
   {
@@ -38513,7 +38660,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.internal_name} owns no prefab stems to clone (all of its parts are borrowed).",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 494
+      "cdmw/domain/new_item/rules.py": 499
     }
   },
   {
@@ -38521,7 +38668,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.internal_name}'s stat block did not decode, so its socket items cannot be replaced.",
     "recovery": "format",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 541
+      "cdmw/domain/new_item/rules.py": 546
     }
   },
   {
@@ -38529,7 +38676,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.internal_name}'s stat block did not decode; stats and prices cannot be edited on this template.",
     "recovery": "format",
     "sources": {
-      "cdmw/domain/new_item/rules.py": 472
+      "cdmw/domain/new_item/rules.py": 477
     }
   },
   {
@@ -38537,7 +38684,7 @@ MESSAGE_REFERENCE = [
     "message": "{template.string_key} has no name key to copy the category from",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_planning.py": 754
+      "cdmw/services/new_item_planning.py": 760
     }
   },
   {
@@ -38561,7 +38708,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: no raw atlas PBR sources were available, so the Builder's baked atlas stands in as _sp (matte-clamped).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 961
+      "cdmw/services/new_item_materials.py": 965
     }
   },
   {
@@ -38569,7 +38716,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: no source metallic/roughness map is known, so the Builder's mask stands in as _sp; its roughness was clamped towards matte.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 988
+      "cdmw/services/new_item_materials.py": 992
     }
   },
   {
@@ -38577,7 +38724,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: surface editing needs the owned {role} texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_surface.py": 64
+      "cdmw/services/new_item_surface.py": 66
     }
   },
   {
@@ -38585,7 +38732,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: surface texture binding is ambiguous.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_surface.py": 82
+      "cdmw/services/new_item_surface.py": 89
     }
   },
   {
@@ -38593,7 +38740,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: the import gave it no base colour texture, so its material is left as the Builder wrote it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 890
+      "cdmw/services/new_item_materials.py": 894
     }
   },
   {
@@ -38601,7 +38748,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: the template's material glows and your model brought no emissive map, so the glow is off. Choose the parts that glow on the Model step if you want it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_materials.py": 1055
+      "cdmw/services/new_item_materials.py": 1059
     }
   },
   {
@@ -38642,7 +38789,7 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/core/material_colours.py": 50,
-      "cdmw/core/material_shader_controls.py": 266
+      "cdmw/core/material_shader_controls.py": 271
     }
   },
   {
@@ -38659,7 +38806,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/material_colours.py": 35,
-      "cdmw/core/material_shader_controls.py": 546
+      "cdmw/core/material_shader_controls.py": 551
     }
   },
   {
@@ -38843,7 +38990,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material shader.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 422
+      "cdmw/core/material_shader_controls.py": 427
     }
   },
   {
@@ -38851,7 +38998,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material's parameter block.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 465
+      "cdmw/core/material_shader_controls.py": 470
     }
   },
   {
@@ -38859,7 +39006,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material's permutation block.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 515
+      "cdmw/core/material_shader_controls.py": 520
     }
   },
   {
@@ -39459,7 +39606,7 @@ MESSAGE_REFERENCE = [
     "message": "Every dye assignment must name an exact target material submesh",
     "recovery": "input",
     "sources": {
-      "cdmw/core/item_dye_material.py": 85
+      "cdmw/core/item_dye_material.py": 105
     }
   },
   {
@@ -39483,7 +39630,7 @@ MESSAGE_REFERENCE = [
     "message": "EyeCover requires Create New Item texture preparation.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 358
+      "cdmw/core/material_shader_controls.py": 363
     }
   },
   {
@@ -39491,7 +39638,7 @@ MESSAGE_REFERENCE = [
     "message": "EyeCover requires an explicit {name} binding; its game default uses a face texture.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 412
+      "cdmw/core/material_shader_controls.py": 417
     }
   },
   {
@@ -39643,7 +39790,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 311
+      "cdmw/core/pac_xml_standard_material.py": 328
     }
   },
   {
@@ -39651,7 +39798,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material sidecar exceeds the supported size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 280
+      "cdmw/core/pac_xml_standard_material.py": 297
     }
   },
   {
@@ -40061,7 +40208,7 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/core/material_colours.py": 69,
-      "cdmw/core/material_shader_controls.py": 563
+      "cdmw/core/material_shader_controls.py": 568
     }
   },
   {
@@ -40214,14 +40361,6 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/modding/scene_material_audit.py": 411
-    }
-  },
-  {
-    "area": "materials",
-    "message": "No proven dye material for {entry.source_submesh}, property {property_index}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/core/item_dye_material.py": 54
     }
   },
   {
@@ -40582,7 +40721,7 @@ MESSAGE_REFERENCE = [
     "message": "Painted cutouts require owned mask texture preparation.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 415
+      "cdmw/core/material_shader_controls.py": 420
     }
   },
   {
@@ -40886,7 +41025,7 @@ MESSAGE_REFERENCE = [
     "message": "Rebuilding needs a source material with a base colour texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 469
+      "cdmw/core/material_shader_controls.py": 474
     }
   },
   {
@@ -40894,7 +41033,7 @@ MESSAGE_REFERENCE = [
     "message": "Rebuilding the parameter layout is supported on equipment models only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 432
+      "cdmw/core/material_shader_controls.py": 437
     }
   },
   {
@@ -41094,7 +41233,7 @@ MESSAGE_REFERENCE = [
     "message": "Shader material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 604
+      "cdmw/core/material_shader_controls.py": 609
     }
   },
   {
@@ -41478,7 +41617,7 @@ MESSAGE_REFERENCE = [
     "message": "Surface overrides must belong to selected translucent materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 347
+      "cdmw/core/pac_xml_standard_material.py": 364
     }
   },
   {
@@ -41694,7 +41833,7 @@ MESSAGE_REFERENCE = [
     "message": "The dye mask parameter has an ambiguous resource binding",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_dye_material.py": 77
+      "cdmw/core/item_dye_material.py": 96
     }
   },
   {
@@ -41702,7 +41841,7 @@ MESSAGE_REFERENCE = [
     "message": "The dye mask parameter is missing or repeated",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_dye_material.py": 81
+      "cdmw/core/item_dye_material.py": 100
     }
   },
   {
@@ -41734,7 +41873,7 @@ MESSAGE_REFERENCE = [
     "message": "The material has no editable parameter vector.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 323
+      "cdmw/core/pac_xml_standard_material.py": 340
     }
   },
   {
@@ -41742,7 +41881,7 @@ MESSAGE_REFERENCE = [
     "message": "The material parameter vector is incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 336
+      "cdmw/core/pac_xml_standard_material.py": 353
     }
   },
   {
@@ -41814,7 +41953,7 @@ MESSAGE_REFERENCE = [
     "message": "The static material has no parameter block.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 290
+      "cdmw/core/material_shader_controls.py": 295
     }
   },
   {
@@ -41862,7 +42001,7 @@ MESSAGE_REFERENCE = [
     "message": "This shader has no known parameter layout to rebuild from.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 462
+      "cdmw/core/material_shader_controls.py": 467
     }
   },
   {
@@ -41886,7 +42025,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 387
+      "cdmw/core/pac_xml_standard_material.py": 404
     }
   },
   {
@@ -41894,7 +42033,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency material sidecar exceeds the supported size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 343
+      "cdmw/core/pac_xml_standard_material.py": 360
     }
   },
   {
@@ -42046,7 +42185,7 @@ MESSAGE_REFERENCE = [
     "message": "a plain material needs a base colour texture",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 209
+      "cdmw/core/pac_xml_standard_material.py": 226
     }
   },
   {
@@ -42219,7 +42358,7 @@ MESSAGE_REFERENCE = [
     "message": "no material wrappers were found in the sidecar",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 399
+      "cdmw/core/pac_xml_standard_material.py": 416
     }
   },
   {
@@ -42421,7 +42560,7 @@ MESSAGE_REFERENCE = [
     "message": "translucency needs thickness and extinction in 0..1",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 212
+      "cdmw/core/pac_xml_standard_material.py": 229
     }
   },
   {
@@ -42451,6 +42590,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "{entry.source_submesh} has no dye material in this template, so {entry.target_submesh} cannot take its dyes. Choose another source part.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/item_dye_material.py": 58
+    }
+  },
+  {
+    "area": "materials",
     "message": "{family.label} requires {family.shader} or a compatible plain material with a base colour texture.",
     "recovery": "input",
     "sources": {
@@ -42462,7 +42609,7 @@ MESSAGE_REFERENCE = [
     "message": "{field.label}: the owned texture override was not prepared.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 382
+      "cdmw/core/material_shader_controls.py": 387
     }
   },
   {
@@ -42582,7 +42729,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: source parameter type does not match the decoded shader.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 269
+      "cdmw/core/material_shader_controls.py": 274
     }
   },
   {
@@ -42590,7 +42737,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: the source texture binding is incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 280
+      "cdmw/core/material_shader_controls.py": 285
     }
   },
   {
@@ -42607,6 +42754,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/pami_material.py": 104
+    }
+  },
+  {
+    "area": "materials",
+    "message": "{selected[name].source_submesh} has no dye material that fits {name}. Choose another source part.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/item_dye_material.py": 108
     }
   },
   {
@@ -42766,7 +42921,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: this dye mapping would replace the edited material. Remove its dye mapping or restore its appearance edits.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_dye_material.py": 67
+      "cdmw/core/item_dye_material.py": 86
     }
   },
   {
@@ -42774,7 +42929,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: this material has no base colour texture. Convert it to Plain PBR before using translucency.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 357
+      "cdmw/core/pac_xml_standard_material.py": 374
     }
   },
   {
@@ -45789,7 +45944,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot atlas/bake {source_material_name} into {target_name}: source UV ({u}, {v}) is outside 0..1; tiled UVs are not supported for automatic complete-swap atlases.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/static_mesh_runtime_builder.py": 1220
+      "cdmw/modding/static_mesh_runtime_builder.py": 1251
     }
   },
   {
@@ -45797,7 +45952,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot atlas/bake {source_material_name} into {target_name}: source submesh {source_index} has no complete UV set.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/static_mesh_runtime_builder.py": 1205
+      "cdmw/modding/static_mesh_runtime_builder.py": 1236
     }
   },
   {
@@ -51595,7 +51750,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent replacement part {source_index} has {len(independent_submesh.vertices)} vertices; current serializers use 16-bit indices and support at most {_STATIC_REPLACEMENT_VERTEX_LIMIT} vertices per draw section.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/static_mesh_runtime_builder.py": 335
+      "cdmw/modding/static_mesh_runtime_builder.py": 334
     }
   },
   {
@@ -57503,7 +57658,7 @@ MESSAGE_REFERENCE = [
     "message": "No PAB-ordered skeleton bones were available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 97
+      "cdmw/core/skeleton_resolver.py": 98
     }
   },
   {
@@ -57624,7 +57779,7 @@ MESSAGE_REFERENCE = [
     "message": "No game skeleton is attached to this model, so there is no rig to export.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 668
+      "cdmw/services/mesh_skinning_preflight.py": 671
     }
   },
   {
@@ -58574,7 +58729,7 @@ MESSAGE_REFERENCE = [
     "message": "Output draw section references invalid target submesh index {target_index}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/static_mesh_runtime_builder.py": 240
+      "cdmw/modding/static_mesh_runtime_builder.py": 239
     }
   },
   {
@@ -58646,7 +58801,7 @@ MESSAGE_REFERENCE = [
     "message": "PAB contains no parsed bones: {entry.path}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 1063
+      "cdmw/core/skeleton_resolver.py": 1117
     }
   },
   {
@@ -58678,7 +58833,7 @@ MESSAGE_REFERENCE = [
     "message": "PAB-to-slot mapping contains duplicate raw vertex-byte slots.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 105
+      "cdmw/core/skeleton_resolver.py": 106
     }
   },
   {
@@ -58686,7 +58841,7 @@ MESSAGE_REFERENCE = [
     "message": "PAB-to-slot mapping contains unresolved negative slot indexes.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 103
+      "cdmw/core/skeleton_resolver.py": 104
     }
   },
   {
@@ -58694,7 +58849,7 @@ MESSAGE_REFERENCE = [
     "message": "PAB-to-slot mapping length {len(slots)} does not match skeleton bone count {len(bones)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 99
+      "cdmw/core/skeleton_resolver.py": 100
     }
   },
   {
@@ -65212,7 +65367,7 @@ MESSAGE_REFERENCE = [
     "message": "Static replacement target {target_index} has {len(merged.vertices)} vertices; current serializers use 16-bit indices and support at most {_STATIC_REPLACEMENT_VERTEX_LIMIT} vertices per draw section.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/static_mesh_runtime_builder.py": 310
+      "cdmw/modding/static_mesh_runtime_builder.py": 309
     }
   },
   {
@@ -66220,7 +66375,7 @@ MESSAGE_REFERENCE = [
     "message": "The attached skeleton does not resolve this model's bone palette, so its rig cannot be exported.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 672
+      "cdmw/services/mesh_skinning_preflight.py": 675
     }
   },
   {
@@ -67650,18 +67805,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "The selected template has no unique matching skeleton.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 607
-    }
-  },
-  {
-    "area": "mesh",
     "message": "The selected template's skeleton is not a complete fixed-layout PAB.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 611
+      "cdmw/services/mesh_skinning_preflight.py": 614
     }
   },
   {
@@ -68699,6 +68846,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/modding/skeleton_writer.py": 280
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "This template has no skeleton. Weapons, bags, tools and other rigid items have none.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_skinning_preflight.py": 610
     }
   },
   {
@@ -74667,7 +74822,7 @@ MESSAGE_REFERENCE = [
     "message": "item {row.key} ({row.string_key}) has no part whose mesh starts with {model_stem}: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_model_family.py": 364
+      "cdmw/core/item_model_family.py": 376
     }
   },
   {
@@ -74675,7 +74830,7 @@ MESSAGE_REFERENCE = [
     "message": "item {row.key} ({row.string_key}) references no part-prefab stems",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_model_family.py": 340
+      "cdmw/core/item_model_family.py": 352
     }
   },
   {
@@ -82340,7 +82495,7 @@ MESSAGE_REFERENCE = [
     "message": "{descriptor_entry.path}: linked skeleton does not resolve the PAC bone palette",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 792
+      "cdmw/core/skeleton_resolver.py": 841
     }
   },
   {
@@ -82348,7 +82503,7 @@ MESSAGE_REFERENCE = [
     "message": "{descriptor_entry.path}: unresolved {attr} reference {raw_value}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 776
+      "cdmw/core/skeleton_resolver.py": 836
     }
   },
   {
@@ -82412,7 +82567,7 @@ MESSAGE_REFERENCE = [
     "message": "{error} {absent}: added to {elsewhere}, but this model binds to {rig}. Add the same bones to this variant's skeleton with Add bones… in the Rig row.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 717
+      "cdmw/services/mesh_skinning_preflight.py": 720
     }
   },
   {
@@ -82420,7 +82575,7 @@ MESSAGE_REFERENCE = [
     "message": "{error} {absent}: not in {rig}. To weight to new bones, add them with Add bones… in the Rig row, then import again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 720
+      "cdmw/services/mesh_skinning_preflight.py": 723
     }
   },
   {
@@ -83399,7 +83554,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} already exists; choose another folder. CDMW does not replace it.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_skinning_preflight.py": 653
+      "cdmw/services/mesh_skinning_preflight.py": 656
     }
   },
   {
@@ -85773,7 +85928,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write the mod in {folder}. Choose another name.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_send.py": 321
+      "cdmw/services/dmm_send.py": 341
     }
   },
   {
@@ -87249,7 +87404,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact enhancement has no source item ingredient.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 160
+      "cdmw/core/multichangeinfo_table.py": 168
     }
   },
   {
@@ -88337,7 +88492,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM already has a mod folder named {folder.name} that CDMW did not write. Rename the mod and send it again.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_send.py": 150
+      "cdmw/services/dmm_send.py": 170
     }
   },
   {
@@ -89809,7 +89964,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_emission.py": 84
+      "cdmw/core/pac_xml_emission.py": 94
     }
   },
   {
@@ -89817,7 +89972,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material sidecar exceeds the supported size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/pac_xml_emission.py": 61
+      "cdmw/core/pac_xml_emission.py": 71
     }
   },
   {
@@ -90385,7 +90540,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid Send to DMM operation ID.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send.py": 253
+      "cdmw/services/dmm_send.py": 273
     }
   },
   {
@@ -91308,7 +91463,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo has no supported nonempty use list",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/item_use_reward.py": 103
+      "cdmw/core/item_use_reward.py": 111
     }
   },
   {
@@ -91316,7 +91471,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo has no verified nonempty use list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_use_reward.py": 95
+      "cdmw/core/item_use_reward.py": 103
     }
   },
   {
@@ -91340,7 +91495,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo use-list boundary is not proven",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_use_reward.py": 100
+      "cdmw/core/item_use_reward.py": 108
     }
   },
   {
@@ -91348,7 +91503,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo use-list references are not proven",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_use_reward.py": 106
+      "cdmw/core/item_use_reward.py": 89
     }
   },
   {
@@ -94777,7 +94932,7 @@ MESSAGE_REFERENCE = [
     "message": "RGB glow material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_emission.py": 136
+      "cdmw/core/pac_xml_emission.py": 146
     }
   },
   {
@@ -95427,7 +95582,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one item package to send to DMM.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send.py": 248,
+      "cdmw/services/dmm_send.py": 268,
       "cdmw/services/dmm_send_process.py": 71
     }
   },
@@ -95913,7 +96068,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Shop {changed.name} replaces an existing stock line (a Swap placement). DMM can only add stock lines to a shop, so choose Add to shop for an item that goes to DMM.",
+    "message": "Shop {changed.name} replaces an existing shop entry. DMM can only add shop entries, so choose Add a new shop entry for an item that goes to DMM.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/dmm_dlc_tables.py": 61
@@ -96205,7 +96360,7 @@ MESSAGE_REFERENCE = [
     "message": "StoreInfo does not round-trip in the selected layout",
     "recovery": "input",
     "sources": {
-      "cdmw/core/storeinfo_table.py": 527
+      "cdmw/core/storeinfo_table.py": 535
     }
   },
   {
@@ -96669,7 +96824,7 @@ MESSAGE_REFERENCE = [
     "message": "The DMM mod changed while preparing the export. Check {folder} before sending again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_send.py": 305
+      "cdmw/services/dmm_send.py": 325
     }
   },
   {
@@ -98481,7 +98636,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} cannot be read to add to it: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send.py": 113
+      "cdmw/services/dmm_send.py": 133
     }
   },
   {
@@ -99243,7 +99398,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected reward consumer has changed",
     "recovery": "input",
     "sources": {
-      "cdmw/core/item_use_reward.py": 113
+      "cdmw/core/item_use_reward.py": 118
     }
   },
   {
@@ -104863,7 +105018,7 @@ MESSAGE_REFERENCE = [
     "message": "multichange {row.key} ({row.name}) has no item key to repoint",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 167
+      "cdmw/core/multichangeinfo_table.py": 175
     }
   },
   {
@@ -105103,7 +105258,7 @@ MESSAGE_REFERENCE = [
     "message": "no {count} free multichange keys in {key_range.start}..{key_range.stop - 1}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 186
+      "cdmw/core/multichangeinfo_table.py": 194
     }
   },
   {
@@ -105279,7 +105434,7 @@ MESSAGE_REFERENCE = [
     "message": "one new key per transition row",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 202
+      "cdmw/core/multichangeinfo_table.py": 210
     }
   },
   {
@@ -106342,7 +106497,7 @@ MESSAGE_REFERENCE = [
     "message": "the new key must be a positive u32",
     "recovery": "input",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 152
+      "cdmw/core/multichangeinfo_table.py": 160
     }
   },
   {
@@ -106350,7 +106505,7 @@ MESSAGE_REFERENCE = [
     "message": "the new name must be 1..255 bytes",
     "recovery": "input",
     "sources": {
-      "cdmw/core/multichangeinfo_table.py": 170
+      "cdmw/core/multichangeinfo_table.py": 178
     }
   },
   {
@@ -110412,7 +110567,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a file.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/review_commands.py": 942
+      "cdmw/automation/review_commands.py": 948
     }
   },
   {
@@ -111413,7 +111568,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: RGB glow needs a source glow texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_emission.py": 111
+      "cdmw/core/pac_xml_emission.py": 121
     }
   },
   {
@@ -127358,6 +127513,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/new_item/panels_model.py",
     "cdmw/ui/new_item/panels_output.py",
     "cdmw/ui/new_item/read_failure.py",
+    "cdmw/ui/new_item/recent_items.py",
     "cdmw/ui/new_item/recipe_editor.py",
     "cdmw/ui/new_item/rust_ui_tab.py",
     "cdmw/ui/new_item/shader_controls_editor.py",
@@ -128828,7 +128984,7 @@ SOURCE_COVERAGE = {
     "raise": 8
   },
   "cdmw/core/item_dye_material.py": {
-    "raise": 7
+    "raise": 8
   },
   "cdmw/core/item_icon.py": {
     "diagnostic_field": 10,
@@ -128852,7 +129008,7 @@ SOURCE_COVERAGE = {
     "raise": 31
   },
   "cdmw/core/item_model_family.py": {
-    "raise": 5
+    "raise": 6
   },
   "cdmw/core/item_prefab_names.py": {},
   "cdmw/core/item_recipe_links.py": {
@@ -129646,9 +129802,9 @@ SOURCE_COVERAGE = {
   },
   "cdmw/domain/new_item/placement.py": {},
   "cdmw/domain/new_item/rules.py": {
-    "code": 83,
-    "failure": 87,
-    "finding": 88,
+    "code": 84,
+    "failure": 88,
+    "finding": 89,
     "raise": 8,
     "report": 11,
     "validation": 1
@@ -129993,19 +130149,19 @@ SOURCE_COVERAGE = {
   },
   "cdmw/mcp/new_item_effects.py": {
     "code": 1,
-    "raise": 22
+    "raise": 24
   },
   "cdmw/mcp/new_item_fields.py": {
-    "raise": 20
+    "raise": 19
   },
   "cdmw/mcp/new_item_files.py": {
-    "code": 4,
-    "raise": 14,
+    "code": 5,
+    "raise": 15,
     "report": 2
   },
   "cdmw/mcp/new_item_model.py": {
     "code": 6,
-    "raise": 29,
+    "raise": 30,
     "report": 3
   },
   "cdmw/mcp/new_item_output.py": {
@@ -131587,7 +131743,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/new_item_dyes.py": {
     "diagnostic_field": 1,
-    "finding": 1,
+    "finding": 2,
     "raise": 12
   },
   "cdmw/services/new_item_effect_planning.py": {
@@ -131635,14 +131791,16 @@ SOURCE_COVERAGE = {
   "cdmw/services/new_item_planning.py": {
     "diagnostic_field": 6,
     "finding": 17,
-    "raise": 42,
-    "validation": 1
+    "raise": 41
   },
   "cdmw/services/new_item_prices.py": {
     "raise": 1
   },
   "cdmw/services/new_item_provenance.py": {
     "raise": 20
+  },
+  "cdmw/services/new_item_recent.py": {
+    "raise": 1
   },
   "cdmw/services/new_item_recipe_outputs.py": {
     "raise": 4
@@ -131668,7 +131826,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/new_item_service.py": {
     "diagnostic_field": 4,
     "finding": 1,
-    "raise": 15
+    "raise": 16
   },
   "cdmw/services/new_item_settings.py": {
     "raise": 15
@@ -133443,8 +133601,8 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/ui/new_item/controller.py": {
-    "code": 3,
-    "failure": 3,
+    "code": 4,
+    "failure": 4,
     "report": 1
   },
   "cdmw/ui/new_item/controller_continue_mixin.py": {
@@ -133498,7 +133656,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/new_item/effect_playback.py": {},
   "cdmw/ui/new_item/effect_recipe_panel.py": {
-    "dialog": 4,
+    "dialog": 5,
     "raise": 2
   },
   "cdmw/ui/new_item/effect_stage.py": {},
@@ -133576,7 +133734,8 @@ SOURCE_COVERAGE = {
   "cdmw/ui/new_item/panels_identity.py": {},
   "cdmw/ui/new_item/panels_model.py": {
     "diagnostic_field": 1,
-    "display": 1
+    "display": 1,
+    "report": 2
   },
   "cdmw/ui/new_item/panels_model_preview_mixin.py": {
     "display": 1,
@@ -133601,9 +133760,12 @@ SOURCE_COVERAGE = {
     "failure": 1,
     "validation": 5
   },
+  "cdmw/ui/new_item/recent_items.py": {
+    "signal": 4
+  },
   "cdmw/ui/new_item/recipe_editor.py": {
     "diagnostic_field": 1,
-    "raise": 4
+    "raise": 8
   },
   "cdmw/ui/new_item/review_model.py": {},
   "cdmw/ui/new_item/reward_editor.py": {
@@ -133649,10 +133811,10 @@ SOURCE_COVERAGE = {
   "cdmw/ui/new_item/surface_editor.py": {},
   "cdmw/ui/new_item/tab.py": {
     "diagnostic_text": 1,
-    "display": 6,
+    "display": 5,
     "failure": 4,
     "raise": 1,
-    "report": 4
+    "report": 7
   },
   "cdmw/ui/new_item/template_preview_cache.py": {
     "raise": 2

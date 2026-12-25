@@ -11,11 +11,19 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Create New Item** keeps the last 20 items you worked on under **Recent items** on step 1, finished or not. Choose one and **Open** to go on with it after closing CDMW or starting another item. An imported model is read again from its file; the log names anything you have to import again.
+- **AI connections** (experimental) can list, open and forget recent items in **Create New Item**, and replace a mod folder CDMW wrote earlier or a saved effect when you ask for it.
 
 ### Changed
 
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
+- **Create New Item** can write an item again. Exporting to a mod folder CDMW wrote earlier, or sending it to DMM, now asks whether to replace it and names the items that would be gone; before, the folder was refused. The item keeps its key, so a changed version is still the same item in your save.
+- **Add to existing mod** in **Create New Item** reads the mod and builds the plan on it in about half the time.
+- **Create New Item** keeps names, shops and game table edits when you choose another template, and asks first when stats, model or effect choices would be cleared.
+- **Glow**, **Translucency** and **Surface** in **Create New Item** list every part and grey out the ones that cannot be changed, with the reason. A template without a model that can be changed says so, and so does one that cannot have an effect.
+- Saved effects in **Create New Item** ask before you replace one with **Save as...** or delete one.
+- Shops, recipes, rewards and item groups in **Create New Item** say what is wrong with an entry on the step itself, show item names instead of table names, and list the groups you chose first.
 
 ### Fixed
 
@@ -28,6 +36,12 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Patch Health** shows a project with table recipes as Verified Healthy after a build, instead of always Auto-Rebasable, and one project or mod that cannot be checked no longer stops the whole audit.
 - **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
 - Damaged item packages, ship part drafts and projects are refused with a clear message.
+- **Create New Item** no longer shrinks or moves the template's own model when you type a position or size for it.
+- **Create New Item** builds items from templates it refused before: some helmets, pikes, maces, quivers and card decks when their model is changed, dyed items with a part that takes no dye, and items the game has no name text for.
+- **Glow**, **Translucency** and surface colour in **Create New Item** work on cloth and hair, on parts without a surface texture, and on models where one material version leaves a part empty.
+- Imported models that are stretched in one direction keep correct shading, in **Create New Item** and in **Mesh Editor**.
+- Horse armour, helmets, horseshoes and stirrups use the horse's skeleton for exports, weights and **Add bones...**. CDMW took the skeleton of a pig or of another mount.
+- A shop that sells nothing, an item that would replace a shop entry in a DMM mod, and an item that is already in the mod you add to are refused with a clear message instead of an unclear error.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

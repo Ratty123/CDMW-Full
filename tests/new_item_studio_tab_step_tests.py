@@ -96,7 +96,7 @@ class _TabStepsMixin:
         placement = tab.placement_panel
         placement.swap.setChecked(True)
         placement.choose_store(CAMP)
-        self.assertIn("DMM can only add shop entries", placement.requirement_note.plain_text())
+        self.assertIn("DMM cannot replace shop entries", placement.requirement_note.plain_text())
         placement.insert.setChecked(True)
         self.assertNotIn("DMM", placement.requirement_note.plain_text())
 
