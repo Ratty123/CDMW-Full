@@ -91,6 +91,8 @@ def test_each_action_reaches_the_editor_with_its_own_settings(helper, tmp_path):
     _run("mesh.tattoo", {"action": "duplicate", "tattoo_id": 2, "spot": "left_wrist", "width_cm": 4})
     _run("mesh.tattoo", {"action": "update_design", "design_id": 1, "name": "Red rose"})
     _run("mesh.tattoo", {"action": "base_sheet", "path": None})
+    _run("mesh.tattoo", {"action": "update", "tattoo_id": 2, "stay_on_part": False})
+    _run("mesh.tattoo", {"action": "show_arms", "visible": False})
     _run("mesh.tattoo", {"action": "save_project", "output_path": str(tmp_path / "mine.cdmwtattoo")})
     assert helper.sent == [
         {"action": "add_design", "path": str(picture)}, placed,
@@ -99,6 +101,8 @@ def test_each_action_reaches_the_editor_with_its_own_settings(helper, tmp_path):
         {"action": "duplicate", "tattoo_id": 2, "spot": "left_wrist", "width_cm": 4},
         {"action": "update_design", "design_id": 1, "name": "Red rose"},
         {"action": "base_sheet", "path": None},
+        {"action": "update", "tattoo_id": 2, "stay_on_part": False},
+        {"action": "show_arms", "visible": False},
         {"action": "save_project", "path": str(tmp_path / "mine.cdmwtattoo")}]
 
 
@@ -111,6 +115,8 @@ def test_each_action_reaches_the_editor_with_its_own_settings(helper, tmp_path):
     ({"action": "update_design", "design_id": 1, "path": "rose.png"}, "full path"),
     ({"action": "update", "wrap": True}, "needs tattoo_id"),
     ({"action": "undo", "tattoo_id": 1}, "nothing more"),
+    ({"action": "show_arms"}, "needs visible"),
+    ({"action": "show_arms", "visible": False, "stay_on_part": True}, "takes visible"),
     ({"action": "add_design", "path": "rose.png"}, "full path"),
     ({"action": "add_design", "path": None}, "needs path"),
     ({"action": "save_sheet", "output_path": "/tmp/sheet.dds"}, "ending in .png")])

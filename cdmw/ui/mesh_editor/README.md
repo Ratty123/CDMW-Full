@@ -1145,10 +1145,21 @@ Mesh Editor shows models mirrored against the game, so writing would read backwa
 2. Press **Place on Body** and click the skin. Drag to move, Ctrl+Drag to resize and
    Shift+Drag to turn, or type the numbers. **Mirror** also puts the tattoo on the other arm or
    leg, **Wrap around the limb** lays it around like a sleeve, and **Fit Once Around** makes
-   its two ends meet.
+   its two ends meet. **Hide Arms** takes both arms out of the view, so the ribs and hips
+   behind them can be seen and clicked.
 3. **Build Tattoo Mod…** hands the sheet to CDMW, which asks which barbershop tattoo to
    replace. The texture is written with that tattoo's size, format and mip count. The
    chooser says when men and women share a tattoo. Its barbershop picture can be changed too.
+
+A design stays on the part of the body it lies on. However large it is, it leaves out skin
+that is only close by, such as the hip behind a forearm: ink goes where the way along the
+skin from the design's middle is not much longer than on the design itself
+(`cdmw_tattoo_surface.rs`). Turn off **Stay on this body part** to cover all skin within its
+reach.
+
+**Hide Arms** changes only the view. The tattoos on the arms stay in the sheet, and the arms
+come back when the tool is closed. Each arm is cut off straight across just below the armpit
+(`cdmw_tattoo/arms.rs`).
 
 In game, pick the replaced tattoo at the barber. Its colour, strength, place and size are
 set there. Everyone who wears that tattoo gets the new design.
@@ -1181,7 +1192,7 @@ The session folder holds `tattoo/layout.bin` (the shared coordinates per part, f
 | `mesh_tattoo_draw` | Draws a design from SVG and brush strokes (`mesh_tattoo_design.py`), or draws an earlier one again. |
 | `mesh_tattoo_import` | Makes a design from a PNG, JPEG, WebP, BMP, TIFF, GIF, TGA, PSD, DDS or SVG, also from a photo of a drawing or of a tattoo on skin (`mesh_tattoo_picture.py`). A finished tattoo texture from a mod's folder or `.zip`, or from the game, goes under the placed designs. |
 | `mesh_tattoo_spots` | Lists the 52 places on a body and 16 on a face that have a name, such as `left_forearm`. |
-| `mesh_tattoo` | Places, moves, copies, reorders and changes tattoos; undo, projects and the finished sheet. |
+| `mesh_tattoo` | Places, moves, copies, reorders and changes tattoos; hides and shows the arms; undo, projects and the finished sheet. |
 | `mesh_tattoo_view` | Turns the view to a tattoo or place and returns its picture; also a design or the flat sheet. |
 | `mesh_tattoo_targets`, `mesh_tattoo_export` | List the game's tattoos and build the mod. |
 

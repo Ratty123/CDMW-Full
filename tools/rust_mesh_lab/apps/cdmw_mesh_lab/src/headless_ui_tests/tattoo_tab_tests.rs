@@ -4,7 +4,7 @@ use super::keyboard_shortcuts::{CTRL, press};
 use super::tool_strip_tests::strip_says;
 use super::top_menus_tests::{assert_theme_colours, grey_theme};
 use super::*;
-use crate::cdmw_tattoo::tests::{solid_png, tattoo_application};
+use crate::cdmw_tattoo::tests::{application_with_arms, solid_png, tattoo_application};
 
 fn control(ui: &mut HeadlessUi, arguments: Value) -> Result<Value, Box<dyn std::error::Error>> {
     let outcome = ui.application.apply_editor_control("tattoo", &arguments);
@@ -65,6 +65,38 @@ fn only_a_body_has_the_tab_and_starting_the_tool_shows_it() -> TestResult {
     ui.open_tab(CdmwInspectorTab::Material);
     control(&mut ui, json!({"action": "start"}))?;
     assert!(ui.label_rect("Edit Tattoos").is_some());
+    Ok(())
+}
+
+#[test]
+fn one_button_takes_the_arms_out_of_the_view_and_brings_them_back() -> TestResult {
+    let hidden = |ui: &HeadlessUi| {
+        let mesh = ui.application.mesh.as_ref().expect("a body");
+        mesh.viewport_hidden_faces().len()
+    };
+    let folder = tempfile::tempdir()?;
+    let mut ui = HeadlessUi::new_integrated_cdmw(
+        application_with_arms(folder.path()),
+        egui::vec2(1440.0, 980.0),
+    );
+    control(&mut ui, json!({"action": "start"}))?;
+    assert_eq!(hidden(&ui), 0);
+    for taken_out in [true, false] {
+        let button = ui.label_rect("Hide Arms").ok_or("the Hide Arms button")?;
+        ui.click_at(button.center());
+        ui.settle_layout();
+        assert_eq!(hidden(&ui) > 0, taken_out);
+    }
+
+    // A body whose arms are not found says so, and stays as it is.
+    let folder = tempfile::tempdir()?;
+    let mut ui = tattoo_ui(folder.path())?;
+    let button = ui.label_rect("Hide Arms").ok_or("the Hide Arms button")?;
+    ui.click_at(button.center());
+    ui.settle_layout();
+    assert_eq!(hidden(&ui), 0);
+    let message = "The arms of this body could not be found.";
+    assert_eq!(ui.application.status, message);
     Ok(())
 }
 
