@@ -433,12 +433,26 @@ def _prefabs_export(call):
 # --- game table speed ------------------------------------------------------------------
 
 
+def _loaded_tables(call):
+    """The data tables of the loaded archives; None when none are, so the service lists the game folder."""
+
+    from cdmw.core.archive_resident_index import archive_table_files
+
+    source = call.context.archive_source(call.context.game_folder())
+    if source is None:
+        return None
+    return lambda _root: archive_table_files(source.open(call.cancel_event), stop_event=call.cancel_event)
+
+
 @_service_errors
 def _table_rows(call):
     from cdmw.services.game_table_speed import speed_table_rows
 
+    def progress(done, total, table):
+        call.progress(done, total, f"Reading {table}")
+
     rows = speed_table_rows(call.context.game_folder(), table=str(call.arguments.get("table") or ""),
-                            stop_event=call.cancel_event)
+                            scan=_loaded_tables(call), stop_event=call.cancel_event, on_progress=progress)
     return {"rows": rows, "note": "Experimental: edit these with Edit Game Table Values (the tables. tools). "
                                   "Game table speed edits have not been tested in game."}
 
@@ -461,7 +475,7 @@ def _table_export(call):
     for item in args.get("scale") or ():
         result = scaled_speed_table_edits(call.context.game_folder(), choice=item["choice"],
                                           factor=float(item["factor"]), query=str(item.get("query") or ""),
-                                          stop_event=call.cancel_event)
+                                          scan=_loaded_tables(call), stop_event=call.cancel_event)
         edits += result.edits
         scaled.append({"choice": item["choice"], "factor": float(item["factor"]), "edits": len(result.edits),
                        "rows": result.rows, "dlc_only": result.dlc_only, "outside_range": result.outside_range,

@@ -468,3 +468,30 @@ def test_prefab_save_requires_at_least_one_operation(tmp_path: Path) -> None:
     with pytest.raises(ToolError) as err:
         save_tool.handler(ToolCall(save_tool, args, _ctx(), None))
     assert err.value.code == INVALID_ARGUMENTS
+
+
+def test_strings_get_asks_for_a_key_before_it_reads_the_game_texts(monkeypatch, tmp_path: Path) -> None:
+    from cdmw.mcp import read_tools
+
+    monkeypatch.setattr(read_tools, "_strings_catalogue", lambda *_a: pytest.fail("the texts were read"))
+    tool = _tool("strings.get")
+    with pytest.raises(ToolError, match="Give key, keys or search") as err:
+        tool.handler(ToolCall(tool, validate_arguments({}, tool.input_schema), _ctx(game_folder=tmp_path), None))
+    assert err.value.code == INVALID_ARGUMENTS
+
+
+def test_replace_and_recolor_are_found_inside_textures() -> None:
+    from cdmw.mcp.rail_actions import page
+
+    QApplication.instance() or QApplication([])
+    from PySide6.QtWidgets import QWidget
+
+    replace, recolor = QWidget(), QWidget()
+    shell = SimpleNamespace(_tool_widgets_by_key={"textures": QWidget()}, replace_assistant_tab=replace,
+                            recolor_variants_tab=recolor)
+    call = SimpleNamespace(context=_ctx(window=SimpleNamespace(shell=shell)))
+    assert page(call, "replace_assistant") is replace and page(call, "recolor_variants") is recolor
+    recolor.setEnabled(False)
+    with pytest.raises(ToolError) as err:
+        page(call, "recolor_variants")
+    assert err.value.code == UNAVAILABLE

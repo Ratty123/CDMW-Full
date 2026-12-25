@@ -31,7 +31,7 @@ def speed(stored, tmp_path, monkeypatch):
     index = chart_archive_index(root, scan=lambda _root: entries)
     monkeypatch.setattr(module, "_index", lambda context: index)
     monkeypatch.setattr(module, "_read", lambda entry: entry.paz_file.read_bytes())
-    context = SimpleNamespace(game_folder=lambda: str(root))
+    context = SimpleNamespace(game_folder=lambda: str(root), archive_source=lambda _root: None)
 
     def call(name, **arguments):
         tool = TOOLS[name]
@@ -186,6 +186,28 @@ def test_table_export_multiplies_a_value_on_every_matching_row(speed, tmp_path, 
     with pytest.raises(ToolError, match="change no value"):
         speed("speed.table_export", folder=str(folder), title="Fast AI",
               scale=[{"choice": "move", "factor": 2, "query": "wolf"}])
+
+
+def test_table_rows_read_a_table_once_until_the_game_changes(speed, tmp_path, monkeypatch):
+    import cdmw.services.game_table_speed as service
+    from tests.test_game_table_edits import _ai_index
+
+    index = _ai_index([(1, "AIMove_Bear", True, [(5.0, 3.5, 180.0)])])
+    read = []
+    monkeypatch.setattr(service, "archive_table_layers", lambda root, table, **_kw: read.append(table) or [table])
+    monkeypatch.setattr(service, "load_table_index", lambda table, layers, **_kw: index)
+    service._INDEXES.clear()
+    pamt = tmp_path / "game-root" / "0008" / "0.pamt"
+    pamt.parent.mkdir()
+    pamt.write_bytes(b"first")
+    first = speed("speed.table_rows")["rows"]
+    assert read == ["aimovespeedinfo", "gimmickinfo"] and first[0]["name"] == "AIMove_Bear"
+    assert speed("speed.table_rows", table="aimovespeedinfo")["rows"] == first[:1]
+    assert len(read) == 2
+    pamt.write_bytes(b"after a game update")
+    speed("speed.table_rows", table="aimovespeedinfo")
+    assert read[2:] == ["aimovespeedinfo"]
+    service._INDEXES.clear()
 
 
 def _tab(**options):

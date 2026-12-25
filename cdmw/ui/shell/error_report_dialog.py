@@ -509,8 +509,8 @@ class ErrorReportDialog(QDialog):
         if not selected or self._closed or self._package_job is not None:
             return
         target = Path(selected).expanduser()
-        if not target.suffix:
-            target = target.with_suffix(".zip")
+        if target.suffix.lower() != ".zip":
+            target = target.with_name(target.name + ".zip")
 
         snapshot = (
             self._snapshot_provider()

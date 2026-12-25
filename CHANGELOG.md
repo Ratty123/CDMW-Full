@@ -114,7 +114,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - Closing CDMW right after a first start no longer ends in a crash while it still searches the PC for the game folder. On a slow PC, the first start also no longer waits behind the splash screen for an answer to a message box.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
-- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again.
+- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again. They reach **Replace** and **Recolor** in Textures again, and read the game's speed tables once instead of for about 40 seconds on every call.
+- A profile, problem report or diagnostic bundle saved under a name with a dot in it, such as "My PC 1.0", gets its file ending.
 - **Browse Archives** no longer needs a restart after a search or preview is cancelled at the wrong moment. Before, every later request to the archives could fail.
 - **Browse Archives** previews a model when one of its textures is damaged, and names the file that could not be read. **Edit Skinned Decal** opens the game's newer decal sequences.
 - **Browse Archives** includes the textures when you export several models at once, or a character package for Blender. A game table is offered together with its second file when you put it in a mod.
