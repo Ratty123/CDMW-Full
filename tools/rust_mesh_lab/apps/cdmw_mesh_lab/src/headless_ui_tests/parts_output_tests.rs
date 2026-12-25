@@ -39,7 +39,8 @@ fn parts_layout_keeps_names_clear_and_view_include_independent() -> TestResult {
         let first = ui.reveal(&title)?;
         let second = ui.reveal("1: Part B")?;
         assert!(view.right() < include.left());
-        assert!((view.center().y - first.center().y).abs() < 3.0);
+        // The name's own height varies with its letters and the font, the row's middle does not.
+        assert!(first.y_range().contains(view.center().y));
         assert!(
             second.top() - first.top() <= if font > 11.0 { 48.0 } else { 32.0 },
             "rows are no longer compact at {font}: {first:?}, {second:?}"

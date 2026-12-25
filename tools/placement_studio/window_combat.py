@@ -56,17 +56,24 @@ class ViewBesideGraph(QSplitter):
     Each way starts with equal halves and keeps the sizes dragged for it.
     """
 
-    BESIDE = 1000
+    BESIDE = 1090  # Half of it holds the three columns of the graph at their least width.
 
     def __init__(self) -> None:
         super().__init__(Qt.Horizontal)
         self.setObjectName("motionCombatViewAndGraph")
         self.setChildrenCollapsible(False)
 
+    def _room_beside(self) -> bool:
+        """Equal halves cut nothing in either of the two, whatever the text size."""
+
+        widest = max((max(child.minimumSizeHint().width(), child.minimumWidth())
+                      for child in map(self.widget, range(self.count()))), default=0)
+        return self.width() >= max(self.BESIDE, 2 * widest + self.handleWidth())
+
     def share_out(self) -> None:
         from cdmw.ui.layout_persistence import restore_splitter_layout
 
-        orientation = Qt.Horizontal if self.width() >= self.BESIDE else Qt.Vertical
+        orientation = Qt.Horizontal if self._room_beside() else Qt.Vertical
         if orientation != self.orientation():
             self.setOrientation(orientation)
         if not restore_splitter_layout(self):
@@ -75,7 +82,7 @@ class ViewBesideGraph(QSplitter):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
-        if (self.orientation() == Qt.Horizontal) != (self.width() >= self.BESIDE):
+        if (self.orientation() == Qt.Horizontal) != self._room_beside():
             self.share_out()
 
 

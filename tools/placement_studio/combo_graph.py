@@ -220,7 +220,7 @@ class ComboGraph(QWidget):
 
     BOX_W, BOX_H, GAP = 200, 32, 16
     #: A focused move's three columns: how narrow a card and a gap for wires get, and how wide a gap.
-    FOCUS_BOX_MIN, FOCUS_WIRES, FOCUS_WIRES_MAX = 160, 48, 200
+    FOCUS_BOX_MIN, FOCUS_WIRES, FOCUS_WIRES_MAX = 140, 36, 200
     HEADER = 36
     PIN_RADIUS = 5.0
     PIN_HIT_RADIUS = 10.0
@@ -1140,9 +1140,13 @@ class ComboGraphPanel(QWidget):
         bar.addWidget(self.search_edit)
         bar.addWidget(self.mode_combo)
         bar.addWidget(self.show_all_button)
-        bar.addWidget(self.zoom_out_button)
-        bar.addWidget(self.reset_view_button)
-        bar.addWidget(self.zoom_in_button)
+        zoom = QWidget()  # One group: a narrow bar never parts the three.
+        zoom_row = QHBoxLayout(zoom)
+        zoom_row.setContentsMargins(0, 0, 0, 0)
+        zoom_row.setSpacing(4)
+        for button in (self.zoom_out_button, self.reset_view_button, self.zoom_in_button):
+            zoom_row.addWidget(button)
+        bar.addWidget(zoom)
         bar.addWidget(self.info_label)
         layout.addLayout(bar)
 

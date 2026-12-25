@@ -4523,3 +4523,75 @@ fn a_long_name_is_shortened_before_a_short_word_beside_it() {
     assert!(texts.iter().any(|text| text == "Unknown"), "{texts:?}");
     assert!(texts.iter().any(|text| text.ends_with('…')), "{texts:?}");
 }
+
+/// Tabs of two pages, the first open, over `children`.
+fn two_pages(children: Vec<Node>, props: Value) -> Node {
+    let mut tabs = control(
+        "tabs",
+        "tabs",
+        "",
+        json!({"selected":0,"tabs":[{"text":"Shops"},{"text":"Recipes"}]}),
+    );
+    for (key, value) in props.as_object().unwrap() {
+        tabs.props[key] = value.clone();
+    }
+    tabs.children = children;
+    tabs
+}
+
+#[test]
+fn the_names_of_pages_stay_in_their_place_from_one_page_to_the_next() {
+    let place = |page: Node| {
+        let mut split = control(
+            "split",
+            "split",
+            "",
+            json!({"horizontal":true,"sizes":[900,300],"indices":[0,1]}),
+        );
+        split.children = vec![
+            two_pages(vec![page], json!({})),
+            control("summary", "label", "", json!({"text":"Summary"})),
+        ];
+        shown(&settled(split, egui::vec2(1200.0, 800.0)), "tabs")
+    };
+    let field = || control("name", "text", "", json!({"text":"Wolf"}));
+    // One page is a plain form, the other brings a panel, the third has two beside each other.
+    let mut group = control("group", "group", "Shop", json!({}));
+    group.children = vec![field()];
+    let mut panes = control(
+        "panes",
+        "split",
+        "",
+        json!({"horizontal":true,"sizes":[400,400],"indices":[0,1]}),
+    );
+    panes.children = vec![field(), control("view", "viewport", "", json!({}))];
+    let form = place(field());
+    assert_eq!(form, place(group));
+    assert_eq!(form, place(panes));
+}
+
+#[test]
+fn open_pages_beside_each_other_keep_their_widths_and_need_no_names_above() {
+    let field = |id: &str| control(id, "text", "", json!({"text":"Wolf"}));
+    let open = |pages: usize| {
+        let mut panes = control(
+            "pages",
+            "split",
+            "",
+            json!({"horizontal":true,"still":true,"sizes":[790,610,330],"indices":[0,1,2],
+                "keep":[[0,790],[1,610]]}),
+        );
+        panes.children = vec![field("shops"), field("recipes"), field("groups")];
+        settled(
+            two_pages(vec![panes], json!({"open_pages":pages})),
+            egui::vec2(1780.0, 800.0),
+        )
+    };
+    let view = open(2);
+    let (recipes, groups) = (shown(&view, "recipes")[0], shown(&view, "groups")[0]);
+    assert!((recipes - shown(&view, "shops")[0] - 798.0).abs() < 12.0, "{recipes}");
+    assert!((groups - recipes - 618.0).abs() < 12.0, "{recipes} {groups}");
+    let named = |view: &PresentationView| view.rects.iter().any(|rect| rect.id == "tabs");
+    assert!(!named(&view), "both pages are open");
+    assert!(named(&open(1)));
+}

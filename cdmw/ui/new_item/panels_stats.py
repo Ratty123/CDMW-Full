@@ -54,6 +54,10 @@ _BUTTON_LABEL_CHARS = 40
 _COPPER_ITEM_KEY = 1
 
 
+#: What the perks page needs to stand beside the stats.
+_PERKS_WIDTH = 740
+
+
 class Step4Tabs(AdvancedTabs):
     """Step 4's tab bar. Selecting the settings editor selects the tab that holds it."""
 
@@ -116,7 +120,7 @@ class StatsPanel(QGroupBox):
         tables.setStretchFactor(0, 3)
         tables.setStretchFactor(1, 1)
         tables.setSizes([900, 350])
-        self.base_group.setProperty("paneWidth", 380)
+        self.base_group.setProperty("paneWidth", 340)
         stats_page = QWidget()
         stats_layout = QVBoxLayout(stats_page)
         stats_layout.setContentsMargins(0, 0, 0, 0)
@@ -209,7 +213,7 @@ class StatsPanel(QGroupBox):
         self.step4_splitter.addWidget(self.summary_card)
         self.step4_splitter.setStretchFactor(0, 5)
         self.step4_splitter.setStretchFactor(1, 1)
-        self.summary_card.setProperty("paneWidth", 330)
+        self.summary_card.setProperty("paneWidth", 300)
         layout.addWidget(self.step4_splitter, 1)
         self._summary_timer = QTimer(self)
         self._summary_timer.setSingleShot(True)
@@ -271,6 +275,29 @@ class StatsPanel(QGroupBox):
         self.tables_splitter.setProperty("besideWidth", max(500, (self.table.columnCount() + 1) * 130) + 400)
         orientation = Qt.Vertical if available < needed else Qt.Horizontal
         self.tables_splitter.setOrientation(orientation)
+        self._share_pages(available)
+
+    def _share_pages(self, available: int) -> None:
+        """A wide window shows the perks beside the stats instead of behind a second tab."""
+
+        header = self.table.horizontalHeader()
+        labels = [str(self.table.model().headerData(column, Qt.Horizontal) or "") for column in range(header.count())]
+        # The ladder with whole headings, its level names and the price form beside it.
+        ladder = 80 + sum(max(110, header.fontMetrics().horizontalAdvance(label) + 28) for label in labels)
+        stats = max(int(self.tables_splitter.property("besideWidth")), ladder + int(self.base_group.property("paneWidth")) + 24)
+        summary = int(self.summary_card.property("paneWidth"))
+        beside = available >= stats + _PERKS_WIDTH + summary + 24
+        changed = bool(self.views.property("pagesBeside")) != beside
+        self.views.setProperty("pagesBeside", [stats + 8, _PERKS_WIDTH] if beside else [])
+        if changed:
+            self._step4_tab_changed(self.views.currentIndex())
+
+    def _open_role(self, index: int) -> str:
+        """What the open tab needs; the stats need what the perks do where those stand beside them."""
+
+        if self.views.property("pagesBeside") and self.views.widget(index) is self._stats_page:
+            return "gameplay"
+        return self._tab_role(index)
 
     # ------------------------------------------------------------------ construction
 
@@ -579,7 +606,7 @@ class StatsPanel(QGroupBox):
                 self.rules_page: "rules"}.get(widget, "")
 
     def _step4_tab_changed(self, index: int) -> None:
-        role = self._tab_role(index)
+        role = self._open_role(index)
         if role in self.SETTINGS_GROUPS:
             self._show_settings_group(role)
         if role == "gameplay":

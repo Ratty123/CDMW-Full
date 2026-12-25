@@ -621,7 +621,7 @@ impl PresentationView {
                 .max_height(body_rect.height());
             steady_scroll(&mut body_ui, "page-bar", area, |ui| {
                 ui.set_max_height(body_rect.height());
-                let bare = !holds_panels(body);
+                let bare = !holds_panels(body) && !has_page_names(body);
                 self.on_panel(ui, bare, |view, ui| {
                     // The page's one panel reaches down to the foot of the window.
                     if bare {
@@ -961,7 +961,8 @@ impl PresentationView {
                             // A column beside a panel is a panel too.
                             let bare = beside_panels
                                 && matches!(child.kind.as_str(), "column" | "tabs" | "scroll")
-                                && !holds_panels(child);
+                                && !holds_panels(child)
+                                && !has_page_names(child);
                             self.on_panel(ui, bare, |view, ui| view.node(ui, child));
                         },
                     );
@@ -1248,7 +1249,9 @@ impl PresentationView {
         }
         if horizontal && !kept.is_empty() {
             let chosen = node.flag("user_sized") || self.dragged_splits.contains(&node.id);
-            keep_panes(&mut sizes, &indices, &kept, chosen, text_scale, available);
+            // Pages beside each other were given widths that fit; a list leaves half to its view.
+            let most = if node.flag("still") { 0.95 } else { 0.55 };
+            keep_panes(&mut sizes, &indices, &kept, chosen, most, text_scale, available);
             self.split_sizes
                 .insert(node.id.clone(), (node.revision, sizes.clone()));
         }
@@ -1304,7 +1307,9 @@ impl PresentationView {
             let mut child_ui = ui.new_child(egui::UiBuilder::new().id_salt(index).max_rect(pane));
             child_ui.set_clip_rect(pane.intersect(ui.clip_rect()));
             // A pane is one panel over its whole height; the groups in it are its sections.
-            let bare = !holds_split(child);
+            // Pages put their names above the panel, so that these stay where they are from
+            // one page to the next.
+            let bare = !holds_split(child) && !has_page_names(child);
             self.on_panel(&mut child_ui, bare, |view, ui| {
                 if bare {
                     ui.set_min_height(bounded_height(ui));
@@ -1312,7 +1317,9 @@ impl PresentationView {
                 view.node(ui, child);
             });
             cursor += length;
-            if index + 1 < node.children.len() {
+            if node.flag("still") {
+                cursor += gutter;
+            } else if index + 1 < node.children.len() {
                 let drag_rect = if horizontal {
                     egui::Rect::from_min_size(
                         egui::pos2(cursor, rect.top()),
@@ -1459,52 +1466,47 @@ impl PresentationView {
             }
         }
         let bare = !node.children.iter().any(holds_panels);
-        let shown = node
-            .array("tabs")
-            .iter()
-            .filter(|tab| tab["visible"] != false)
-            .count();
-        self.on_panel(ui, bare, |view, ui| {
-            // One page by itself needs no tab: there is nothing to choose between.
-            if shown < 2 && node.array("trailing").is_empty() {
-                view.column(ui, &node.children);
-                return;
-            }
+        // One page by itself needs no name: there is nothing to choose between.
+        if has_page_names(node) {
             ui.horizontal_wrapped(|ui| {
                 for (index, tab) in node.array("tabs").iter().enumerate() {
                     if tab["visible"] == false {
                         continue;
                     }
+                    // Two pages beside each other are both open.
                     let response = look::page_tab(
                         ui,
-                        index == node.number("selected", 0.0) as usize,
+                        index == node.number("selected", 0.0) as usize
+                            || index < node.number("open_pages", 0.0) as usize,
                         tab["enabled"] != false,
                         tab["text"].as_str().unwrap_or(""),
                     );
-                    view.record(ui, node, &response);
+                    self.record(ui, node, &response);
                     if response.clicked() {
-                        view.input(node, "tab", json!(index));
+                        self.input(node, "tab", json!(index));
                     }
                 }
                 for trailing in node.array("trailing") {
                     if let Ok(child) = serde_json::from_value::<Node>(trailing.clone()) {
-                        view.node(ui, &child);
+                        self.node(ui, &child);
                     }
                 }
             });
-            // A page of one group is one panel down to the foot of the window.
-            let alone = view.panel_depth == 0
-                && view.compact_depth == 0
-                && node.children.len() == 1
-                && node.children[0].kind == "group"
-                && !node.children[0].flag("plain")
-                && !holds_split(&node.children[0]);
-            view.on_panel(ui, alone, |view, ui| {
-                if alone {
-                    ui.set_min_height(bounded_height(ui));
-                }
-                view.column(ui, &node.children);
-            });
+        }
+        // A page of one group is one panel down to the foot of the window, and so is a page
+        // without panels.
+        let alone = self.compact_depth == 0
+            && (bare
+                || node.children.len() == 1
+                    && node.children[0].kind == "group"
+                    && !node.children[0].flag("plain")
+                    && !holds_split(&node.children[0]));
+        let filled = alone && self.panel_depth == 0;
+        self.on_panel(ui, bare || alone, |view, ui| {
+            if filled {
+                ui.set_min_height(bounded_height(ui));
+            }
+            view.column(ui, &node.children);
         });
     }
 
@@ -2832,12 +2834,13 @@ fn kept_panes(node: &Node) -> Vec<(usize, f32)> {
 }
 
 /// Gives the kept panes their width (`chosen`: the width the user dragged them to) and shares
-/// the rest between the others.
+/// the rest between the others. Together they never take more than `most` of the page.
 fn keep_panes(
     sizes: &mut [f32],
     indices: &[usize],
     kept: &[(usize, f32)],
     chosen: bool,
+    most: f32,
     text_scale: f32,
     available: f32,
 ) {
@@ -2854,8 +2857,6 @@ fn keep_panes(
     if kept.is_empty() || others.is_empty() {
         return;
     }
-    // Together they never take more than a little over half of the page.
-    let most = available * 0.55;
     let wanted: Vec<f32> = kept
         .iter()
         .map(|(index, width)| {
@@ -2866,8 +2867,8 @@ fn keep_panes(
             }
         })
         .collect();
-    let limit = if chosen { available * 0.85 } else { most };
-    let shrink = (limit / wanted.iter().sum::<f32>().max(1.0)).min(1.0);
+    let limit = if chosen { 0.85 } else { most };
+    let shrink = (available * limit / wanted.iter().sum::<f32>().max(1.0)).min(1.0);
     let mut left = available;
     for ((index, _), width) in kept.iter().zip(&wanted) {
         sizes[*index] = width * shrink;
@@ -2941,6 +2942,25 @@ fn holds_panels(node: &Node) -> bool {
         "viewport" | "split" | "image_crop" | "picture" => true,
         _ => node.children.iter().any(holds_panels),
     }
+}
+
+/// Whether the names of pages stand above all else in this part: pages to choose between, or a
+/// menu.
+fn has_page_names(node: &Node) -> bool {
+    if node.kind == "tabs" {
+        let pages = node
+            .array("tabs")
+            .iter()
+            .filter(|tab| tab["visible"] != false)
+            .count();
+        // Pages that are all open beside each other leave nothing to choose.
+        return !node.array("trailing").is_empty()
+            || pages > (node.number("open_pages", 1.0) as usize).max(1);
+    }
+    let mut parts = node.children.iter().filter(|child| !is_blank(child));
+    (node.kind == "column" || node.kind == "group" && node.flag("plain"))
+        && parts.next().is_some_and(has_page_names)
+        && parts.next().is_none()
 }
 
 /// The hidden Qt inspector has different font metrics and minimum-size hints. Its disclosures
@@ -3387,12 +3407,18 @@ fn label_width(ui: &Ui, node: &Node) -> f32 {
         + 4.0
 }
 
+/// Whether a text field takes so few characters that it can only be a number.
+fn holds_number(node: &Node) -> bool {
+    (1.0..=32.0).contains(&node.number("maximum", 0.0))
+}
+
 /// The widest a field gets, however wide the page is: a drop-down or a line of text across a
 /// whole screen is harder to read, not easier.
 fn field_width(ui: &Ui, node: &Node) -> Option<f32> {
     let scale = (TextStyle::Body.resolve(ui.style()).size / 12.0).max(1.0);
     match node.kind.as_str() {
         "choice" => Some(480.0 * scale),
+        "text" if holds_number(node) => Some(NUMBER_WIDTH),
         "text" if !node.flag("multiline") => Some(640.0 * scale),
         _ => None,
     }
@@ -3459,6 +3485,7 @@ fn minimum_width(ui: &Ui, node: &Node) -> f32 {
             + ui.spacing().button_padding.x * 2.0
             + 8.0)
             .clamp(80.0, 240.0),
+        "text" if holds_number(node) => 96.0,
         "text" | "choice" => 150.0,
         "row" => {
             node.children
@@ -3615,6 +3642,12 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
             if !current.is_empty() {
                 lines.push(current);
             }
+            // A row of several parts is drawn at least one control high.
+            let least = if node.children.len() > 1 {
+                control_height(ui)
+            } else {
+                0.0
+            };
             let mut height = 0.0f32;
             for (line_idx, line) in lines.iter().enumerate() {
                 if line_idx > 0 {
@@ -3628,7 +3661,7 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
                     .filter(|(child, _)| row_child_grows(child))
                     .count()
                     .max(1) as f32;
-                let mut line_height = 0.0f32;
+                let mut line_height = least;
                 for (child, child_min) in line {
                     let child_width = if row_child_grows(child) {
                         (*child_min + line_extra / grow_count).min(width)

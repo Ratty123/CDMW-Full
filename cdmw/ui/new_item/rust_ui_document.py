@@ -137,12 +137,35 @@ BESIDE_WIDTH = "besideWidth"
 BESIDE_VIEW = "besideView"
 #: A table with this property is drawn no taller than its rows.
 FIT_ROWS = "fitRows"
+#: Tabs with this property show their first pages beside each other while one of them is open: the
+#: value is a list with the width of each, of which the last gets the rest of the window.
+PAGES_BESIDE = "pagesBeside"
 
 #: An icon in a button, as the page draws it.
 BUTTON_ICON_SIZE = QSize(16, 16)
 
 _QT_MODULE_PREFIX = "PySide6"
 _PLAIN_CONTAINERS = (QWidget, QFrame)
+
+
+def _has_heading(node):
+    return node["kind"] == "group" and bool(node["label"]) or any(map(_has_heading, node["children"]))
+
+
+def _pages_beside(owner, pages, titles, widths):
+    """Pages of the tabs ``owner`` as the panes of a split whose dividers stay where they are."""
+
+    def node(name, kind, label, children, **props):
+        return {"id": f"{owner}/{name}", "kind": kind, "name": "", "label": label, "tooltip": "", "enabled": True,
+                "props": {"grow_x": True, "grow_y": True, **props}, "children": children, "stretch": 1}
+
+    panes = []
+    for index, page in enumerate(pages):
+        page["stretch"] = 1
+        # The names above no longer say which page is which, so each carries its own.
+        panes.append(page if _has_heading(page) else node(f"page{index}", "group", titles[index], [page]))
+    return node("pages", "split", "", panes, horizontal=True, still=True, sizes=list(widths),
+                indices=list(range(len(panes))), keep=[[index, width] for index, width in enumerate(widths[:-1])])
 
 
 def _paints_itself(widget):
@@ -544,7 +567,13 @@ class PresentationDocument:
             props.update(selected=widget.currentIndex(), tabs=[
                 {"text": qt_caption(widget.tabText(i)), "enabled": widget.isTabEnabled(i),
                  "visible": widget.isTabVisible(i), "tooltip": widget.tabToolTip(i)} for i in range(widget.count())])
-            child = self.widget(widget.currentWidget(), force=True)
+            beside = [int(width) for width in widget.property(PAGES_BESIDE) or ()][:widget.count()]
+            if widget.currentIndex() < len(beside) and len(beside) > 1:
+                pages = [self.widget(widget.widget(i), force=True) for i in range(len(beside))]
+                child = _pages_beside(identifier, pages, [qt_caption(widget.tabText(i)) for i in range(len(beside))], beside)
+                props["open_pages"] = len(beside)
+            else:
+                child = self.widget(widget.currentWidget(), force=True)
             if child:
                 child["stretch"] = 1
             node["children"] = [child] if child else []

@@ -1432,7 +1432,7 @@ impl HeadlessUi {
                 egui::Shape::Rect(shape)
                     if (8.0..=40.0).contains(&shape.rect.width())
                         && (8.0..=40.0).contains(&shape.rect.height())
-                        && (shape.rect.center().y - row.center().y).abs() < 3.0
+                        && row.y_range().contains(shape.rect.center().y)
                         && clipped.clip_rect.contains_rect(shape.rect) =>
                 {
                     Some(shape.rect)

@@ -82,9 +82,16 @@ def test_long_columns_give_way_and_the_named_columns_take_spare_room():
 
 def test_a_wider_list_shows_more_and_never_scrolls_sideways(app, tree):
     columns = ListColumns(tree, "test_files", (0, 1, 2, 3), least={2: 12}, spare=0)
-    _show(app, tree, 240)
+    _show(app, tree, 60)
     fit_resizable_columns(tree)
-    assert _shown(tree) == [0, 1]
+    # At which width a column joins depends on the font, the order in which they do does not.
+    seen = []
+    for width in range(60, 900, 20):
+        _show(app, tree, width)
+        columns.apply()
+        if _shown(tree) not in seen:
+            seen.append(_shown(tree))
+    assert seen == [[0], [0, 1], [0, 1, 2]]
     for width in (320, 900, 200, 640):
         _show(app, tree, width)
         columns.apply()

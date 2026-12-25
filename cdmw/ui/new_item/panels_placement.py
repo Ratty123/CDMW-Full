@@ -30,6 +30,12 @@ from cdmw.services.new_item_snapshot import NewItemSnapshotError
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.ui.new_item.ui_kit import OK, WARN, NoteLabel
 
+#: What each page needs to stand beside the others: shops, recipes, rewards, item groups.
+_PAGE_WIDTHS = (790, 610, 480, 330)
+#: How wide the shop's form is: in a page by itself, and beside other pages.
+_SHOP_ALONE, _SHOP_BESIDE = 620, 440
+
+
 class PlacementPanel(QGroupBox):
     set_copper_price_requested = Signal()
     recipes_requested = Signal()
@@ -156,7 +162,8 @@ class PlacementPanel(QGroupBox):
         shop_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         shop_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         shop_scroll.setWidget(shop_page)
-        shop_scroll.setProperty("paneWidth", 620)
+        shop_scroll.setProperty("paneWidth", _SHOP_ALONE)
+        self._shop_scroll = shop_scroll
         self.shops_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.shops_splitter.setChildrenCollapsible(False)
         self.shops_splitter.addWidget(shop_scroll)
@@ -188,6 +195,20 @@ class PlacementPanel(QGroupBox):
         self._placement_changed(True)
         controller.snapshot_ready.connect(self._refresh_stores)
         controller.template_changed.connect(self._template_changed)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._share_pages(self.contentsRect().width())
+
+    def _share_pages(self, available: int) -> None:
+        """A wide window shows as many pages as fit beside each other, the shops first."""
+
+        widths = _PAGE_WIDTHS[:self.routes_view.count()]
+        while len(widths) > 1 and sum(widths) + 8 * (len(widths) - 1) > available:
+            widths = widths[:-1]
+        beside = len(widths) > 1
+        self.routes_view.setProperty("pagesBeside", list(widths) if beside else [])
+        self._shop_scroll.setProperty("paneWidth", _SHOP_BESIDE if beside else _SHOP_ALONE)
 
     def mount_recipes(self, recipes: QWidget) -> None:
         """Move the existing recipe editor here; keep its controller and signals."""

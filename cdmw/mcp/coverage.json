@@ -4602,11 +4602,11 @@
       "command": "browse.show_only_file"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/header.py|<label>",
+      "key": "menu:cdmw/ui/archive_browser/header.py|<FITTING_TEXT>",
       "tool": "app.ui_act"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/header.py|Reset Columns",
+      "key": "menu:cdmw/ui/archive_browser/header.py|<label>",
       "tool": "app.ui_act"
     },
     {

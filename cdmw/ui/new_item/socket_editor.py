@@ -31,7 +31,8 @@ class SocketEditor(QWidget):
         layout.addLayout(row)
         self.costs = QTableWidget(0, 4)
         self.costs.setProperty("fitRows", True)
-        self.costs.setHorizontalHeaderLabels(["Slot", "Unlock material / currency key", "Amount", "Material"])
+        self.costs.setHorizontalHeaderLabels(["Slot", "Material key", "Amount", "Material"])
+        self.costs.setToolTip("What unlocking each socket costs: a material or currency and its amount.")
         self._choices = None
         self._lookup = controller.create_lookup_lane() if hasattr(controller, "create_lookup_lane") else None
         if self._lookup is not None:
@@ -118,6 +119,7 @@ class SocketEditor(QWidget):
                 self.costs.setCellWidget(index, 0, QLabel(str(index + 1)))
                 for column, value in ((1, slot.material_key), (2, slot.amount)):
                     edit = QLineEdit(str(value))
+                    edit.setMaxLength(20)
                     edit.setProperty("extra", slot.extra)
                     edit.textChanged.connect(self._edited)
                     self.costs.setCellWidget(index, column, edit)
@@ -126,6 +128,7 @@ class SocketEditor(QWidget):
                 self.costs.setCellWidget(index, 3, picker)
             self.costs.resizeColumnToContents(0)
             self.costs.resizeColumnToContents(1)
+            self.costs.setColumnWidth(2, self.costs.columnWidth(1))
         finally:
             self._syncing = False
         self._status()

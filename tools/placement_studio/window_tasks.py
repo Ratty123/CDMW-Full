@@ -106,7 +106,7 @@ class TaskPanelMixin:
         carry_row.setContentsMargins(0, 0, 0, 0)
         carry_row.setSpacing(8)
         for label, box, min_width, max_width in (
-            ("Weapon", self._weapon_box, 180, 340),
+            ("Weapon", self._weapon_box, 224, 340),
             ("Slot", self._part_box, 200, 400),
         ):
             carry_row.addWidget(kit.caption(label))
@@ -114,7 +114,7 @@ class TaskPanelMixin:
             box.setMaximumWidth(max_width)
             carry_row.addWidget(box, 40 if box is self._part_box else 20)
             carry_row.addSpacing(4)
-        carry_row.addStretch(1)
+        carry_row.addStretch(0)  # Only takes what the two boxes cannot use.
         row.addWidget(self._header_carry_controls, 40)
 
         self._header_move_controls = QWidget()
@@ -135,7 +135,7 @@ class TaskPanelMixin:
         self._header_move_controls.setVisible(False)
         row.addWidget(self._header_move_controls, 40)
 
-        row.addStretch(1)
+        row.addStretch(0)
         self._header_guide_layout = QHBoxLayout()
         self._header_guide_layout.setSpacing(0)
         row.addLayout(self._header_guide_layout)
