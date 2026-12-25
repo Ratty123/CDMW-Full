@@ -32,7 +32,7 @@ def prepare_new_item_ui(session, _log, stop_event):
     resolution = resolve_rust_mesh_editor()
     reason = validate_rust_mesh_editor_package(resolution)
     if reason:
-        raise RuntimeError(f"The Rust New Item interface cannot start: {reason}.")
+        raise RuntimeError(f"This page cannot open, because its display helper could not start: {reason}. Install CDMW again if a file is missing.")
     # This optional capability lives in the executable's hashed control contract.
     # Existing Mesh Editor packages remain valid for their original callers.
     contract_path = Path(resolution.resolved_path).with_name(RUST_MESH_CONTROL_CONTRACT_FILE)

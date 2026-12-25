@@ -33,6 +33,9 @@ def test_mod_management_navigation_opens_and_repackage_stays_retired(tmp_path, v
         assert tool.isEnabled()
         assert "DLC update" not in tool.toolTip()
         assert window._tool_window_actions["mod_management"].isEnabled()
+        # Tools that cannot have a window of their own are in the Window menu's list as well.
+        assert set(window._tool_window_actions) == set(window._tool_widgets_by_key)
+        assert window._tool_window_actions["translation_studio"].text() == "Show Edit Translations"
         for busy in (True, False):
             window.set_busy(busy)
             assert not window.mod_package_tool_action.isEnabled()

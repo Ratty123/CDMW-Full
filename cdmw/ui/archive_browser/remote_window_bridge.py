@@ -1061,7 +1061,7 @@ class ArchiveRemoteWindowBridge(QObject):
         detail = getattr(error, "message", str(error))
         if kind.startswith("structure_"):
             self._window.archive_structure_filter_state = "failed"
-            self._window.append_archive_log(
+            self._window.shell.append_archive_log(
                 f"Warning: archive folder filters could not be loaded from the worker: {detail}"
             )
             self._window._rebuild_archive_structure_filter_controls(defer_missing_children=True)

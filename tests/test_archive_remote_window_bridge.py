@@ -154,12 +154,28 @@ def test_catalogue_status_reaches_shell_from_the_real_archive_workspace() -> Non
         _drain_events()
 
 
+def test_folder_filters_that_cannot_load_are_logged_in_the_real_workspace() -> None:
+    from cdmw.ui.archive_browser.workspace import ArchiveBrowserWorkspace
+    from cdmw.ui.shell.workbench import WorkbenchWindow
 
-
-
-
-
-
+    _app()
+    shell = WorkbenchWindow()
+    workspace = ArchiveBrowserWorkspace(shell)
+    shell.archive = workspace
+    workspace.archive_catalogue_service = _ShadowService(workspace)
+    workspace.archive_tree = ArchiveBrowserTreeView(workspace)
+    workspace._rebuild_archive_structure_filter_controls = lambda *_args, **_kwargs: None
+    logged: list[str] = []
+    shell.append_archive_log = logged.append
+    try:
+        bridge = ArchiveRemoteWindowBridge(workspace)
+        bridge._active = True
+        bridge._handle_failure("structure_children", RuntimeError("the reader stopped"))
+        assert workspace.archive_structure_filter_state == "failed"
+        assert len(logged) == 1 and "the reader stopped" in logged[0]
+    finally:
+        shell.deleteLater()
+        _drain_events()
 
 
 def test_v2_bridge_only_offers_session_recovery_for_catalogue_failures() -> None:
