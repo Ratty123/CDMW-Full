@@ -61,7 +61,7 @@ def test_inspect_effect_targets_checks_all_enabled_layers(monkeypatch):
         model_stem="cd_test",
         model_folder="1_pc/01_phm/equipment/weapon",
         parts=(FamilyPart(stem="cd_test_00", hash=1, record=record, pac_path="character/model/cd_test_00.pac", owned=True),),
-        files=(FamilyFile("prefab", record.prefab_path, True),),
+        files=(FamilyFile("prefab", record.prefab_path, True), FamilyFile("pac", "character/model/cd_test_00.pac", True)),
         icon_string=None,
         icon_hash=None,
     )

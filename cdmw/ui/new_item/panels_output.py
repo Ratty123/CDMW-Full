@@ -586,8 +586,17 @@ class OutputPanel(QGroupBox):
         if self._controller.plan is None:
             QMessageBox.information(self, "Write loose mod", "Build the plan first.")
             return False
-        approved_zip_revision = None
-        if confirm_zip and self.add_to_mod.isChecked() and self.create_zip.isChecked():
+        approved_revision = approved_zip_revision = None
+        if not self.add_to_mod.isChecked():
+            try:
+                approved_revision = self._approve_replacement(root, "Write loose mod")
+            except (OSError, ValueError) as error:
+                self._export_error = str(error)
+                self._refresh_export_state()
+                return False
+            if approved_revision == "":
+                return False
+        if (confirm_zip or approved_revision) and self.create_zip.isChecked():
             from cdmw.services.mod_output_revision import output_revision
             zip_path = root.with_name(root.name + ".zip")
             if zip_path.is_file():
@@ -607,10 +616,29 @@ class OutputPanel(QGroupBox):
         return self._start_write(
             lambda: self._controller.start_export(root, self.manager.currentText(), create_zip=self.create_zip.isChecked(),
                                                   replace_existing=self.add_to_mod.isChecked(),
+                                                  approved_revision=approved_revision,
                                                   approved_zip_revision=approved_zip_revision,
                                                   loose_files=self.loose_files.isChecked()),
             notify,
         )
+
+    def _approve_replacement(self, folder: Path, title: str) -> Optional[str]:
+        """The state of the mod folder the user agreed to replace, "" for no, None when nothing is there.
+
+        A folder CDMW did not write is left to the write itself, which refuses it.
+        """
+        from cdmw.services.dmm_send import items_in_mod, _written_by_cdmw
+        from cdmw.services.mod_output_revision import output_revision
+        if not folder.is_dir() or not _written_by_cdmw(folder):
+            return None
+        revision = output_revision(folder, exists=True)
+        question = self.tr("Replace the mod named {value_0} that CDMW wrote earlier?").format(value_0=folder.name)
+        kept = {str(row.get("internal_name", "")) for row in
+                (self._controller.plan.manifest, *self._controller.plan.manifest.get("previous_items", ()))}
+        lost = [name for internal, name in items_in_mod(folder) if internal not in kept]
+        if lost:
+            question += "\n\n" + self.tr("These items are in it now and will be gone: {value_0}.").format(value_0=", ".join(lost))
+        return revision if QMessageBox.question(self, self.tr(title), question) == QMessageBox.StandardButton.Yes else ""
 
     def _start_write(self, start, notify) -> bool:
         self._export_error = ""
@@ -727,16 +755,13 @@ class OutputPanel(QGroupBox):
         try:
             # With Add to existing mod, the send updates that mod instead of adding a second one.
             folder, replaced, _title = send_target(mods, title, self._controller.mod_base_folder)
-            approved_revision = output_revision(folder, exists=replaced)
-            title = folder.name
+            approved_revision = (self._approve_replacement(folder, "Send to DMM") if replaced
+                                 else output_revision(folder, exists=False))
         except (OSError, ValueError) as error:
             self._export_error = str(error)
             self._refresh_export_state()
             return False
-        if replaced and QMessageBox.question(
-                self, self.tr("Send to DMM"),
-                self.tr("Replace the mod named {value_0} that CDMW wrote earlier?").format(value_0=title),
-        ) != QMessageBox.StandardButton.Yes:
+        if not approved_revision:
             return False
         return self._start_write(
             lambda: self._controller.start_send_to_dmm(mods, loose_files=self.loose_files.isChecked(),

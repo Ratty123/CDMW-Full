@@ -87,6 +87,7 @@ def _started(panel, state, started):
 def _build(call):
     a, context = call.arguments, call.context
     folder = checked_output(context, a["folder"], existing=True)
+    replace = bool(a.get("replace"))
     if not folder.is_dir():
         raise ToolError(UNAVAILABLE, f"There is no folder {folder}.")
 
@@ -116,24 +117,22 @@ def _build(call):
             set_control(panel.mod_name, a["mod_name"])
         if "loose_files" in a:
             set_control(panel.loose_files, a["loose_files"])
-        if "loose_files" in a:
-            set_control(panel.loose_files, a["loose_files"])
         if "zip" in a:
             set_control(panel.create_zip, a["zip"])
         problem = panel.export_problem.plain_text()
         if not panel.export_button.isEnabled():
             raise ToolError(UNAVAILABLE, problem or panel.plan_state.plain_text())
         # Adding writes into the existing mod folder the call named, so that folder may exist;
-        # a new package must not replace anything.
-        root = checked_output(context, panel._package_root(), existing=adding)
+        # a new package replaces an earlier one only when the call says so.
+        root = checked_output(context, panel._package_root(), existing=adding or replace)
         if adding and root != folder:
             raise ToolError(UNAVAILABLE, f"The item would be added to {root}, not to {folder}.")
         if panel.create_zip.isChecked():
-            checked_output(context, root.with_name(f"{root.name}.zip"))
+            checked_output(context, root.with_name(f"{root.name}.zip"), existing=replace and not adding)
         state, notify = _notify_export(call, panel, root)
         return _started(panel, state, panel._export(notify=notify))
 
-    return act(call, write, answers={"folder": str(folder)})
+    return act(call, write, answers={"folder": str(folder), "confirm": "yes" if replace else "no"})
 
 
 def _send(call):
@@ -187,10 +186,11 @@ def output_tools():
              description="Write the current folder-mode plan in a new subfolder of an existing folder "
                          "outside the game, or with add_to_existing into that existing mod folder itself, keeping "
                          "its items (Add to existing mod). Adding builds the plan on that mod: the first call "
-                         "says to refresh the plan, then build again. Read new_item_plan for completion, warnings "
+                         "says to refresh the plan, then build again. replace allows replacing the folder (and ZIP) CDMW "
+                         "wrote earlier under the same name; items only that folder has are gone then. Read new_item_plan for completion, warnings "
                          "and file changes.",
              input_schema=object_schema({"folder": PATH, "mod_name": TEXT, "zip": BOOL, "loose_files": BOOL, "add_to_existing": BOOL,
-                                         "answers": ANSWERS_SCHEMA}, ["folder"]),
+                                         "replace": BOOL, "answers": ANSWERS_SCHEMA}, ["folder"]),
              effect=OUTPUT, route="ui:OutputPanel.export_button", handler=_build, runs_on=ON_CALL,
              output_folders=("folder",)),
         Tool(name="new_item.send_to_dmm", family="new_item", title="Send the new item to DMM",

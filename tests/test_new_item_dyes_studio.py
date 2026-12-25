@@ -456,3 +456,50 @@ def test_model_panel_template_finish_glowing_rune_and_glow_slider_sync(tmp_path,
         controller.shutdown()
         panel.deleteLater()
         app.processEvents()
+
+
+def test_parts_that_cannot_change_are_greyed_with_the_reason(app, tmp_path):
+    from cdmw.domain.new_item.translucency import TranslucencyChoice
+    from cdmw.ui.new_item.controller import NewItemStudioController
+    from cdmw.ui.new_item.panels_model import NO_COLOUR, NO_GLOW, ModelPanel
+    from cdmw.ui.new_item.state import NewItemDraft
+    from PySide6.QtCore import Qt
+    from tests.test_independent_items import setup_game
+
+    service, snapshot, _ = setup_game(tmp_path)
+    controller = NewItemStudioController(service=service, synchronous=True)
+    controller.snapshot = snapshot
+    controller.draft = NewItemDraft(template_key=1001295)
+    path = controller.primary_variant_identity()[1]
+    controller.select_variant(controller.primary_variant_identity())
+    controller._template_parts = {path: (("Blade_01", "Blade"), ("Screen_01", "Screen"), ("Ghost_01", "Ghost"))}
+    controller._template_no_colour = {path: frozenset({"screen_01", "ghost_01"})}
+    controller._template_no_glow = {path: frozenset({"ghost_01"})}
+    panel = ModelPanel(controller)
+
+    def usable(rows):
+        return [rows.item(row).data(Qt.ItemDataRole.UserRole) for row in range(rows.count())
+                if rows.item(row).flags() & Qt.ItemFlag.ItemIsEnabled]
+
+    try:
+        panel.refresh_glow_parts()
+        assert usable(panel.glow_parts) == ["Blade_01", "Screen_01"] and panel.glow_parts.item(2).toolTip() == NO_GLOW
+        rows = panel.translucency_editor.parts
+        assert usable(rows) == ["Blade_01"] and rows.item(1).toolTip() == NO_COLOUR
+        assert [panel.surface_editor.part.itemData(row) for row in range(panel.surface_editor.part.count())] == ["Blade_01"]
+
+        # A draft from before this check can still be unticked.
+        controller.draft.glow_parts = ("Ghost_01",)
+        controller.draft.translucency = TranslucencyChoice.from_settings({"Screen_01": (0.1, 0.3)}, {})
+        panel.refresh_glow_parts()
+        assert "Ghost_01" in usable(panel.glow_parts) and "Screen_01" in usable(rows)
+
+        controller._template_no_colour = {path: frozenset({"blade_01", "screen_01", "ghost_01"})}
+        panel.refresh_glow_parts()
+        assert not panel.surface_editor.isEnabled() and panel.surface_editor.availability_note.text() == NO_COLOUR
+        assert not panel.appearance_studio.apply_finish.isEnabled()
+    finally:
+        panel.close()
+        controller.shutdown()
+        panel.deleteLater()
+        app.processEvents()

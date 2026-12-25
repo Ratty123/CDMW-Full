@@ -139,7 +139,8 @@ class TranslucencyEditor(QGroupBox):
         self.toggled.connect(self._emit_choice)
         self.details.setVisible(False)
 
-    def refresh(self, parts, choice, *, authored=None):
+    def refresh(self, parts, choice, *, authored=None, fixed=frozenset(), fixed_reason=""):
+        """``fixed`` holds the folded names of parts that cannot be changed, for ``fixed_reason``."""
         current = self.parts.currentItem()
         current_name = current.data(Qt.ItemDataRole.UserRole) if current else None
         self._loading = True
@@ -156,6 +157,10 @@ class TranslucencyEditor(QGroupBox):
                 item.setData(Qt.ItemDataRole.UserRole, name)
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(Qt.CheckState.Checked if name.casefold() in chosen else Qt.CheckState.Unchecked)
+                if name.casefold() in fixed:
+                    item.setToolTip(fixed_reason)
+                    if name.casefold() not in chosen:
+                        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
                 self.parts.addItem(item)
             selected_row = next((index for index in range(self.parts.count())
                                  if self.parts.item(index).data(Qt.ItemDataRole.UserRole) == current_name

@@ -40,6 +40,7 @@ from tests.new_item_studio_tab_authoring_tests import _TabAuthoringMixin  # noqa
 from tests.new_item_studio_tab_lifecycle_tests import InstallReportTests, _TabLifecycleMixin  # noqa: E402
 from tests.new_item_studio_tab_output_tests import _TabOutputMixin  # noqa: E402
 from tests.new_item_studio_tab_shop_tests import _TabShopPickerMixin  # noqa: E402
+from tests.new_item_studio_tab_step_tests import _TabStepsMixin  # noqa: E402
 
 
 class StateTests(unittest.TestCase):
@@ -78,7 +79,8 @@ class StateTests(unittest.TestCase):
             spec_from_draft(NewItemDraft(), None)
 
 
-class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShopPickerMixin, unittest.TestCase):
+class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShopPickerMixin, _TabStepsMixin,
+               unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         from PySide6.QtWidgets import QApplication

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,7 @@ def _family(kind: str, count: int = 1, *, borrowed_only: bool = False) -> ItemMo
         parts.append(FamilyPart(stem=stem, hash=index + 1, record=record, pac_path=f"character/model/{stem}.pac", owned=not borrowed_only))
         if not borrowed_only:
             files.append(FamilyFile("prefab", record.prefab_path, True))
+            files.append(FamilyFile("pac", f"character/model/{stem}.pac", True))
     return ItemModelFamily(
         item_key=1,
         model_stem=f"cd_test_{kind.casefold()}",
@@ -121,6 +123,14 @@ class EffectTargetTests(unittest.TestCase):
         result = inspect_effect_targets(self._snapshot(family), _spec())
         self.assertFalse(result.supported)
         self.assertEqual(result.target_prefabs, ())
+        self.assertIn("no clonable prefab", result.message)
+
+    def test_a_family_without_a_model_to_copy_carries_no_effect(self) -> None:
+        # A ship sail has a prefab and no .pac: the plan refused what the check had called compatible.
+        family = _family("Sail")
+        family = replace(family, files=family.files_for("prefab"))
+        result = inspect_effect_targets(self._snapshot(family), _spec())
+        self.assertFalse(result.supported)
         self.assertIn("no clonable prefab", result.message)
 
     def test_only_explicitly_owned_sheathed_variants_extend_the_target_set(self) -> None:

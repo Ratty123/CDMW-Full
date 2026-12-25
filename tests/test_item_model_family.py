@@ -16,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 
+from cdmw.core import item_model_family  # noqa: E402
 from cdmw.core.item_model_family import (  # noqa: E402
     ItemModelFamilyError,
     discover_item_model_family,
@@ -124,6 +125,22 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual([(f.path, f.exists) for f in family.files_for("icon")],
                          [("ui/texture/icon/itemicon_prefab_cd_phm_01_sword_0109.dds", True)])
         self.assertEqual(family.renamed_icon_string("cd_phm_01_sword_9109"), "ItemIcon_Prefab_cd_phm_01_sword_9109")
+
+    def test_a_part_whose_mesh_has_an_unrelated_name_is_copied_under_the_new_stem(self) -> None:
+        # Oongka_Rocket_Helm wears `phm_00_hair_00_0512_player`, which shares no word with the helmet.
+        row, stringinfo, pappt, archive = _ziane_like()
+        hair = f"character/model/{MODEL_FOLDER}/phm_00_hair_00_0512_player.pac"
+        archive.files[hair] = b"HAIR"
+        read_paths = item_model_family._prefab_pac_paths
+        with patch.object(item_model_family, "_prefab_pac_paths", lambda read, path: read_paths(read, path) + (
+                (hair,) if path.endswith("_0109_l.prefab") else ())):
+            family = discover_item_model_family(row, stringinfo=stringinfo, pappt=pappt, read_entry=archive.read,
+                                                path_exists=archive.exists)
+        renamed = dict((old, new) for _role, old, new in family.renamed("cd_phm_01_sword_9109"))
+        self.assertEqual(renamed[hair], f"character/model/{MODEL_FOLDER}/cd_phm_01_sword_9109_phm_00_hair_00_0512_player.pac")
+        self.assertEqual(len(set(renamed.values())), len(renamed), "no two files get the same new name")
+        with self.assertRaises(ItemModelFamilyError):
+            family.rename_stem("phm_00_hair_00_0512_player", "cd_phm_01_sword_9109")
 
     def test_missing_files_are_listed_not_hidden(self) -> None:
         row, stringinfo, pappt, archive = _ziane_like()

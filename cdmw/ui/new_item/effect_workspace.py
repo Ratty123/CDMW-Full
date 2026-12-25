@@ -302,7 +302,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.character_fit_choice.setAccessibleName("Character")
         self.character_fit_choice.addItem("Auto", 0)
         self.character_fit_choice.addItem("Kliff", 1)
-        self.character_fit_choice.addItem("Damian", 2)
+        self.character_fit_choice.addItem("Damiane", 2)
         self.character_fit_choice.setToolTip(
             "The game's own character provides a size reference for the item and effect."
         )

@@ -1,7 +1,7 @@
 """Owned template copies: preserve geometry/material inputs except explicit edits."""
 
 from pathlib import PurePosixPath
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 
 from cdmw.domain.cancellation import raise_if_cancelled
@@ -16,11 +16,16 @@ class TemplateMaterialFacts:
     translucency: dict = field(default_factory=dict)
     #: texture rows (new_item_texture_overrides.MaterialTextureRow) by model path
     textures: dict = field(default_factory=dict)
+    #: folded names of the parts with no colour texture of their own, and of those that cannot glow, by model path
+    no_colour: dict = field(default_factory=dict)
+    no_glow: dict = field(default_factory=dict)
 
 
 def template_material_facts(snapshot, key, *, stop_event=None):
-    from cdmw.core.pac_xml_standard_material import authored_translucency_values, find_material_wrappers
+    from cdmw.core.pac_xml_emission import can_glow
+    from cdmw.core.pac_xml_standard_material import authored_translucency_values, find_material_wrappers, wrapper_key
     from cdmw.core.material_shader_controls import equipment_authored_values, equipment_shader_options
+    from cdmw.services.new_item_template_materials import parts_without_colour
     from cdmw.services.new_item_variants import xml_path
 
     try:
@@ -45,6 +50,10 @@ def template_material_facts(snapshot, key, *, stop_event=None):
             facts.translucency[item.path.casefold()] = authored_translucency_values(text)
             from cdmw.services.new_item_texture_overrides import material_texture_rows
             facts.textures[item.path.casefold()] = material_texture_rows(text)
+            bare = facts.no_colour[item.path.casefold()] = parts_without_colour(text, item.path)
+            # The build prepares any other material for a glow from its colour texture.
+            facts.no_glow[item.path.casefold()] = frozenset(
+                name for row in find_material_wrappers(text) if (name := wrapper_key(row.submesh_name)) in bare and not can_glow(row))
     return facts
 
 
@@ -189,6 +198,7 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, rewrite_emission
     from cdmw.services.new_item_planning import ModelFiles, NewItemPlanError
     from cdmw.services.new_item_materials import encode_emissive_solid
+    from cdmw.services.new_item_template_materials import restore_blank_variants, set_aside_blank_variants
     from cdmw.services.new_item_variants import xml_path
 
     if not paths:
@@ -218,6 +228,9 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
             continue
         original = snapshot.payload(xml)
         text = original.decode("utf-8-sig")
+        if selected_glass or selected_surface or selected_glow:
+            text, blank_notes = set_aside_blank_variants(text, path, selected_glass | selected_surface, selected_glow)
+            notes.extend(blank_notes)
         glass = {}
         surface_in_xml = set()
         wanted_surface_in_xml = set()
@@ -238,7 +251,7 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
         if glass:
             from cdmw.services.new_item_template_materials import bake_template_translucency
 
-            text, textures, baked_notes = bake_template_translucency(snapshot, text, path, glass,
+            text, textures, baked_notes = bake_template_translucency(snapshot, text, path, glass, skip_absent=True,
                 on_log=on_log, on_progress=on_progress, stop_event=stop_event)
             side.update(textures)
             notes.extend(baked_notes)
@@ -253,7 +266,7 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
         if selected_glow and (selected_glow & {row.submesh_name.casefold() for row in find_material_wrappers(text)}):
             from cdmw.core.material_shader_controls import edit_material_variants
             from cdmw.core.pac_xml_emission import rewrite_emission_animation, rewrite_rgb_emission
-            from cdmw.services.new_item_template_materials import bake_template_skin_glow
+            from cdmw.services.new_item_template_materials import bake_template_glow
 
             variant_glow = {}
             for row in find_material_wrappers(text):
@@ -261,7 +274,7 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
                 if name in selected_glow:
                     variant_glow[name] = (name, glow.hex_color(), glow.intensity)
             has_emission = bool(variant_glow)
-            text, textures, baked_notes = bake_template_skin_glow(snapshot, text, path, variant_glow,
+            text, textures, baked_notes = bake_template_glow(snapshot, text, path, variant_glow,
                 on_log=on_log, on_progress=on_progress, stop_event=stop_event)
             side.update(textures)
             notes.extend(baked_notes)
@@ -336,4 +349,6 @@ def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, sha
             read_fallback=lambda entry_path: snapshot.payload(entry_path) if snapshot.has_entry(entry_path) else None,
             stop_event=stop_event,
         )
-    return model_files
+    return replace(model_files, side_files={
+        path: restore_blank_variants(data.decode("utf-8")).encode("utf-8") if path.casefold().endswith(".pac_xml") else data
+        for path, data in model_files.side_files.items()})

@@ -686,6 +686,7 @@ class _TabAuthoringMixin:
         perks.chosen.setCurrentRow(perks.chosen.count() - 1)
         perks.remove_button.click()
         self.assertEqual(tuple(tab.controller.draft.socket_items or ()), before)
+        self.assertEqual(perks.chosen.currentRow(), len(before) - 1)
         tab.close()
         tab.deleteLater()
         self.app.processEvents()

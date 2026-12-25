@@ -42,6 +42,7 @@ from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.ui.new_item.item_preview import GIZMO_TOOLS, ItemPreviewFrame
 from cdmw.ui.new_item.model_import import ModelPlacement
 from cdmw.ui.new_item.panels_model_preview_mixin import (
+    NO_MODEL,
     ModelPanelPreviewMixin,
 )
 from cdmw.ui.new_item.state import glow_choice
@@ -52,6 +53,8 @@ from cdmw.ui.wrapping_layout import WrappingLayout
 BLENDER_FILE_FILTER = "Blender (blender.exe blender);;All files (*)"
 #: the folder Skeleton Edit JSON picks and rig GLB exports last used
 RIG_DIR_SETTING = "ui/new_item_rig_dir"
+NO_GLOW = "This part's material cannot glow."
+NO_COLOUR = "This part has no colour texture, so its look cannot be changed."
 
 
 def _spin(minimum: float, maximum: float, step: float, decimals: int, suffix: str = "") -> QDoubleSpinBox:
@@ -186,8 +189,11 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         if not editor.isChecked():
             editor.setChecked(True)
         editor._set_choice(edit)
-        if self.appearance_studio.finish.currentData() == "glowing_rune":
-            target_folded = str(part_name).casefold()
+        target_folded = str(part_name).casefold()
+        glowing = self.appearance_studio.finish.currentData() == "glowing_rune"
+        if glowing and target_folded in self._controller.parts_without_glow():
+            self._controller.status_message.emit(NO_GLOW, True)
+        elif glowing:
             with QSignalBlocker(self.glow_parts):
                 for row in range(self.glow_parts.count()):
                     item = self.glow_parts.item(row)
@@ -1022,8 +1028,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.translucency_editor.changed.connect(self._translucency_changed)
         self.translucency_editor.paint_requested.connect(lambda part: self._paint_transparency(part, "translucency"))
         self.translucency_editor.restore_mask_requested.connect(lambda part: self._restore_transparency_mask(part, "translucency"))
-        self.translucency_editor.refresh(self._controller.material_parts(), self._controller.draft.translucency,
-                                         authored=self._controller.material_authored_translucency())
+        self._refresh_translucency()
         model_layout.addWidget(self.translucency_editor)
         from cdmw.ui.new_item.surface_editor import SurfaceEditor
         self.surface_editor = SurfaceEditor(self)
@@ -1610,6 +1615,11 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             from cdmw.domain.new_item.appearance import glow_feedback
             box_feedback.setText(glow_feedback(intensity, pulse))
 
+    def _refresh_translucency(self) -> None:
+        self.translucency_editor.refresh(self._controller.material_parts(), self._controller.draft.translucency,
+                                         authored=self._controller.material_authored_translucency(),
+                                         fixed=self._controller.parts_without_colour(), fixed_reason=NO_COLOUR)
+
     def refresh_glow_parts(self) -> None:
         """Fill the part list from the chosen template, keeping what was already ticked."""
         from cdmw.domain.new_item.appearance import glow_intensity_to_percent
@@ -1626,22 +1636,26 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.glow_strength_readout.setText(f"{percent}% ({intensity:.2f})")
         self._set_glow_swatch()
         parts = self._controller.material_parts()
-        self.translucency_editor.refresh(parts, self._controller.draft.translucency,
-                                         authored=self._controller.material_authored_translucency())
+        self._refresh_translucency()
+        without_colour = self._controller.parts_without_colour()
         is_imported = self._controller.draft.model_source is ModelSource.IMPORTED and self._controller.model_import is not None
         source = self._controller.model_import if is_imported else None
         mesh = getattr(getattr(source, "scene", None), "mesh", None)
+        edited = {str(name).casefold() for name in dict(self._controller.draft.surface_settings)}
+        surface_parts = tuple(part for part in parts
+                              if part[0].casefold() not in without_colour or part[0].casefold() in edited)
         self.surface_editor.refresh(
-            parts,
+            surface_parts,
             self._controller.draft.surface_settings,
-            enabled=bool(parts),
+            enabled=bool(surface_parts),
             mesh=mesh,
             glow=glow_choice(self._controller.draft),
-            reason="" if parts else "Choose a template or import a model first to edit surface colour and reflections.",
+            reason="" if surface_parts else NO_COLOUR if parts
+                   else "Choose a template or import a model first to edit surface colour and reflections.",
             template_mode=not is_imported,
         )
-        self.appearance_studio.set_parts(parts, self.surface_editor.part.currentData())
-        finish_enabled = bool(parts) and self.surface_editor.part.currentData() is not None
+        self.appearance_studio.set_parts(surface_parts, self.surface_editor.part.currentData())
+        finish_enabled = bool(surface_parts) and self.surface_editor.part.currentData() is not None
         self.appearance_studio.finish.setEnabled(finish_enabled)
         self.appearance_studio.part.setEnabled(finish_enabled)
         self.appearance_studio.apply_finish.setEnabled(finish_enabled)
@@ -1654,6 +1668,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.shader_controls_editor.refresh(parts, self._controller.draft.shader_controls,
                                             self._controller.material_shader_options(),
                                             self._controller.material_shader_authored())
+        without_glow = self._controller.parts_without_glow()
         self.glow_parts.blockSignals(True)
         self.glow_parts.clear()
         for name, label in parts:
@@ -1664,6 +1679,11 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             item.setToolTip(name)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if name in chosen else Qt.CheckState.Unchecked)
+            if name.casefold() in without_glow:
+                # Building refuses it, so it can only be unticked (an older draft may have it).
+                item.setToolTip(NO_GLOW)
+                if name not in chosen:
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self.glow_parts.addItem(item)
         self.glow_parts.blockSignals(False)
         self.glow_box.setEnabled(bool(parts))
@@ -2088,6 +2108,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
     def _show_model(self, result: object) -> None:
         self._apply_error = ""
         self._sync_appearance_toggles()
+        # A new template or a removed import starts from no placement; the numbers must
+        # say so, or the next edit would place the item by what they still show.
+        self._sync_placement_numbers(self._controller.model_placement)
         source = self._controller.model_import
         # Only a model with its own bone weights has weights to choose; hide it otherwise.
         self.skinning_button.setVisible(bool(source is not None and source.skinning_target))
@@ -2101,7 +2124,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self.import_model.setChecked(not keep)
         self.plain_pbr.setEnabled(not keep)
         self.own_sheath.setEnabled(not keep)
-        self._set_placement_visible(source is not None or self._controller.draft.template_key is not None)
+        self._set_placement_visible(self._has_model())
+        self._refresh_model_actions()
         self.fit_button.setText("Fit to template" if source is not None else "Reset placement")
         self.flip_texture_v.setVisible(source is not None)
         self.clear_button.setVisible(source is not None)
@@ -2112,7 +2136,10 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self.flip_texture_v.setChecked(bool(source.flip_texture_v))
             self.flip_texture_v.blockSignals(False)
         if result is None and source is None:
-            self.model_status.set_note("No imported model.", None)
+            if self._controller.draft.template_key is not None and not self._has_model():
+                self.model_status.set_note(NO_MODEL, None)
+            else:
+                self.model_status.set_note("No imported model.", None)
             self.import_summary.setText("No imported model.")
             self.import_summary.setToolTip("")
             self.plain_pbr.setEnabled(False)
@@ -2152,7 +2179,6 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self.apply_status.set_note("Placement not applied yet. Apply placement builds the mesh the item exports.", WARN)
         self.model_status.set_lines(lines)
         self._refresh_unskinned_warning()
-        self._sync_placement_numbers(self._controller.model_placement)
         self._refresh_apply_status()
 
 __all__ = ["ModelPanel"]

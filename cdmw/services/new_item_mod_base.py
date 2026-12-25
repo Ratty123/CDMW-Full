@@ -331,7 +331,7 @@ def build_mod_base_snapshot(service, snapshot, folder: Path, *, read_entry, on_l
             added.add(path)
     reader = read_entry_over_mod_folder(read_entry, payloads)
     catalogue = ArchiveCatalogue(tuple(entries.values()), tracker.capture().indexes)
-    base = service.build_snapshot(catalogue, read_entry=reader, on_log=on_log, stop_event=stop_event)
+    base = service.build_snapshot(catalogue, read_entry=reader, on_log=on_log, stop_event=stop_event, known=snapshot)
     for path in (folder, *folder.rglob("*")):
         raise_if_cancelled(stop_event, "New item plan cancelled.")
         base.provenance.pin_file(path)

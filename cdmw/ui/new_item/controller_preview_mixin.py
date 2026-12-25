@@ -751,6 +751,22 @@ class NewItemPreviewControllerMixin:
                 options[name] = shader, supported
         return options
 
+    def parts_without_glow(self) -> frozenset:
+        """Folded names of the template parts whose own material cannot glow."""
+        return self._parts_of_template(self._template_no_glow)
+
+    def parts_without_colour(self) -> frozenset:
+        """Folded names of the template parts that have no colour texture to make a new look from."""
+        return self._parts_of_template(self._template_no_colour)
+
+    def _parts_of_template(self, facts) -> frozenset:
+        if self.draft.model_source is ModelSource.IMPORTED and (self.model_import is not None or self.model_result is not None):
+            return frozenset()
+        identity = self.current_variant_identity()
+        selected = identity[1].casefold() if identity else None
+        return frozenset(name for path, names in facts.items()
+                         if selected is None or path == selected for name in names)
+
     def material_shader_authored(self):
         """Numbers the selected template's materials declare, by folded part name."""
         identity = self.current_variant_identity()

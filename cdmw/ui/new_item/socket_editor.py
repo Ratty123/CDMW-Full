@@ -77,17 +77,25 @@ class SocketEditor(QWidget):
             picker.addItem(label, material)
             picker.setItemData(picker.count() - 1, f"Used by {uses} shipped item(s) for socket unlocks. Key {material}.",
                                Qt.ItemDataRole.ToolTipRole)
-        index = picker.findData(int(key))
-        if index < 0:
-            picker.addItem(f"Key {key} (no shipped socket unlock uses it)", int(key))
-            index = picker.count() - 1
-        picker.setCurrentIndex(index)
+        self._show_material(picker, key)
         completer = picker.completer()
         if completer is not None:
             completer.setFilterMode(Qt.MatchFlag.MatchContains)
             completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         picker.activated.connect(lambda _index, slot_row=row, combo=picker: self._material_chosen(slot_row, combo))
         return picker
+
+    def _show_material(self, picker, key):
+        if picker.currentData() == int(key):
+            return
+        shipped = len(self._choices.materials) if self._choices is not None else 0
+        while picker.count() > shipped:  # the row for the key typed before
+            picker.removeItem(picker.count() - 1)
+        index = picker.findData(int(key))
+        if index < 0:
+            picker.addItem(f"Key {key} (no shipped socket unlock uses it)", int(key))
+            index = picker.count() - 1
+        picker.setCurrentIndex(index)
 
     def _material_chosen(self, row, picker):
         key = picker.currentData()
@@ -160,7 +168,13 @@ class SocketEditor(QWidget):
             slots.append(SocketSlot(prior.material_key, amount, prior.extra))
         self.controller.draft.socket_slots = tuple(slots[:count])
         self.controller.invalidate_plan()
+        experimental = self.experimental.isChecked()
         self.refresh()
+        if experimental and not self.experimental.isChecked():
+            # Counting up towards six slots passes the ordinary counts first.
+            with QSignalBlocker(self.experimental):
+                self.experimental.setChecked(True)
+            self.count.setMaximum(8)
 
     def _edited(self, *_args):
         if self._syncing:
@@ -174,6 +188,8 @@ class SocketEditor(QWidget):
             SocketSlot(value(self.costs.cellWidget(i, 1)), value(self.costs.cellWidget(i, 2)),
                        int(self.costs.cellWidget(i, 1).property("extra") or 0))
             for i in range(self.costs.rowCount()))
+        for row, slot in enumerate(self.controller.draft.socket_slots):
+            self._show_material(self.costs.cellWidget(row, 3), slot.material_key)
         self.controller.invalidate_plan()
         self._status()
 

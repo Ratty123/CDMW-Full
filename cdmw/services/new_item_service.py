@@ -163,6 +163,7 @@ class NewItemService:
         entries_by_basename: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
         entries_by_extension: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
         resident_catalogue=None,
+        known: Optional[NewItemSnapshot] = None,
     ) -> NewItemSnapshot:
         # Parsed rows belong to a catalogue generation, not a wizard draft.
         # Keep one generation per service and give each request fresh mutable
@@ -200,6 +201,7 @@ class NewItemService:
             entries_by_basename=entries_by_basename,
             entries_by_extension=entries_by_extension,
             resident_catalogue=resident_catalogue,
+            known=known,
         )
         if cache_key is not None:
             cached_provenance = (
@@ -226,7 +228,13 @@ class NewItemService:
         issues = list(validate_spec(spec))
         if not has_errors(issues) and spec.template_key in snapshot.rows:
             issues.extend(validate_against_context(spec, build_context(snapshot, spec.template_key)))
-        return tuple(issues)
+        manifest = snapshot.base_manifest or {}
+        in_mod = {str(item.get("internal_name", "")).casefold() for item in (manifest, *manifest.get("previous_items", ()))}
+        return tuple(
+            replace(issue, message=f"{spec.internal_name} is already in the mod you are adding to. Turn off Add to existing mod "
+                                   "to write it again on its own, or give this item another internal name.")
+            if issue.code == "internal_name.taken" and str(spec.internal_name).casefold() in in_mod else issue
+            for issue in issues)
 
     def inspect_effect_targets(self, spec: NewItemSpec, snapshot: NewItemSnapshot, *, stop_event=None) -> EffectTargetCompatibility:
         """Read-only compatibility for the prefabs this spec would own."""
@@ -240,6 +248,7 @@ class NewItemService:
         *,
         reserved_keys: Iterable[int] = (),
         reserved_stems: Iterable[str] = (),
+        kept_identity: Tuple[Optional[int], str] = (None, ""),
     ) -> NewItemSpec:
         """The spec with item key, stem (when needed) and localisation keys filled in.
 
@@ -248,17 +257,22 @@ class NewItemService:
         item written as a loose mod rather than installed. Without them a second item
         would be allocated the first one's key and stem, and installing it would overwrite
         the first.
+
+        `kept_identity` is the (item key, stem) this same item was given by an earlier
+        build. It is given them again unless the snapshot has them in use by now.
         """
 
         try:
             used = set(snapshot.rows) | {int(value) for value in reserved_keys}
-            item_key = allocate_item_key(used, preferred=spec.item_key)
+            kept_key, kept_stem = kept_identity
+            preferred = spec.item_key if spec.item_key is not None or kept_key in used else kept_key
+            item_key = allocate_item_key(used, preferred=preferred)
             stem = spec.stem
             if (spec.needs_new_stem or needs_own_parts(spec, snapshot)) and stem is None:
                 family = snapshot.family(spec.template_key)
                 taken = set(snapshot.pappt.index()) | set(snapshot.stringinfo_texts.values()) | set(snapshot.model_stems)
                 taken |= {str(value) for value in reserved_stems if value}
-                stem = suggest_stem(family.model_stem, taken)
+                stem = kept_stem if kept_stem and kept_stem not in taken else suggest_stem(family.model_stem, taken)
         except AllocationError as exc:
             raise NewItemPlanError(str(exc)) from exc
         name_key, desc_key = localization_keys(item_key)
@@ -314,6 +328,7 @@ class NewItemService:
         icon_data: Optional[bytes] = None,
         reserved_keys: Iterable[int] = (),
         reserved_stems: Iterable[str] = (),
+        kept_identity: Tuple[Optional[int], str] = (None, ""),
         on_log: Optional[Callable[[str], None]] = None,
         on_progress: Optional[Callable[[int, int, str], None]] = None,
         stop_event: Optional[threading.Event] = None,
@@ -363,7 +378,8 @@ class NewItemService:
         if has_errors(issues):
             raise NewItemPlanError("; ".join(issue.message for issue in issues if issue.is_error), issues)
         reserved_keys = tuple(reserved_keys)
-        allocated = self.allocate(spec, snapshot, reserved_keys=reserved_keys, reserved_stems=reserved_stems)
+        allocated = self.allocate(spec, snapshot, reserved_keys=reserved_keys, reserved_stems=reserved_stems,
+                                  kept_identity=kept_identity)
         more = validate_against_context(allocated, build_context(snapshot, allocated.template_key))
         if has_errors(more):
             raise NewItemPlanError("; ".join(issue.message for issue in more if issue.is_error), more)
@@ -450,11 +466,17 @@ class NewItemService:
         create_zip: bool = False,
         replace_existing: bool = True,
         approved_zip_revision: str | None = None,
+        approved_revision: str | None = None,
         loose_files: bool = False,
         created_utc: Optional[str] = None,
         stop_event: Optional[threading.Event] = None,
     ) -> NewItemExportResult:
-        """Write the plan as a loose mod under `package_root`, in one manager's layout."""
+        """Write the plan as a loose mod under `package_root`, in one manager's layout.
+
+        `replace_existing` adds to a mod already in that folder. `approved_revision` is the
+        `output_revision` of a folder the user agreed to replace: the new mod takes its
+        place and keeps nothing of it.
+        """
 
         from cdmw.core.mod_package import finalize_mod_package_export
         import json
@@ -480,7 +502,8 @@ class NewItemService:
                 result = self._export_archive_group(
                     plan,
                     staging,
-                    existing_root=root,
+                    # A replaced folder hands nothing on: name one that is not there.
+                    existing_root=staging / "earlier" if approved_revision else root,
                     manager=manager,
                     package_info=package_info,
                     loose_files=bool(loose_files),
@@ -543,7 +566,7 @@ class NewItemService:
         return _publish_package_atomically(
             root, write, stop_event=stop_event,
             create_zip=create_zip, replace_existing=replace_existing,
-            approved_zip_revision=approved_zip_revision,
+            approved_zip_revision=approved_zip_revision, approved_revision=approved_revision,
             before_publish=(lambda: plan.source_revision.validate(stop_event)) if plan.source_revision is not None else None,
         )
 
@@ -727,6 +750,7 @@ def _publish_package_atomically(
     create_zip: bool = False,
     replace_existing: bool = True,
     approved_zip_revision: str | None = None,
+    approved_revision: str | None = None,
 ) -> NewItemExportResult:
     """Build beside the destination, then publish with a rollback rename."""
 
@@ -752,7 +776,11 @@ def _publish_package_atomically(
                 raise ValueError(f"The ZIP changed since you chose to replace it. Check {zip_path} and try again.")
 
     def check_destination() -> None:
-        if not replace_existing and (root.exists() or root.is_symlink()):
+        if approved_revision:
+            from cdmw.services.mod_output_revision import output_revision
+            if output_revision(root, exists=True) != approved_revision:
+                raise ValueError(f"The destination changed or is a link. Check {root} before exporting again.")
+        elif not replace_existing and (root.exists() or root.is_symlink()):
             raise FileExistsError(f"A mod folder or ZIP already exists for {root.name}. Choose another mod name or add to the existing mod.")
         check_zip()
 
@@ -765,7 +793,7 @@ def _publish_package_atomically(
     staging = Path(tempfile.mkdtemp(prefix=f".{root.name}.cdmw-stage-", dir=parent))
     staged_zip = staging.with_name(f"{staging.name}.zip") if create_zip else None
     try:
-        if root.is_dir():
+        if root.is_dir() and not approved_revision:
             shutil.copytree(root, staging, dirs_exist_ok=True)
         raise_if_cancelled(stop_event, "New item export cancelled.")
         result = writer(staging)
@@ -788,7 +816,7 @@ def _publish_package_atomically(
         raise_if_cancelled(stop_event, "New item export cancelled.")
         check_destination()
         if staged_zip is not None:
-            replace_only = [root] if replace_existing else []
+            replace_only = [root] if replace_existing or approved_revision else []
             if approved_zip_revision is not None:
                 replace_only.append(zip_path)
             def recheck() -> None:
@@ -801,7 +829,7 @@ def _publish_package_atomically(
             atomic_publish_paths(((staging, root), (staged_zip, zip_path)),
                                  replace_only=replace_only, check_cancelled=recheck)
         else:
-            atomic_publish_directory(staging, root, replace_existing=replace_existing)
+            atomic_publish_directory(staging, root, replace_existing=bool(replace_existing or approved_revision))
         return replace(result, package_root=root, zip_path=zip_path)
     finally:
         if staging.exists():

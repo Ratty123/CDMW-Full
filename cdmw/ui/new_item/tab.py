@@ -50,6 +50,7 @@ from cdmw.ui.new_item.panels_placement import PlacementPanel
 from cdmw.ui.new_item.panels_stats import StatsPanel
 from cdmw.ui.new_item.panels_template import TemplatePanel
 from cdmw.ui.new_item.read_failure import ArchiveReadFailurePanel
+from cdmw.ui.new_item.recent_items import RecentItemsKeeper
 from cdmw.ui.new_item.state import stats_summary
 from cdmw.ui.new_item.ui_kit import BLOCK, EDIT, OK, WARN, NoteLabel, note, step_style, tinted
 from cdmw.ui.new_item.workflow_header import WorkflowHeader, WorkflowStepState
@@ -184,6 +185,7 @@ class NewItemStudioTab(QWidget):
         self._pending_template: Optional[int] = None
         self._pending_model_import: Optional[Path] = None
         #: an item package from Drafts & Mods, opened once its template is committed
+        self.recent_items: Optional[RecentItemsKeeper] = None
         self._pending_package = None
         #: whether that package's own template request was issued (not just queued)
         self._pending_package_requested = False
@@ -664,6 +666,12 @@ class NewItemStudioTab(QWidget):
         self.template_panel.hide()
         self.template_panel.open_archive_entry_requested.connect(self.open_archive_entry_requested.emit)
         self._mount_step_page(0, self.template_panel)
+        self.recent_items = RecentItemsKeeper(controller, self)
+        self.recent_items.changed.connect(self.template_panel.show_recent)
+        self.recent_items.failed.connect(self._recent_items_failed)
+        self.template_panel.recent_open_requested.connect(self.open_recent_item)
+        self.template_panel.recent_remove_requested.connect(self.recent_items.forget)
+        self.recent_items.refresh()
         yield
         self.identity_panel = IdentityPanel(controller, self)
         self.identity_panel.hide()
@@ -1127,7 +1135,8 @@ class NewItemStudioTab(QWidget):
             if not self.controller.ready:
                 self.start_snapshot()
             return
-        self.template_panel.prefill(int(template_key))
+        if int(template_key) == self.controller.draft.template_key or self.template_panel.confirm_new_template():
+            self.template_panel.prefill(int(template_key))
 
     def open_model_source(self, path: Path | str) -> None:
         """Open the model step and begin its normal cancellable import."""
@@ -1157,7 +1166,13 @@ class NewItemStudioTab(QWidget):
                 self.start_snapshot()
             return
         if self.controller.busy:
-            self._append_log("Create New Item is busy. Choose Continue Editing again when it finishes.")
+            self._refuse_continue("Create New Item is busy. Choose Continue Editing again when it finishes.")
+            return
+        if self.controller.has_item_work and QMessageBox.question(
+                self, self.tr("Open another item?"),
+                self.tr("Opening {value_0} replaces the item you are working on.").format(value_0=launch.title),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
             return
         self._pending_package, self._pending_package_requested = launch, True
         if launch.package_path is not None:
@@ -1167,6 +1182,22 @@ class NewItemStudioTab(QWidget):
             QTimer.singleShot(0, self, self._restore_pending_package)
         else:
             self.template_panel.prefill(int(launch.draft.template_key))
+
+    def open_recent_item(self, item) -> None:
+        """Open an item from Recent items: its settings, then its models from their files."""
+
+        try:
+            launch = self.recent_items.launch(item)
+        except ValueError as exc:
+            self._refuse_continue(f"{item.title} could not be continued: {exc}")
+            return
+        if self.controller.ready and item.template_key not in self.controller.snapshot.rows:
+            self._refuse_continue(f"{item.title} could not be continued: its template {item.template_name} is not in this game version.")
+            return
+        self.continue_item_package(launch)
+
+    def _recent_items_failed(self, message: str) -> None:
+        self._append_log(f"This item could not be kept in Recent items: {message}")
 
     def _resume_pending_package(self, key) -> None:
         launch = self._pending_package
@@ -1188,7 +1219,13 @@ class NewItemStudioTab(QWidget):
         if launch is None or not self._pending_package_requested:
             return
         self._pending_package = None
-        self._append_log(f"{launch.title} could not be continued: {message}")
+        self._refuse_continue(f"{launch.title} could not be continued: {message}")
+
+    def _refuse_continue(self, message: str) -> None:
+        """Continue Editing was chosen on another page, so say why nothing opened there too."""
+
+        self._append_log(message)
+        self.status_message_requested.emit(message, True)
 
     def _restore_pending_package(self) -> None:
         launch = self._pending_package
@@ -1199,7 +1236,7 @@ class NewItemStudioTab(QWidget):
         try:
             self.controller.restore_continued_item(launch)
         except ValueError as exc:
-            self._append_log(f"{launch.title} could not be continued: {exc}")
+            self._refuse_continue(f"{launch.title} could not be continued: {exc}")
             return
         for panel in (self.identity_panel, self.model_panel, self.perks_panel, self.placement_panel):
             panel.show_draft()
@@ -1209,6 +1246,7 @@ class NewItemStudioTab(QWidget):
         else:
             self.output_panel.show_draft()
         self._refresh_summary()
+        self.recent_items.opened(launch)
         if launch.package_path is None:
             return
         name = Path(launch.package_path).name
@@ -1571,6 +1609,8 @@ class NewItemStudioTab(QWidget):
         return tuple(workers)
 
     def request_shutdown(self) -> None:
+        if self.recent_items is not None:
+            self.recent_items.flush()
         self._panel_mount_timer.stop()
         if self._panel_mount_steps is not None:
             self._panel_mount_steps.close()

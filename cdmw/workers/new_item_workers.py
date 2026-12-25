@@ -192,10 +192,12 @@ def plan_task(
     read_entry: Optional[Callable[[ArchiveEntry], bytes]] = None,
     reserved_keys: Sequence[int] = (),
     reserved_stems: Sequence[str] = (),
+    kept_identity: Optional[tuple] = None,
 ) -> Callable[[LogSink, threading.Event], NewItemPlan]:
     """Validate, allocate and compose the plan (fourteen language tables, an icon encode,
     the material route's texture encodes). `reserved_*` are identities already handed out
-    that the snapshot cannot see (an earlier plan this session, a loose mod not installed).
+    that the snapshot cannot see (an earlier plan this session, a loose mod not installed);
+    `kept_identity` is the (item key, stem) an earlier build gave this same item.
     The returned callable accepts optional `on_progress(current, total, detail)`;
     totals describe the current material stage, with zero for uncounted stages.
     """
@@ -261,6 +263,7 @@ def plan_task(
             **({"icon_data": icon_data} if icon_data is not None else {}),
             reserved_keys=tuple(reserved_keys), reserved_stems=tuple(reserved_stems),
             on_log=log, on_progress=on_progress, stop_event=stop_event,
+            **({"kept_identity": kept_identity} if kept_identity is not None else {}),
             **({"capture_independent": True} if independent else {}),
         )
         return replace(plan, refreshed_snapshot=refreshed) if refreshed is not None else plan
@@ -308,6 +311,7 @@ def export_task(
     create_zip: bool = False,
     replace_existing: bool = True,
     approved_zip_revision: str | None = None,
+    approved_revision: str | None = None,
     loose_files: bool = False,
 ) -> Callable[[LogSink, threading.Event], NewItemExportResult]:
     def run(log: LogSink, stop_event: threading.Event) -> NewItemExportResult:
@@ -315,7 +319,7 @@ def export_task(
         result = service.export_loose(
             plan, Path(package_root), manager=manager, package_info=package_info, options=options,
             create_zip=create_zip, replace_existing=replace_existing, loose_files=loose_files,
-            approved_zip_revision=approved_zip_revision,
+            approved_zip_revision=approved_zip_revision, approved_revision=approved_revision,
             stop_event=stop_event,
         )
         log(f"Wrote {len(result.payload_paths)} file(s), {len(result.new_paths)} of them new.")

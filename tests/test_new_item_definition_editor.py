@@ -162,3 +162,15 @@ def test_late_definition_catalogue_cannot_reach_replaced_snapshot(tmp_path, app,
         assert settings.definition.index is None
     finally:
         panel.deleteLater(); controller.deleteLater(); app.processEvents()
+
+
+@pytest.mark.parametrize('own_description', (True, False))
+def test_a_second_description_is_offered_only_with_one_to_copy(tmp_path, app, definition_game, own_description):
+    definition_game['no_description'] = not own_description
+    controller, _panel, settings = editor_fixture(tmp_path)
+    editor = settings.definition
+    try:
+        assert editor.override_description.isEnabled() is own_description
+        assert editor.description_note.isHidden() is own_description
+    finally:
+        controller.shutdown()

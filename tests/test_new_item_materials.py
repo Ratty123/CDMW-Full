@@ -387,7 +387,7 @@ class RouteTests(unittest.TestCase):
     def test_refuses_an_import_without_one_sidecar_or_without_owned_wrappers(self) -> None:
         with self.assertRaisesRegex(NewItemPlanError, "0 .pac_xml"):
             route_plain_pbr(ModelFiles(pac_data=b"PAC", side_files={BASE: dds()}), encode=self._encode)
-        with self.assertRaisesRegex(NewItemPlanError, "owns no material wrapper"):
+        with self.assertRaisesRegex(NewItemPlanError, "no colour texture"):
             route_plain_pbr(ModelFiles(pac_data=b"PAC", side_files={XML: SIDECAR.encode("utf-8")}), encode=self._encode)
 
     def test_source_materials_are_read_off_the_result_and_the_scene(self) -> None:

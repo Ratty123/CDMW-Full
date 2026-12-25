@@ -93,13 +93,21 @@ def parse_multichange_row(raw: bytes, *, key: Optional[int] = None, name: str = 
 
 def parse_multichange_table(
     payload: bytes, header: bytes, *, stop_event: object | None = None,
+    known: Mapping[int, MultiChangeRow] | None = None,
 ) -> Tuple[MultiChangeRow, ...]:
-    """Every row; `stop_event` is asked before each one (a paused read waits there)."""
+    """Every row; `stop_event` is asked before each one (a paused read waits there).
+
+    A row in `known` (row key -> row read before) is used as it is when its bytes are the same.
+    """
 
     table = parse_pabgh_table(header, payload=payload)
     rows = []
     for row, s, e in table.row_spans(len(payload)):
         raise_if_cancelled(stop_event)
+        prior = (known or {}).get(row.row_id)
+        if prior is not None and (prior.raw, prior.key_layout, prior.name) == (payload[s:e], table.key_layout, row.string_key):
+            rows.append(prior)
+            continue
         rows.append(parse_multichange_row(payload[s:e], key=row.row_id, name=row.string_key, key_layout=table.key_layout))
     return tuple(rows)
 

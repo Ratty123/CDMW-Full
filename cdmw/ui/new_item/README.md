@@ -9,6 +9,9 @@ other mod managers are not offered because they are not updated for the DLC.
 The compact base/DLC authoring tables are supported; exported items still require
 in-game verification. This does not re-enable archive installation.
 
+`MOD_FOLDER_TOOLS_ENABLED` (`cdmw/constants.py`) is off, so **Merge mods** and **Check mods
+for game updates** are hidden in current builds. The passages about them describe retained code.
+
 ## Contents
 
 - [Shader experiments and transparency](#shader-experiments-and-transparency)
@@ -827,6 +830,11 @@ cannot reproduce the source transparency.
 Existing exported or installed items need a new plan and export to replace an earlier
 automatic glass conversion.
 
+Glow, Translucency and Surface list every part of the template. A part whose material
+cannot glow, or that has no colour texture to change, is greyed with the reason
+(`NO_GLOW`, `NO_COLOUR`), and a template without an editable model says so (`NO_MODEL`).
+A part whose material names no surface map gets one when its look is changed.
+
 ## Placement and appearance
 
 The step has three columns. **Components** sits left of the viewport in a compact
@@ -1255,6 +1263,22 @@ more than 200 plans, so older exports absent from the current archive snapshot d
 not lose their reservations. Reservations already discarded by an older build
 cannot be recovered from settings alone.
 
+An item keeps the key and stem of its last finished plan (`NewItemDraft.issued_identity`,
+saved with the draft) when it is planned again for the same mod, so an exported item that
+is changed and written again is the same item in a save. The plan warns with
+`item_key.reused` that the earlier export has to be replaced, not enabled beside the new
+one. A new item, another template or a different existing-mod base gets a new key.
+
+### Recent items
+
+Step 1 lists the last 20 items worked on, finished or not (`new_item_recent.py`,
+`recent_items.py`). The draft is saved in the workspace while the item is edited; an
+untouched template is not listed. **Open** loads it as a new draft with its settings and
+issued key, and **Remove from List** forgets the entry only. An imported model is read
+again from its file and placed as before. Transferred weights, Mesh Editor part edits,
+added bones and the models of further components are not kept; the log says which of them
+to import again.
+
 ### Wearable by
 
 The **Template** preview has **Wearable by** beneath it. It preserves the template's
@@ -1276,7 +1300,7 @@ It refuses multiple wearable variants, unknown roles, gimmick/craft prefabs,
 and overrides that remove inherited selectors or change the entry structure. A
 character can be added only when its exact selector exists in loaded StringInfo.
 The loaded CharacterInfo records inspected on 2026-11-03 map Kliff/1 to `player_1`,
-Damian/4 to `player_2`, and Oongka/6 to `player_3`. Generic race/gender selectors and
+Damiane/4 to `player_2`, and Oongka/6 to `player_3`. Generic race/gender selectors and
 other player variants are deliberately not inferred from these identities.
 
 The control does not change bodies, skeletons, skin weights, model fit or conditional
@@ -1699,6 +1723,11 @@ respond visibly to hovering and pressing. Variant families use the source prefix
 separator retain the bounded numeric suffix grouping. Generated layer and emitter labels
 use the same readable names; custom layer names and exact exported effect references
 stay unchanged.
+
+**Save as...** asks before it replaces a saved effect of the same name, and **Delete** asks
+before it removes one. The `new_item.effects` MCP tool needs `replace` for the first.
+An effect sits in a copy of the template's model files, so templates without a `.pac`
+(ship parts, for example) cannot have one; step 5 says so instead of failing in Build plan.
 
 ### Thumbnails and catalogue preparation
 
@@ -2137,11 +2166,11 @@ Placement.
 The character reference defaults to the template's player rig. Effects and Model &
 Placement reuse Placement & Animations' bare-character choice: the playable rig's nude
 anatomy plus its separate face, never the generic distance proxy that previously made
-Damian look like another body and left Kliff on the bar mannequin. The Effects
+Damiane look like another body and left Kliff on the bar mannequin. The Effects
 workspace's **Character** control shares the compact character-visibility row in
 **Preview**, so it does not reserve a separate band above the viewport.
 
-It can preview **Auto**, Kliff or Damian without changing the template, item output or
+It can preview **Auto**, Kliff or Damiane without changing the template, item output or
 equip compatibility. `EquipTypeInfo`, rather than the model folder's spelling, decides
 the frame. Hand-carried families reuse the selected prefab's primary part and Placement
 & Animations' held body/child socket route; body-, creature- and vehicle-mounted
@@ -2381,7 +2410,10 @@ was reopened. For mesh-session, draft and edited-result recovery, see
 [Mesh Editor's reopening routes](../mesh_editor/README.md#edit-export-and-reopen).
 
 If output completion is uncertain, inspect the named final folder and ZIP before
-retrying. A new export refuses an existing destination. An add-to-existing operation
+retrying. A new export asks before it replaces a mod folder CDMW wrote earlier, and names
+the items in it that the new mod does not hold; the question is bound to the folder's
+content at that moment (`approved_revision`). A folder CDMW did not write, or one holding
+other files, is still refused. An add-to-existing operation
 has different intent: review its base and rebuild before retrying; do not treat it
 as a fresh-folder export. None of these offline checks establishes installed or
 in-game appearance.
@@ -2549,26 +2581,22 @@ point refuses every call.
 ### Game update checks
 
 **My mods > Mod Management > Check mods for game updates...** compares an exported mod
-folder or all installed CDMW overlays with the current game. The same action is
-available on the start page before the item catalogue loads. Disable an
-exported mod in its mod manager before comparing it. Installed CDMW overlays are
-excluded from the current game baseline and reviewed together using their recorded
-installation history. Comparison resolves each archive table's location once for the
-whole lookup.
+folder with the current game. The same action is available on the start page before the
+item catalogue loads. Disable an exported mod in its mod manager before comparing it.
+Comparison resolves each archive table's location once for the whole lookup.
 
 The progress bar shows measured percentages and completed/total work for the current
-stage, including archive indexes, file lookup, overlay history and file comparison. It
+stage, including archive indexes, file lookup and file comparison. It
 restarts for each stage; these counts are not a time estimate. Stages without a known
 work total show their activity without a percentage. The review shows the original and
 current game builds, compared files, missing originals, changed dependencies and merge
 conflicts.
 
-Supported independent table changes can be carried forward; conflicting records, reused
-IDs and overlapping opaque asset changes require review and block automatic output.
-**Write updated mod** creates a separate DMM package in a new or empty folder. Enable
-that package in place of the original. For installed overlays, review **Archive
-recovery** before replacing the installed set. Comparison and export never alter the
-source mod, installed overlays or game archives.
+The status says whether the game changed nothing the mod uses, changed other values in the
+same files, or changed values the mod changes too (conflicting records, reused IDs and
+overlapping opaque asset changes). CDMW does not write an updated package: build the mod
+again with the current game, or continue editing its item package. Comparing never alters the
+source mod or the game archives.
 
 ### Build fingerprints and portable original data
 
@@ -2872,7 +2900,8 @@ template dyes are incompatible with imported materials, preview/export omit them
 Build plan records an actionable warning. Explicit mappings are still validated.
 Template copies, including the other models of a copied prefab, keep their shipped dye
 rows as the game ships them, even where a row names a part its own material does not
-wire. Build plan refuses only when a Glow, Translucency or shader edit removed wiring the
+wire. A template part without a dye material stays undyed and Build plan names it.
+Build plan refuses only when a Glow, Translucency or shader edit removed wiring the
 template had; the error names the model and part. Select that variant under
 **Preview > Variant**, then map its dye parts or use **Clear dyes**.
 Material preview and export call the same preparation function. The preview is a
@@ -3090,6 +3119,11 @@ and checks the rebuilt palette and every weighted index. Rigid helmets keep thei
 prefab attachment; deforming headgear uses its character rig.
 
 #### Added bones (Skeleton Edit JSON)
+
+The template's skeleton is the one its prefab descriptor names, or the best match for the
+model's bone palette. A creature's armour takes the skeleton its own folder is named after
+when that holds the palette, so a horse helmet uses the horse and not the pig or the golem
+horse (`_own_folder_rig` in `cdmw/core/skeleton_resolver.py`). Weapons, bags and tools have none.
 
 The **Rig** row lets an import weight to bones appended to the template's skeleton;
 the **Rig** label's tooltip lists the three steps. **Add bones…** reads the current

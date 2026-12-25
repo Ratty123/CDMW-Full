@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.new_item.authoring import RecipeInput, RecipeOutput, RecipeOverride
 from cdmw.ui.new_item.choice_model import set_choice_rows
-from cdmw.services.new_item_panel_search import recipe_choices
+from cdmw.services.new_item_panel_search import item_label, recipe_choices
 
 
 class RecipeEditor(QWidget):
@@ -16,6 +16,7 @@ class RecipeEditor(QWidget):
         super().__init__(parent)
         self.controller, self.index, self._syncing = controller, None, False
         self._recipe_errors: dict[int, str] = {}
+        self._wanted: int | None = None
         self._lookup = controller.create_lookup_lane()
         self._lookup.completed.connect(self._choices_ready)
         self._lookup.failed.connect(self._choices_failed)
@@ -150,7 +151,7 @@ class RecipeEditor(QWidget):
             self.state.setText(message)
 
     def _choices(self):
-        old = self.recipe.currentData()
+        old, self._wanted = self._wanted or self.recipe.currentData(), None
         snapshot, index, key = self.controller.snapshot, self.index, self.controller.draft.template_key
         if getattr(self, "_last_template_key", object()) != key:
             self._last_template_key = key
@@ -191,7 +192,7 @@ class RecipeEditor(QWidget):
             self.tool.setCurrentIndex(self.tool.findData(source.tool_key if edit is None or edit.tool_key is None else edit.tool_key))
             knowledge = source.knowledge_key if edit is None or edit.knowledge_key is None else edit.knowledge_key
             self.knowledge.setText(str(knowledge))
-            self.requirements.setText(self.index.knowledge.get(knowledge, "No knowledge requirement") if knowledge else "No knowledge requirement")
+            self._show_knowledge(knowledge)
             self.requirements.setToolTip(f"Elemental status references: {', '.join(str(value.key) for value in source.elemental_statuses) or '—'}\n"
                 f"Consume type: {source.consume_type} · flags: {source.flags.hex(' ')}\n"
                 "Condition and elemental-material arrays are empty. Source requirements and presentation are preserved.")
@@ -205,7 +206,7 @@ class RecipeEditor(QWidget):
                     row = self.outputs.rowCount()
                     self.outputs.insertRow(row)
                     selected = edits.get((ri,ei))
-                    label = self.controller.snapshot.item_names().get(product.item_key, str(product.item_key))
+                    label = item_label(self.controller.snapshot, product.item_key)
                     item = QTableWidgetItem(label)
                     item.setFlags((item.flags() | Qt.ItemIsUserCheckable) & ~Qt.ItemIsEditable)
                     item.setData(Qt.UserRole, (ri,ei))
@@ -231,6 +232,16 @@ class RecipeEditor(QWidget):
         self._resize_tables()
         self._syncing = False
 
+    def _show_knowledge(self, knowledge):
+        self.requirements.setText(self.index.knowledge.get(knowledge, "No knowledge requirement") if knowledge else "No knowledge requirement")
+
+    def show_draft(self):
+        """List the recipes again and open one the draft changes, if it has any."""
+
+        draft = self.controller.draft
+        self._wanted = next((edit.recipe_key for edit in draft.recipes or ()), None)
+        self._choices()
+
     def _resize_tables(self):
         self.inputs.resizeRowsToContents()
         self.outputs.resizeRowsToContents()
@@ -240,9 +251,55 @@ class RecipeEditor(QWidget):
         self.inputs.insertRow(row)
         for column, text in enumerate((value.kind,value.key,value.quantity,value.enhancement,value.coupon_quantity)):
             item = QTableWidgetItem(str(text))
-            if column == 1 and self.controller.snapshot:
-                item.setToolTip("New item" if not value.key else self.controller.snapshot.item_names().get(value.key,str(value.key)))
+            if column == 1:
+                self._name_input(item, value)
             self.inputs.setItem(row,column,item)
+
+    def _name_input(self, item, value):
+        if self.controller.snapshot is None:
+            return
+        if value.kind == "group":
+            name = next((group.name for group in self.controller.snapshot.item_groups if group.key == value.key), str(value.key))
+        else:
+            name = item_label(self.controller.snapshot, value.key) if value.key else "New item"
+        item.setToolTip(name)
+
+    def _read_input(self, row):
+        """One ingredient as typed, or the reason it cannot be used."""
+
+        kind, *cells = (self.inputs.item(row, column).text().strip() for column in range(5))
+        try:
+            key, quantity, level, coupon = (int(cell) for cell in cells)
+        except ValueError:
+            raise ValueError(f"Ingredient {row + 1}: every number has to be a whole number.") from None
+        value = RecipeInput(key, quantity, level, kind, coupon)
+        if kind not in ("item", "group"):
+            raise ValueError(f"Ingredient {row + 1}: the kind is item or group.")
+        if quantity < 1 or key < 0 or not 0 <= level <= 65535 or coupon < 0:
+            raise ValueError(f"Ingredient {row + 1}: the quantity starts at 1 and no number can be negative.")
+        return value
+
+    def _read_output(self, row):
+        """One ticked output as typed, or the reason it cannot be used."""
+
+        ri, ei = self.outputs.item(row, 0).data(Qt.UserRole)
+        try:
+            minimum, maximum, level = (int(self.outputs.item(row, column).text().strip()) for column in (1, 2, 3))
+        except ValueError:
+            raise ValueError(f"Output {row + 1}: every number has to be a whole number.") from None
+        if not 1 <= minimum <= maximum <= 0xffffffffffffffff:
+            raise ValueError(f"Output {row + 1}: the minimum starts at 1 and the maximum cannot be lower.")
+        if not -1 <= level <= 32767:
+            raise ValueError(f"Output {row + 1}: the result level goes from -1 to 32767.")
+        return RecipeOutput(ri, ei, minimum, level, maximum)
+
+    def _read_knowledge(self):
+        text = self.knowledge.text().strip()
+        if not text:
+            return 0  # an emptied field asks for nothing, as 0 does
+        if not text.isdigit() or (int(text) and int(text) not in self.index.knowledge):
+            raise ValueError("There is no knowledge with this key; 0 removes the requirement.")
+        return int(text)
 
     def _inherited_inputs(self, source):
         # Zero-filled alternative-material placeholders are not ingredients.
@@ -278,26 +335,19 @@ class RecipeEditor(QWidget):
         try:
             inputs = []
             for row in range(self.inputs.rowCount()):
-                values = [self.inputs.item(row,col).text().strip() for col in range(5)]
-                value = RecipeInput(int(values[1]),int(values[2]),int(values[3]),values[0],int(values[4]))
-                if value.kind not in ("item","group") or value.quantity < 1 or value.key < 0 or not 0 <= value.enhancement <= 65535 or value.coupon_quantity < 0:
-                    raise ValueError("Invalid recipe ingredient")
+                value = self._read_input(row)
+                self._syncing = True
+                self._name_input(self.inputs.item(row, 1), value)
+                self._syncing = False
                 inputs.append(value)
             outputs = []
             for row in range(self.outputs.rowCount()):
-                item = self.outputs.item(row,0)
-                if item.checkState() == Qt.Checked:
-                    ri,ei = item.data(Qt.UserRole)
-                    output = RecipeOutput(ri,ei,int(self.outputs.item(row,1).text()),
-                                          int(self.outputs.item(row,3).text()), int(self.outputs.item(row,2).text()))
-                    if not 1 <= output.quantity <= output.maximum <= 0xffffffffffffffff or not -1 <= output.enhancement <= 32767:
-                        raise ValueError("Invalid recipe output")
-                    outputs.append(output)
+                if self.outputs.item(row,0).checkState() == Qt.Checked:
+                    outputs.append(self._read_output(row))
             if not outputs:
                 raise ValueError("Select an output that produces the new item")
-            knowledge = int(self.knowledge.text())
-            if knowledge and knowledge not in self.index.knowledge:
-                raise ValueError("Unknown knowledge requirement")
+            knowledge = self._read_knowledge()
+            self._show_knowledge(knowledge)
             source = self._source()
             inherited_outputs = tuple(RecipeOutput(ri, ei, product.minimum, product.enhancement, product.maximum)
                 for ri, key in enumerate(source.reward_keys + source.additional_reward_keys)

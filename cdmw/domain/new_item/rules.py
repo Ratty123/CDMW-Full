@@ -137,6 +137,9 @@ class NewItemContext:
     store_names: FrozenSet[str] = frozenset()
     #: store name -> internal names of the items currently in its stock.
     store_stock_names: Mapping[str, FrozenSet[str]] = field(default_factory=dict)
+    #: Stores that sell nothing (a contact office, the camp's barber): a new line copies the
+    #: terms of one the store already has, so none can be added there.
+    stores_without_lines: FrozenSet[str] = frozenset()
     localization_keys: FrozenSet[str] = frozenset()
     status_keys: FrozenSet[int] = frozenset()
     item_group_keys: FrozenSet[int] = frozenset()
@@ -158,6 +161,11 @@ class NewItemContext:
 
 def has_errors(issues: Iterable[ValidationIssue]) -> bool:
     return any(issue.is_error for issue in issues)
+
+
+#: Shown in the review when a shop entry is replaced; the export refuses it.
+SWAP_NOT_FOR_DMM = ("DMM can only add shop entries, so an item that replaces one cannot be sent to DMM or written as a "
+                    "DMM mod folder. Choose Add a new shop entry instead.")
 
 
 def _issue(code: str, field_name: str, message: str, severity: str = "error") -> ValidationIssue:
@@ -413,10 +421,7 @@ def validate_spec(spec: NewItemSpec) -> Tuple[ValidationIssue, ...]:
                 issues.append(_issue("placement.old_item_missing", "placement", "Choose which stock entry the new item replaces."))
             if placement.kind is PlacementKind.SWAP:
                 # Every output now reaches the game through DMM, whose operations only add stock lines.
-                issues.append(_issue("placement.swap_not_for_dmm", "placement",
-                                     "DMM can only add stock lines, so a Swap placement cannot be sent to DMM or "
-                                     "written as a DMM mod folder. Choose Add to shop for an item that goes to DMM.",
-                                     "warning"))
+                issues.append(_issue("placement.swap_not_for_dmm", "placement", SWAP_NOT_FOR_DMM, "warning"))
             if placement.price is not None and not 0 <= int(placement.price) <= _U32_MAX:
                 issues.append(_issue("placement.price", "placement", "A placement price is a non-negative 32-bit integer."))
             if placement.kind is PlacementKind.INSERT and placement.price is not None:
@@ -560,6 +565,8 @@ def validate_against_context(spec: NewItemSpec, context: NewItemContext) -> Tupl
                     issues.append(_issue("placement.old_item_not_in_store", "placement", f"{store} does not stock {placement.old_item_name}."))
             elif placement.kind is PlacementKind.INSERT and not context.store_insert_supported:
                 issues.append(_issue("placement.insert_unsupported", "placement", "Adding a stock entry is not available in this build; swap an existing entry instead."))
+            elif placement.kind is PlacementKind.INSERT and store in context.stores_without_lines:
+                issues.append(_issue("placement.store_without_lines", "placement", f"{store} sells nothing in this game version, so there is no shop entry to copy. Choose another shop."))
 
     if spec.item_groups is ItemGroupsChoice.EXPLICIT and context.item_group_keys:
         unknown = [key for key in spec.explicit_item_groups if key not in context.item_group_keys]

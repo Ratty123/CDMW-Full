@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import re
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -191,6 +192,44 @@ def _nearest_palette_misses(skeleton: Skeleton, palettes) -> tuple[int, int]:
     hashes = {int(getattr(bone, "name_hash", 0) or 0) for bone in tuple(getattr(skeleton, "bones", ()) or ())}
     return min(((sum(1 for value in palette if value not in hashes), len(palette)) for palette in palettes if palette),
                default=(0, 0))
+
+
+#: Above the package and path-prefix scores together, below one that resolves the palette.
+_OWN_FOLDER_RIG_SCORE = 40
+_NUMBERED_FAMILY = re.compile(r"[a-z]\d{4}")
+
+
+def _numbered_family(path: str) -> str:
+    """The creature family in a file name: ``r0002`` for ``cd_r0002_00_horse_hel_0008.pac``, or ""."""
+    tokens = [token for token in PurePosixPath(path).name.split(".", 1)[0].split("_") if token]
+    if tokens[:1] == ["cd"]:
+        tokens = tokens[1:]
+    return tokens[0] if tokens and _NUMBERED_FAMILY.fullmatch(tokens[0]) else ""
+
+
+def _own_folder_rig(
+    model_path: str,
+    archive_entries_by_basename: Optional[Mapping[str, Sequence[ArchiveEntry]]],
+) -> Optional[ArchiveEntry]:
+    """The skeleton of the creature whose folder holds the model.
+
+    ``.../cd_r0002_00_horse/armor/hel/x.pac`` belongs to ``.../r0002_00_horse/r0002_00_horse.pab``;
+    the ``cd_`` prefix may be on either side. The nearest folder that names a rig wins.
+    """
+    if not archive_entries_by_basename:
+        return None
+    for folder in reversed(PurePosixPath(model_path).parts[:-1]):
+        bare = folder.removeprefix("cd_")
+        if not _numbered_family(bare):
+            continue
+        for name in dict.fromkeys((folder, bare, f"cd_{bare}")):
+            entries = [
+                entry for entry in archive_entries_by_basename.get(f"{name}.pab", ()) or ()
+                if PurePosixPath(_normalize_virtual_path(entry.path)).parent.name.removeprefix("cd_") == bare
+            ]
+            if entries:
+                return max(entries, key=archive_entry_load_priority)
+    return None
 
 
 def _candidate_entry_for_path(candidates: Sequence[ArchiveEntry], path: str) -> Optional[ArchiveEntry]:
@@ -712,6 +751,25 @@ def resolve_skeleton_descriptor_for_model(
     errors: list[str] = []
     palettes = pac_bone_palette_candidates(pac_data) if pac_data.startswith(b"PAR ") else ()
     skeleton_matches: dict[str, bool] = {}
+
+    def resolves_palette(entry: ArchiveEntry) -> bool:
+        path = _normalize_virtual_path(entry.path)
+        if path not in skeleton_matches:
+            try:
+                skeleton_matches[path] = bool(_skeleton_palette_hits(
+                    parse_pab(read_entry_data(entry), entry.path), pac_data, palettes=palettes))
+            except RunCancelled:
+                raise
+            except Exception:
+                skeleton_matches[path] = False
+        return skeleton_matches[path]
+
+    # Another creature's descriptor can resolve a short palette as well (a pig's for a horse
+    # helmet), so it does not count for a model whose own folder names a rig that fits.
+    own_family = _numbered_family(model_path) if palettes and authored_descriptor is None else ""
+    own_rig = _own_folder_rig(model_path, archive_entries_by_basename) if own_family else None
+    if own_rig is None or not resolves_palette(own_rig):
+        own_family = ""
     candidates = (authored_descriptor,) if authored_descriptor is not None else _descriptor_candidates_for_model(
         model_entry,
         archive_entries=archive_entries,
@@ -723,6 +781,8 @@ def resolve_skeleton_descriptor_for_model(
         # its variation) to a shared PAC. Its explicit association outranks name
         # heuristics; the linked skeleton must still resolve this PAC's palette.
         if authored_descriptor is None and not _descriptor_model_identity_compatible(model_path, descriptor_entry.path):
+            continue
+        if own_family and _numbered_family(_normalize_virtual_path(descriptor_entry.path)) not in ("", own_family):
             continue
         try:
             text = read_entry_data(descriptor_entry).decode("utf-8", "ignore")
@@ -777,18 +837,7 @@ def resolve_skeleton_descriptor_for_model(
         attempted_all.extend(attempted)
         skeleton_entry = resolved.get("skeletonname")
         if palettes and skeleton_entry is not None:
-            skeleton_path = _normalize_virtual_path(skeleton_entry.path)
-            if skeleton_path not in skeleton_matches:
-                try:
-                    skeleton = parse_pab(read_entry_data(skeleton_entry), skeleton_entry.path)
-                    skeleton_matches[skeleton_path] = bool(
-                        _skeleton_palette_hits(skeleton, pac_data, palettes=palettes)
-                    )
-                except RunCancelled:
-                    raise
-                except Exception:
-                    skeleton_matches[skeleton_path] = False
-            if not skeleton_matches[skeleton_path]:
+            if not resolves_palette(skeleton_entry):
                 errors.append(f"{descriptor_entry.path}: linked skeleton does not resolve the PAC bone palette")
                 continue
         if not any(
@@ -1031,6 +1080,8 @@ def resolve_skeleton_for_model(
     scored: list[SkeletonResolveCandidate] = []
     parse_errors: list[str] = []
     palettes = pac_bone_palette_candidates(pac_data) if pac_data.startswith(b"PAR ") else None
+    own_rig = _own_folder_rig(model_path, archive_entries_by_basename)
+    own_rig_path = _normalize_virtual_path(own_rig.path) if own_rig is not None else ""
     for entry in candidates:
         candidate_path = _normalize_virtual_path(entry.path)
         score = 0
@@ -1048,6 +1099,9 @@ def resolve_skeleton_for_model(
         if shared_prefix:
             score += min(shared_prefix * 3, 24)
             reasons.append("shared path prefix")
+        if candidate_path == own_rig_path:
+            score += _OWN_FOLDER_RIG_SCORE
+            reasons.append("the skeleton the model's folder is named after")
         if "skeleton" in PurePosixPath(candidate_path).parts:
             score += 8
             reasons.append("skeleton folder")
@@ -1064,7 +1118,8 @@ def resolve_skeleton_for_model(
                 palette_hits = _skeleton_palette_hits(skeleton, pac_data, palettes=palettes)
                 if palettes and not palette_hits:
                     palette_misses, palette_size = _nearest_palette_misses(skeleton, palettes)
-                if 0 < palette_hits < _SHORT_PALETTE and not _short_palette_rig_is_near(candidate_path, model_path):
+                if (0 < palette_hits < _SHORT_PALETTE and candidate_path != own_rig_path
+                        and not _short_palette_rig_is_near(candidate_path, model_path)):
                     reasons.append(f"{palette_hits} palette bone hash(es) in an unrelated rig")
                     palette_hits = 0
                 if palette_hits:

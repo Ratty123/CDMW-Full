@@ -203,8 +203,10 @@ class ItemStatsEditor(QWidget):
             return
         settings = self.controller.draft.stat_settings or ItemStatSettings()
         identity = kind, level, key
-        if any((row.kind, row.level, row.key) == identity for row in self._display):
-            return
+        for number, row in enumerate(self._display):
+            if (row.kind, row.level, row.key) == identity:  # listed already: show where
+                self._show_row(self.statistics, number)
+                return
         self._commit(statistics=settings.statistics + (StatOverride(kind, level, key, 0),))
 
     def _remove_stats(self):
@@ -218,6 +220,11 @@ class ItemStatsEditor(QWidget):
 
     def _toggle_passives(self, checked):
         self._commit(passive_skills=self._skills if checked else None)
+
+    @staticmethod
+    def _show_row(table, row):
+        table.selectRow(row)
+        table.scrollToItem(table.item(row, 0))
 
     def _add(self):
         key = self.skill.currentData()

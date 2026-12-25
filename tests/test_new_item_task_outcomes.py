@@ -251,6 +251,10 @@ def test_mod_update_dialog_only_checks_compatibility(studio, tmp_path):
         dialog._plan = SimpleNamespace(conflicts=(), can_update=True)
         dialog._buttons()
         assert dialog.export_button.isHidden() and not dialog.export_button.isEnabled()
+        # Nothing on the page promises an updated copy that this window cannot write.
+        assert all(widget.isHidden() or not widget.isVisibleTo(dialog)
+                   for widget in (dialog.title, dialog.destination, dialog.output_browse))
+        assert 'build it again' in dialog.toolTip() and 'Disable the original mod' in dialog.status.text()
         dialog._export()
         assert not controller.busy and not destination.exists()
     finally:

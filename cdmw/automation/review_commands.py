@@ -908,9 +908,17 @@ def new_item_pick(window, args: dict) -> dict[str, object]:
         chosen = rows[row] if 0 <= row < len(rows) else None
     if chosen is None:
         return {"picked": ""}
+    picked, item_name = str(chosen.text(0)), str(chosen.text(1))
+    key = chosen.data(0, 0x0100)  # Qt.ItemDataRole.UserRole
     matches.setCurrentItem(chosen)
     matches.itemClicked.emit(chosen, 0)
-    return {"picked": str(chosen.text(0)), "item_name": str(chosen.text(1))}
+    # The page keeps the current template when its question about clearing work is declined.
+    controller = getattr(workflow, "controller", None)
+    kept = (getattr(controller, "has_template_work", False) and controller._template_request is None
+            and controller.draft.template_key != key)
+    if kept:
+        return {"picked": "", "kept_template": controller.draft.template_key}
+    return {"picked": picked, "item_name": item_name}
 
 
 def model_library_state(window, _args: dict) -> dict[str, object]:

@@ -1,4 +1,4 @@
-"""Review game changes and write a separate updated mod package."""
+"""Compare a mod's recorded original data with the current game."""
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -29,12 +29,14 @@ class ModUpdateDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(12)
-        self.setToolTip("Compare the mod's original data with the current game. Review the results, then write an updated DMM package to a separate folder.")
+        self.setToolTip("Compare the mod's original data with the current game. To update a mod, build it again with the current game.")
         setup = QHBoxLayout()
         source = QGroupBox('Source')
         output = QGroupBox('Output')
         setup.addWidget(source, 1)
         setup.addWidget(output, 1)
+        # Writing an updated package was only offered with the archive overlays.
+        output.setVisible(False)
         layout.addLayout(setup)
         form = QFormLayout()
         source.setLayout(form)
@@ -121,7 +123,6 @@ class ModUpdateDialog(QDialog):
         self.folder_browse.setEnabled(available and not installed)
         self.scan_button.setEnabled(available and bool(self.game_root.text().strip()) and
                                     (installed or bool(self.folder.text().strip())))
-        # Writing an updated package was only offered with the archive overlays.
         self.export_button.setVisible(False)
         self.export_button.setEnabled(False)
         self.progress.setVisible(self._working)
@@ -133,7 +134,7 @@ class ModUpdateDialog(QDialog):
             self.controller.cancel_operation("mod_update")
         self._review_lookup.cancel()
         self._review_writer.set_text("")
-        self.status.setText("Selection changed. Check compatibility before exporting.")
+        self.status.setText("Disable the original mod before comparing.")
         self._buttons()
 
     def _operation_progress(self, lane, current, total, detail):
@@ -182,17 +183,17 @@ class ModUpdateDialog(QDialog):
     def _scanned(self, plan):
         self._plan = plan
         statuses = {"unchanged": "The compared source data is unchanged.",
-                    "changed": "Independent game changes can be preserved in an updated package.",
-                    "conflict": "Conflicts need review before this mod can be updated.",
-                    "unknown": "The original baseline is incomplete. This mod cannot be updated automatically."}
+                    "changed": "The game's own data changed, but nothing the mod changes. Build the mod again to pick up the game's changes.",
+                    "conflict": "The game changed values this mod changes too. Review them, then build the mod again.",
+                    "unknown": "The mod does not record all of its original data, so CDMW cannot tell what the game changed."}
         self.status.setText(statuses[plan.status])
         labels = {"unknown": self.tr("Unknown baseline"), "unchanged": self.tr("Source data unchanged"),
-                  "changed": self.tr("Updated data merged"), "conflict": self.tr("Conflict"),
+                  "changed": self.tr("Game data changed"), "conflict": self.tr("Conflict"),
                   "dependency_changed": self.tr("Referenced asset changed or missing")}
         def prepare(stop):
             lines = [f"Built for: {build_label(plan.recorded_game)}", f"Current game: {build_label(plan.current_game)}"]
             if build_status(plan.recorded_game, plan.current_game) == "changed":
-                lines.append("Game build changed. The file comparison below determines whether an update is possible.")
+                lines.append("Game build changed. The file comparison below shows what that means for this mod.")
             if plan.conflicts:
                 lines.extend(("", "Required review:", *plan.conflicts))
             lines.extend(("", "Compared files:"))

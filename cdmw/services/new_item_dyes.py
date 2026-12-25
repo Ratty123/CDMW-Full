@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
-from cdmw.core.item_dye_material import material_dye_bindings, has_dye_wiring, copy_dye_materials
+from cdmw.core.item_dye_material import material_dye_bindings, has_dye_wiring, copy_dye_materials, undyed_parts
 from cdmw.core.partprefab_dye_table import parse_prefab_dye_row, encode_prefab_dye_row
 from cdmw.core.structured_binary_editor import (
     append_table_rows,
@@ -240,6 +240,9 @@ def plan_variant_dye(planner,old_model,new_model,material,choice,imported):
     submeshes,material = prepare_dye_assignments(source,material,source_material,assignments,imported=imported,mask_paths=masks,
         preserve_materials=bool(choice and (choice.glow_parts or choice.translucency is not None or choice.shader_controls or choice.surface_settings)),
         model=PurePosixPath(old_model).name)
+    undyed = sorted({part.name for part in submeshes} & undyed_parts(source_material)) if assignments else ()
+    if undyed:
+        planner.warnings.append(f"The template has no dye material for {', '.join(undyed)}, so dyes do not change it.")
     if imported and assignments is None and source.submeshes and not submeshes:
         warning = f"Template dyes were omitted for {old_model}: the imported materials do not support the template dye setup. Add explicit dye mappings to enable dyes."
         planner.warnings.append(warning)

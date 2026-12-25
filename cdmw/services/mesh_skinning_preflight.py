@@ -585,6 +585,9 @@ def rig_path(path):
     return str(path).replace("\\", "/").lower()
 
 
+NO_TEMPLATE_SKELETON = "This template has no skeleton. Weapons, bags, tools and other rigid items have none."
+
+
 def template_skeleton(snapshot, target_path, skeleton_edit=None, *, skeleton_edits=()):
     """The template's own PAB through snapshot provenance, with a skeleton edit applied.
 
@@ -604,13 +607,13 @@ def template_skeleton(snapshot, target_path, skeleton_edit=None, *, skeleton_edi
         read_entry_data=lambda item: snapshot.payload(item.path),
     )
     if entry is None:
-        raise ValueError("The selected template has no unique matching skeleton.")
+        raise ValueError(NO_TEMPLATE_SKELETON)
     skeleton_data = snapshot.payload(entry.path)
     skeleton = parse_pab(skeleton_data, entry.path)
     if skeleton.parser_mode != "fixed" or skeleton.parse_warning:
         raise ValueError("The selected template's skeleton is not a complete fixed-layout PAB.")
     if not resolve_pac_bone_palette(target_data, skeleton):
-        raise ValueError("The selected template has no unique matching skeleton.")
+        raise ValueError(NO_TEMPLATE_SKELETON)
     if skeleton_edit is None:
         skeleton_edit = next((edit for edit in skeleton_edits if edit.path == rig_path(entry.path)), None)
     if skeleton_edit is not None:

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenu,
+    QMessageBox,
     QPushButton,
     QSplitter,
     QTreeWidget,
@@ -35,6 +36,9 @@ class TemplatePanel(QGroupBox):
     """A search box over equipment items; picking one fixes the class the clone inherits."""
 
     open_archive_entry_requested = Signal(str)
+    #: A Recent items entry (``RecentItem``) to open, or its id to take off the list.
+    recent_open_requested = Signal(object)
+    recent_remove_requested = Signal(str)
 
     def __init__(self, controller: NewItemStudioController, parent=None) -> None:
         super().__init__("1. Template", parent)
@@ -60,6 +64,7 @@ class TemplatePanel(QGroupBox):
         selection_layout = QVBoxLayout(self.selection_column)
         selection_layout.setContentsMargins(0, 0, 6, 0)
         selection_layout.setSpacing(6)
+        self._build_recent_row(selection_layout)
         row = QHBoxLayout()
         row.addWidget(QLabel("Find:"))
         self.filter_edit = QLineEdit()
@@ -165,6 +170,42 @@ class TemplatePanel(QGroupBox):
         controller.template_changed.connect(self._show_template)
         controller.snapshot_ready.connect(self._refresh_categories)
         self._refresh_categories()
+
+    def _build_recent_row(self, layout) -> None:
+        """The items worked on last; hidden until there is one."""
+
+        self.recent_row = QWidget(self.selection_column)
+        row = QHBoxLayout(self.recent_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(QLabel("Recent items:"))
+        self.recent = QComboBox()
+        self.recent.setObjectName("new_item_recent")
+        self.recent.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.recent.setMinimumContentsLength(24)
+        self.recent.setToolTip("CDMW keeps the settings of the last 20 items you worked on, finished or not.")
+        row.addWidget(self.recent, 1)
+        self.recent_open = QPushButton("Open")
+        self.recent_open.setObjectName("new_item_recent_open")
+        self.recent_open.clicked.connect(lambda: self.recent_open_requested.emit(self.recent.currentData()))
+        row.addWidget(self.recent_open)
+        self.recent_remove = QPushButton("Remove from List")
+        self.recent_remove.setObjectName("new_item_recent_remove")
+        self.recent_remove.clicked.connect(
+            lambda: self.recent_remove_requested.emit(self.recent.currentData().item_id))
+        row.addWidget(self.recent_remove)
+        self.recent_row.hide()
+        layout.addWidget(self.recent_row)
+
+    def show_recent(self, items) -> None:
+        from cdmw.services.new_item_recent import saved_text
+
+        chosen = getattr(self.recent.currentData(), "item_id", "")
+        self.recent.clear()
+        for item in items:
+            self.recent.addItem(" · ".join(dict.fromkeys((item.title, item.template_name, saved_text(item.saved_at)))), item)
+            if item.item_id == chosen:
+                self.recent.setCurrentIndex(self.recent.count() - 1)
+        self.recent_row.setVisible(bool(items))
 
     def _open_painting_dialog(self) -> None:
         from cdmw.ui.new_item.painting_dialog import PaintingDialog
@@ -429,8 +470,41 @@ class TemplatePanel(QGroupBox):
         """The row the reader stopped on, once they have stopped on it."""
 
         key, self._pending_key = self._pending_key, None
-        if key is not None and key != self._controller.draft.template_key:
+        if key is None or key == self._controller.draft.template_key:
+            return
+        if self.confirm_new_template():
             self._controller.set_template(key)
+        else:
+            self._mark_current_template()
+
+    def confirm_new_template(self) -> bool:
+        """Ask before another template clears what was already set up for this one."""
+
+        if not self._controller.has_template_work:
+            return True
+        return QMessageBox.question(
+            self, self.tr("Change the template?"),
+            self.tr("Another template clears the stats, model, effect, recipes and other choices made for {value_0}. "
+                    "Names, shops and game table edits stay.").format(value_0=self._controller.template_name()),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
+
+    def _mark_current_template(self) -> None:
+        """Highlight the chosen template's row again, or none when it is not listed."""
+
+        self._pick_timer.stop()
+        self._pending_key = None
+        wanted = self._controller.draft.template_key
+        self._syncing = True
+        try:
+            for index in range(self.matches.topLevelItemCount()):
+                item = self.matches.topLevelItem(index)
+                if item.data(0, Qt.UserRole) == wanted:
+                    self.matches.setCurrentItem(item)
+                    return
+            self.matches.setCurrentItem(None)
+        finally:
+            self._syncing = False
 
     def _apply_clicked_pick(self, current: QTreeWidgetItem, _column: int = 0) -> None:
         """Take an explicitly clicked row now; only row navigation needs settling."""
@@ -456,8 +530,8 @@ class TemplatePanel(QGroupBox):
         item = self.matches.itemAt(position)
         if item is None:
             return
-        self.matches.setCurrentItem(item)
-        self._apply_clicked_pick(item)
+        # The menu acts on the row under the pointer; it must not choose that template.
+        self._mark_current_template()
         key = item.data(0, Qt.UserRole)
         if not isinstance(key, int):
             return
