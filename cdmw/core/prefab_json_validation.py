@@ -80,13 +80,13 @@ def _validate_policy(data: bytes, document: Mapping[str, Any]) -> None:
     if edit_mode != 'same_length_resource_companion_and_placement_fields_only':
         raise PrefabEditJsonError('Prefab edit JSON uses an unsupported edit mode.')
     if _as_bool(policy.get('resizing_supported'), 'policy.resizing_supported'):
-        raise PrefabEditJsonError('Prefab edit JSON resizing is not supported in V1.')
+        raise PrefabEditJsonError('Prefab edit JSON resizing is not supported.')
     if _as_bool(policy.get('length_changing_rebuild_supported'), 'policy.length_changing_rebuild_supported'):
-        raise PrefabEditJsonError('Prefab edit JSON length-changing rebuild is not supported in V1.')
+        raise PrefabEditJsonError('Prefab edit JSON length-changing rebuild is not supported.')
     if _as_bool(policy.get('transform_value_editing_supported'), 'policy.transform_value_editing_supported'):
-        raise PrefabEditJsonError('Prefab edit JSON transform value editing is not supported in V1.')
+        raise PrefabEditJsonError('Prefab edit JSON transform value editing is not supported.')
     if _as_bool(policy.get('array_resizing_supported'), 'policy.array_resizing_supported'):
-        raise PrefabEditJsonError('Prefab edit JSON array resizing is not supported in V1.')
+        raise PrefabEditJsonError('Prefab edit JSON array resizing is not supported.')
     decoded = decode_prefab(data)
     expected = _policy_document(data, decoded)
     actual = {'edit_mode': edit_mode, 'resizing_supported': False, 'length_changing_rebuild_supported': False, 'resize_readiness': _validate_resize_readiness(policy.get('resize_readiness')), 'layout_no_edit_rebuild_proven': _as_bool(policy.get('layout_no_edit_rebuild_proven'), 'policy.layout_no_edit_rebuild_proven'), 'same_length_resource_reference_edits': _as_bool(policy.get('same_length_resource_reference_edits'), 'policy.same_length_resource_reference_edits'), 'same_length_placement_field_edits': _as_bool(policy.get('same_length_placement_field_edits'), 'policy.same_length_placement_field_edits'), 'transform_value_editing_supported': False, 'array_resizing_supported': False}
@@ -133,7 +133,7 @@ def _validate_placement_rows(data: bytes, rows: list[Any], decoded: Any | None=N
         try:
             encoded = value.encode('ascii')
         except UnicodeEncodeError as exc:
-            raise PrefabEditJsonError('Prefab placement replacement must be ASCII in V1.') from exc
+            raise PrefabEditJsonError('Prefab placement replacement must be ASCII.') from exc
         if len(encoded) != byte_length:
             raise PrefabEditJsonError(_length_change_blocked_message('Prefab placement replacement', byte_length, len(encoded), resize_impact))
         replacements[field_name] = value

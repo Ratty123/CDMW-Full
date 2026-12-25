@@ -60,7 +60,7 @@ class ArchivePrefabJsonActionsMixin:
             QMessageBox.information(
                 self,
                 "Prefab Edit JSON Export Complete",
-                f"Wrote editable Prefab JSON:\n{exported}\n\nOnly same-length resource and placement edits are importable in V1.",
+                f"Wrote editable Prefab JSON:\n{exported}\n\nChange only file paths and placement names, and keep every text the same length. Other changes are refused on import.",
             )
             self.shell.set_status_message(f"Exported Prefab Edit JSON for {entry.basename}.")
 

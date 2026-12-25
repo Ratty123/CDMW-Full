@@ -66,7 +66,7 @@ def _validate_resize_impact(raw_value: Any, expected: Mapping[str, Any], label: 
 
 
 def _length_change_blocked_message(label: str, slot_length: int, replacement_length: int, impact: Mapping[str, Any]) -> str:
-    return f"{label} must keep the same byte length in V1 ({slot_length} byte slot, replacement is {replacement_length} byte(s)); {impact.get('reason')}"
+    return f"{label} must keep the same byte length ({slot_length} byte slot, replacement is {replacement_length} byte(s)); {impact.get('reason')}"
 
 
 def _placement_fields_document(data: bytes, decoded: Any | None=None) -> list[dict[str, Any]]:

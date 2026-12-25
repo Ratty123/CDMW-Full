@@ -151,7 +151,7 @@ class ArchiveBinarySidecarActionsMixin(SkinnedDecalActionsMixin):
                 "Sidecar Decode Export Complete",
                 (
                     f"Exported read-only sidecar decode JSON:\n{exported_path}\n\n"
-                    "This is schema-recovery data. Direct import/editing is disabled until field layouts and no-edit rebuilds are proven."
+                    "The file shows what CDMW could read. It is for looking only and cannot be imported again."
                 ),
             )
             self.shell.set_status_message(f"Exported sidecar decode JSON for {entry.basename}.")
