@@ -76,7 +76,7 @@ def _texture_job_original(item: TextureJobInput, source_root: Path, stop_event) 
     if item.package_path is not None and item.package_target is not None:
         return materialize_texture_package_asset(item.package_path, item.package_target, source_root)
     raise FileNotFoundError(
-        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Review & Export first.")
+        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Replace first.")
 
 
 @contextmanager

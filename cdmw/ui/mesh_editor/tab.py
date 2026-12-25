@@ -340,7 +340,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
             self.textures_toggle_button.setCheckable(True)
             self.textures_toggle_button.setToolTip(
                 "Show or hide the Textures panel beside the 3D view. It lists each part's textures; "
-                "double-click one to edit it in the Texture Editor."
+                "double-click one to edit it in Textures."
             )
             self.textures_toggle_button.setChecked(texture_panels.wanted)
             self.textures_toggle_button.toggled.connect(texture_panels.set_wanted)

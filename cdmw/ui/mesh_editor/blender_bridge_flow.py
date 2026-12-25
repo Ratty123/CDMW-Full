@@ -1622,9 +1622,9 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
                 )
             ]
         if len(matches) != 1:
-            problems.append(f"{role}: open that texture in the Texture Editor before you apply. The PNG that was "
+            problems.append(f"{role}: open that texture in Textures before you apply. The PNG that was "
                             f"skipped is at {row['path']}." if not matches else
-                            f"{role}: this texture is open more than once in the Texture Editor. Close all but one "
+                            f"{role}: this texture is open more than once in Textures. Close all but one "
                             f"before you apply. The PNG that was skipped is at {row['path']}.")
             continue
         try:
