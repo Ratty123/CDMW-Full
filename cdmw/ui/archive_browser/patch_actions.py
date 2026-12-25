@@ -22,16 +22,17 @@ from cdmw.services.archive_workflow_service import (
 )
 from cdmw.models import ArchiveEntry
 from cdmw.services.archive_mutation_service import ArchivePatchRequest
+from cdmw.services.audio_studio_service import AudioArchiveFiles
 from cdmw.ui.archive_browser.sound_bank_editor import SoundBankEditorDialog
 
 
-def _sound_bank_names(lookup):
-    """The shared Wwise name index for the scanned archives, or None; never raises."""
+def _sound_bank_names(read_lookup):
+    """The shared Wwise name index for the loaded archives, or None; never raises."""
 
     from cdmw.core.archive_wwise_pasound import wwise_name_index_for_archives
 
     try:
-        return wwise_name_index_for_archives(lookup)
+        return wwise_name_index_for_archives(read_lookup())
     except Exception:  # noqa: BLE001 - names are an aid; editing works without them
         return None
 
@@ -134,7 +135,7 @@ class ArchivePatchActionsMixin:
         *,
         source_id: int | None,
     ) -> None:
-        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
+        files = AudioArchiveFiles.capture(self)
 
         def _requests(log, stop_event, notes):
             log(f"Preparing replacement audio for {entry.path}...")
@@ -142,7 +143,8 @@ class ArchivePatchActionsMixin:
                 payload = build_archive_audio_patch_payload(entry, Path(source_path))
                 return [ArchivePatchRequest(entry=entry, payload_data=payload)]
             replacement = plan_wwise_media_replacement(
-                entry, Path(source_path), source_id, archive_entries, stop_event=stop_event, on_log=log
+                entry, Path(source_path), source_id, files.banks_and_copies_of(source_id, stop_event),
+                stop_event=stop_event, on_log=log,
             )
             notes.extend(replacement.notes)
             return [ArchivePatchRequest(entry=item, payload_data=data) for item, data in replacement.payloads]
@@ -152,12 +154,13 @@ class ArchivePatchActionsMixin:
     def _start_archive_sound_bank_edit(self, entry: ArchiveEntry) -> None:
         from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
 
-        lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
+        files = AudioArchiveFiles.capture(self)
 
         def _task(log: Callable[[str], None]) -> object:
             log(f"Reading {entry.path}...")
             model = read_sound_bank_editor_model(entry)
-            _sound_bank_names(lookup)  # builds the shared name index here, off the UI thread
+            # Builds the shared name index here, off the UI thread.
+            _sound_bank_names(lambda: entry_lookup_from_mapping(files.by_path()))
             return model
 
         self.shell._run_utility_task(
@@ -187,21 +190,25 @@ class ArchivePatchActionsMixin:
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
         plan = dialog.plan()
-        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
+        files = AudioArchiveFiles.capture(self)
 
         def _requests(log, stop_event, notes):
-            data, changes = apply_sound_bank_edits(entry, plan, archive_entries, stop_event=stop_event, on_log=log)
+            # Only an added sound needs the other files: for an id nothing uses, and for the .wem it copies.
+            others = files.banks_and_media(stop_event) if plan.added_variations else ()
+            data, changes = apply_sound_bank_edits(entry, plan, others, stop_event=stop_event, on_log=log)
             for change in changes:
                 log(change)
             notes.append(f"{len(changes):,} change(s) written to {entry.basename}.")
             return [ArchivePatchRequest(entry=entry, payload_data=data)]
 
-        self._write_audio_loose_mod(entry, _requests)
+        self._write_audio_loose_mod(entry, _requests, title=f"{bank_name} sound" if bank_name else "")
 
     def _write_audio_loose_mod(
         self,
         entry: ArchiveEntry,
         build_requests: Callable[[Callable[[str], None], threading.Event, list[str]], list[ArchivePatchRequest]],
+        *,
+        title: str = "",
     ) -> None:
         loose_export_settings = self._collect_archive_mod_ready_export_target(
             browse_title="Select Audio Mod-Ready Export Parent Root",
@@ -210,6 +217,8 @@ class ArchivePatchActionsMixin:
             show_include_related_files_option=False,
             dialog_title="Audio Loose Mod Metadata",
             allow_dmm_texture_structure=False,
+            # Without its own name, every sound mod would replace the last one in the mod folder.
+            initial_package_title=title or f"{Path(entry.basename).stem} sound",
         )
         if loose_export_settings is None:
             return

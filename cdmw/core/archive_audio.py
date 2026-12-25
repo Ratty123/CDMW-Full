@@ -460,12 +460,12 @@ def apply_sound_bank_edits(
     log = on_log or (lambda _message: None)
     data = read_archive_entry_data(entry)[0]
     taken: set[int] = set()
-    loose_by_id: Dict[int, ArchiveEntry] = {}
+    loose_by_id: Dict[int, List[ArchiveEntry]] = {}
     for item in archive_entries:
         source_id = wwise_media_source_id(item)
         if source_id is not None:
             taken.add(source_id)
-            loose_by_id.setdefault(source_id, item)
+            loose_by_id.setdefault(source_id, []).append(item)
     if plan.added_variations:
         banks = active_archive_entries([item for item in archive_entries if item.extension == ".bnk"])
         log(f"Collecting the ids {len(banks):,} banks use, so added sounds get unused ones...")
@@ -475,10 +475,10 @@ def apply_sound_bank_edits(
             taken |= bank_ids(read_archive_entry_data(bank)[0])
 
     def template_media(source_id: int) -> bytes:
-        loose = loose_by_id.get(source_id)
-        if loose is None:
+        copies = active_archive_entries(loose_by_id.get(source_id, ()))
+        if not copies:
             raise ValueError(f"No loose {source_id}.wem is in the archive listing.")
-        return read_archive_entry_data(loose)[0]
+        return read_archive_entry_data(copies[0])[0]
 
     return apply_sound_bank_edit_plan(
         data,

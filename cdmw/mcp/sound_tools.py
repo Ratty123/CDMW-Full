@@ -193,29 +193,22 @@ _CATALOG: dict[str, object] = {}
 
 
 def _archives(call):
-    """Browse Archives' scanned listing (or Audio Studio / game-root targeted audio scan):
+    """The loaded archives' sound files, kept until the archives change:
     (path mapping, flat entries, name lookup)."""
 
     from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
-    from cdmw.services.audio_studio_service import scan_audio_archive_entries
+    from cdmw.services.audio_studio_service import AudioArchiveFiles
 
     def snapshot():
         archive = getattr(window(call), "archive", None)
         mapping = getattr(archive, "archive_entries_by_normalized_path", None) or {}
         entries = getattr(archive, "archive_entries", None) or ()
-        if not mapping:
-            workspace = getattr(archive, "_audio_studio_workspace", None)
-            if workspace is not None and hasattr(workspace, "current_entries_mapping"):
-                mapping = workspace.current_entries_mapping() or {}
-                entries = workspace.current_archive_entries() or ()
-        edit = getattr(archive, "archive_package_root_edit", None)
-        game_root = str(edit.text() or "").strip() if edit is not None and hasattr(edit, "text") else ""
-        return mapping, entries, game_root
+        return mapping, entries, AudioArchiveFiles.capture(archive)
 
-    mapping, entries, game_root = call.context.ui_call(snapshot)
-    if not mapping and game_root:
+    mapping, entries, files = call.context.ui_call(snapshot)
+    if not mapping and files.game_root:
         call.check_cancelled()
-        mapping, entries = scan_audio_archive_entries(game_root)
+        mapping, entries = files.listing(call.cancel_event)
     if not mapping:
         raise ToolError(UNAVAILABLE, "Set the Crimson Desert game folder in Browse Archives first; the audio tools read it.")
     return mapping, entries, entry_lookup_from_mapping(mapping)

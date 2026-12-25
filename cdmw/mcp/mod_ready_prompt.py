@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from cdmw.mcp.errors import FAILED, REFUSED, ToolError
-from cdmw.mcp.rail_actions import TEXT, window
+from cdmw.mcp.rail_actions import BOOL, TEXT, window
 
 SAVE_WAIT_S = 120.0
 
@@ -22,13 +22,16 @@ PROMPT = "layout_cdmw_ui_archive_browser_mod_ready_export__prompt_archive_mod_re
 # The prompt's line edits, in the order the dialog creates them.
 FIELDS = ("folder", "title", "version", "author", "description")
 
-SCHEMA = {"title": TEXT, "version": TEXT, "author": TEXT, "description": TEXT}
+SCHEMA = {"title": TEXT, "version": TEXT, "author": TEXT, "description": TEXT, "replace_existing": BOOL}
 
 
 def answers(arguments) -> dict[str, object]:
-    """Answers for the folder chooser that may come before the prompt."""
+    """Answers for the folder chooser that may come before the prompt, and for a mod title that is taken."""
 
-    return {"folder": str(arguments["folder"])}
+    given = {"folder": str(arguments["folder"])}
+    if arguments.get("replace_existing"):
+        given["confirm"] = "yes"
+    return given
 
 
 def dialogs(arguments, asked: list | None = None) -> dict[str, object]:
@@ -78,6 +81,11 @@ def wait_for_package(call, folder, before, outcome, what: str) -> dict[str, obje
     new is under folder, the writer refused or failed; CDMW's own message tells the user why.
     """
 
+    taken = next((ask for ask in outcome.get("asked", ()) if ask.get("title") == "Replace Existing Mod?"
+                  and ask.get("answer") != "yes"), None)
+    if taken is not None:
+        raise ToolError(REFUSED, f"{taken.get('text')}\nPass another title, or replace_existing: true.",
+                        {"asked": outcome.get("asked")})
     warned = [ask for ask in outcome.get("asked", ()) if ask.get("kind") == "warning"]
     if warned:
         raise ToolError(REFUSED, str(warned[0].get("text") or f"{what} was refused."), {"asked": outcome.get("asked")})

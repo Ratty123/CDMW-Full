@@ -14,6 +14,7 @@ class ArchiveAudioStudioActionsMixin:
 
     def create_audio_studio_workspace(self):
         from cdmw.domain.workspace import workspace_paths
+        from cdmw.services.audio_studio_service import AudioArchiveFiles
         from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
 
         try:
@@ -32,6 +33,7 @@ class ArchiveAudioStudioActionsMixin:
             archive_entries=lambda: tuple(getattr(self, "archive_entries", ()) or ()),
             save_wwise_console_path=self._save_audio_studio_wwise_console_path,
             game_root=self._audio_studio_game_root,
+            archive_files=lambda: AudioArchiveFiles.capture(self),
         )
         workspace = AudioStudioWorkspace(host)
         workspace.setObjectName(TOOL_KEY)
@@ -95,6 +97,7 @@ class ArchiveAudioStudioActionsMixin:
         """Writes a bank edit plan from the studio as a DMM loose mod, like Edit Sound Bank does."""
 
         from cdmw.services.archive_mutation_service import ArchivePatchRequest
+        from cdmw.domain.audio.bus_mixer import INIT_BANK_PATH
         from cdmw.services.archive_workflow_service import apply_sound_bank_edits
 
         entry = self._audio_studio_entry(path)
@@ -112,7 +115,8 @@ class ArchiveAudioStudioActionsMixin:
             notes.append(f"{len(changes):,} change(s) written to {entry.basename}.")
             return [ArchivePatchRequest(entry=entry, payload_data=data)]
 
-        self._write_audio_loose_mod(entry, _requests)
+        volumes = path.casefold() == INIT_BANK_PATH.casefold()
+        self._write_audio_loose_mod(entry, _requests, title="Sound volumes" if volumes else "")
 
     def _write_audio_studio_files(self, build: Callable, *, label_path: str) -> None:
         """Writes prepared replacements as one DMM loose mod.
@@ -137,7 +141,7 @@ class ArchiveAudioStudioActionsMixin:
                 requests.append(ArchivePatchRequest(entry=entry, payload_data=data))
             return requests
 
-        self._write_audio_loose_mod(label_entry, _requests)
+        self._write_audio_loose_mod(label_entry, _requests, title="Replaced sounds")
 
     def _open_audio_studio_translation(self, language: str, key: str) -> None:
         """Edit Translations on a subtitle: its language picked and the key in the search box once loaded."""

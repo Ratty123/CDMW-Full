@@ -69,7 +69,7 @@ def scan_audio_archive_entries(
             active_only=False,
             stop_event=stop_event,
         ):
-            norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
+            norm = _virtual_path(entry)
             if norm.startswith(AUDIO_ARCHIVE_PREFIXES):
                 grouped.setdefault(norm, []).append(entry)
                 flat.append(entry)
@@ -85,7 +85,7 @@ def scan_audio_archive_entries(
         except Exception:  # noqa: BLE001 - one unreadable package must not hide the rest
             parsed = ()
         for entry in parsed:
-            norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
+            norm = _virtual_path(entry)
             if norm.startswith(AUDIO_ARCHIVE_PREFIXES):
                 grouped.setdefault(norm, []).append(entry)
                 flat.append(entry)
@@ -93,6 +93,105 @@ def scan_audio_archive_entries(
             on_progress(index, len(tables))
     mapping = {key: tuple(value) for key, value in grouped.items()}
     return mapping, tuple(flat)
+
+
+_LISTING_LOCK = threading.Lock()
+_LISTING: dict[str, object] = {}
+
+
+def _package_stamp(root: Path) -> tuple:
+    from cdmw.core.archive_format import discover_pamt_files
+
+    stamps = []
+    for table in discover_pamt_files(root):
+        try:
+            state = Path(table).stat()
+        except OSError:
+            continue
+        stamps.append((str(table), state.st_mtime_ns, state.st_size))
+    return tuple(stamps)
+
+
+@dataclass(frozen=True, slots=True)
+class AudioArchiveFiles:
+    """The game's sound files for a worker.
+
+    Browse Archives' file list is held by its archive reader, not by the window, so the window's own
+    lists are empty. `capture` runs on the UI thread; everything else belongs on a worker.
+    """
+
+    source: object | None
+    game_root: str
+    listed: tuple = ()
+    """A flat listing the window does hold (a small test window, or an older one)."""
+
+    @classmethod
+    def capture(cls, browser) -> AudioArchiveFiles:
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+        edit = getattr(browser, "archive_package_root_edit", None)
+        root = str(edit.text() or "").strip() if edit is not None and hasattr(edit, "text") else ""
+        service = getattr(browser, "archive_catalogue_service", None)
+        source = ResidentArchiveSource.capture(service, root) if root and service is not None else None
+        return cls(source, root, tuple(getattr(browser, "archive_entries", None) or ()))
+
+    def listing(self, stop_event: threading.Event | None = None) -> tuple[Mapping, tuple]:
+        """`(entries by path, entries)` of every sound, bank and dialogue file, kept until the archives change."""
+
+        if self.listed:
+            grouped: dict[str, list[object]] = {}
+            for entry in self.listed:
+                grouped.setdefault(_virtual_path(entry), []).append(entry)
+            return {key: tuple(value) for key, value in grouped.items()}, self.listed
+        root = Path(self.game_root)
+        if self.source is not None:
+            self.source.open(stop_event, package_root=root)  # refuses archives that changed since they were loaded
+            key = (self.game_root, self.source)
+        else:
+            key = (self.game_root, _package_stamp(root) if self.game_root and root.is_dir() else ())
+        with _LISTING_LOCK:
+            if _LISTING.get("key") == key:
+                return _LISTING["mapping"], _LISTING["entries"]
+        mapping, entries = scan_audio_archive_entries(self.game_root, stop_event=stop_event, resident_source=self.source)
+        with _LISTING_LOCK:
+            _LISTING.clear()
+            _LISTING.update(key=key, mapping=mapping, entries=entries)
+        return mapping, entries
+
+    def banks(self, stop_event: threading.Event | None = None) -> tuple:
+        """Every sound bank the game loads."""
+
+        return self._matching((".bnk",), stop_event)
+
+    def banks_and_media(self, stop_event: threading.Event | None = None) -> tuple:
+        """Every sound bank and every loose `.wem` the game loads."""
+
+        return self._matching((".bnk", ".wem"), stop_event)
+
+    def banks_and_copies_of(self, source_id: int, stop_event: threading.Event | None = None) -> tuple:
+        """Every sound bank, and the loose copies of one sound: what a replacement of that sound may change."""
+
+        name = f"{int(source_id)}.wem"
+        if self.source is not None and not self.listed:
+            copies = self.source.open(stop_event).by_basename.get(name, ())
+        else:
+            copies = (item for item in self.listing(stop_event)[1] if _virtual_path(item).rsplit("/", 1)[-1] == name)
+        return (*self.banks(stop_event), *copies)
+
+    def by_path(self, stop_event: threading.Event | None = None) -> Mapping:
+        if self.source is not None and not self.listed:
+            return self.source.open(stop_event).by_path
+        return self.listing(stop_event)[0]
+
+    def _matching(self, extensions: tuple[str, ...], stop_event) -> tuple:
+        if self.source is not None and not self.listed:
+            return tuple(self.source.open(stop_event).matching(extensions, stop_event=stop_event))
+        return tuple(item for item in self.listing(stop_event)[1]
+                     if str(getattr(item, "extension", "") or "").lower() in extensions)
+
+
+def _virtual_path(entry) -> str:
+    return str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
 
 
 EntriesLookup = Callable[[str], Sequence[object]]
@@ -461,6 +560,7 @@ def read_sound_configs(lookup: EntriesLookup, names: WwiseNameIndex | None) -> t
 
 
 __all__ = [
+    "AudioArchiveFiles",
     "LOCALIZED_BANK_FOLDERS",
     "SOUND_CONFIG_PATHS",
     "AudioStudioError",
