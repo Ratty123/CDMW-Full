@@ -11,6 +11,7 @@ from cdmw.modding.mesh_pac_skin_contract import PAC_SKIN_GATE_OFFSET
 from cdmw.modding.mesh_parser import parse_mesh
 from cdmw.modding.skeleton_parser import Bone, Skeleton
 from cdmw.services.mesh_item_set_rebuild import PART_REBUILD_SERIALIZER_ID
+from cdmw.services.mesh_lod_output import far_model_note
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
 from cdmw.services.mesh_service import MeshService
 from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
@@ -302,3 +303,16 @@ def test_a_cloth_part_with_added_vertices_keeps_its_weights(tmp_path):
             editor.run("rig_set_weight", selection=_vertices(0, [0]), weight=0.5)
     finally:
         editor.close()
+
+
+def test_the_build_says_what_the_game_shows_from_far_away(editor):
+    editor.topology("subdivide", faces={0: [0]})
+    _data, report = editor.finish()
+    note = far_model_note((report,), [f"object/{editor.name}"])
+    if editor.name.endswith(".pac"):
+        assert note.startswith("The game now uses the full model of target at every distance")
+    elif editor.name.endswith(".pam"):
+        assert ".pamlod file" in note
+        assert not far_model_note((report,), ["object/stone.pam", "object/stone.pamlod"])
+    else:
+        assert not note

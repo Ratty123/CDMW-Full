@@ -165,3 +165,16 @@ def lod_repair_note(reports) -> str:
         return ""
     return (f"Rebuilt the broken LODs of {count} part(s) from the full model. "
             "The file is larger, because the full model is now used at every distance.")
+
+
+def far_model_note(reports, written_paths=()) -> str:
+    """What the game shows from far away after a change, for the user; empty when nothing needs saying."""
+    names = list(dict.fromkeys(name for report in reports if getattr(report, "mesh_format", "") == "pac"
+                               for name in (report.topology_rebuild or {}).get("rebuilt_part_names") or ()))
+    if names:
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        return f"The game now uses the full model of {shown} at every distance, so the file is larger."
+    if any(getattr(report, "mesh_format", "") == "pam" and not report.byte_identical for report in reports) and not any(
+            str(path).casefold().endswith(".pamlod") for path in written_paths):
+        return "If this object also has a .pamlod file, the game shows that one from far away, and it is not changed."
+    return ""

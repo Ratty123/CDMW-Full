@@ -1041,9 +1041,11 @@ class MeshDirectOutputWorker(QObject):
                 result = self._write_overlay_package(tuple(requests), metadata, report, additions=tuple(additions)) if additions else self._write_overlay_package(tuple(requests), metadata, report)
             else:
                 raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-            from cdmw.services.mesh_lod_output import lod_repair_note, lod_trim_note
+            from cdmw.services.mesh_lod_output import far_model_note, lod_repair_note, lod_trim_note
 
-            notes = (*filter(None, (lod_repair_note(reports), lod_trim_note(reports))),
+            written_paths = (*(request.entry.path for request in requests), *(item.path for item in additions))
+            notes = (*filter(None, (lod_repair_note(reports), lod_trim_note(reports),
+                                    far_model_note(reports, written_paths))),
                      *(cross_report.notes if cross_report is not None else ()),
                      *(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
                      *((jiggle_report.summary(), *jiggle_report.notes) if jiggle_report is not None else ()))
