@@ -139,6 +139,9 @@ def test_dmm_extension_recovers_owned_item_history(tmp_path, monkeypatch, existi
     record = json.loads(mod_metadata_path(folder, "new-item.json").read_bytes())
     assert first.spec.item_key in {item["item_key"] for item in record["previous_items"]}
     assert record["item_key"] == second.spec.item_key
+    description = json.loads((folder / "manifest.json").read_bytes())["description"]
+    assert first.spec.internal_name in description and second.spec.internal_name in description
+    assert description in (folder / "README.txt").read_text(encoding="utf-8")
     assert not any((folder / name).exists() for name in HISTORY_FILES)
     # The record must be filed for the published bytes, not for staging that still held
     # the copied legacy group.

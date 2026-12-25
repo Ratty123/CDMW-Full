@@ -1016,6 +1016,8 @@
     "Adds a copy on the same bone. Move or resize it after copying.": "在同一骨骼上添加一个副本。复制后可移动或调整其大小。",
     "Adds depth in Textured and Game Outdoor views.": "为纹理视图和游戏室外视图增加立体感。",
     "Adds this item to the selected mod folder and keeps its existing items. Select the mod folder itself, then rebuild the plan.": "将此物品添加到所选模组文件夹，并保留其中已有的物品。请选择模组文件夹本身，然后重新生成计划。",
+    "Adds {value_0} (item {value_1}) cloned from item {value_2}.": "Adds {value_0} (item {value_1}) cloned from item {value_2}.",
+    "Adds {value_0}.": "Adds {value_0}.",
     "Adjust": "调整",
     "Adjust Bone Weight": "调整骨骼权重",
     "Adjust garments": "调整服装",

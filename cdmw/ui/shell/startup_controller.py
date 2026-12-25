@@ -759,6 +759,11 @@ class StartupPromptMixin:
         if getattr(self, "_startup_archive_path_dialog", None) is not dialog:
             return
         self._startup_archive_path_prompt_open = False
+        if dialog.closes_cdmw:
+            # The main window's close waits until the search for the game has stopped. Qt would
+            # quit at once with this last window and end in a crash code on the running search.
+            QTimer.singleShot(0, self.close)
+            return
         _restore_application_after_startup_prompt(dialog)
         accepted = result == QDialog.Accepted
         selected_path = dialog.selected_path().strip() if accepted else ""

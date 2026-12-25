@@ -27,7 +27,7 @@ from cdmw.ui.shell.compact.registry import (
     compact_specs_for_category,
 )
 from cdmw.ui.shell.lazy_tool_tab import as_label
-from cdmw.ui.shell.optional_tools import tool_is_listed
+from cdmw.ui.shell.optional_tools import setting_lists_tool
 
 
 #: An 18 px icon and the clear space before the row's name.
@@ -140,7 +140,7 @@ class CompactWorkspaceRail(QFrame):
             button.clicked.connect(
                 lambda _checked=False, tool_key=spec.key: self.tool_requested.emit(tool_key)
             )
-            if not tool_is_listed(self._owner.shell, spec.key):
+            if not setting_lists_tool(self._settings, spec.key):
                 button.hide()
             self._button_group.addButton(button)
             self._tool_buttons[spec.key] = button

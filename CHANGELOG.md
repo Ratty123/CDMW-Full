@@ -53,7 +53,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
 - **Blender Bridge** has a new add-on, 3.3.0. Choose **Install / Update Bridge in Blender** once. Its tooltips now say what each button does, and every button name and tooltip is translated. CDMW's own messages about Blender are clearer and translated too. The add-on is also tested with Blender 4.5 LTS and 5.2 LTS.
 - **Create New Item** can write an item again. Exporting to a mod folder CDMW wrote earlier, or sending it to DMM, now asks whether to replace it and names the items that would be gone; before, the folder was refused. The item keeps its key, so a changed version is still the same item in your save.
-- **Add to existing mod** in **Create New Item** reads the mod and builds the plan on it in about half the time.
+- **Add to existing mod** in **Create New Item** reads the mod and builds the plan on it in about half the time. The mod's description names every item in it, not only the last one.
 - **Create New Item** keeps names, shops and game table edits when you choose another template, and asks first when stats, model or effect choices would be cleared.
 - **Glow**, **Translucency** and **Surface** in **Create New Item** list every part and grey out the ones that cannot be changed, with the reason. A template without a model that can be changed says so, and so does one that cannot have an effect.
 - Saved effects in **Create New Item** ask before you replace one with **Save as...** or delete one.
@@ -131,7 +131,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mounted in DMM** checks its files when the archives finish loading, and says why a check failed.
 - Previews, searches and exports open the archives again after CDMW had to restart its archive reader. They failed until you scanned the archives yourself.
 - CDMW leaves the archives unloaded after a crash only when the crash happened while it started. Before, Browse Archives also came up empty after Windows had shut down or CDMW had been closed by force. It now also says so and offers to load them.
-- Closing CDMW right after a first start no longer ends in a crash while it still searches the PC for the game folder. On a slow PC, the first start also no longer waits behind the splash screen for an answer to a message box.
+- Closing CDMW right after a first start, or closing the window that asks for the game folder, no longer ends in a crash while CDMW still searches the PC for that folder. On a slow PC, the first start also no longer waits behind the splash screen for an answer to a message box.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
 - **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again. They reach **Replace** and **Recolor** in Textures again, and read the game's speed tables once instead of for about 40 seconds on every call.

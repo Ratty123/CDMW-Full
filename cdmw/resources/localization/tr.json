@@ -1016,6 +1016,8 @@
     "Adds a copy on the same bone. Move or resize it after copying.": "Aynı kemiğe bir kopya ekler. Kopyaladıktan sonra taşıyın veya yeniden boyutlandırın.",
     "Adds depth in Textured and Game Outdoor views.": "Dokulu ve Oyun Dış Mekân görünümlerine derinlik katar.",
     "Adds this item to the selected mod folder and keeps its existing items. Select the mod folder itself, then rebuild the plan.": "Bu öğeyi seçilen mod klasörüne ekler ve mevcut öğeleri korur. Mod klasörünün kendisini seçin, ardından planı yeniden oluşturun.",
+    "Adds {value_0} (item {value_1}) cloned from item {value_2}.": "Adds {value_0} (item {value_1}) cloned from item {value_2}.",
+    "Adds {value_0}.": "Adds {value_0}.",
     "Adjust": "Ayarla",
     "Adjust Bone Weight": "Kemik Ağırlığını Ayarla",
     "Adjust garments": "Giysileri ayarla",

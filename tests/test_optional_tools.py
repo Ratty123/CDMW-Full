@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication
 
 from cdmw.app.events import AppEventBus
@@ -25,8 +25,12 @@ SETTING = OPTIONAL_TOOL_SETTINGS["research"]
 
 
 @pytest.fixture
-def open_window(tmp_path: Path):
-    app = QApplication.instance() or QApplication([])
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def open_window(tmp_path: Path, app, preserve_app_appearance):
     windows = []
 
     def opened(**values):
@@ -45,8 +49,9 @@ def open_window(tmp_path: Path):
 
     yield opened
     for window in windows:
-        window.close()
-        app.processEvents()
+        window._finalize_close()
+        window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def _entry_shown(shell) -> bool:

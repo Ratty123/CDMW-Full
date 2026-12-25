@@ -35,7 +35,7 @@ from cdmw.services.effect_catalogue import EffectCatalogue
 from cdmw.services.new_item_baseline import baseline_facts, baseline_lines
 from cdmw.services.new_item_materials import glow_preview_mesh
 from cdmw.services.new_item_planning import NewItemPlan, NewItemPlanError
-from cdmw.services.new_item_service import NewItemInstallRefused, NewItemService
+from cdmw.services.new_item_service import NewItemInstallRefused, NewItemService, item_description
 from cdmw.services.new_item_snapshot import NewItemSnapshot, NewItemSnapshotError
 from cdmw.ui.new_item.effect_workspace_controller import NewItemEffectWorkspaceControllerMixin
 from cdmw.ui.new_item.state import MANAGERS, NewItemDraft, StatGrid, glow_choice, spec_from_draft, stat_grid_for, status_label, with_template
@@ -388,7 +388,7 @@ class NewItemTaskControllerMixin:
         spec = self.plan.spec
         package_info = ModPackageInfo(
             title=self.export_title,
-            description=f"Adds {spec.internal_name} (item {spec.item_key}) cloned from item {spec.template_key}.",
+            description=item_description(spec),
         )
         task = export_task(self.plan, Path(package_root), service=self.service, manager=manager,
                            package_info=package_info, create_zip=create_zip, replace_existing=replace_existing,
@@ -408,7 +408,7 @@ class NewItemTaskControllerMixin:
         spec = plan.spec
         package_info = ModPackageInfo(
             title=title,
-            description=f"Adds {spec.internal_name} (item {spec.item_key}) cloned from item {spec.template_key}.",
+            description=item_description(spec),
         )
         def task(_log, stop):
             from cdmw.services.dmm_send import send_plan

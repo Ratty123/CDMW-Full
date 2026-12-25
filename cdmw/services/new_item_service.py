@@ -147,6 +147,22 @@ def _snapshot_view(snapshot, *, freeze=False):
     return replace(snapshot, **changes)
 
 
+def item_description(spec) -> str:
+    """What an item's own mod says it adds; an export into a mod with more items names them all."""
+
+    return f"Adds {spec.internal_name} (item {spec.item_key}) cloned from item {spec.template_key}."
+
+
+def _every_item(plan: NewItemPlan) -> str:
+    """The mod's description, with the items that were already in the mod this one is added to."""
+
+    earlier = [item for item in plan.manifest.get("previous_items", ()) if item.get("internal_name")]
+    if not earlier:
+        return item_description(plan.spec)
+    names = [f"{item['internal_name']} (item {item.get('item_key')})" for item in earlier]
+    return "Adds " + ", ".join((*names, f"{plan.spec.internal_name} (item {plan.spec.item_key})")) + "."
+
+
 @dataclass(slots=True)
 class NewItemService:
     settings: object | None = None
@@ -535,7 +551,7 @@ class NewItemService:
                 payload_paths.append(game_path)
             info = package_info or ModPackageInfo(
                 title=f"New item {plan.spec.internal_name}",
-                description=f"Adds {plan.spec.internal_name} (item {plan.spec.item_key}) cloned from item {plan.spec.template_key}.",
+                description=item_description(plan.spec),
             )
             resolved_options = options
             if resolved_options is None:
@@ -594,7 +610,7 @@ class NewItemService:
 
         info = package_info or ModPackageInfo(
             title=f"New item {plan.spec.internal_name}",
-            description=f"Adds {plan.spec.internal_name} (item {plan.spec.item_key}) cloned from item {plan.spec.template_key}.",
+            description=item_description(plan.spec),
         )
         try:
             game_root = _package_root_of(plan)
@@ -608,6 +624,8 @@ class NewItemService:
             existing_title = existing_mod_title(source_root)
             if existing_title and (not plan.manifest.get("paintings") or info.title in ("", "Custom paintings")):
                 info = replace(info, title=existing_title)
+        if info.description == item_description(plan.spec):
+            info = replace(info, description=_every_item(plan))
         group = _existing_archive_group(source_root)
         carried_plan, prior_loose_paths, retired_overlap = _carry_forward_mod_folder(
             plan, source_root, stop_event=stop_event

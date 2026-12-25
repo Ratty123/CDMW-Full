@@ -202,6 +202,45 @@ def test_closing_cdmw_stops_the_search_for_the_game_folder(
     window.close()
 
 
+def test_closing_the_folder_window_closes_cdmw_the_normal_way(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = _app()
+    previous_quit_on_last_window_closed = app.quitOnLastWindowClosed()
+    app.setQuitOnLastWindowClosed(True)
+    monkeypatch.delenv("CDMW_GUI_STARTUP_SMOKE", raising=False)
+    monkeypatch.setattr(StartupArchivePathDialog, "_run_initial_autodetect", lambda _self: None)
+    window = _StartupPromptHarness(QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat))
+    closed: list[bool] = []
+
+    def close_when_the_search_stopped() -> None:
+        closed.append(True)
+        _drain_until(lambda: dialog._path_task_thread is None)
+        app.exit(17)
+
+    window.close = close_when_the_search_stopped
+    assert window._show_startup_archive_path_prompt_if_needed(None, on_finished=lambda: closed.append(False))
+    dialog = window._startup_archive_path_dialog
+    # A folder check that does not look at the stop request until it is through.
+    dialog._queue_path_task("autodetect", lambda _log, _stop_event: time.sleep(0.4))
+    _drain_until(lambda: dialog._path_task_thread is not None and dialog._path_task_thread.isRunning())
+
+    QTimer.singleShot(0, lambda: dialog.windowHandle().close())
+    fallback_exit = QTimer()
+    fallback_exit.setSingleShot(True)
+    fallback_exit.timeout.connect(lambda: app.exit(3))
+    fallback_exit.start(30_000)
+    exit_code = app.exec()  # 0 when Qt quit by itself, with the search still running
+    fallback_exit.stop()
+    app.setQuitOnLastWindowClosed(previous_quit_on_last_window_closed)
+
+    assert exit_code == 17
+    assert closed == [True]
+    del window.close
+    window.close()
+
+
 def test_a_slow_start_shows_no_message_box_in_front_of_the_folder_window(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

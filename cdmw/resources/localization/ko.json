@@ -1016,6 +1016,8 @@
     "Adds a copy on the same bone. Move or resize it after copying.": "같은 본에 복사본을 추가합니다. 복사한 뒤 이동하거나 크기를 조정하세요.",
     "Adds depth in Textured and Game Outdoor views.": "텍스처 및 게임 야외 보기에 깊이감을 더합니다.",
     "Adds this item to the selected mod folder and keeps its existing items. Select the mod folder itself, then rebuild the plan.": "선택한 모드 폴더에 이 아이템을 추가하고 기존 아이템은 유지합니다. 모드 폴더 자체를 선택한 다음 계획을 다시 만드세요.",
+    "Adds {value_0} (item {value_1}) cloned from item {value_2}.": "Adds {value_0} (item {value_1}) cloned from item {value_2}.",
+    "Adds {value_0}.": "Adds {value_0}.",
     "Adjust": "조정",
     "Adjust Bone Weight": "본 가중치 조정",
     "Adjust garments": "의상 조정",

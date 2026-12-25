@@ -12,14 +12,17 @@ OPTIONAL_TOOL_SETTINGS = {
 }
 
 
-def tool_is_listed(shell, key: str) -> bool:
-    """Whether the navigation and the Window menu show ``key``."""
-
+def setting_lists_tool(settings, key: str) -> bool:
     setting = OPTIONAL_TOOL_SETTINGS.get(key)
     if setting is None:
         return True
-    value = shell.settings.value(setting, False)
-    if value is True or str(value).strip().lower() in {"1", "true", "yes", "on"}:
+    return str(settings.value(setting, False)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def tool_is_listed(shell, key: str) -> bool:
+    """Whether the navigation and the Window menu show ``key``."""
+
+    if key not in OPTIONAL_TOOL_SETTINGS or setting_lists_tool(shell.settings, key):
         return True
     return key in getattr(shell, "_optional_tools_opened", ()) or key in getattr(shell, "_detached_tool_windows", {})
 
@@ -64,5 +67,6 @@ __all__ = [
     "list_opened_tool",
     "optional_tool_setting_changed",
     "refresh_listed_tools",
+    "setting_lists_tool",
     "tool_is_listed",
 ]

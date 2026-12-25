@@ -532,6 +532,8 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         self._theme_key = _splash_resolved_theme_key(theme_key)
         self._startup_splash = startup_splash
         self._selected_path = ""
+        #: Closed as a window, not with Skip: CDMW ends, as nothing else of it is on screen yet.
+        self.closes_cdmw = False
         self._autodetect_started = False
         self._autodetect_busy = False
         self._initialize_startup_path_tasks()
@@ -672,6 +674,10 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
     def reject(self) -> None:
         self.request_shutdown()
         super().reject()
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self.closes_cdmw = True
+        super().closeEvent(event)
 
     def _accept_if_valid(self) -> None:
         path_text = self.path_edit.text().strip()

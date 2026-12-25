@@ -1016,6 +1016,8 @@
     "Adds a copy on the same bone. Move or resize it after copying.": "Adiciona uma cópia no mesmo osso. Mova ou redimensione a cópia depois.",
     "Adds depth in Textured and Game Outdoor views.": "Adiciona profundidade às visualizações Texturizada e Exterior do jogo.",
     "Adds this item to the selected mod folder and keeps its existing items. Select the mod folder itself, then rebuild the plan.": "Adiciona este item à pasta de mod selecionada e mantém os itens que ela já contém. Selecione a própria pasta do mod e recrie o plano.",
+    "Adds {value_0} (item {value_1}) cloned from item {value_2}.": "Adds {value_0} (item {value_1}) cloned from item {value_2}.",
+    "Adds {value_0}.": "Adds {value_0}.",
     "Adjust": "Ajustar",
     "Adjust Bone Weight": "Ajustar peso do osso",
     "Adjust garments": "Ajustar roupas",
