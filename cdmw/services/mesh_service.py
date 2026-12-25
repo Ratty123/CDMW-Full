@@ -107,6 +107,7 @@ from cdmw.modding.mesh_pac_paste_fold import PastedPartFoldBlocked, fold_pasted_
 from cdmw.modding.mesh_parser import ParsedMesh, is_mesh_file, parse_mesh
 from cdmw.modding.mesh_roundtrip import roundtrip_mesh_bytes
 from cdmw.models import RunCancelled
+from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_service_state import (
     _MeshCommandExecution,
     _MeshEditSession,
@@ -1192,7 +1193,7 @@ class _MeshServiceSessionLayerCore(
                 session.edit_operations = tuple(loaded_layer_project["edit_operations"])
                 session.requires_edit_operations = bool(loaded_layer_project.get("requires_edit_operations", False))
             session.archive_refit_context = loaded_layer_project.get("archive_refit_context")
-            session.replacement_state = loaded_layer_project.get("replacement_state")
+            use_replacement_state(session, loaded_layer_project.get("replacement_state"))
             session.hair_state = loaded_layer_project.get("hair_state")
             if session.replacement_state is not None:
                 session.output_policy = MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value
@@ -1665,7 +1666,7 @@ class _MeshServiceSessionLayerCore(
             return
         if session.mesh_draft_plan is not None:
             from cdmw.services.mesh_saved_work_service import ensure_session_draft_workspace
-            ensure_session_draft_workspace(session.mesh_draft_plan, session.original_data, stop_event=stop_event)
+            ensure_session_draft_workspace(session.mesh_draft_plan, archive_source(session), stop_event=stop_event)
         # The generation is an export of the native session, which a journal step
         # or a change that never needed one (a layer rename) has not opened (P14).
         if not session.native_editor_session_ready:

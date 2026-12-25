@@ -493,11 +493,18 @@ impl LabApplication {
         let import = self.cdmw_import_replacement_row();
         let imports = import.is_some();
         let mut rows: Vec<_> = import.into_iter().collect();
+        let combine = self.cdmw_combine_parts_row(&selected);
+        rows.extend(combine.iter().map(|(row, _)| row.clone()));
         rows.push(CdmwMenuRow::new("Duplicate", commands[0].2));
         rows.push(CdmwMenuRow::new("Delete", commands[1].2).danger());
         let mut buttons = cdmw_tool_row(ui, rows).into_iter();
         if imports && let Some(button) = buttons.next() {
             self.draw_cdmw_import_replacement(button, actions, &selected);
+        }
+        if let Some((_, reason)) = combine
+            && let Some(button) = buttons.next()
+        {
+            self.draw_cdmw_combine_parts(button, reason, actions, &selected);
         }
         for (button, (action, reason, _)) in buttons.zip(commands) {
             if !button

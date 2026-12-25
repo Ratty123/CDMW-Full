@@ -13,6 +13,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Audio & Voiceover** (experimental) has a **Sounds** tab that lists every named sound effect and piece of music, with each version to play and replace. A sound stored only inside a sound bank can now be replaced too.
 - **Browse Archives** can open a DDS file straight in **Textures**, and **Actions > Prefab Speeds** opens the search for prefabs with speed values and **Scale Listed Prefabs...** again.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, and export an edited animation as a motion pack. A template for a new item can be picked by its in-game name.
+- **Mesh Editor** can put something new in an armor without removing any of it. **Add** in the **Import** tab joins your model to a game part, which keeps what it has; your model uses that part's material. **Combine…** below the **Parts** list moves small parts into one of them, which frees the others for a new model with its own material. Moving cloth keeps moving. Both work on .pac models. **Combine…** worked in game with one armor; **Add** has not been checked in game. AI connections (experimental) can use them too.
+- **New part** (experimental) in **Mesh Editor**'s **Import** tab adds your model to a .pac model as a part of its own, with its own material. All game parts stay as they are. Choose which game part it starts as a copy of; that part gives it its bone and cloth settings. Undo, drafts and **Build Mod** keep new parts. Not tested in game yet. AI connections (experimental) can use it too.
 
 ### Changed
 

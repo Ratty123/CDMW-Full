@@ -218,8 +218,8 @@ def test_transfer_refuses_active_fifth_bone_or_missing_guide_even_on_lower_lods(
     rebuilt[offset + 39] = 63
     rebuilt[offset + 28:offset + 36] = bytes((51, 51, 51, 51, 51, 0, 0, 0))
     with pytest.raises(ValueError, match="four skeletal influences"):
-        transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES)})
+        transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES, 0)})
     data = bytearray(source)
     struct.pack_into("<2e", data, offset + 12, 9.0, 0.0)
     with pytest.raises(ValueError, match="missing cloth guide"):
-        transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES)})
+        transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0)})

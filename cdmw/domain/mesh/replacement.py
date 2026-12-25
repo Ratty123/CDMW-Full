@@ -20,6 +20,7 @@ from .shader_controls import ShaderControls
 if TYPE_CHECKING:
     from cdmw.modding.mesh_neutral_appearance import NeutralMeshAppearance
     from cdmw.modding.pac_palette_extension import PacPaletteExtension
+    from cdmw.modding.pac_part_extension import PacPartExtension
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,9 @@ class ReplacementPart:
     existing_material: ExistingGameMaterialRef | None = None
     # Reproject the original PAC's render bindings onto an imported part at each LOD.
     transfer_cloth: bool = False
+    # How many leading vertices were the part's own when geometry was joined onto it (Add
+    # to this part, Combine parts). Only those follow the original cloth. 0: nothing joined.
+    kept_vertices: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +134,9 @@ class MeshReplacementState:
     # body/head PABV sets, one edit per source. A PABV's source bytes are kept in
     # dependencies under its archive path.
     collision_edits: tuple[CollisionVolumeEdit, ...] = ()
+    # Parts the game's file does not have, behind its own. The session's source bytes and
+    # base mesh hold them too; ``target_sha256`` stays the game file's.
+    part_extension: PacPartExtension | None = None
     # Read-only game DDS used by the transplanted wrappers. Never package these as edits.
     existing_material_textures: tuple[ExistingMaterialTexture, ...] = field(default=(), repr=False, compare=False)
 
@@ -142,9 +149,14 @@ class MeshReplacementState:
                 or len(self.collision_edits) > 8):
             raise ValueError("Collision volume edits must name each source once.")
 
+    @property
+    def base_sha256(self) -> str:
+        """The digest of the source bytes every part's ``target_index`` counts in."""
+        return self.target_sha256 if self.part_extension is None else self.part_extension.result_sha256
+
     def has_mesh_replacement(self) -> bool:
         """Whether this state modifies mesh geometry/inclusion/materials beyond standalone appearance tweaks."""
-        if self.palette_extension is not None:
+        if self.palette_extension is not None or self.part_extension is not None:
             return True
         return any(
             bool(

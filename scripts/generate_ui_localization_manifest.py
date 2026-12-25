@@ -62,6 +62,18 @@ NATIVE_REASON_KEYS = frozenset(
         "Cloth amount and Jiggle amount.",
         # mesh_item_set_physics.py, _jiggle_blocked.
         "Morph & Refit transfers the body's jiggle to this set. Restore the original jiggle there to edit it here.",
+        # mesh_part_joining.py, join_refusal.
+        "Adding to a part and combining parts work on .pac models only.",
+        "Adding to a part and combining parts are not available while Hair Tools is in use.",
+        # mesh_rust_replacement.py, the History steps of Add and New part.
+        "Add to part",
+        "Add new parts",
+        # mesh_new_parts.py, new_parts_refusal, and the files pac_part_extension.py refuses.
+        "New parts work on .pac models only.",
+        "New parts are not available while Hair Tools is in use.",
+        "New parts need this model's material file (.pac_xml).",
+        "A model can hold up to {value_0} parts. This one has {value_1}.",
+        "New parts are not available because CDMW cannot read this .pac file completely.",
     }
 )
 
@@ -2333,6 +2345,7 @@ def _native_ui_keys(manifest: dict[str, object]) -> list[str]:
                 "cdmw/services/mesh_morph_profiles", "cdmw/services/mesh_service_body_controls",
                 "cdmw/services/mesh_hair_color", "cdmw/services/mesh_skin_import_policy",
                 "cdmw/services/mesh_replacement_skinning", "cdmw/services/mesh_item_set_physics",
+                "cdmw/services/mesh_part_joining", "cdmw/services/mesh_new_parts",
             ))
             for origin in entry["origins"]
         )

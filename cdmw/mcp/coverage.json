@@ -4202,6 +4202,10 @@
       "tool": "mesh.part_options"
     },
     {
+      "key": "host_command:replacement_combine",
+      "tool": "mesh.part_options"
+    },
+    {
       "key": "host_command:replacement_compare",
       "tool": "mesh.part_options"
     },

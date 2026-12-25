@@ -230,7 +230,7 @@ PANEL_COMMANDS: dict[str, tuple[str, ...]] = {
         "use_loaded_body",
     ),
     "replacement": (
-        "cloth", "collision_volumes", "compare", "emission", "fit", "guides", "include", "islands", "jiggle",
+        "cloth", "collision_volumes", "combine", "compare", "emission", "fit", "guides", "include", "islands", "jiggle",
         "material_colours", "physics_profile", "reset", "shader_controls", "translucency", "weapon_collisions",
     ),
     "rig": (
@@ -489,7 +489,8 @@ _PANEL_TOOLS = (
     ("replacement", "mesh.part_options", "Part options",
      "The Inspector's per-part options, as its controls send them ('part_ids' as mesh_panels' replacement "
      "section lists them; parts sharing a material change together), and Import Replacement's fit, compare and "
-     "reset. shader_controls are the Shader experiments: its 'texture_files' gives a texture slot a file. "
+     "reset. combine (experimental, .pac only) moves 'part_ids' into the part 'keep', which keeps its material "
+     "and cloth, and leaves them empty and out of the mod, free for mesh_replacement_import. shader_controls are the Shader experiments: its 'texture_files' gives a texture slot a file. "
      "In a set opened together (experimental), cloth and jiggle change how much each part keeps; guides, "
      "physics_profile, collision_volumes and weapon_collisions need one piece opened alone."),
 )

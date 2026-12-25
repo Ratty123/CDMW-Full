@@ -95,6 +95,7 @@ from cdmw.services.mesh_dotnet_material_state import (
 )
 from cdmw.services.mesh_free_edit_output import publish_free_edit_output
 from cdmw.services.mesh_morph_profiles import mesh_morph_profile_root
+from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_refit_loading import append_refit_mesh, stage_refit_morph_runtime
 from cdmw.services.mesh_rust_contract import (
     RUST_MESH_AUTHORING_PACKAGE,
@@ -8512,10 +8513,11 @@ class RustMeshAuthoringSession:
                 from cdmw.services.mesh_existing_materials import capture_existing_material_textures
                 replacement_state = capture_existing_material_textures(
                     shadow_mesh, replacement_state, archive_source, stop_event)
-            shadow_service._session(shadow_view.session_id).replacement_state = replacement_state
-            shadow_service._session(shadow_view.session_id).hair_state = authoritative_session.hair_state
+            shadow_session = shadow_service._session(shadow_view.session_id)
             if replacement_state is not None and replacement_state.neutral_appearance is not None:
-                shadow_service._session(shadow_view.session_id).replacement_state = replace(replacement_state, neutral_coordinates=True)
+                replacement_state = replace(replacement_state, neutral_coordinates=True)
+            use_replacement_state(shadow_session, replacement_state)
+            shadow_session.hair_state = authoritative_session.hair_state
             shadow_view = _configure_shadow_session_seed(
                 shadow_service, shadow_view, geometry_layer_seed, rigging_seed,
                 authoritative_morph_state, authoritative_view,
@@ -8605,7 +8607,7 @@ class RustMeshAuthoringSession:
         if project_path is None or len(source_hash) != 64:
             return 0.0
         plan = getattr(authoritative_session, "mesh_draft_plan", None)
-        draft = (plan, bytes(getattr(authoritative_session, "original_data", b"") or b"")) if plan is not None else None
+        draft = (plan, archive_source(authoritative_session)) if plan is not None else None
         self.recovery_project_root = Path(project_path).parent
         try:
             restored = self.shadow_service.attach_editor_recovery(

@@ -25,6 +25,7 @@ mod morph_outfit_workflows;
 mod morph_workflow;
 mod refit_diagnostics;
 mod replacement_mapping;
+use replacement_mapping::ImportMode;
 mod section_header;
 pub(crate) use section_header::{CdmwPanelCard, CdmwSection};
 mod tool_icons;
@@ -3868,6 +3869,70 @@ impl LabApplication {
         }
     }
 
+    /// The button for moving the selected parts into one of them, once there are several.
+    fn cdmw_combine_parts_row(
+        &self,
+        selected: &[u32],
+    ) -> Option<(CdmwMenuRow<'static>, Option<String>)> {
+        let replacement = self.cdmw_state.get("replacement")?;
+        if selected.len() < 2 || replacement["item_set"] == true {
+            return None;
+        }
+        let join_reason = replacement["join_reason"].as_str().unwrap_or_default();
+        let enabled =
+            join_reason.is_empty() && !self.cdmw_busy() && self.cdmw_replacement_editing();
+        let reason = (!join_reason.is_empty()).then(|| crate::localization::tr(join_reason));
+        Some((CdmwMenuRow::new("Combine…", enabled), reason))
+    }
+
+    /// Which of the selected parts stays, under its `button`.
+    fn draw_cdmw_combine_parts(
+        &self,
+        button: egui::Response,
+        reason: Option<String>,
+        actions: &mut Vec<UiAction>,
+        selected: &[u32],
+    ) {
+        let parts: Vec<&Value> = self.cdmw_state["replacement"]["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| {
+                row["index"]
+                    .as_u64()
+                    .is_some_and(|index| selected.contains(&(index as u32)))
+            })
+            .collect();
+        egui::Popup::menu(&button).show(|ui| {
+            ui.set_max_width(320.0);
+            ui.label(crate::localization::tr("Combine into"));
+            for keep in &parts {
+                let name = keep["name"].as_str().unwrap_or("Part");
+                if ui.button(name).clicked() {
+                    let others: Vec<&Value> = parts
+                        .iter()
+                        .filter(|row| row["id"] != keep["id"])
+                        .map(|row| &row["id"])
+                        .collect();
+                    actions.push(UiAction::CdmwCommand {
+                        command: "replacement_combine",
+                        arguments: json!({"keep": keep["id"], "part_ids": others}),
+                        label: "Combine parts",
+                    });
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.small(crate::localization::tr("Its material and cloth stay. The others move into it and use its textures, which frees them for a new import."));
+        });
+        let button = button.on_hover_text(crate::localization::tr(
+            "Join small parts to free one for a new model with its own material.",
+        ));
+        if let Some(reason) = reason {
+            button.on_disabled_hover_text(reason);
+        }
+    }
+
     /// After an import: its placement, comparing it with the original, and the
     /// notes about its weights.
     fn draw_cdmw_replacement_view(&self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
@@ -3881,7 +3946,15 @@ impl LabApplication {
                     ("replacement_fit", "Fit to Original"),
                     ("replacement_reset", "Reset Placement"),
                 ] {
-                    if ui.button(crate::localization::tr(title)).clicked() {
+                    // Only joined parts: the game part's size is no size for them.
+                    let offered = command != "replacement_fit" || replacement["can_fit"] != false;
+                    if ui
+                        .add_enabled(offered, Button::new(crate::localization::tr(title)))
+                        .on_disabled_hover_text(crate::localization::tr(
+                            "Fit to Original works on parts that an import replaced. Move a joined part by hand.",
+                        ))
+                        .clicked()
+                    {
                         actions.push(UiAction::CdmwCommand {
                             command,
                             arguments: json!({}),
@@ -3974,16 +4047,37 @@ impl LabApplication {
         let mut mapping = replacement_mapping::Mapping::load(
             ui, mapping_id, &sources, &targets, pending["cloth_required"] == true,
         );
+        if pending["can_add"] == true {
+            mapping.mode = Self::draw_cdmw_import_mode(
+                ui, mapping_id, pending["new_part_reason"].as_str().unwrap_or(""),
+            );
+        }
+        let add = mapping.mode == ImportMode::Add;
+        let new_part = mapping.mode == ImportMode::NewPart;
         Self::draw_cdmw_import_parts(ui, &mut mapping, &sources, &targets, rows);
         let choices = mapping.choices.clone();
-        let transfer_cloth = mapping.transfers_cloth(&targets);
-        let material = Self::draw_cdmw_import_material(
-            ui, actions, pending, &sources, &targets, &choices, &mapping.names,
-        );
+        let transfer_cloth = !add && mapping.transfers_cloth(&targets);
+        let material = if add {
+            CdmwPanelCard::new("Material")
+                .show(ui, |ui| {
+                    ui.small(crate::localization::tr("Uses the material of the part it joins."))
+                        .on_hover_text(crate::localization::tr("Your model's UVs must fit that part's textures. Choose Replace to give it its own material."));
+                });
+            ImportMaterial {mode: "original".to_owned(), ..Default::default()}
+        } else {
+            Self::draw_cdmw_import_material(
+                ui, actions, pending, &sources, &targets, &choices, &mapping.names, new_part,
+            )
+        };
+        let left_out = targets.iter()
+            .find(|target| add && target["included"] == false && choices.iter().any(|choice| target["id"] == *choice))
+            .map(|target| target["name"].as_str().unwrap_or("Part"));
         let weights = Self::draw_cdmw_replacement_weights(ui, mapping_id, &pending["weights"]);
 
         let refusal = if choices.iter().any(|value| value.is_empty()) {
             crate::localization::tr("Choose a game part for each imported part.")
+        } else if let Some(name) = left_out {
+            crate::localization::tr(format!("{name} is left out of the mod, so there is nothing to add to. Replace it instead, or tick Include first."))
         } else if !material.refusal.is_empty() {
             material.refusal
         } else if weights.as_ref().is_some_and(|policy| policy.is_empty()) {
@@ -3993,7 +4087,11 @@ impl LabApplication {
         };
         let ready = refusal.is_empty();
         let buttons = cdmw_tool_row(ui, vec![
-            CdmwMenuRow::new("Apply Replacement", ready).selected(ready),
+            CdmwMenuRow::new(match mapping.mode {
+                ImportMode::Replace => "Apply Replacement",
+                ImportMode::Add => "Add to Part",
+                ImportMode::NewPart => "Add New Part",
+            }, ready).selected(ready),
             CdmwMenuRow::new("Cancel Import", true),
         ]);
         let mut clicked = buttons.into_iter().map(|button| {
@@ -4005,6 +4103,12 @@ impl LabApplication {
         });
         if clicked.next() == Some(true) {
             let mut arguments = json!({"token": token, "targets": choices, "materials": material.mode});
+            if add {
+                arguments["add_to_part"] = json!(true);
+            }
+            if new_part {
+                arguments["new_parts"] = json!(true);
+            }
             if transfer_cloth {
                 arguments["preserve_cloth"] = json!(true);
             }
@@ -4027,7 +4131,36 @@ impl LabApplication {
         }
     }
 
-    /// Which game part each imported part replaces. Folded when there is nothing to decide.
+    /// Whether the import takes the place of its game parts, joins them or stands beside them.
+    fn draw_cdmw_import_mode(ui: &mut egui::Ui, mapping_id: &str, new_part_reason: &str) -> ImportMode {
+        let id = egui::Id::new(("replacement_mode", mapping_id));
+        let mut mode = ui.data(|data| data.get_temp::<ImportMode>(id)).unwrap_or_default();
+        if !new_part_reason.is_empty() && mode == ImportMode::NewPart {
+            mode = ImportMode::Replace;
+        }
+        let modes = [
+            (ImportMode::Replace, "Replace", "Your model takes the place of the game part."),
+            (ImportMode::Add, "Add", "The game part keeps what it has. Your model joins it and uses its material."),
+            (ImportMode::NewPart, "New part", "All game parts stay. Your model becomes a part of its own, with its own material. Experimental: not tested in game yet."),
+        ];
+        let rows = modes.iter()
+            .map(|(value, label, _)| {
+                let enabled = *value != ImportMode::NewPart || new_part_reason.is_empty();
+                CdmwMenuRow::new(label, enabled).selected(mode == *value)
+            })
+            .collect();
+        for (button, (value, _, about)) in cdmw_tool_row(ui, rows).into_iter().zip(modes) {
+            let button = button.on_hover_text(crate::localization::tr(about))
+                .on_disabled_hover_text(crate::localization::tr(new_part_reason));
+            if button.clicked() {
+                mode = value;
+                ui.data_mut(|data| data.insert_temp(id, mode));
+            }
+        }
+        mode
+    }
+
+    /// Which game part each imported part is mapped to. Folded when there is nothing to decide.
     fn draw_cdmw_import_parts(
         ui: &mut egui::Ui,
         mapping: &mut replacement_mapping::Mapping,
@@ -4038,19 +4171,28 @@ impl LabApplication {
         let entire = !rows.is_empty()
             && targets.len() == rows.len()
             && targets.iter().all(|target| rows.iter().any(|row| row["id"] == target["id"]));
-        let mut about = crate::localization::tr(if entire {
+        let replaces = mapping.mode == ImportMode::Replace;
+        let mut about = crate::localization::tr(if mapping.mode == ImportMode::Add {
+            "Adding to game parts"
+        } else if mapping.mode == ImportMode::NewPart {
+            "Adding new parts"
+        } else if entire {
             "Replacing entire mesh"
         } else {
             "Replacing selected parts"
         });
         about.push('\n');
-        about.push_str(&crate::localization::tr(if entire {
+        about.push_str(&crate::localization::tr(if mapping.mode == ImportMode::Add {
+            "Choose the game part each imported part joins. The other parts stay unchanged."
+        } else if mapping.mode == ImportMode::NewPart {
+            "Choose the game part each new part starts as a copy of. It gives the new part its bone and cloth settings and, with Original, its material. All game parts stay unchanged."
+        } else if entire {
             "Map each imported part below. Original parts without a replacement will be excluded."
         } else {
             "Map each imported part below. Unmapped selected parts are excluded; other original parts stay unchanged."
         }));
         // Fewer game parts than imported ones: easy to do by mistake, and it merges parts.
-        let too_few = (!entire && sources.len() > targets.len()).then(|| {
+        let too_few = (replaces && !entire && sources.len() > targets.len()).then(|| {
             let (selected, total) = (targets.len(), rows.len());
             (
                 crate::localization::tr(format!("Only {selected} of {total} game parts selected")),
@@ -4061,7 +4203,7 @@ impl LabApplication {
         let total = mapping.choices.len();
         let count = crate::localization::tr(format!("{matched} of {total}"));
         let left_out: Vec<&str> = targets.iter()
-            .filter(|target| !mapping.choices.iter().any(|choice| target["id"] == *choice))
+            .filter(|target| replaces && !mapping.choices.iter().any(|choice| target["id"] == *choice))
             .map(|target| target["name"].as_str().unwrap_or("Part"))
             .collect();
         let missing = left_out.len();
@@ -4100,6 +4242,7 @@ impl LabApplication {
         targets: &[Value],
         choices: &[String],
         names: &[String],
+        new_part: bool,
     ) -> ImportMaterial {
         let token = pending["token"].as_str().unwrap_or("");
         let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
@@ -4139,7 +4282,9 @@ impl LabApplication {
             let wrapper = wrapper_of(index);
             if !wrapper.is_empty() && !choice.is_empty() {
                 let sidecar = parts[index]["sidecar_path"].as_str().unwrap_or("");
-                looks.entry(slot_for(choice)).or_default()
+                // Each new part has a material slot of its own.
+                let slot = if new_part { format!("{index}") } else { slot_for(choice) };
+                looks.entry(slot).or_default()
                     .insert((sidecar.to_lowercase(), wrapper.to_lowercase()));
             }
         }
