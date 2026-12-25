@@ -867,9 +867,20 @@ def _append_pac_cloned_descriptors(
     clone_descriptor_sources: Sequence[int],
     clone_descriptor_names: Sequence[str] = (),
 ) -> list[object]:
+    """Put copies of part records behind the file's last one, and count them.
+
+    The game reads as many records as the count says and takes what follows for other
+    data, so a record at the end of the metadata would never be drawn.
+    """
     if not clone_descriptor_sources:
         return list(descriptors)
     planned = list(descriptors)
+    count_at = 5 + 8 * int(sec0_data[4])
+    if struct.unpack_from("<H", sec0_data, count_at)[0] != len(descriptors):
+        raise ValueError("This .pac file cannot get more parts, because CDMW cannot read its list of parts.")
+    insert_at = max(int(desc.descriptor_offset) - int(sec0_offset) + _pac_descriptor_record_length(desc)
+                    for desc in descriptors)
+    struct.pack_into("<H", sec0_data, count_at, len(descriptors) + len(clone_descriptor_sources))
     for clone_ordinal, raw_source_index in enumerate(clone_descriptor_sources, start=1):
         try:
             source_index = int(raw_source_index)
@@ -897,9 +908,9 @@ def _append_pac_cloned_descriptors(
             material = source_material
         prefix = _length_prefixed_ascii(name, f"clone_{clone_ordinal}")
         prefix += _length_prefixed_ascii(material, f"material_{source_index}")
-        clone_desc_rel_off = len(sec0_data) + len(prefix)
-        sec0_data.extend(prefix)
-        sec0_data.extend(desc_bytes)
+        clone_desc_rel_off = insert_at + len(prefix)
+        sec0_data[insert_at:insert_at] = prefix + desc_bytes
+        insert_at = clone_desc_rel_off + len(desc_bytes)
         cloned_desc = copy.copy(source_desc)
         cloned_desc.name = name
         cloned_desc.material = material

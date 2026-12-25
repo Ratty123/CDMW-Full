@@ -155,7 +155,7 @@ from cdmw.services.mesh_service_rigging import (
 from cdmw.services.mesh_service_rebuild import MeshRebuildServiceMixin, _native_source_parse_eligible
 from cdmw.services.mesh_service_replacement import MeshWorkingReplacementServiceMixin
 from cdmw.services.mesh_service_materials import MeshResidentMaterialServiceMixin
-from cdmw.services.mesh_single_file_rebuild import GROWING_ACTIONS, guard_single_file_topology
+from cdmw.services.mesh_single_file_rebuild import GROWING_ACTIONS, guard_left_out_islands, guard_single_file_topology
 from cdmw.services.mesh_service_selection import (
     _apply_selection_operation_to_mesh,
     _command_selection,
@@ -2930,8 +2930,11 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 replace(row, metadata={**row.metadata, "asset_part_id": getattr(mesh_before.submeshes[row.submesh_index], PART_ATTRIBUTE)})
                 if "asset_part_id" not in row.metadata and 0 <= row.submesh_index < len(mesh_before.submeshes)
                 else row for row in mesh_edit_operations_from_dicts(session.edit_operations))
-        elif action in GROWING_ACTIONS:
-            guard_single_file_topology(session, self.working_mesh(session.session_id, clone=False), action, selection)
+        else:
+            if _command_may_change_topology(action, command, selection):
+                guard_left_out_islands(session, self.working_mesh(session.session_id, clone=False), selection)
+            if action in GROWING_ACTIONS:
+                guard_single_file_topology(session, self.working_mesh(session.session_id, clone=False), action, selection)
         geometry_layers_before = session.geometry_layers
         active_geometry_layer_before = session.active_geometry_layer_id
         geometry_layer_copy_counter_before = session.geometry_layer_copy_counter
@@ -3114,6 +3117,9 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 # reader gets one sentence for six causes, and a session where
                 # every stroke, Clear Selection and Finish Edit Mesh failed
                 # cannot be told apart from a missing native module.
+                rejection = str(getattr(execution.session, "native_editor_last_rejection", "") or "")
+                if rejection:
+                    raise RuntimeError(f"{rejection[:1].upper()}{rejection[1:]}")
                 refusal = str(getattr(execution.session, "native_editor_last_refusal", "") or "unrecorded")
                 # The sentence itself is a translated key, so it stays exactly as
                 # it shipped; the branch name is appended outside it rather than

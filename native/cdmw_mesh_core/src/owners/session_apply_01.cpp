@@ -166,7 +166,7 @@ std::string mesh_editor_apply_session_report(
     );
     if (mesh_editor_morph_topology_blocked(session)
         && mesh_editor_apply_needs_topology_history(session, state)) {
-        throw std::runtime_error("Bake or Reset active procedural sliders before a topology edit");
+        throw std::runtime_error("Bake or reset the sliders in Morph & Refit before you add or remove geometry.");
     }
     // An "end" releases the stroke slot whether or not the edit it carries
     // succeeds. Clearing only on the success path below left a failed end

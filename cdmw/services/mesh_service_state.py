@@ -384,6 +384,8 @@ class _MeshEditSession:
     # bare None that the caller reported as one sentence, so a session where
     # every stroke was refused could not say which of the six it hit.
     native_editor_last_refusal: str = ""
+    # The mesh helper's own sentence when it turned the edit down and kept the session.
+    native_editor_last_rejection: str = ""
     # How many times the resident session died holding edits this side never
     # received, and had to be abandoned back to the last exported state.
     native_editor_lost_recoveries: int = 0

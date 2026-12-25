@@ -1158,7 +1158,7 @@ def resolve_skeleton_for_model(
     if palettes and not palette_scored:
         reason = (
             "; ".join(parse_errors[:3]) if len(parse_errors) == len(scored)
-            else "No candidate skeleton resolves a complete PAC bone palette."
+            else "None of the skeletons found has the bones this model uses."
         )
         return None, SkeletonResolveReport(
             model_path=model_entry.path.replace("\\", "/"),
@@ -1166,7 +1166,7 @@ def resolve_skeleton_for_model(
             candidates=tuple(scored),
             **_descriptor_report_context(descriptor_resolution),
             attempted_paths=tuple(dict.fromkeys((*descriptor_attempted, *attempted))),
-            blocking_errors=("No candidate skeleton resolves the PAC bone palette.",),
+            blocking_errors=("None of the skeletons found has the bones this model uses.",),
         )
     ranked = palette_scored or scored
     ranked.sort(key=lambda candidate: (candidate.palette_hits, candidate.score, candidate.bone_count, -len(candidate.path)), reverse=True)
@@ -1197,11 +1197,11 @@ def resolve_skeleton_for_model(
             model_path=model_entry.path.replace("\\", "/"),
             selected_path="",
             confidence=confidence,
-            reason="Ambiguous skeleton candidates; no deterministic selection was made.",
+            reason="Several skeletons fit this model equally well, so none was chosen.",
             candidates=tuple(scored),
             **_descriptor_report_context(descriptor_resolution),
             attempted_paths=tuple(dict.fromkeys((*descriptor_attempted, *attempted))),
-            blocking_errors=("Multiple skeleton candidates scored equally; select a skeleton explicitly.",),
+            blocking_errors=("Several skeletons fit this model equally well.",),
         )
     selected_path = ranked[0].path
     selected_entry = _candidate_entry_for_path(candidates, selected_path)

@@ -80,9 +80,23 @@ def replacement_rebuilds_parts(session) -> bool:
     )
 
 
+def file_mesh(session):
+    """The game file's own mesh. An editor opened on an earlier edit has that edit as its base."""
+    return session.source_coordinate_base_mesh or session.base_mesh
+
+
+def displayed_file_mesh(session):
+    """``file_mesh`` in the shape the session shows and edits."""
+    if session.source_coordinate_base_mesh is None or not session_rebuilds_parts(session):
+        return session.base_mesh
+    appearance = session.displayed_appearance
+    mesh = session.source_coordinate_base_mesh
+    return mesh if appearance is None else appearance.to_neutral(mesh)
+
+
 def selects_file_parts(session, selection) -> bool:
     """Whether ``selection`` names a part of the file, not only parts made while editing."""
-    return any(int(index) < len(session.base_mesh.submeshes) for index in selection.source_indices)
+    return any(int(index) < len(file_mesh(session).submeshes) for index in selection.source_indices)
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +198,55 @@ def part_owner(base_mesh, part) -> int:
     return owners.pop() if len(owners) == 1 else -1
 
 
+def with_part_sources(base_mesh, working_mesh):
+    """The base mesh, with the file's own part repeated for every part made from it while editing."""
+    count = len(base_mesh.submeshes)
+    owners = [part_owner(base_mesh, part) for part in working_mesh.submeshes[count:]]
+    if not owners or min(owners) < 0:
+        return base_mesh
+    result = copy.copy(base_mesh)
+    result.submeshes = [*base_mesh.submeshes, *(base_mesh.submeshes[owner] for owner in owners)]
+    return result
+
+
+def rebuilt_skin_parts(session, base_parts, exact, palette_size, cache) -> tuple[int, ...]:
+    """Parts written again from the edited mesh whose weights can still be changed.
+
+    ``exact`` names the parts whose weights go into the records they already have.
+    Such a part gets new records, so every vertex takes six bones. Records that hold
+    cloth take four and are carried over by position, so a cloth part stays refused.
+    """
+    from cdmw.modding.mesh_pac_skin_contract import pac_skin_row_capacity, replacement_skin_part_safe
+
+    if not session_rebuilds_parts(session):
+        return ()
+    found = []
+    for index, part in enumerate(session.working_mesh.submeshes):
+        owner = index if index < len(base_parts) else part_owner(file_mesh(session), part)
+        if owner < 0 or index in exact or index < len(base_parts) and not topology_changed(base_parts[index], part):
+            continue
+        original = base_parts[owner]
+        plain = cache.get(("plain", id(original)))
+        if plain is None:
+            plain = cache["plain", id(original)] = all(
+                pac_skin_row_capacity(session.original_data, offset) == 6 for offset in original.source_vertex_offsets)
+        if plain and replacement_skin_part_safe(original, part, palette_size):
+            found.append(index)
+    return tuple(found)
+
+
+def guard_left_out_islands(session, mesh, selection) -> None:
+    """Islands are left out by the numbers of the file's faces, so their part keeps those faces."""
+    if session.replacement_state is None:
+        return
+    held = {part.target_index for part in session.replacement_state.parts
+            if part.included and part.excluded_island_faces}
+    chosen = {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(), *selection.face_map()}
+    for index in sorted(held & chosen):
+        if index < len(mesh.submeshes):
+            raise ValueError(f"Islands of '{mesh.submeshes[index].name}' are left out of the mod. Include them again before you add or remove geometry on this part.")
+
+
 def guard_single_file_topology(session, mesh, action, selection) -> None:
     """Refuse a command whose result the file could not hold, before the command runs."""
     if replacement_rebuilds_parts(session):
@@ -193,7 +256,7 @@ def guard_single_file_topology(session, mesh, action, selection) -> None:
         return
     if not session_rebuilds_parts(session):
         return
-    base = session.base_mesh
+    base = file_mesh(session)
     sections = [index if index < len(base.submeshes) else part_owner(base, part)
                 for index, part in enumerate(mesh.submeshes)]
     chosen = {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(), *selection.face_map()}

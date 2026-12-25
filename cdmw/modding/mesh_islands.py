@@ -321,7 +321,7 @@ def apply_pac_island_exclusions(data, original_data, exclusions, *, stop_event=N
             raise ValueError("Island exclusion lost its original part mapping.")
         part = output[lod_index].submeshes[part_index]
         if len(part.vertices) != len(old.vertices) or part.faces != old.faces:
-            raise ValueError("Island exclusion requires unchanged source topology. Restore islands before replacing or rebuilding this part.")
+            raise ValueError(f"Islands of '{old.name}' are left out of the mod, but its vertices or faces were changed too. Include the islands again, or undo that change.")
         slots = _pac_face_slots(part) if hidden else ()
         for face_index in hidden:
             vertex = part.faces[face_index][0]

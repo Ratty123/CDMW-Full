@@ -90,9 +90,9 @@ def _capabilities(session, mesh, scope, view, reason, skin, neutral_appearance):
     }) > 1:
         why = "Skin weights are read-only while neutral appearance uses different bone transforms; changing them could move saved vertices."
     if not why and any(p in skin.replacement_submesh_indices for p in scope):
-        why = "Edit the weights of an imported replacement part in Rig & Weights."
+        why = "Change the weights of an imported part, or of a part with added or removed vertices, in Rig & Weights."
     if not why and any(p not in skin.eligible_submesh_indices for p in scope):
-        why = "One or more selected parts cannot preserve exact PAC skin weights."
+        why = "The weights of a selected part cannot be changed: vertices of a cloth part were added or removed, or the game file stores them in another form."
     result["weights"] = {"editable": bool(total and not why), "reason": why}
     for channel, why in (("cloth", "Read-only; use Cloth controls to change saved influence rules."),
                          ("uv1", "UV1 is not decoded in the working mesh."),

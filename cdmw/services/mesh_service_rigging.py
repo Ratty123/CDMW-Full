@@ -17,6 +17,7 @@ from cdmw.domain.mesh.skeleton import summarize_skeleton_bones
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
 from cdmw.services.mesh_service_reports import _coerce_index
 from cdmw.services.mesh_service_state import _MeshEditSession
+from cdmw.services.mesh_single_file_rebuild import displayed_file_mesh, with_part_sources
 
 
 def _service_dependency(name: str) -> object:
@@ -611,6 +612,7 @@ class MeshRiggingServiceMixin:
             raise RuntimeError("native mesh editor skin weight edit unavailable; Python mesh state is stale")
         session.selection = _prune_selection_to_mesh(session.working_mesh, session.selection)
         operations_by_submesh: dict[int, list[tuple[int, tuple[int, ...], tuple[float, ...]]]] = {}
+        source_mesh = with_part_sources(displayed_file_mesh(session), session.working_mesh)
         bone_remap = _bone_name_remap(source_skeleton, session.skeleton)
         vertex_map = session.selection.vertex_map()
         selected_submeshes = set(vertex_map) | set(session.selection.source_indices)
@@ -624,7 +626,7 @@ class MeshRiggingServiceMixin:
             )
             native_result = transfer_native_mesh_skin_weights_from_source(
                 session.working_mesh,
-                session.base_mesh,
+                source_mesh,
                 vertex_map,
                 session.selection.source_indices,
                 bone_remap=bone_remap,
@@ -650,10 +652,10 @@ class MeshRiggingServiceMixin:
         for submesh_index in sorted(selected_submeshes):
             if not 0 <= submesh_index < len(session.working_mesh.submeshes):
                 continue
-            if not 0 <= submesh_index < len(session.base_mesh.submeshes):
+            if not 0 <= submesh_index < len(source_mesh.submeshes):
                 continue
             target = session.working_mesh.submeshes[submesh_index]
-            source = session.base_mesh.submeshes[submesh_index]
+            source = source_mesh.submeshes[submesh_index]
             source_vertices = source.vertices or ()
             if not source_vertices or not source.bone_indices or not source.bone_weights:
                 continue

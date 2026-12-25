@@ -19,6 +19,7 @@ from cdmw.modding.mesh_exporter import export_obj, export_fbx, resolve_limited_l
 from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
 from cdmw.modding.mesh_obj_importer import import_obj
 from cdmw.modding.mesh_totals import refresh_mesh_totals
+from cdmw.services.mesh_item_set_rebuild import topology_changed
 from cdmw.services.mesh_service_state import MeshExportSnapshot, MeshExportTextureSnapshot
 from cdmw.services.mesh_export_readback import readback_editable_package_metadata
 from cdmw.services.mesh_export_support import artifact_row as _artifact_row, texture_artifact_name as _texture_artifact_name
@@ -408,6 +409,13 @@ def export_editable_mesh(
         snapshot = service.capture_export_snapshot(
             session_id, stop_event=stop_event, expected_mesh_revision=expected_mesh_revision,
         )
+    base_mesh = getattr(snapshot, "base_mesh", None)
+    sessions = getattr(service, "_sessions", None) or {}
+    if base_mesh is not None and not getattr(sessions.get(session_id), "lod_index", 0):
+        base_parts = tuple(base_mesh.submeshes)
+        for index, part in enumerate(snapshot.mesh.submeshes):
+            # The companion must not name game vertices for a part that no longer has them.
+            part._cdmw_edited_topology = index >= len(base_parts) or topology_changed(base_parts[index], part)
     snapshot = _filter_export_snapshot(
         snapshot,
         include_textures=bool(include_textures),

@@ -52,10 +52,19 @@ def _obj_roundtrip_sidecar_path(obj_path: str | Path) -> Path:
     return Path(f"{obj_path}.meta.json")
 
 
+def _exports_edited_topology(submesh: SubMesh) -> bool:
+    """Whether vertices were added, removed or copied, so they do not name the game file's own."""
+
+    return bool(getattr(submesh, "_cdmw_edited_topology", False)) or any(
+        isinstance(value, int) and value < 0 for value in getattr(submesh, "source_vertex_map", ()) or ())
+
+
 def _coerce_submesh_source_vertex_map(submesh: SubMesh) -> list[int]:
+    """The game file's vertex of each exported vertex. An edited part numbers its own."""
+
     raw_map = list(getattr(submesh, "source_vertex_map", ()) or ())
     vertex_count = len(getattr(submesh, "vertices", ()) or ())
-    if len(raw_map) == vertex_count:
+    if len(raw_map) == vertex_count and not _exports_edited_topology(submesh):
         return [
             int(value) if isinstance(value, (int, float)) else -1
             for value in raw_map
@@ -227,7 +236,7 @@ def _bone_row_width(value: object) -> int:
 def _submesh_raw_vertex_records_payload(submesh: SubMesh, original_data: bytes) -> dict[str, object]:
     stride = int(getattr(submesh, "source_vertex_stride", 0) or 0)
     offsets = tuple(int(value) for value in tuple(getattr(submesh, "source_vertex_offsets", ()) or ()))
-    if not original_data or stride <= 0 or not offsets:
+    if not original_data or stride <= 0 or not offsets or _exports_edited_topology(submesh):
         return {}
     records = [
         original_data[offset : offset + stride]
@@ -307,6 +316,9 @@ def _sidecar_submesh_contract(
     payload.update(interchange_metadata_payload(submesh, resolved_material=resolved_material))
     payload.update(_submesh_raw_vertex_records_payload(submesh, original_data))
     payload.update(_submesh_unknown_fields_payload(submesh))
+    if _exports_edited_topology(submesh):
+        payload["edited_topology"] = True
+        payload["original_vertex_offset"] = -1
     return payload
 
 

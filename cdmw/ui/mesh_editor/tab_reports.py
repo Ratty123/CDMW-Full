@@ -461,9 +461,9 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
             text = f"PAC exported: {output_path}"
         self.standalone_status_label.setText(text)
         self.status_message_requested.emit(text, False)
-        from cdmw.services.mesh_lod_output import lod_repair_note, lod_trim_note
+        from cdmw.services.mesh_lod_output import far_model_note, lod_repair_note, lod_trim_note
 
-        for note in filter(None, (lod_repair_note((report,)), lod_trim_note((report,)))):
+        for note in filter(None, (lod_repair_note((report,)), lod_trim_note((report,)), far_model_note((report,)))):
             self.status_message_requested.emit(note, True)
     def _handle_standalone_rebuild_report_cancelled(self, request_id: int, message: str) -> None:
         if int(request_id) != int(self.standalone_rebuild_report_request_id):

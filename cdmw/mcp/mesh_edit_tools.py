@@ -733,8 +733,8 @@ def mesh_edit_tools() -> list[Tool]:
                          "output (experimental; not checked in game). In a .pac a part with added geometry uses "
                          "the edited mesh at every distance; for a .pam or .pamlod the simpler models shown at a "
                          "distance stay as they are. A part made here is written into the part it came from. "
-                         "An opened Import Replacement needs Free Edit output "
-                         "(mesh_output_policy) for all of them. CDMW refuses what the output cannot hold, as "
+                         "After Import Replacement they work too, and a copy goes into the part it was made "
+                         "from; separate is refused there, use split. CDMW refuses what the output cannot hold, as "
                          "for the button. Deleting whole Parts (params delete_parts) of the file needs Free "
                          "Edit; untick Include instead. One History step.",
              input_schema=object_schema({"action": {"type": "string", "enum": list(_topology_actions())},
