@@ -1874,10 +1874,10 @@ def test_first_run_checklist_uses_reviewed_mode_and_navigation_terms() -> None:
     ).translate("General") == "Ogólne"
     assert UiLocalizer(
         language_dir=Path("__unused__"), language_code="fr"
-    ).translate("Game / Package") == "Jeu / Paquet"
+    ).translate("Settings > Paths") == "Paramètres > Chemins"
     assert UiLocalizer(
         language_dir=Path("__unused__"), language_code="zh-Hans"
-    ).translate("Game / Package") == "游戏 / 包"
+    ).translate("Settings > Paths") == "设置 > 路径"
 
 
 def test_russian_is_not_built_in_a_saved_choice_opens_in_english_and_a_file_still_imports(tmp_path) -> None:
