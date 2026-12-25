@@ -111,3 +111,23 @@ def test_reset_and_lost_codes_answer_their_questions_only_as_asked(panel, tmp_pa
     assert list(target.iterdir())
     client.ok("translation.edit", action="reset")
     assert tab.model.catalogue.edit_count == 0
+
+
+def test_a_load_waits_until_the_page_has_listed_the_games_languages(panel, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+
+    tab, _game_field, settings = panel
+    wait_for(lambda: tab._language_thread is None)
+    pressed = []
+    monkeypatch.setattr("cdmw.mcp.translation_tools.press", lambda button: pressed.append(tab.language_box.currentText()))
+    tab.language_box.clear()
+    tab._language_thread = object()
+
+    def listed():
+        tab.language_box.addItem("swe")
+        tab._language_thread = None
+
+    QTimer.singleShot(200, listed)
+    client = RailClient(tmp_path, widgets={"translation_studio": tab}, settings=settings)
+    client.ok("translation.edit", action="load", language="swe")
+    assert pressed == ["swe"]

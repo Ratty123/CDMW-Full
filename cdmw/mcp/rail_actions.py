@@ -48,6 +48,9 @@ def page(call, key):
         # A tool that kept its key when its tab was dissolved (speed_prefabs).
         widget = hidden_tool_widget(shell, key)
     if widget is None or not widget.isEnabled():
+        if widget is not None and getattr(shell, "_shell_busy", False):
+            raise ToolError(UNAVAILABLE, "CDMW is busy with another task, such as loading a page or an export. "
+                                         "Try again when app_state says busy is false; its status names the task.")
         raise ToolError(UNAVAILABLE, f"The {key} page is unavailable.")
     if isinstance(widget, LazyToolTab):
         return widget.ensure_widget()

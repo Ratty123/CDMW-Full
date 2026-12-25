@@ -21,13 +21,16 @@ def test_mod_management_list_and_package_changes_persist(tmp_path):
         assert client.ok("mods.list")["packages"] == []
         client.ok("mods.change", action="add_packages", paths=packages)
         assert tab.mods_page.packages() == packages
+        other = client.call("mods.change", action="add_packages", paths=_files(tmp_path, "manifest.json"))
+        assert "is not a .cdmw or .cditem item package" in other["error"]["message"]
+        assert tab.mods_page.packages() == packages
         client.ok("mods.change", action="remove_packages", rows=[0])
         assert client.ok("mods.list")["packages"] == packages[1:]
         settings.sync()
         assert json.loads(settings.value(PACKAGES_SETTING)) == packages[1:]
         assert not client.ok("mods.list")["merge_available"]
         refused = client.call("mods.export", destination=str(tmp_path / "merged"))
-        assert refused["error"]["code"] == "unavailable"
+        assert refused["error"]["code"] == "invalid_arguments"
     finally:
         tab.request_shutdown()
         wait_for(lambda: not tab.iter_shutdown_workers())

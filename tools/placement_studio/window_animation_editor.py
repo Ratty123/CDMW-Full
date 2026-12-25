@@ -3193,12 +3193,39 @@ class AnimationEditorMixin:
             return
         self.statusBar().showMessage(f"Wrote {path}")
 
-    def _retarget_paa_from_other_rig(self) -> None:
+    def _other_rig_motion(self, paa_path, pab_path=None):
+        """The motion in ``paa_path`` and the skeleton it moves: ``pab_path``, else the one the file names in the
+        game archives. The skeleton is None when it has to be chosen."""
+
         from pathlib import Path
         from cdmw.modding.skeleton_parser import parse_pab
-        from tools.paa_motion.fit import BodyFitSolver, FitOptions
-        from tools.paa_motion.fit import retarget_paa_between_skeletons
         from tools.paa_motion.format import parse_paa
+
+        paa_path = Path(paa_path)
+        clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+        if pab_path:
+            return clip, parse_pab(Path(pab_path).read_bytes(), Path(pab_path).name)
+        declared = str(getattr(clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
+        reader = getattr(self, "_archive_bytes", None)
+        if declared and callable(reader):
+            try:
+                pab_bytes = reader(declared)
+                if pab_bytes:
+                    return clip, parse_pab(bytes(pab_bytes), declared)
+            except Exception:  # noqa: BLE001 - not in the archives: the .pab file is asked for instead
+                pass
+        return clip, None
+
+    @staticmethod
+    def _fitted_to_this_rig(clip, skeleton, target_skeleton, template, should_stop):
+        from tools.paa_motion.fit import FitOptions, retarget_paa_between_skeletons
+
+        return retarget_paa_between_skeletons(
+            clip, skeleton, target_skeleton, template=template,
+            fit_options=FitOptions(floor=True, contacts=True, clearance=True), should_stop=should_stop).clip
+
+    def _retarget_paa_from_other_rig(self) -> None:
+        from pathlib import Path
         from .background import LatestTask
 
         target_skel = self._editor_skeleton()
@@ -3219,38 +3246,20 @@ class AnimationEditorMixin:
             return
         paa_path = Path(paa_path_str)
         try:
-            src_clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+            src_clip, src_skel = self._other_rig_motion(paa_path)
+            if src_skel is None:
+                pab_path_str, _ = QFileDialog.getOpenFileName(
+                    self,
+                    translate_active_ui_text("Choose source .pab skeleton"),
+                    str(paa_path.parent),
+                    "Crimson Desert skeleton (*.pab)",
+                )
+                if not pab_path_str:
+                    return
+                src_clip, src_skel = self._other_rig_motion(paa_path, pab_path_str)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
             return
-
-        # Try resolving declared skeleton_path from archive first; prompt for .pab if unavailable.
-        src_skel = None
-        declared = str(getattr(src_clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
-        reader = getattr(self, "_archive_bytes", None)
-        if declared and callable(reader):
-            try:
-                pab_bytes = reader(declared)
-                if pab_bytes:
-                    src_skel = parse_pab(bytes(pab_bytes), declared)
-            except Exception:  # noqa: BLE001
-                src_skel = None
-
-        if src_skel is None:
-            pab_path_str, _ = QFileDialog.getOpenFileName(
-                self,
-                translate_active_ui_text("Choose source .pab skeleton"),
-                str(paa_path.parent),
-                "Crimson Desert skeleton (*.pab)",
-            )
-            if not pab_path_str:
-                return
-            pab_path = Path(pab_path_str)
-            try:
-                src_skel = parse_pab(pab_path.read_bytes(), pab_path.name)
-            except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
-                return
 
         if getattr(self, "_retarget_rig_task", None) is None:
             self._retarget_rig_task = LatestTask(self)
@@ -3265,15 +3274,8 @@ class AnimationEditorMixin:
         def work(cancelled, _progress):
             if cancelled():
                 return None
-            report = retarget_paa_between_skeletons(
-                src_clip,
-                src_skel,
-                target_skel,
-                template=template,
-                fit_options=FitOptions(floor=True, contacts=True, clearance=True),
-                should_stop=cancelled,
-            )
-            return None if cancelled() else (report.clip, label)
+            clip = self._fitted_to_this_rig(src_clip, src_skel, target_skel, template, cancelled)
+            return None if cancelled() else (clip, label)
 
         self.statusBar().showMessage(translate_active_ui_text("Retargeting animation across rigs…"))
         self._retarget_rig_task.submit(work)

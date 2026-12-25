@@ -66,6 +66,10 @@
       "tool": "app.run_command",
       "class": "read"
     },
+    "browse.hex_inspector": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
     "browse.hkx_edit": {
       "tool": "app.run_command",
       "class": "edit"
@@ -3013,6 +3017,14 @@
       "tool": "tables.editor_edit"
     },
     {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexInspectorDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexPatchExportDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
       "key": "dialog:cdmw/ui/archive_browser/hkx_physics_editor_dialog.py|HkxPhysicsEditorDialog",
       "tool": "files.hkx_edit"
     },
@@ -4482,6 +4494,10 @@
       "typed_by": 14
     },
     {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect / Patch Hex (Advanced)...",
+      "command": "browse.hex_inspector"
+    },
+    {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect Structured Data...",
       "command": "browse.sidecar_inspect"
     },
@@ -4958,6 +4974,14 @@
       "key": "menu:tools/placement_studio/window_animation_editor.py|Import from Blender…",
       "gap": "user_only",
       "reason": "Opens a file chooser to import an edited animation clip from Blender; placement.animation edits clips directly."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Export Motion Pack (.fapspack)…",
+      "tool": "placement.export"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Retarget .paa from another rig…",
+      "tool": "placement.animation"
     },
     {
       "key": "menu:tools/placement_studio/window_combat.py|<label>",

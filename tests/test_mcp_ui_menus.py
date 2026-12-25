@@ -188,7 +188,7 @@ def test_browse_archives_right_click_menu_of_a_prefab_lists_the_prefab_inspector
         app.processEvents()
         listed = act(archive.archive_tree, "menu", row="castle_gate.prefab", window=window)
         texts = [row["text"] for row in listed["entries"]]
-        assert "Open Prefab Inspector" in texts, texts
+        assert "Open Prefab Inspector (Quick Dialog)" in texts, texts
         assert QApplication.activePopupWidget() is None
     finally:
         window.close()

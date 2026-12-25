@@ -66,6 +66,20 @@ def _replace(call):
     return ui(call, apply)
 
 
+def _wait_for_languages(call):
+    """Opening the page starts reading which languages the game has; a load asked for at once waits for that list."""
+
+    from time import monotonic
+
+    deadline = monotonic() + 30
+    while call.context.ui_call(lambda: page(call, "translation_studio")._language_thread is not None):
+        if monotonic() >= deadline:
+            raise ToolError(UNAVAILABLE, "CDMW is still reading the game's languages. Try again when "
+                                         "translation_review says busy is false.")
+        call.cancel_event.wait(0.05)
+        call.check_cancelled()
+
+
 def _edit(call):
     from PySide6.QtWidgets import QDialog
     from tools.translation_studio.ai_panel import TranslateDialog
@@ -75,6 +89,8 @@ def _edit(call):
     action = args["action"]
     if action == "replace":
         return _replace(call)
+    if action == "load":
+        _wait_for_languages(call)
     # Reset asks before it drops the changed lines; the action itself is that answer.
     answers = {"confirm": "yes" if args.get("discard_edits") or action == "reset" else "no"}
     if action == "open":

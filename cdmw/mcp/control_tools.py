@@ -128,6 +128,8 @@ def _state(call) -> dict[str, object]:
         from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 
         view = created_tool_widget(getattr(shell, "mesh_editor_tab", None))
+        # While True, one task (its text is in status) holds the pages that need the whole app.
+        state["busy"] = bool(getattr(shell, "_shell_busy", False))
         state["mesh_documents"] = len(tuple(getattr(view, "documents", ()) or ())) if view is not None else 0
     status = getattr(window, "statusBar", None)
     try:

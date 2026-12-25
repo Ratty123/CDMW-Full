@@ -102,3 +102,17 @@ def test_queue_checks_the_whole_batch_first_then_discard(combat):
     assert len(combat.draft.combat_entries()[0].edits) == 1
     combat("combat.discard")
     assert combat.draft.empty
+
+
+def test_clients_are_told_what_an_edit_looks_like():
+    from cdmw.mcp.combat_tools import combat_tools
+    from cdmw.services.motion_mod_draft import COMBAT_EDIT_TYPES, STRUCTURE_OPS
+
+    for tool in combat_tools():
+        if tool.name not in ("combat.preview", "combat.queue"):
+            continue
+        edits = tool.input_schema["properties"]["edits"]
+        keys = edits["items"]["properties"]
+        assert tuple(keys["type"]["enum"]) == COMBAT_EDIT_TYPES and tuple(keys["op"]["enum"]) == STRUCTURE_OPS
+        assert {"field", "value", "animation", "item", "event", "only_this", "window", "clip"} <= set(keys)
+        assert "structure" in edits["description"]
