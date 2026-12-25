@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cdmw.domain.textures.texture_set import SUPPORTED_BLEND_MODES
 from cdmw.ui.button_icons import button_icon, icon_button
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
 from cdmw.ui.texture_workflow.pbr_studio.export import export_packed_pbr_set, planned_export_files
@@ -44,6 +43,23 @@ from cdmw.ui.texture_workflow.pbr_studio.state import (
     overlap_warning_text,
 )
 from cdmw.ui.wrapping_layout import WrappingLayout
+
+BLEND_MODE_LABELS = {
+    "normal": "Normal",
+    "multiply": "Multiply",
+    "screen": "Screen",
+    "overlay": "Overlay",
+    "darken": "Darken",
+    "lighten": "Lighten",
+    "soft_light": "Soft Light",
+    "hard_light": "Hard Light",
+    "color_dodge": "Color Dodge",
+    "color_burn": "Color Burn",
+    "linear_dodge": "Linear Dodge",
+    "difference": "Difference",
+    "exclusion": "Exclusion",
+    "reoriented_normal": "Reoriented Normal",
+}
 
 #: How often the widget looks for a finished UV overlap count (ms).
 OVERLAP_POLL_MS = 60
@@ -207,15 +223,15 @@ class PbrStudioWidget(QWidget):
         brush_form.addRow("Color", self.color_button)
 
         self.radius_slider = self._make_slider(2, 256, int(self.state.brush.radius_px), self._on_brush_changed)
-        brush_form.addRow("Size (px)", self.radius_slider)
+        brush_form.addRow("Size (px)", self._slider_with_value(self.radius_slider))
         self.hardness_slider = self._make_slider(5, 99, int(self.state.brush.hardness * 100), self._on_brush_changed)
-        brush_form.addRow("Hardness", self.hardness_slider)
+        brush_form.addRow("Hardness", self._slider_with_value(self.hardness_slider))
         self.opacity_slider = self._make_slider(5, 100, int(self.state.brush.opacity * 100), self._on_brush_changed)
-        brush_form.addRow("Opacity", self.opacity_slider)
+        brush_form.addRow("Opacity", self._slider_with_value(self.opacity_slider))
         self.brush_roughness_slider = self._make_slider(0, 100, int(self.state.brush.roughness * 100), self._on_brush_changed)
-        brush_form.addRow("Roughness", self.brush_roughness_slider)
+        brush_form.addRow("Roughness", self._slider_with_value(self.brush_roughness_slider))
         self.brush_metalness_slider = self._make_slider(0, 100, int(self.state.brush.metalness * 100), self._on_brush_changed)
-        brush_form.addRow("Metalness", self.brush_metalness_slider)
+        brush_form.addRow("Metalness", self._slider_with_value(self.brush_metalness_slider))
 
         self.paint_color_check = QCheckBox("Paint Base Color")
         self.paint_color_check.setChecked(True)
@@ -272,7 +288,7 @@ class PbrStudioWidget(QWidget):
         layers_layout.addWidget(self.layer_list, stretch=1)
         layout.addWidget(layers_box, stretch=1)
 
-        props_box = QGroupBox("Selected Layer Properties")
+        props_box = QGroupBox("Chosen Layer")
         props_form = QFormLayout(props_box)
         props_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.layer_visible_check = QCheckBox("Visible")
@@ -280,15 +296,15 @@ class PbrStudioWidget(QWidget):
         props_form.addRow(self.layer_visible_check)
 
         self.blend_mode_combo = QComboBox()
-        for mode in SUPPORTED_BLEND_MODES:
-            self.blend_mode_combo.addItem(mode, mode)
+        for mode, label in BLEND_MODE_LABELS.items():
+            self.blend_mode_combo.addItem(label, mode)
         self.blend_mode_combo.currentIndexChanged.connect(self._on_blend_mode_changed)
         props_form.addRow("Blend Mode", self.blend_mode_combo)
 
         self.layer_opacity_slider = self._make_slider(0, 100, 100, self._on_layer_props_changed)
         self.layer_opacity_slider.sliderPressed.connect(self._on_slider_pressed)
         self.layer_opacity_slider.sliderReleased.connect(self._on_slider_released)
-        props_form.addRow("Opacity", self.layer_opacity_slider)
+        props_form.addRow("Opacity", self._slider_with_value(self.layer_opacity_slider))
 
         self.fill_color_button = QPushButton("Pick Fill Color")
         self.fill_color_button.clicked.connect(self._pick_fill_color)
@@ -297,11 +313,11 @@ class PbrStudioWidget(QWidget):
         self.fill_roughness_slider = self._make_slider(0, 100, 45, self._on_fill_values_changed)
         self.fill_roughness_slider.sliderPressed.connect(self._on_slider_pressed)
         self.fill_roughness_slider.sliderReleased.connect(self._on_slider_released)
-        props_form.addRow("Fill Roughness", self.fill_roughness_slider)
+        props_form.addRow("Fill Roughness", self._slider_with_value(self.fill_roughness_slider))
         self.fill_metalness_slider = self._make_slider(0, 100, 0, self._on_fill_values_changed)
         self.fill_metalness_slider.sliderPressed.connect(self._on_slider_pressed)
         self.fill_metalness_slider.sliderReleased.connect(self._on_slider_released)
-        props_form.addRow("Fill Metalness", self.fill_metalness_slider)
+        props_form.addRow("Fill Metalness", self._slider_with_value(self.fill_metalness_slider))
         layout.addWidget(props_box)
         return panel
 
@@ -312,6 +328,21 @@ class PbrStudioWidget(QWidget):
         slider.setValue(value)
         slider.valueChanged.connect(slot)
         return slider
+
+    @staticmethod
+    def _slider_with_value(slider: QSlider) -> QWidget:
+        """The slider with its number beside it."""
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        number = QLabel(str(slider.value()))
+        number.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        number.setMinimumWidth(number.fontMetrics().horizontalAdvance("000") + 2)
+        slider.valueChanged.connect(lambda value: number.setText(str(value)))
+        layout.addWidget(slider, stretch=1)
+        layout.addWidget(number)
+        return row
 
     def _sync_all_views(self) -> None:
         self._refresh_layer_list()
@@ -356,8 +387,7 @@ class PbrStudioWidget(QWidget):
             selected_row = -1
             # Display top layer first (reverse order of compositing list)
             for row, layer in enumerate(reversed(self.state.document.layers)):
-                blend = layer.channel_blend_modes.get("base_color", "normal")
-                item = QListWidgetItem(f"{layer.name} ({layer.kind}, {blend})")
+                item = QListWidgetItem(layer.name)
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
                 item.setData(Qt.UserRole, layer.layer_id)

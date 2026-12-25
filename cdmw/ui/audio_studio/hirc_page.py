@@ -136,7 +136,6 @@ class HircEventsPage(QWidget):
         self.bank_list.blockSignals(False)
         self._bank_pane_width = list_pane_width(self.bank_list, self.bank_list.parentWidget())
         self.bank_pane.schedule()
-        self.bank_count_label.setText(f"{len(self.choices):,} named banks.")
         self._apply_bank_filter()
         if self._pending_path:
             path, self._pending_path = self._pending_path, ""
@@ -148,10 +147,14 @@ class HircEventsPage(QWidget):
 
     def _apply_bank_filter(self) -> None:
         needle = self.bank_filter.text().strip().casefold()
+        matches = 0
         for row in range(self.bank_list.count()):
             item = self.bank_list.item(row)
             haystack = f"{item.text()} {item.data(_PATH_ROLE)}".casefold()
             item.setHidden(bool(needle) and needle not in haystack)
+            matches += not item.isHidden()
+        total = len(self.choices)
+        self.bank_count_label.setText(f"{matches:,} of {total:,} named banks." if needle else f"{total:,} named banks.")
 
     def open_bank(self, path: str) -> bool:
         """Selects the bank stored at `path` (loading it); remembers it until banks are listed."""

@@ -109,7 +109,7 @@ def parse_dds(dds_path: Path) -> DdsInfo:
         raise ValueError("File is too small to be a valid DDS.")
 
     if blob[:4] != DDS_MAGIC:
-        raise ValueError("Missing DDS magic.")
+        raise ValueError("This is not a DDS file.")
 
     header = blob[4:128]
     header_size = read_u32_le(header, 0)

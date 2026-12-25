@@ -1495,3 +1495,18 @@ def test_lane_results_are_attributed_without_qobject_sender():
     fake._assigned[lane] = "asset:2"
     owner._failed(fake, "asset:2", "Failed", lane)
     assert fake._assigned == {} and emitted[-1] == "Failed"
+
+
+def test_a_long_thumbnail_name_goes_on_over_a_second_line():
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QApplication
+    from cdmw.ui.character_finder.thumbnail_delegate import name_that_fits
+
+    app = QApplication.instance() or QApplication([])
+    metrics = QFontMetrics(app.font())
+    width = metrics.horizontalAdvance("cd_phm_00_nude_0001_i")
+    assert name_that_fits("Kliff\nBody", metrics, width) == "Kliff\nBody"
+    lines = name_that_fits("cd_phm_00_nude_0001_index04.pac\nBody", metrics, width).split("\n")
+    assert lines == ["cd_phm_00_nude_0001_", "index04.pac", "Body"]
+    assert all(metrics.horizontalAdvance(line) <= width
+               for line in name_that_fits("one_" + "x" * 200, metrics, width).split("\n"))

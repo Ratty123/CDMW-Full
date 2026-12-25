@@ -526,7 +526,7 @@ def _finish_refresh_population(self) -> None:
         view_entry_count=self._pending_research_view_entry_count,
     )
     catalogue_suffix = self._research_catalogue_status_suffix()
-    self.refresh_status_label.setText(ready_text)
+    self.refresh_status_label.setText(f"{ready_text} {catalogue_suffix}".strip())
     self.refresh_status_label.setToolTip(catalogue_suffix)
     set_progress_ready(self.refresh_progress)
     self.status_message_requested.emit(self.refresh_status_label.text(), False)
