@@ -227,15 +227,9 @@ class ArchiveBrowserVirtualModelTests(unittest.TestCase):
     def test_performance_settings_clamp_new_resource_fields(self) -> None:
         settings = clamp_archive_performance_settings(
             ArchivePerformanceSettings(
-                resource_profile="bad",
-                archive_fetch_batch_size=99999,
-                native_archive_acceleration=False,
                 native_preview_cache_mode="bad",
             )
         )
-        self.assertEqual(settings.resource_profile, "balanced_60fps")
-        self.assertEqual(settings.archive_fetch_batch_size, 5000)
-        self.assertFalse(settings.native_archive_acceleration)
         self.assertEqual(settings.native_preview_cache_mode, "balanced")
         # Exports flush every file to disk unless the user turns Export safety off.
         self.assertTrue(clamp_archive_performance_settings(ArchivePerformanceSettings()).durable_exports)
@@ -313,16 +307,14 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
                 Qt.FindDirectChildrenOnly,
             )
         }
-        self.assertEqual({"Overall Workload", "Archive List Loading", "Related-File Indexing", "Preview Caches"}, set(cards))
-        self.assertEqual(cards["Overall Workload"].y(), cards["Archive List Loading"].y())
-        self.assertEqual(cards["Related-File Indexing"].y(), cards["Preview Caches"].y())
-        self.assertGreater(cards["Archive List Loading"].x(), cards["Overall Workload"].x())
-        self.assertGreater(cards["Related-File Indexing"].y(), cards["Overall Workload"].y())
+        self.assertEqual({"Export", "Preview Caches"}, set(cards))
+        self.assertEqual(cards["Export"].y(), cards["Preview Caches"].y())
+        self.assertGreater(cards["Preview Caches"].x(), cards["Export"].x())
         self.assertLess(cards["Preview Caches"].geometry().bottom(), grid_widget.height())
 
         rows = grid_widget.findChildren(QFrame, "SettingsPerformanceRow")
-        self.assertEqual(10, len(rows))
-        self.assertEqual(4, sum(bool(row.property("firstRow")) for row in rows))
+        self.assertEqual(5, len(rows))
+        self.assertEqual(2, sum(bool(row.property("firstRow")) for row in rows))
         for row in rows:
             row_layout = row.layout()
             self.assertIsInstance(row_layout, QGridLayout)
@@ -346,32 +338,24 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
         tab.archive_durable_exports_checkbox.setChecked(True)
         self.assertTrue(tab.current_archive_performance_settings().durable_exports)
 
-    def test_numeric_performance_presets_keep_auto_and_custom_values_clear(self) -> None:
+    def test_numeric_performance_presets_keep_custom_values_clear(self) -> None:
         tab = self._settings_tab()
-        tab.sync_archive_performance_controls(
-            ArchivePerformanceSettings(archive_fetch_batch_size=0, preview_cache_limit=64)
-        )
-        self.assertEqual(0, tab.archive_fetch_batch_mode_combo.currentData())
-        self.assertTrue(tab.archive_fetch_batch_spin.isHidden())
+        tab.sync_archive_performance_controls(ArchivePerformanceSettings(preview_cache_limit=64))
         self.assertEqual(64, tab.archive_preview_cache_limit_mode_combo.currentData())
         self.assertTrue(tab.archive_preview_cache_limit_spin.isHidden())
 
-        batch_index = tab.archive_fetch_batch_mode_combo.findData(600)
-        self.assertGreaterEqual(batch_index, 0)
-        tab.archive_fetch_batch_mode_combo.setCurrentIndex(batch_index)
-        self.assertEqual(600, tab.current_archive_performance_settings().archive_fetch_batch_size)
+        preset = tab.archive_preview_cache_limit_mode_combo.findData(128)
+        self.assertGreaterEqual(preset, 0)
+        tab.archive_preview_cache_limit_mode_combo.setCurrentIndex(preset)
+        self.assertEqual(128, tab.current_archive_performance_settings().preview_cache_limit)
 
-        custom_batch_index = tab.archive_fetch_batch_mode_combo.findData(-1)
-        self.assertGreaterEqual(custom_batch_index, 0)
-        tab.archive_fetch_batch_mode_combo.setCurrentIndex(custom_batch_index)
-        tab.archive_fetch_batch_spin.setValue(2400)
-        self.assertEqual(2400, tab.current_archive_performance_settings().archive_fetch_batch_size)
+        custom = tab.archive_preview_cache_limit_mode_combo.findData(-1)
+        self.assertGreaterEqual(custom, 0)
+        tab.archive_preview_cache_limit_mode_combo.setCurrentIndex(custom)
+        tab.archive_preview_cache_limit_spin.setValue(200)
+        self.assertEqual(200, tab.current_archive_performance_settings().preview_cache_limit)
 
-        tab.sync_archive_performance_controls(
-            ArchivePerformanceSettings(archive_fetch_batch_size=2400, preview_cache_limit=96)
-        )
-        self.assertEqual(-1, tab.archive_fetch_batch_mode_combo.currentData())
-        self.assertEqual(2400, tab.archive_fetch_batch_spin.value())
+        tab.sync_archive_performance_controls(ArchivePerformanceSettings(preview_cache_limit=96))
         self.assertEqual(-1, tab.archive_preview_cache_limit_mode_combo.currentData())
         self.assertEqual(96, tab.archive_preview_cache_limit_spin.value())
 
@@ -529,12 +513,9 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         dialog_source = Path("cdmw/ui/model_preview_settings_dialog.py").read_text(encoding="utf-8")
         theme_source = Path("cdmw/ui/themes.py").read_text(encoding="utf-8")
         self.assertIn('"Performance"', source)
-        self.assertIn('workload_group, workload_layout = _performance_group("Overall Workload")', source)
-        self.assertIn('archive_list_group, archive_list_layout = _performance_group("Archive List Loading")', source)
-        self.assertIn('related_index_group, related_index_layout = _performance_group("Related-File Indexing")', source)
+        self.assertIn('export_group, export_layout = _performance_group("Export")', source)
         self.assertIn('preview_cache_group, preview_cache_layout = _performance_group("Preview Caches")', source)
         self.assertIn("def _add_performance_row(", source)
-        self.assertIn("SettingsPerformanceOverview", source)
         self.assertIn("SettingsPerformanceField", source)
         self.assertIn("SettingsPerformanceNote", source)
         self.assertIn('group.setObjectName("SettingsPerformanceCard")', source)
@@ -547,23 +528,6 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         self.assertIn("QGroupBox#SettingsPerformanceCard", theme_source)
         self.assertIn("QFrame#SettingsPerformanceRow", theme_source)
         self.assertIn('QFrame#SettingsPerformanceRow[firstRow="true"]', theme_source)
-        self.assertIn("Recommended start: Balanced preset", source)
-        self.assertIn("Balanced (recommended)", source)
-        self.assertIn("Faster indexing (more CPU / possible lag)", source)
-        self.assertIn("Low impact (slower / smoother)", source)
-        self.assertIn("Native helper", source)
-        self.assertIn("Rows per update", source)
-        self.assertIn("archive_fetch_batch_mode_combo", source)
-        self.assertIn("Auto (preset)", source)
-        self.assertIn("100 rows (smooth)", source)
-        self.assertIn("Custom...", source)
-        self.assertIn("Sidecar index", source)
-        self.assertIn('self.archive_sidecar_worker_mode_combo.addItem("Auto from preset (recommended)", 0)', source)
-        self.assertIn("self.archive_sidecar_worker_mode_combo.setMinimumContentsLength(28)", source)
-        self.assertIn("self.archive_sidecar_worker_mode_combo.setMinimumWidth(360)", source)
-        self.assertIn("self.archive_sidecar_worker_mode_combo.setMaximumWidth(420)", source)
-        self.assertIn("self.archive_sidecar_worker_spin.setVisible(manual)", source)
-        self.assertIn("Cache warmup", source)
         self.assertIn("archive_preview_cache_limit_mode_combo", source)
         self.assertIn("Balanced 64 (recommended)", source)
         self.assertIn("High 128", source)
@@ -579,40 +543,19 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         # must not promise them again.
         self.assertNotIn("nearby prebuilds", source)
         self.assertNotIn("prebuilds a few nearby", source)
-        self.assertIn("archive_resource_profile_combo", source)
-        self.assertIn("archive_native_acceleration_checkbox", source)
+        # These choices steered the archive list CDMW kept in Python. The archive
+        # worker loads it now, and none of them reached that worker.
+        for gone in ("Native helper", "Rows per update", "Sidecar index", "Cache warmup", "Overall Workload"):
+            self.assertNotIn(gone, source)
+            self.assertNotIn(gone, dialog_source)
         self.assertIn("archive_native_preview_cache_mode_combo", source)
         self.assertIn("self.archive_native_preview_cache_mode_combo.setMinimumWidth(360)", source)
         self.assertIn("archive/native_preview_cache_mode", source)
-        self.assertIn("performance/archive_fetch_batch_size", source)
         self.assertNotIn("archive_view_backend_combo", source)
         self.assertNotIn("archive_ui_frame_budget_spin", source)
         self.assertNotIn("archive_background_worker_limit_spin", source)
         self.assertNotIn('self.tabs.addTab(performance_tab, "Performance")', dialog_source)
         self.assertNotIn('self.tabs.addTab(performance_tab, "Archive Performance")', dialog_source)
-
-    def test_disabling_sidecar_index_cancels_active_and_pending_work(self) -> None:
-        source = Path("cdmw/ui/archive_browser/preview_settings.py").read_text(encoding="utf-8")
-        worker_source = Path("cdmw/workers/archive_sidecar_workers.py").read_text(encoding="utf-8")
-        handler_start = source.index("    def _handle_archive_performance_settings_changed")
-        handler_end = len(source)
-        handler_source = source[handler_start:handler_end]
-
-        self.assertIn("sidecar_indexing_work_active = bool(", handler_source)
-        self.assertIn("self.archive_sidecar_thread is not None", handler_source)
-        self.assertIn("self.archive_sidecar_pending_start", handler_source)
-        self.assertIn("not performance_settings.enable_sidecar_indexing", handler_source)
-        self.assertIn("self.archive_sidecar_request_id += 1", handler_source)
-        self.assertIn("self.archive_sidecar_pending_start = False", handler_source)
-        self.assertIn("self.archive_browser_warmup_pending = False", handler_source)
-        self.assertIn("self.archive_sidecar_worker.stop()", handler_source)
-        self.assertIn(
-            'self._finish_archive_sidecar_status("Texture sidecar indexing stopped.", success=False)',
-            handler_source,
-        )
-        self.assertIn("if self.stop_event.is_set():\n                    return", worker_source)
-        self.assertIn("if not self.stop_event.is_set():\n                    self.completed.emit", worker_source)
-        self.assertIn("self.progress_changed.emit(self.request_id, 1, 1, \"Texture sidecar cache is ready.\")", worker_source)
 
 
 if __name__ == "__main__":

@@ -144,7 +144,6 @@ class CloseControllerMixin:
     def _tracked_worker_threads(self) -> list[tuple[str, QThread | None, object | None]]:
         tracked: list[tuple[str, QThread | None, object | None]] = [
             ("worker_thread", self.worker_thread, self.textures.scan_worker or self.textures.build_worker or self.textures.dds_to_png_worker or self.utility_worker),
-            ("archive_sidecar_thread", self.archive.archive_sidecar_thread, self.archive.archive_sidecar_worker),
             ("archive_item_icon_warmup_thread", self.archive.archive_item_icon_warmup_thread, self.archive.archive_item_icon_warmup_worker),
             ("archive_item_icon_priority_thread", self.archive.archive_item_icon_priority_thread, self.archive.archive_item_icon_priority_worker),
             ("archive_preview_thread", self.archive.archive_preview_thread, self.archive.archive_preview_worker),

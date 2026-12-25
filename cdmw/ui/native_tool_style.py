@@ -699,7 +699,6 @@ _NATIVE_TOOL_QSS = """
     QLabel#DdsFlowValue,
     QLabel#GuidanceChip,
     QLabel#GuidanceValue,
-    QLabel#SettingsPerformanceOverview,
     QLabel#ArchivePreviewHealthLabel[attention="true"] {{
         border-radius: 4px;
     }}

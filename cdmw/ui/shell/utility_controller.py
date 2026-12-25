@@ -274,13 +274,6 @@ class UtilityControllerMixin:
         self._utility_error_handler = None
         self._utility_updates_archive_progress = False
         self.set_busy(False, build_mode=False)
-        if (
-            self.archive.archive_sidecar_pending_start
-            and self.archive.archive_sidecar_thread is None
-            and self.archive.archive_entries
-            and self._current_archive_performance_settings().enable_sidecar_indexing
-        ):
-            QTimer.singleShot(0, self.archive._start_archive_sidecar_index_worker)
         if utility_updates_archive_progress:
             detail = str(getattr(self.archive, "_archive_load_progress_detail", "") or "Archive task complete.")
             self.archive._set_archive_load_progress(detail, phase="Ready", percent=100)

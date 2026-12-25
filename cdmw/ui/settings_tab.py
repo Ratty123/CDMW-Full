@@ -349,14 +349,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             grid.addWidget(row_widget, row, 0, 1, 2)
             return row + 1
 
-        performance_overview = QLabel(
-            "Recommended start: Balanced preset, native helper on, sidecar index off. "
-            "Use Low impact on weak CPUs, laptops, or HDDs."
-        )
-        performance_overview.setWordWrap(True)
-        performance_overview.setObjectName("SettingsPerformanceOverview")
-        performance_overview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-
         performance_content = QWidget()
         performance_content.setObjectName("SettingsPerformanceContent")
         performance_content.setMaximumWidth(1480)
@@ -364,7 +356,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_content_layout = QVBoxLayout(performance_content)
         performance_content_layout.setContentsMargins(0, 0, 0, 0)
         performance_content_layout.setSpacing(10)
-        performance_content_layout.addWidget(performance_overview)
 
         performance_grid_widget = QWidget()
         performance_grid_widget.setObjectName("SettingsPerformanceGrid")
@@ -373,25 +364,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_grid.setContentsMargins(0, 0, 0, 0)
         performance_grid.setSpacing(14)
 
-        workload_group, workload_layout = _performance_group("Overall Workload")
-        self.archive_resource_profile_combo = QComboBox()
-        self.archive_resource_profile_combo.addItem("Balanced (recommended)", "balanced_60fps")
-        self.archive_resource_profile_combo.addItem("Faster indexing (more CPU / possible lag)", "maximum_throughput")
-        self.archive_resource_profile_combo.addItem("Low impact (slower / smoother)", "quiet_laptop")
-        self.archive_resource_profile_combo.setMinimumContentsLength(22)
-        self.archive_resource_profile_combo.setMinimumWidth(300)
-        self.archive_resource_profile_combo.setMaximumWidth(420)
-        self.archive_resource_profile_combo.setToolTip(
-            "Sets automatic defaults for archive list batches and background worker counts. Manual overrides below take precedence."
-        )
-        _add_performance_row(
-            workload_layout,
-            0,
-            "Preset",
-            self.archive_resource_profile_combo,
-            "Impact: Balanced is safest. Faster uses more CPU/disk. Low impact is smoother on weak PCs or HDDs.",
-            max_control_width=420,
-        )
+        export_group, export_layout = _performance_group("Export")
         from cdmw.blender_addon.cdmw_blender_bridge.core.textures import TEXTURE_LIMITS
 
         self.mesh_export_texture_limit_combo = QComboBox()
@@ -399,129 +372,23 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         for pixels, label in TEXTURE_LIMITS:
             self.mesh_export_texture_limit_combo.addItem(label, pixels)
         _add_performance_row(
-            workload_layout,
-            1,
+            export_layout,
+            0,
             "Mesh export texture limit",
             self.mesh_export_texture_limit_combo,
             "Limits the longest edge for GLB, FBX, OBJ and Blender. Smaller maps and game files stay unchanged. 8K uses more memory.",
-        )
-        archive_list_group, archive_list_layout = _performance_group("Archive List Loading")
-        archive_list_row = 0
-        self.archive_native_acceleration_checkbox = QCheckBox("Enabled (recommended)")
-        self.archive_native_acceleration_checkbox.setToolTip(
-            "Recommended when the bundled helper is available. It moves expensive archive scan, filter, sort, and index preparation into compiled code. If it fails, the app logs the fallback and continues in Python."
-        )
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
-            "Native helper",
-            self.archive_native_acceleration_checkbox,
-            "Impact: faster scan/filter/index. Turn off only when troubleshooting helper crashes or bad results.",
-            max_control_width=360,
-        )
-        self.archive_fetch_batch_mode_combo = QComboBox()
-        self.archive_fetch_batch_mode_combo.addItem("Auto (preset)", 0)
-        self.archive_fetch_batch_mode_combo.addItem("100 rows (smooth)", 100)
-        self.archive_fetch_batch_mode_combo.addItem("300 rows (balanced)", 300)
-        self.archive_fetch_batch_mode_combo.addItem("600 rows (faster)", 600)
-        self.archive_fetch_batch_mode_combo.addItem("1000 rows (heavy)", 1000)
-        self.archive_fetch_batch_mode_combo.addItem("Custom...", -1)
-        self.archive_fetch_batch_mode_combo.setMinimumContentsLength(22)
-        self.archive_fetch_batch_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.archive_fetch_batch_mode_combo.setToolTip(
-            "Rows fetched per lazy Archive Browser list/folder expansion. Auto follows the preset. Higher values fill large folders sooner but make each UI update chunk heavier."
-        )
-        self.archive_fetch_batch_spin = QSpinBox()
-        self.archive_fetch_batch_spin.setRange(1, 5000)
-        self.archive_fetch_batch_spin.setSingleStep(100)
-        self.archive_fetch_batch_spin.setValue(300)
-        self.archive_fetch_batch_spin.setToolTip(
-            "Custom row count. Raise it only if expansion feels too incremental; lower it if each update visibly pauses."
-        )
-        fetch_batch_row = QWidget()
-        fetch_batch_layout = QHBoxLayout(fetch_batch_row)
-        fetch_batch_layout.setContentsMargins(0, 0, 0, 0)
-        fetch_batch_layout.setSpacing(8)
-        fetch_batch_layout.addWidget(self.archive_fetch_batch_mode_combo)
-        fetch_batch_layout.addWidget(self.archive_fetch_batch_spin)
-        fetch_batch_layout.addStretch(1)
-        self.archive_fetch_batch_mode_combo.setMinimumWidth(220)
-        self.archive_fetch_batch_mode_combo.setMaximumWidth(280)
-        self.archive_fetch_batch_spin.setMaximumWidth(100)
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
-            "Rows per update",
-            fetch_batch_row,
-            "Impact: lower = smoother UI. Higher = faster folder fill, but larger pauses.",
-            max_control_width=400,
         )
         self.archive_durable_exports_checkbox = QCheckBox("Save each file to disk before finishing")
         self.archive_durable_exports_checkbox.setToolTip(
             "Archive Browser exports wait until every exported file is on disk before reporting success. Turning this off makes exports of many files much faster, but a power loss or system crash right after an export can leave some exported files empty or incomplete. Game archives are never written either way."
         )
-        archive_list_row = _add_performance_row(
-            archive_list_layout,
-            archive_list_row,
+        _add_performance_row(
+            export_layout,
+            1,
             "Export safety",
             self.archive_durable_exports_checkbox,
             "Impact: off = much faster many-file exports; a crash right after exporting can damage those files.",
             max_control_width=360,
-        )
-        related_index_group, related_index_layout = _performance_group("Related-File Indexing")
-        related_index_row = 0
-        self.archive_sidecar_indexing_checkbox = QCheckBox("Enabled")
-        self.archive_sidecar_indexing_checkbox.setToolTip(
-            "Optional. Builds a whole-archive .pami/.pac_xml lookup for DDS reverse references and richer related-file lists. Selected .pam/.pac previews still parse direct sidecars when this is off."
-        )
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Sidecar index",
-            self.archive_sidecar_indexing_checkbox,
-            "Impact: optional long first build. Needed for whole-archive DDS reverse-reference searches.",
-            max_control_width=220,
-        )
-        self.archive_sidecar_worker_mode_combo = QComboBox()
-        self.archive_sidecar_worker_mode_combo.addItem("Auto from preset (recommended)", 0)
-        self.archive_sidecar_worker_mode_combo.addItem("Manual worker count", 1)
-        self.archive_sidecar_worker_spin = QSpinBox()
-        self.archive_sidecar_worker_spin.setRange(1, 16)
-        self.archive_sidecar_worker_spin.setSingleStep(1)
-        self.archive_sidecar_worker_spin.setToolTip(
-            "Manual worker count for whole-archive .pami/.pac_xml indexing only. More workers can finish sooner, but can saturate CPU and storage."
-        )
-        worker_row = QWidget()
-        worker_layout = QHBoxLayout(worker_row)
-        worker_layout.setContentsMargins(0, 0, 0, 0)
-        worker_layout.setSpacing(8)
-        worker_layout.addWidget(self.archive_sidecar_worker_mode_combo, stretch=1)
-        worker_layout.addWidget(self.archive_sidecar_worker_spin)
-        worker_layout.addStretch(1)
-        self.archive_sidecar_worker_mode_combo.setMinimumContentsLength(28)
-        self.archive_sidecar_worker_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.archive_sidecar_worker_mode_combo.setMinimumWidth(360)
-        self.archive_sidecar_worker_mode_combo.setMaximumWidth(420)
-        self.archive_sidecar_worker_spin.setMaximumWidth(64)
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Workers",
-            worker_row,
-            "Impact: Auto is safest. Too many manual workers can saturate CPU/storage.",
-            max_control_width=492,
-        )
-        self.archive_maximum_indexing_priority_checkbox = QCheckBox("Enabled")
-        self.archive_maximum_indexing_priority_checkbox.setToolTip(
-            "Prewarms path lookup and item-name search caches and runs indexing at normal priority. This can finish cache work sooner but may make browsing less responsive until it finishes."
-        )
-        related_index_row = _add_performance_row(
-            related_index_layout,
-            related_index_row,
-            "Cache warmup",
-            self.archive_maximum_indexing_priority_checkbox,
-            "Impact: searches get ready sooner, but UI can lag while caches warm.",
-            max_control_width=220,
         )
         preview_cache_group, preview_cache_layout = _performance_group("Preview Caches")
         preview_cache_row = 0
@@ -591,9 +458,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "Impact: less blank preview time. Final preview quality and exports unchanged.",
             max_control_width=260,
         )
-        performance_grid.addWidget(workload_group)
-        performance_grid.addWidget(archive_list_group)
-        performance_grid.addWidget(related_index_group)
+        performance_grid.addWidget(export_group)
         performance_grid.addWidget(preview_cache_group)
         performance_content_layout.addWidget(performance_grid_widget)
         performance_host = QWidget()
@@ -997,7 +862,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         safety_layout = QVBoxLayout(safety_group)
         safety_layout.setContentsMargins(12, 14, 12, 12)
         safety_layout.setSpacing(8)
-        self.confirm_workflow_cleanup_checkbox = QCheckBox("Confirm clearing PNG / DDS output folders before Start")
         self.confirm_archive_cleanup_checkbox = QCheckBox("Confirm clearing archive extraction target")
         self.capture_crash_details_checkbox = QCheckBox(
             "Include extra local context in diagnostic reports"
@@ -1009,7 +873,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.verbose_archive_logs_checkbox.setToolTip(
             "Shows timing, cache, and worker diagnostics in the Archive Scan Log. Leave this off for cleaner day-to-day browsing."
         )
-        safety_layout.addWidget(self.confirm_workflow_cleanup_checkbox)
         safety_layout.addWidget(self.confirm_archive_cleanup_checkbox)
         safety_layout.addWidget(self.capture_crash_details_checkbox)
         safety_layout.addWidget(self.verbose_archive_logs_checkbox)
@@ -1135,26 +998,17 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.prefer_cache_checkbox,
             self.restore_last_tab_checkbox,
             self.remember_splitters_checkbox,
-            self.confirm_workflow_cleanup_checkbox,
             self.confirm_archive_cleanup_checkbox,
             self.capture_crash_details_checkbox,
             self.verbose_archive_logs_checkbox,
         ):
             checkbox.toggled.connect(self.schedule_settings_save)
-        self.archive_resource_profile_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_fetch_batch_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_fetch_batch_spin.valueChanged.connect(self._handle_archive_performance_changed)
-        self.archive_native_acceleration_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_indexing_checkbox.toggled.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_worker_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
-        self.archive_sidecar_worker_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.archive_preview_cache_limit_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_preview_cache_limit_spin.valueChanged.connect(self._handle_archive_performance_changed)
         self.archive_native_preview_cache_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_quick_then_full_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.archive_durable_exports_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.mesh_export_texture_limit_combo.currentIndexChanged.connect(self.schedule_settings_save)
-        self.archive_maximum_indexing_priority_checkbox.toggled.connect(self._handle_archive_performance_changed)
         for widget in self._model_preview_setting_widgets():
             if isinstance(widget, QCheckBox):
                 widget.toggled.connect(self._handle_model_preview_changed)
@@ -1255,7 +1109,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_performance_page_layout = _add_settings_page(
             "performance",
             "Performance",
-            "Controls startup/cache work, archive list responsiveness, optional related-file indexing, and preview cache memory/disk use.",
+            "Export limits and safety, and how many previews CDMW keeps in memory and on disk.",
         )
         self.appearance_page_layout = _add_settings_page(
             "appearance",
@@ -1502,7 +1356,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.mesh_export_texture_limit_combo.setCurrentIndex(self.mesh_export_texture_limit_combo.findData(limit))
         self.set_language_selection(str(self.settings.value("appearance/language", "en") or "en"))
         self.auto_load_archive_checkbox.setChecked(
-            self._read_bool("preferences/auto_load_archive_on_startup", False)
+            self._read_bool("preferences/load_archives_at_start", True)
         )
         self.prefer_cache_checkbox.setChecked(
             self._read_bool("preferences/prefer_archive_cache_on_startup", True)
@@ -1512,9 +1366,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         )
         self.remember_splitters_checkbox.setChecked(
             self._read_bool("preferences/remember_splitter_sizes", True)
-        )
-        self.confirm_workflow_cleanup_checkbox.setChecked(
-            self._read_bool("preferences/confirm_workflow_output_cleanup", True)
         )
         self.confirm_archive_cleanup_checkbox.setChecked(
             self._read_bool("preferences/confirm_archive_extract_cleanup", True)
@@ -1619,7 +1470,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.settings.setValue("appearance/preview_color_scheme", self.current_preview_color_scheme())
         self._save_compact_workspace_settings()
         self.settings.setValue(MESH_EXPORT_TEXTURE_LIMIT, self.mesh_export_texture_limit_combo.currentData())
-        self.settings.setValue("preferences/auto_load_archive_on_startup", self.auto_load_archive_checkbox.isChecked())
+        self.settings.setValue("preferences/load_archives_at_start", self.auto_load_archive_checkbox.isChecked())
         # Written with the rest, so the saved file always holds the choice the page shows (off by default).
         self.settings.setValue(SHOW_MOUNTED_MODS_SETTING, self.dmm_mounted_mods_group.show_checkbox.isChecked())
         self.settings.setValue(
@@ -1635,10 +1486,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.remember_splitters_checkbox.isChecked(),
         )
         self.settings.setValue(
-            "preferences/confirm_workflow_output_cleanup",
-            self.confirm_workflow_cleanup_checkbox.isChecked(),
-        )
-        self.settings.setValue(
             "preferences/confirm_archive_extract_cleanup",
             self.confirm_archive_cleanup_checkbox.isChecked(),
         )
@@ -1650,15 +1497,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.verbose_archive_logs_checkbox.isChecked(),
         )
         archive_performance_settings = self.current_archive_performance_settings()
-        self.settings.setValue("performance/resource_profile", archive_performance_settings.resource_profile)
-        self.settings.setValue("performance/archive_fetch_batch_size", archive_performance_settings.archive_fetch_batch_size)
-        self.settings.setValue("performance/native_archive_acceleration", archive_performance_settings.native_archive_acceleration)
-        self.settings.setValue("archive/enable_sidecar_indexing", archive_performance_settings.enable_sidecar_indexing)
-        self.settings.setValue("archive/sidecar_worker_count", archive_performance_settings.sidecar_worker_count)
         self.settings.setValue("archive/preview_cache_limit", archive_performance_settings.preview_cache_limit)
         self.settings.setValue("archive/native_preview_cache_mode", archive_performance_settings.native_preview_cache_mode)
         self.settings.setValue("archive/quick_then_full_preview", archive_performance_settings.quick_then_full_preview)
-        self.settings.setValue("archive/maximum_indexing_priority", archive_performance_settings.maximum_indexing_priority)
         self.settings.setValue("archive/durable_exports", archive_performance_settings.durable_exports)
         preview_settings = self.current_model_preview_render_settings()
         self.settings.setValue("archive/model_use_textures", preview_settings.use_textures_by_default)
@@ -1820,18 +1661,10 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
     def _archive_performance_setting_widgets(self) -> tuple[QWidget, ...]:
         return (
-            self.archive_resource_profile_combo,
-            self.archive_fetch_batch_mode_combo,
-            self.archive_fetch_batch_spin,
-            self.archive_native_acceleration_checkbox,
-            self.archive_sidecar_indexing_checkbox,
-            self.archive_sidecar_worker_mode_combo,
-            self.archive_sidecar_worker_spin,
             self.archive_preview_cache_limit_mode_combo,
             self.archive_preview_cache_limit_spin,
             self.archive_native_preview_cache_mode_combo,
             self.archive_quick_then_full_checkbox,
-            self.archive_maximum_indexing_priority_checkbox,
             self.archive_durable_exports_checkbox,
         )
 
@@ -1858,20 +1691,12 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         return spin.value() if preset_value == -1 else preset_value
 
     def _apply_archive_performance_control_states(self) -> None:
-        enabled = self.archive_sidecar_indexing_checkbox.isChecked()
-        manual = int(self.archive_sidecar_worker_mode_combo.currentData() or 0) == 1
-        self.archive_fetch_batch_spin.setVisible(self._combo_int_data(self.archive_fetch_batch_mode_combo) == -1)
-        self.archive_fetch_batch_spin.setEnabled(self._combo_int_data(self.archive_fetch_batch_mode_combo) == -1)
-        self.archive_sidecar_worker_mode_combo.setEnabled(enabled)
-        self.archive_sidecar_worker_spin.setVisible(manual)
-        self.archive_sidecar_worker_spin.setEnabled(enabled and manual)
         custom_preview_cache_limit = self._combo_int_data(self.archive_preview_cache_limit_mode_combo) == -1
         # A remembered preview references a durable package, so Off holds none.
         preview_cache_available = str(self.archive_native_preview_cache_mode_combo.currentData() or "balanced") != "off"
         self.archive_preview_cache_limit_mode_combo.setEnabled(preview_cache_available)
         self.archive_preview_cache_limit_spin.setVisible(custom_preview_cache_limit)
         self.archive_preview_cache_limit_spin.setEnabled(custom_preview_cache_limit and preview_cache_available)
-        self.archive_maximum_indexing_priority_checkbox.setEnabled(True)
 
     def sync_archive_performance_controls(
         self,
@@ -1881,16 +1706,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         for widget in self._archive_performance_setting_widgets():
             widget.blockSignals(True)
         try:
-            self._set_combo_by_value(self.archive_resource_profile_combo, clamped.resource_profile)
-            self._set_numeric_preset_controls(
-                self.archive_fetch_batch_mode_combo,
-                self.archive_fetch_batch_spin,
-                clamped.archive_fetch_batch_size,
-            )
-            self.archive_native_acceleration_checkbox.setChecked(clamped.native_archive_acceleration)
-            self.archive_sidecar_indexing_checkbox.setChecked(clamped.enable_sidecar_indexing)
-            self.archive_sidecar_worker_mode_combo.setCurrentIndex(1 if clamped.sidecar_worker_count > 0 else 0)
-            self.archive_sidecar_worker_spin.setValue(max(1, clamped.sidecar_worker_count or 4))
             self._set_numeric_preset_controls(
                 self.archive_preview_cache_limit_mode_combo,
                 self.archive_preview_cache_limit_spin,
@@ -1899,35 +1714,20 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self._set_combo_by_value(self.archive_native_preview_cache_mode_combo, clamped.native_preview_cache_mode)
             self.archive_quick_then_full_checkbox.setChecked(clamped.quick_then_full_preview)
             self.archive_durable_exports_checkbox.setChecked(clamped.durable_exports)
-            self.archive_maximum_indexing_priority_checkbox.setChecked(clamped.maximum_indexing_priority)
         finally:
             for widget in self._archive_performance_setting_widgets():
                 widget.blockSignals(False)
         self._apply_archive_performance_control_states()
 
     def current_archive_performance_settings(self) -> ArchivePerformanceSettings:
-        worker_count = (
-            self.archive_sidecar_worker_spin.value()
-            if int(self.archive_sidecar_worker_mode_combo.currentData() or 0)
-            else 0
-        )
         return clamp_archive_performance_settings(
             ArchivePerformanceSettings(
-                resource_profile=str(self.archive_resource_profile_combo.currentData() or "balanced_60fps"),
-                archive_fetch_batch_size=self._numeric_preset_value(
-                    self.archive_fetch_batch_mode_combo,
-                    self.archive_fetch_batch_spin,
-                ),
-                native_archive_acceleration=self.archive_native_acceleration_checkbox.isChecked(),
-                enable_sidecar_indexing=self.archive_sidecar_indexing_checkbox.isChecked(),
-                sidecar_worker_count=worker_count,
                 preview_cache_limit=self._numeric_preset_value(
                     self.archive_preview_cache_limit_mode_combo,
                     self.archive_preview_cache_limit_spin,
                 ),
                 native_preview_cache_mode=str(self.archive_native_preview_cache_mode_combo.currentData() or "balanced"),
                 quick_then_full_preview=self.archive_quick_then_full_checkbox.isChecked(),
-                maximum_indexing_priority=self.archive_maximum_indexing_priority_checkbox.isChecked(),
                 durable_exports=self.archive_durable_exports_checkbox.isChecked(),
             )
         )

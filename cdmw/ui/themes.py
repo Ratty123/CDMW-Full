@@ -647,15 +647,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
 
 def _settings_performance_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     return f"""
-    QLabel#SettingsPerformanceOverview {{
-        color: {theme["text_strong"]};
-        background: {theme["field_alt"]};
-        border: 1px solid {theme["border_strong"]};
-        border-left: 3px solid {theme["accent"]};
-        border-radius: 6px;
-        padding: 9px 12px;
-        font-weight: 600;
-    }}
     QGroupBox#SettingsPerformanceCard {{
         color: {theme["text"]};
         background: {theme["surface"]};

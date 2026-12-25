@@ -337,6 +337,16 @@ class StartupPromptMixin:
                 self._release_startup_splash()
                 self._offer_held_back_archive_load()
                 return
+        if not self._archives_load_at_start():
+            message = (
+                "The game archives were not loaded: Settings > General has Auto-load turned off. "
+                "Press Scan in Browse Archives to load them."
+            )
+            self.append_archive_log(message)
+            self.set_status_message(message)
+            self._write_heartbeat("running")
+            self._release_startup_splash()
+            return
         if self.worker_thread is not None or self.archive.archive_entries:
             self._write_heartbeat("running")
             self._release_startup_splash()
@@ -377,6 +387,15 @@ class StartupPromptMixin:
         self._write_heartbeat(ARCHIVE_LOADING_PHASE)
         self._release_startup_splash()
         QTimer.singleShot(0, lambda: self.archive.scan_archives(force_refresh=force_refresh, activate_archive_tab=False))
+
+    def _archives_load_at_start(self) -> bool:
+        """The choice in Settings > General; a benchmark run always loads them.
+
+        The key is newer than the checkbox. The first one, auto_load_archive_on_startup, was saved
+        as off by default and never read, so a stored value of it says nothing about what people want.
+        """
+
+        return self._startup_benchmark_enabled() or self._preference_bool("load_archives_at_start", True)
 
     def _startup_archive_autoload_held_back(self) -> bool:
         """Whether loading the archives at the start could bring the last session's crash back."""
@@ -516,7 +535,7 @@ class StartupPromptMixin:
             return bool(package_root_text and Path(package_root_text).expanduser().exists())
         if self.show_first_run_guide_on_launch:
             return False
-        if self._startup_archive_autoload_held_back():
+        if self._startup_archive_autoload_held_back() or not self._archives_load_at_start():
             return False
         package_root_text = self.archive.archive_package_root_edit.text().strip()
         if not package_root_text:

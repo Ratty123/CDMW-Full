@@ -441,6 +441,23 @@ class ShellStartupControllerTests(unittest.TestCase):
             with self.subTest(previous=previous):
                 self.assertIs(previous_session_stopped_early(previous), held_back)
 
+    def test_auto_load_turned_off_in_settings_keeps_the_archives_out(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            window = _RemoteStartupDispatchWindow(Path(temp_dir))
+            asked: list[str] = []
+            window._preference_bool = lambda key, default: asked.append(key) or key != "load_archives_at_start"
+            self.assertFalse(window._startup_archive_autoload_expected())
+            with patch("cdmw.ui.shell.startup_controller.QTimer.singleShot") as single_shot:
+                window._maybe_autoload_archive_on_startup()
+            single_shot.assert_not_called()
+            self.assertEqual(["running"], window.heartbeats)
+            self.assertEqual(1, window.releases)
+            # The key every earlier version saved as off, and never read, does not decide this.
+            self.assertNotIn("auto_load_archive_on_startup", asked)
+
+            window._preference_bool = lambda _key, default: default
+            self.assertTrue(window._startup_archive_autoload_expected())
+
     def test_archives_load_after_an_unclean_exit_that_was_not_their_fault(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             for previous, scans, offers in (
