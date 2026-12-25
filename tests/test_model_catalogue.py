@@ -267,6 +267,18 @@ class ModelCatalogueTests(unittest.TestCase):
             self.assertTrue(result.archive_path.is_file())
             self.assertIsNone(result.import_path)
 
+    def test_failed_download_leaves_no_empty_model_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            record = {"uid": "abcd1234", "name": "Missing Shield"}
+            candidate = MirrorDownloadCandidate("glb", "GLB", "https://example.invalid/x.glb", "x.glb", True)
+            with mock.patch(
+                "cdmw.core.model_catalogue._download_url_to_file",
+                side_effect=OSError("HTTP Error 404: File not found"),
+            ):
+                with self.assertRaises(OSError):
+                    download_mirror_model_candidate(record, candidate, output_root=temp_dir)
+            self.assertEqual([], list(Path(temp_dir).iterdir()))
+
     def test_source_zip_download_can_resolve_importable_dae(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             record = normalize_mirror_model_record(
