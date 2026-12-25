@@ -268,7 +268,7 @@ impl LabApplication {
             if state_bool(&bridge, "pending_cloth_drop")
                 && cdmw_tool_button_row(ui, "Drop old cloth binding", !self.cdmw_busy())
                     .on_hover_text(crate::localization::tr(
-                        "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
+                        "The replaced Parts become plain skeletal mesh until you bind cloth again under Cloth.",
                     ))
                     .clicked()
             {

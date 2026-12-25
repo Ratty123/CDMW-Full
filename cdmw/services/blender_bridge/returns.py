@@ -103,8 +103,8 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
     asset_order = {asset_id: index for index, asset_id in enumerate(assets_by_id)}
     sent_parts = texture_parts(package.get("parts", ()))
     if route != "new_item" and generation != int(package.get("generation", -2)):
-        raise ReturnRefused("SUPERSEDED", f"This return was made from package {generation}; CDMW has since sent "
-                                          f"package {package.get('generation')}.")
+        raise ReturnRefused("SUPERSEDED", "CDMW sent this mesh to Blender again after your edit. Check your "
+                                          "edit in Blender, then send it once more.")
     staged_assets = []
     textures: dict[str, Path] = {}
     baked_preview_modified_keys: set[str] = set()
@@ -200,7 +200,8 @@ def _verify_same_topology(data: bytes, rows: Sequence[Mapping[str, Any]]) -> Non
         if table is None:
             continue
         if not table["has_vertex_ids"]:
-            raise ReturnRefused("ID_MISSING", f"{row['name']}: the CDMW vertex ids are gone.")
+            raise ReturnRefused("ID_MISSING", f"{row['name']}: the vertex numbers CDMW needs are gone. "
+                                              "Undo the step in Blender that removed them, then send it again.")
         if table["vertex_count"] != int(row["vertex_count"]) or not checks.same_topology(row, table["faces"]):
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{row['name']}: vertices or faces changed. "
                                                     "Send it as a Replacement instead.")
@@ -350,7 +351,7 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                          "commits Blender's geometry under it, in one Undo step; check the fitted result."})
     if cloth_heavy:
         warnings.append({"code": "CLOTH_DISPLACED", "text": "Cloth-bound Parts moved a long way: "
-                         + ", ".join(cloth_heavy) + ". Check them in Cloth / Guides so the old guide shapes "
+                         + ", ".join(cloth_heavy) + ". Check them under Cloth so the old guide shapes "
                          "do not pull the edited geometry back."})
     if cloth_transfer:
         warnings.append({"code": "CLOTH_TRANSFER", "text": "CDMW will transfer and verify cloth bindings for "
@@ -380,7 +381,8 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
     if baked_preview_modified_keys and not seen_tex_warns:
         warnings.append({
             "code": "BAKED_PREVIEW_TEXTURE",
-            "text": "Painted over a baked layered preview; applying overrides native layered dyeable shaders with a flat base texture.",
+            "text": "You painted on a picture CDMW made from several game layers. Applying it replaces those layers with "
+                    "one flat texture, and the part may no longer take dye.",
         })
     pause = sorted({w["code"] for w in warnings} | ({"TOPOLOGY"} if route != "edit" else set()))
     return {"route": route, "parts": parts, "warnings": warnings, "fast_apply_pauses": pause,

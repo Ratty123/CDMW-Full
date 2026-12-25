@@ -1943,6 +1943,74 @@ def _scan_python() -> dict[str, list[dict[str, object]]]:
 
 
 
+#: Where the Blender Bridge writes what its panel, the Review and the status line show.
+_BLENDER_BRIDGE_MESSAGE_FILES = (
+    "cdmw/blender_addon/cdmw_blender_bridge/core/features.py",
+    "cdmw/blender_addon/cdmw_blender_bridge/textures.py",
+    "cdmw/domain/mesh/blender_bridge.py",
+    "cdmw/services/blender_bridge/animation_controller.py",
+    "cdmw/services/blender_bridge/controller.py",
+    "cdmw/services/blender_bridge/hub.py",
+    "cdmw/services/blender_bridge/launcher.py",
+    "cdmw/services/blender_bridge/link.py",
+    "cdmw/services/blender_bridge/returns.py",
+    "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+)
+
+
+#: Only a program that sends the bridge something it does not know sees these.
+_BLENDER_BRIDGE_INTERNAL = ("Unknown ", "Unsupported ", "A bridge link in ", "The CDMW hub supports ")
+
+
+def _blender_bridge_messages() -> Iterable[tuple[str, int, str]]:
+    """The bridge's sentences as (path, line, text).
+
+    They travel as data (`message`, `reason`, a `text` entry, an exception) through a worker and the
+    typed Rust state before a widget shows them, so the walk over widget calls does not see them.
+    """
+
+    def alternatives(node: ast.AST) -> Iterable[ast.AST]:
+        if isinstance(node, ast.IfExp):
+            yield from alternatives(node.body)
+            yield from alternatives(node.orelse)
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            for item in node.elts:
+                yield from alternatives(item)
+        else:
+            yield node
+
+    for relative in _BLENDER_BRIDGE_MESSAGE_FILES:
+        for node in ast.walk(ast.parse((ROOT / relative).read_text(encoding="utf-8"))):
+            shown: list[ast.AST] = []
+            if isinstance(node, ast.Assign):
+                names = {_python_reference_name(target).rsplit(".", 1)[-1] for target in node.targets}
+                if names & {"message", "text"}:
+                    shown.append(node.value)
+                elif names & {"LINK_LABELS", "SYNC_LABELS"} and isinstance(node.value, ast.Dict):
+                    shown.extend(node.value.values)
+                elif "PAINTED_OVER_LAYERS" in names:
+                    yield relative, node.lineno, _normalized_format_template(ast.literal_eval(node.value))
+            elif isinstance(node, ast.Call):
+                if _python_reference_name(node.func).rsplit(".", 2)[-2:] == ["problems", "append"]:
+                    shown.extend(node.args)
+            elif isinstance(node, ast.Dict):
+                shown.extend(value for key, value in zip(node.keys, node.values)
+                             if isinstance(key, ast.Constant) and key.value in {"message", "text"})
+            elif isinstance(node, ast.keyword) and node.arg in {"reason", "reasons"}:
+                shown.append(node.value)
+            elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                shown.extend(node.exc.args)
+            elif isinstance(node, ast.Return) and node.value is not None:
+                shown.append(node.value)
+            for value in shown:
+                for option in alternatives(value):
+                    text = _python_source_value(option).strip()
+                    label = isinstance(node, ast.Assign) and "_LABELS" in ast.dump(node.targets[0])
+                    if ((label or " " in text) and not text.startswith((".", *_BLENDER_BRIDGE_INTERNAL))
+                            and _looks_like_translatable_text(text)):
+                        yield relative, getattr(option, "lineno", 1), text
+
+
 def _load_existing_manual_sources() -> set[str]:
     manual: set[str] = set(MANUAL_SOURCE_KEYS)
     if MANIFEST_PATH.is_file():
@@ -1998,6 +2066,8 @@ def build_manifest() -> dict[str, object]:
 
     for key, rows in scan_rust(ROOT).items():
         origins.setdefault(key, []).extend(rows)
+    for path, line, text in _blender_bridge_messages():
+        origins.setdefault(text, []).append({"path": path, "line": line, "sink": "rust-presentation"})
     from cdmw.domain.mesh.body_region_sliders import DEFAULT_BODY_REGION_SLIDER_TEMPLATES
     from cdmw.domain.mesh.body_regions import DEFAULT_BODY_REGION_RULES, sided_region_label
     from cdmw.domain.mesh.morph_layers import _MACROS

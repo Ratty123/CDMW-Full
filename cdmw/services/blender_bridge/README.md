@@ -52,7 +52,10 @@ for the multi-link and delayed-reply cases.
 - Two queues, `to_blender/` and `to_cdmw/`, of `<8-digit seq>-<type>.json`. A writer
   stages `.tmp` and publishes with `os.replace`. Sequence numbers are gapless per
   direction and both sides keep cursors, so either can restart and resume. A gap
-  or a forged file faults the link.
+  or a forged file stops the link: CDMW asks Blender to say hello again
+  (`link_closing` with `restart`) and reads on from that hello.
+- A request that fails is answered with a refusal, so Blender never waits for a reply that
+  does not come, and the poll worker keeps polling. It reports trouble after 5 failed polls in a row.
 - Payloads (GLB, PNG, `package.json`) are named by relative path, size and SHA-256
   and must stay inside the link folder. Limits: 256 KiB per control message.
 - `<workspace>/blender_bridge/links.json` lists open links so an installed
@@ -74,8 +77,10 @@ for the multi-link and delayed-reply cases.
   The commands never send, export or delete anything.
 - Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `texture_max_dimension`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). `cdmw/modding/material_layer_bake.py` composites legacy dye/detail, Ver2 multi-layer `_colorBlendingMaskTexture` / `_detailMaskTexture`, BlendHeight, Eye, Hair, Skin ORM, and OpenGL `+Y` normal maps (with batched DirectXTex DDS decoding, ORM packing, and emissive factors) into cached PNGs at the chosen bake size alongside direct `dds_textures`, `alpha_cutout`/`doubleSided` flags, and `.pac_xml` fallbacks when `include_textures` is enabled; `sync_normal_space_from_sidecar` keeps sidecar `normal_space` synced across `controller.py` and `catalog.py`, while omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
 - Kitbashing, provenance & **Send to CDMW**: `cdmw/services/mesh_export_materials.py` embeds read-only `cdmw_game_material` provenance (`source_mesh_path`, `sidecar_path`, `wrapper_name`, `shader`, authoritative `baked_preview` / `baked_preview_roles`) across archive, local, session, and `Edit in Blender` pulls even with `include_textures=False`. `catalog.py` (`ArchiveMeshCatalog`) binds Preview Core layered materials when native core is available, `item_names.py` (`ItemDisplayNameResolver`) provides read-only item display names & localized search aliases, `daemon.py` runs the headless read-only Hub via `cdmw --bridge-daemon` (`gui_running: false`) and yields promptly when CDMW GUI starts, and `hub.py` persists `blender_bridge_private/pulled_index.json` across restarts so **Send to CDMW** routes edits, whole-piece worn-set deletions (single-piece redirect back onto the editing link or clear multi-piece guidance), and donor kitbashes into Mesh Editor, Existing Game Materials, Create New Item, or Clip Editor. `exporter.py` (`BlenderDirectExporter`) writes single game files and DMM mod folders without touching `.paz`/`.pamt` archives and performs unambiguous 1:1 `.pac_xml` shader transplanting (`inspect_dmm_material_transplants`).
-- A hello that does not come within 60 s ends the link as "Blender did not
-  answer"; a stale heartbeat (10 s) with a dead pid ends it as "Blender closed".
+- A hello that does not come within 60 s shows the link as "Blender did not
+  answer"; a stale heartbeat (10 s) with a dead pid shows it as "Blender closed". A hello
+  that comes later connects it again. **Edit in Blender** while Blender is still starting
+  sends the mesh to that Blender and starts no second one.
 - The protocol and rule modules under `cdmw/blender_addon/cdmw_blender_bridge/core/`
   are pure Python 3.11 and are imported by both sides, so a return Blender passed
   cannot be judged differently in CDMW.
@@ -124,6 +129,9 @@ asset, part and role in the sent package. The editor uses `source_part_index`
 to map visible parts back into the complete document. Queued texture pushes
 expire when the linked package changes.
 
+**Apply without Textures** (`skip_textures`) leaves the returned maps out and applies the
+rest, for a map whose game texture cannot be told.
+
 The worker resolves each map against the document's DDS sources, validates
 the source hash and prepares both pixel states before committing geometry.
 Existing unsaved paint is the pre-edit state. A shared file can receive only
@@ -146,6 +154,8 @@ refuses a deletion, for example because the close-up model would end with fewer 
 than the next simpler one, each removed triangle is folded onto one that stays and every
 count in the file is kept. It refuses added, joined or kitbashed geometry and points to
 **Send to CDMW**.
+A mod folder that already exists is written only when an earlier build of the same model
+made it; anything else is refused with what the folder holds.
 Import Replacement provides manual mapping within the sent subset. A worn-set
 piece reopened on its own uses its local part indices.
 
@@ -162,6 +172,24 @@ exercise Blender, hair generation, fitting, materials and movement inputs.
 They build separate packages to compare in DMM and preserve the original
 mount. An in-game comparison is still required for clearance in motion.
 
+A vertex made in Blender has no number of its own: Subdivide, Bevel and Inset blend the
+numbers around it, and other tools write 0. `mesh_interchange_identity.number_new_vertices`
+gives each one the number of the closest vertex CDMW sent, because the number says which
+record of the game file its protected values come from.
+
+## Skeletons
+
+`catalog._fitting_skeleton` sends a model with a skeleton only when that skeleton has every
+bone the file is bound to. It tries the file's own `.pab`, skeletons beside a loose file and
+then every player skeleton in the archives, the one the file name points to first. Without a
+fit the model goes out unrigged (`rig_missing`) and its weights stay in CDMW
+(`weights_omitted`).
+
+`bodies.CHARACTER_RIGS` names the folders of the playable characters' bodies. The game's
+`cd_phm_oongka_00000.app_xml` puts Oongka's `5_pom` body on Kliff's `phm_01.pab`;
+`14_ptm` is another people with a skeleton of its own. Damiane wears
+`phw_00_nude_00_0001_damian.pac`, not the plain body of her folder.
+
 ## Outfits
 
 The game data has no record of an outfit. `outfits.py` groups worn items whose internal
@@ -169,7 +197,7 @@ name agrees without its slot and material words and whose display names share a 
 their own. A family with one slot twice is split by material, or left as single items.
 The models come from the items' own prefabs through `item_sets.worn_set_members`, for one
 wearer: the body most pieces in the Blender scene were made for, else the one most of the
-outfit's prefabs name.
+outfit's prefabs name. Oongka gets what was made for Kliff, except for pieces of his own.
 
 ## Add-on packaging
 
@@ -197,12 +225,14 @@ Keep the levels apart; none of them is in-game proof.
 - Automated tests without Blender use owned fixtures and a fake Blender peer
   (`tests/test_blender_bridge_*.py`, `tests/blender_bridge_helpers.py`).
 - The real-Blender proof is recorded per version in `tests/blender_bridge_proofs/`
-  and listed in the add-on's `tested_versions.json`: Blender 5.1.1 on Windows and
-  Blender 5.3.1 on Linux, each with one windowed test, on owned fixtures only. Each
+  and listed in the add-on's `tested_versions.json`: Blender 5.1.1 on Windows, and 5.2.3 LTS
+  and 5.3.1 on Linux, each with one windowed test, and 4.5.3 LTS on Linux without a window.
+  All of it on owned fixtures. Each
   proof names its suites and source commit. Other Blender versions show an "untested
   version" note.
 - Tests with several pieces in one scene run a background Blender against the real Hub
-  (`tests/test_blender_bridge_scene_blender.py`, `tests/blender_bridge_scene_driver.py`).
+  (`tests/test_blender_bridge_scene_blender.py`, `tests/blender_bridge_scene_driver.py`,
+  `tests/test_blender_bridge_recovery_blender.py`).
 - Cloth guide data, test poses and Create New Item hand-off were checked on owned
   fixtures. Real game characters, jiggle and Live Link with the game are not covered.
 - Regenerate the proof with `scripts/test_blender_bridge.ps1` (needs an explicit

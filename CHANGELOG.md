@@ -11,11 +11,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Blender Bridge** has **Apply without Textures**. When CDMW cannot tell which game texture a painted one from Blender belongs to, you can now apply the shape, weights and UVs and leave the textures out. **AI connections** (experimental) can do the same.
 
 ### Changed
 
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
+- **Blender Bridge** has a new add-on, 3.3.0. Choose **Install / Update Bridge in Blender** once. Its tooltips now say what each button does, and every button name and tooltip is translated. CDMW's own messages about Blender are clearer and translated too. The add-on is also tested with Blender 4.5 LTS and 5.2 LTS.
 
 ### Fixed
 
@@ -28,6 +30,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Patch Health** shows a project with table recipes as Verified Healthy after a build, instead of always Auto-Rebasable, and one project or mod that cannot be checked no longer stops the whole audit.
 - **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
 - Damaged item packages, ship part drafts and projects are refused with a clear message.
+- **Blender Bridge** accepts meshes you cut or extend in Blender. After **Subdivide**, **Bevel** or **Inset**, CDMW refused the mesh with "Invalid CDMW vertex identity attribute", and other new vertices took over normals and cloth data from the wrong place.
+- **Blender Bridge** no longer loses edits. A failed **Replace** keeps your piece, a piece you kept can be sent again, and changed shape keys, modifiers, vertex groups and deleted parts count as edits. Hidden, excluded and locked meshes can be sent.
+- **Blender Bridge** plays an animation on the character already in your scene, at the right speed. Before, the clip brought a second rig and the character stood still. **Clip Editor** applies it to the clip you sent, not to the one that is playing.
+- **Blender Bridge** gives **Oongka** his own body on the skeleton the game uses for him, and **Damiane** her own body. Oongka came with the body and skeleton of another people, so his armor did not fit the rig.
+- **Blender Bridge** gives weapons, props and creatures a skeleton only when it has their bones. Many came with Kliff's skeleton and wrong bone names. Without a fitting skeleton, CDMW keeps the weights and puts them back when you send the model.
+- **Blender Bridge** keeps working after a problem. One failed request or unreadable message no longer ends the connection, a click on **Edit in Blender** while Blender is still starting no longer opens a second one, an up-to-date add-on is used instead of a copy, and Blender notices when CDMW closes and joins it again after a restart.
+- **Build Mod...** in Blender no longer writes into a mod folder that belongs to another mod with the same name.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

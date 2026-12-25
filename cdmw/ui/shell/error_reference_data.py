@@ -2100,7 +2100,7 @@ ERROR_REFERENCE = [
       "Custom models export as DMM mods via Send to CDMW (Create New Item).",
       "Mesh {name} lost its {VERTEX_ID_ATTRIBUTE} attribute.",
       "{name}: the _CDMW_VERTEX_ID attribute is gone, so CDMW cannot match vertices. Send as Replacement instead.",
-      "{row['name']}: the CDMW vertex ids are gone."
+      "{row['name']}: the vertex numbers CDMW needs are gone. Undo the step in Blender that removed them, then send it again."
     ],
     "sources": [
       "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py",
@@ -2784,13 +2784,13 @@ ERROR_REFERENCE = [
     "code": "SUPERSEDED",
     "messages": [
       "CDMW no longer holds the package this edit started from.",
-      "This return was made from package {generation}; CDMW has since sent package {package.get('generation')}."
+      "CDMW sent this mesh to Blender again after your edit. Check your edit in Blender, then send it once more."
     ],
     "sources": [
       "cdmw/services/blender_bridge/returns.py"
     ],
     "severity": [],
-    "recovery": "stale"
+    "recovery": "internal"
   },
   {
     "group": "mesh_validation",
@@ -43073,7 +43073,7 @@ MESSAGE_REFERENCE = [
     "message": "A bridge link in {status.state} cannot take {event}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/mesh/blender_bridge.py": 73
+      "cdmw/domain/mesh/blender_bridge.py": 82
     }
   },
   {
@@ -44735,10 +44735,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "Blender Bridge cannot reach its files and keeps trying: {text}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 534
+    }
+  },
+  {
+    "area": "mesh",
     "message": "Blender Bridge could not load {new_game}. {problem}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 668
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 737
     }
   },
   {
@@ -44747,14 +44755,6 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/services/blender_bridge/preview.py": 235
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "Blender Bridge: could not open that mesh in Mesh Editor.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 1318
     }
   },
   {
@@ -45998,7 +45998,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot prove edited vertex identity: the companion is from the {exported.upper()} export, and Blender does not carry its vertex IDs into {returned.upper()}. Return the edited mesh as {exported.upper()}, or move no vertices when switching formats.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 228
+      "cdmw/modding/mesh_glb_interchange.py": 229
     }
   },
   {
@@ -46006,7 +46006,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot prove edited vertex identity; retain the CDMW vertex attribute in GLB, or use the OBJ package.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 301
+      "cdmw/modding/mesh_glb_interchange.py": 302
     }
   },
   {
@@ -47437,6 +47437,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "Could not open that mesh in Mesh Editor; open it in CDMW first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 1270
+    }
+  },
+  {
+    "area": "mesh",
     "message": "Could not open {name}: {}",
     "recovery": "internal",
     "sources": {
@@ -48320,7 +48328,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited mesh contains invalid CDMW vertex identifiers.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 291
+      "cdmw/modding/mesh_glb_interchange.py": 292
     }
   },
   {
@@ -48328,7 +48336,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited mesh joint attributes have no skin binding.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 208
+      "cdmw/modding/mesh_glb_interchange.py": 209
     }
   },
   {
@@ -48368,7 +48376,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skeleton has duplicate joint names.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 356
+      "cdmw/modding/mesh_glb_interchange.py": 357
     }
   },
   {
@@ -48376,7 +48384,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skin has no verified source joint mapping; re-export with the resolved skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 352
+      "cdmw/modding/mesh_glb_interchange.py": 353
     }
   },
   {
@@ -48384,7 +48392,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skin references a joint absent from the source palette.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 362
+      "cdmw/modding/mesh_glb_interchange.py": 363
     }
   },
   {
@@ -50150,7 +50158,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB UV count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 419
+      "cdmw/modding/mesh_glb_interchange.py": 420
     }
   },
   {
@@ -50158,7 +50166,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB editable export requires triangle geometry.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 404
+      "cdmw/modding/mesh_glb_interchange.py": 405
     }
   },
   {
@@ -50166,7 +50174,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB face references a missing vertex.",
     "recovery": "missing",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 406
+      "cdmw/modding/mesh_glb_interchange.py": 407
     }
   },
   {
@@ -50174,7 +50182,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB influence slot is outside its source palette.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 447
+      "cdmw/modding/mesh_glb_interchange.py": 448
     }
   },
   {
@@ -50182,7 +50190,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB integer vertex attribute is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 660
+      "cdmw/modding/mesh_glb_interchange.py": 661
     }
   },
   {
@@ -50190,7 +50198,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB joint is unresolved against its skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 451
+      "cdmw/modding/mesh_glb_interchange.py": 452
     }
   },
   {
@@ -50198,7 +50206,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph normal count mismatch.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 516
+      "cdmw/modding/mesh_glb_interchange.py": 517
     }
   },
   {
@@ -50206,7 +50214,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph tangent count mismatch.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 521
+      "cdmw/modding/mesh_glb_interchange.py": 522
     }
   },
   {
@@ -50214,7 +50222,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph target count mismatch: {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 511
+      "cdmw/modding/mesh_glb_interchange.py": 512
     }
   },
   {
@@ -50222,7 +50230,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB sidecar is not a JSON object: {candidate}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 170
+      "cdmw/modding/mesh_glb_interchange.py": 171
     }
   },
   {
@@ -50230,7 +50238,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB sidecar is required for editable mesh package import.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 182
+      "cdmw/modding/mesh_glb_interchange.py": 183
     }
   },
   {
@@ -50238,7 +50246,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB skin contains invalid weights.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 439
+      "cdmw/modding/mesh_glb_interchange.py": 440
     }
   },
   {
@@ -50246,7 +50254,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB skin count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 435
+      "cdmw/modding/mesh_glb_interchange.py": 436
     }
   },
   {
@@ -50254,7 +50262,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB tangent count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 426
+      "cdmw/modding/mesh_glb_interchange.py": 427
     }
   },
   {
@@ -50270,7 +50278,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB {key} count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 412
+      "cdmw/modding/mesh_glb_interchange.py": 413
     }
   },
   {
@@ -50278,7 +50286,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB {type_name} contains incomplete or non-finite values.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 611
+      "cdmw/modding/mesh_glb_interchange.py": 612
     }
   },
   {
@@ -50326,7 +50334,7 @@ MESSAGE_REFERENCE = [
     "message": "Game folder not found: {new_game}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 647
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 716
     }
   },
   {
@@ -57071,7 +57079,7 @@ MESSAGE_REFERENCE = [
     "message": "Motion & Combat is unavailable in this window.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 1041
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 1052
     }
   },
   {
@@ -60167,7 +60175,7 @@ MESSAGE_REFERENCE = [
     "message": "Part '{name}' came back with {actual} vertices; the game mesh has {expected}, so its edits cannot be matched vertex for vertex. Blender drops vertices that no face uses, and adding, deleting or splitting geometry changes the count; use a replacement import for those.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_interchange_identity.py": 166
+      "cdmw/modding/mesh_interchange_identity.py": 173
     }
   },
   {
@@ -60175,7 +60183,7 @@ MESSAGE_REFERENCE = [
     "message": "Part '{name}': split vertex {source_index} changes {attr} {key}; use topology replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_interchange_identity.py": 87
+      "cdmw/modding/mesh_interchange_identity.py": 94
     }
   },
   {
@@ -60183,7 +60191,7 @@ MESSAGE_REFERENCE = [
     "message": "Part '{name}': split vertex {source_index} changes {attr}; use topology replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_interchange_identity.py": 83
+      "cdmw/modding/mesh_interchange_identity.py": 90
     }
   },
   {
@@ -60191,7 +60199,7 @@ MESSAGE_REFERENCE = [
     "message": "Part '{name}': split vertex {source_index} has no matching source normal, and its corners differ by more than 30 degrees, a hard edge the game mesh cannot hold. Shade it smooth in Blender, or use topology replacement.",
     "recovery": "empty",
     "sources": {
-      "cdmw/modding/mesh_interchange_identity.py": 112
+      "cdmw/modding/mesh_interchange_identity.py": 119
     }
   },
   {
@@ -60223,7 +60231,7 @@ MESSAGE_REFERENCE = [
     "message": "Part '{part.name}' needs one returned vertex per exported vertex.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_interchange_identity.py": 245
+      "cdmw/modding/mesh_interchange_identity.py": 296
     }
   },
   {
@@ -64835,7 +64843,7 @@ MESSAGE_REFERENCE = [
     "message": "Source influence slot is unresolved against its skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 319
+      "cdmw/modding/mesh_glb_interchange.py": 320
     }
   },
   {
@@ -64868,7 +64876,7 @@ MESSAGE_REFERENCE = [
     "message": "Source skeleton requires unique joint names for editable interchange.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 322
+      "cdmw/modding/mesh_glb_interchange.py": 323
     }
   },
   {
@@ -66828,7 +66836,7 @@ MESSAGE_REFERENCE = [
     "message": "The folder contains no archive entries.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 684
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 753
     }
   },
   {
@@ -67243,7 +67251,7 @@ MESSAGE_REFERENCE = [
     "message": "The open mesh cannot be placed with the archive models: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 620
+      "cdmw/ui/mesh_editor/blender_bridge_flow.py": 689
     }
   },
   {
@@ -69268,7 +69276,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown bridge state {self.state}/{self.sync}",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/mesh/blender_bridge.py": 42
+      "cdmw/domain/mesh/blender_bridge.py": 43
     }
   },
   {
@@ -69478,7 +69486,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported GLB sidecar format: {payload_format}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 173
+      "cdmw/modding/mesh_glb_interchange.py": 174
     }
   },
   {
@@ -69486,7 +69494,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported GLB sidecar schema version: {schema_version}.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 176
+      "cdmw/modding/mesh_glb_interchange.py": 177
     }
   },
   {
@@ -83836,10 +83844,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "A body is one of {', '.join(ui._STARTER_TARGETS.values())}.",
+    "message": "A body is one of {', '.join(STARTER_BODIES.values())}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 128
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 129
     }
   },
   {
@@ -84089,6 +84097,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/core/protocol.py": 134
+    }
+  },
+  {
+    "area": "other",
+    "message": "A message from Blender could not be read ({exc.code}: {exc}). Send it again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/link.py": 332
     }
   },
   {
@@ -84664,7 +84680,7 @@ MESSAGE_REFERENCE = [
     "message": "Add Kliff, Damiane or Oongka first; the clothes are compared with their body.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 156
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 157
     }
   },
   {
@@ -84864,7 +84880,7 @@ MESSAGE_REFERENCE = [
     "message": "An older CDMW version broke the simpler models of {len(repaired)} part(s) that the game shows from far away. They now use the full model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 163
+      "cdmw/services/blender_bridge/exporter.py": 183
     }
   },
   {
@@ -85208,7 +85224,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender cannot start in {start_in}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 949
+      "cdmw/services/blender_bridge/controller.py": 975
     }
   },
   {
@@ -85232,7 +85248,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender could not build the CDMW Bridge extension: {log.strip()[-600:]}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/launcher.py": 258
+      "cdmw/services/blender_bridge/launcher.py": 275
     }
   },
   {
@@ -85248,7 +85264,15 @@ MESSAGE_REFERENCE = [
     "message": "Blender could not install the CDMW Bridge extension: {log.strip()[-600:]}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/launcher.py": 276
+      "cdmw/services/blender_bridge/launcher.py": 293
+    }
+  },
+  {
+    "area": "other",
+    "message": "Blender could not open what CDMW sent: {error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 864
     }
   },
   {
@@ -85272,7 +85296,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender has not sent anything to discard.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 771
+      "cdmw/services/blender_bridge/controller.py": 793
     }
   },
   {
@@ -85280,7 +85304,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender has not sent anything to review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 534
+      "cdmw/services/blender_bridge/controller.py": 542
     }
   },
   {
@@ -85288,7 +85312,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender is not connected.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 738
+      "cdmw/services/blender_bridge/controller.py": 760
     }
   },
   {
@@ -85296,7 +85320,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender refused the CDMW Bridge extension: {log.strip()[-600:]}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/launcher.py": 266
+      "cdmw/services/blender_bridge/launcher.py": 283
     }
   },
   {
@@ -85312,7 +85336,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender's glTF animation exporter did not finish.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py": 1267
+      "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py": 1435
     }
   },
   {
@@ -85320,7 +85344,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender's glTF exporter did not finish.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py": 1192
+      "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py": 1357
     }
   },
   {
@@ -85336,7 +85360,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender's return is for {pkg_source}, not the open Mesh Editor target ({orig_source}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 623
+      "cdmw/services/blender_bridge/controller.py": 631
     }
   },
   {
@@ -85530,7 +85554,7 @@ MESSAGE_REFERENCE = [
     "message": "Both sides changed. Choose Update Blender instead, or Apply Blender's version.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 678
+      "cdmw/services/blender_bridge/controller.py": 692
     }
   },
   {
@@ -85538,7 +85562,7 @@ MESSAGE_REFERENCE = [
     "message": "Both sides changed; choose in the Review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 676
+      "cdmw/services/blender_bridge/controller.py": 690
     }
   },
   {
@@ -85546,7 +85570,7 @@ MESSAGE_REFERENCE = [
     "message": "Bridge catalog is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 747
+      "cdmw/services/blender_bridge/hub.py": 770
     }
   },
   {
@@ -85717,7 +85741,7 @@ MESSAGE_REFERENCE = [
     "message": "Bundled CDMW Bridge add-on files were not found under {source}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/launcher.py": 118
+      "cdmw/services/blender_bridge/launcher.py": 135
     }
   },
   {
@@ -85869,7 +85893,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW has no item names yet. Open Item Finder in CDMW once, then search again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/outfits.py": 225
+      "cdmw/services/blender_bridge/outfits.py": 227
     }
   },
   {
@@ -85893,7 +85917,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW has no reference bodies loaded.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1140
+      "cdmw/services/blender_bridge/hub.py": 1166
     }
   },
   {
@@ -85917,7 +85941,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW has not loaded the game archives yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 124
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 125
     }
   },
   {
@@ -85942,6 +85966,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/poses.py": 39
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW sent this mesh to Blender again after your edit. Check your edit in Blender, then send it once more.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/returns.py": 106
     }
   },
   {
@@ -86311,7 +86343,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose Blender's program first (Install / Update Bridge in Blender).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 373
+      "cdmw/services/blender_bridge/controller.py": 395
     }
   },
   {
@@ -86320,7 +86352,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/blender_bridge/animation_controller.py": 77,
-      "cdmw/services/blender_bridge/controller.py": 868
+      "cdmw/services/blender_bridge/controller.py": 892
     }
   },
   {
@@ -87633,7 +87665,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not import local file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 755
+      "cdmw/services/blender_bridge/hub.py": 778
     }
   },
   {
@@ -87657,7 +87689,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load that animation.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 680
+      "cdmw/services/blender_bridge/hub.py": 703
     }
   },
   {
@@ -87665,7 +87697,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load that character.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 567
+      "cdmw/services/blender_bridge/hub.py": 588
     }
   },
   {
@@ -87673,7 +87705,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load that mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 475
+      "cdmw/services/blender_bridge/hub.py": 494
     }
   },
   {
@@ -87753,7 +87785,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read any character components from {entry.path}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 1069
+      "cdmw/services/blender_bridge/catalog.py": 1147
     }
   },
   {
@@ -87769,7 +87801,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read original animation bytes for {source_path}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 989
+      "cdmw/services/blender_bridge/hub.py": 1014
     }
   },
   {
@@ -87793,7 +87825,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {target.name}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 862
+      "cdmw/services/blender_bridge/catalog.py": 941
     }
   },
   {
@@ -87889,7 +87921,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom models export as DMM mods via Send to CDMW (Create New Item).",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1856
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2118
     }
   },
   {
@@ -88513,7 +88545,7 @@ MESSAGE_REFERENCE = [
     "message": "Direct export can move vertices and delete faces; this edit adds, joins or kitbashes geometry. Click Send to CDMW to map parts and transplant donor shaders via Existing Game Materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 132
+      "cdmw/services/blender_bridge/exporter.py": 152
     }
   },
   {
@@ -88521,7 +88553,7 @@ MESSAGE_REFERENCE = [
     "message": "Direct export cannot write this edit exactly ({exc}). Click Send to CDMW to build it there.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 142
+      "cdmw/services/blender_bridge/exporter.py": 162
     }
   },
   {
@@ -88657,7 +88689,7 @@ MESSAGE_REFERENCE = [
     "message": "ERROR",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/panel.py": 448
+      "cdmw/blender_addon/cdmw_blender_bridge/panel.py": 450
     }
   },
   {
@@ -89399,7 +89431,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish this refit first, then edit the result in Blender.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 474
+      "cdmw/services/blender_bridge/returns.py": 476
     }
   },
   {
@@ -90161,7 +90193,7 @@ MESSAGE_REFERENCE = [
     "message": "Headless bridge daemon cannot apply Blender edits; open CDMW Desktop to accept returned changes.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/daemon.py": 266
+      "cdmw/services/blender_bridge/daemon.py": 269
     }
   },
   {
@@ -90249,7 +90281,7 @@ MESSAGE_REFERENCE = [
     "message": "Import or select a mesh to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2073
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2335
     }
   },
   {
@@ -90345,7 +90377,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid CDMW vertex identity attribute.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 137
+      "cdmw/modding/scene_gltf_geometry.py": 138
     }
   },
   {
@@ -90577,7 +90609,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid glTF skin influence in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 171
+      "cdmw/modding/scene_gltf_geometry.py": 173
     }
   },
   {
@@ -90585,7 +90617,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid glTF sparse index component type.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 276
+      "cdmw/modding/scene_gltf_geometry.py": 278
     }
   },
   {
@@ -90651,7 +90683,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/core/registry.py": 62,
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 267
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 340
     }
   },
   {
@@ -91612,7 +91644,7 @@ MESSAGE_REFERENCE = [
     "message": "Kitbashed parts from another game asset retain target shaders during direct export. Open in CDMW and choose Existing Game Materials to transplant donor .pac_xml materials and dye wiring.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 92
+      "cdmw/services/blender_bridge/exporter.py": 112
     }
   },
   {
@@ -91620,7 +91652,7 @@ MESSAGE_REFERENCE = [
     "message": "Kitbashed parts from another pulled CDMW asset were exported; use Send to CDMW, then Existing Game Materials, if direct export cannot transplant donor shaders.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1925
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2187
     }
   },
   {
@@ -91716,7 +91748,7 @@ MESSAGE_REFERENCE = [
     "message": "Live Edit preview requires CDMW running with Live Link connected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 957
+      "cdmw/services/blender_bridge/hub.py": 982
     }
   },
   {
@@ -91732,7 +91764,7 @@ MESSAGE_REFERENCE = [
     "message": "Live preview renderer is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 853
+      "cdmw/services/blender_bridge/hub.py": 878
     }
   },
   {
@@ -91775,9 +91807,9 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/blender_bridge_tools.py": 110,
-      "cdmw/services/blender_bridge/catalog.py": 349,
-      "cdmw/services/blender_bridge/hub.py": 363,
-      "cdmw/services/blender_bridge/outfits.py": 248
+      "cdmw/services/blender_bridge/catalog.py": 387,
+      "cdmw/services/blender_bridge/hub.py": 399,
+      "cdmw/services/blender_bridge/outfits.py": 250
     }
   },
   {
@@ -92105,7 +92137,7 @@ MESSAGE_REFERENCE = [
     "message": "Message {expected} is missing from {self.inbox}; found {seq}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 164
+      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 172
     }
   },
   {
@@ -92249,7 +92281,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing skeleton or original .paa template for animation export.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 260
+      "cdmw/services/blender_bridge/exporter.py": 280
     }
   },
   {
@@ -92345,7 +92377,7 @@ MESSAGE_REFERENCE = [
     "message": "Modified Blender textures are not included in geometry-only direct export; tick Send changed textures and click Send to CDMW to update textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1933
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2195
     }
   },
   {
@@ -92545,7 +92577,7 @@ MESSAGE_REFERENCE = [
     "message": "Name a piece; the scene report lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 82
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 83
     }
   },
   {
@@ -92569,7 +92601,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the archive path to add.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 120
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 121
     }
   },
   {
@@ -92765,7 +92797,7 @@ MESSAGE_REFERENCE = [
     "message": "No Blender with the CDMW Bridge is connected.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 337
+      "cdmw/services/blender_bridge/hub.py": 373
     }
   },
   {
@@ -92861,7 +92893,15 @@ MESSAGE_REFERENCE = [
     "message": "No animation armature found for this CDMW link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2055
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2317
+    }
+  },
+  {
+    "area": "other",
+    "message": "No animation has come back from Blender yet.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/animation_controller.py": 235
     }
   },
   {
@@ -93123,22 +93163,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "No matching .pab skeleton was found for {entry.path}.",
-    "recovery": "empty",
-    "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 1248
-    }
-  },
-  {
-    "area": "other",
-    "message": "No matching .pab skeleton was found for {target.name}. Open a Reference Rig or load archives.",
-    "recovery": "empty",
-    "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 887
-    }
-  },
-  {
-    "area": "other",
     "message": "No matching bodies or faces",
     "recovery": "empty",
     "sources": {
@@ -93239,14 +93263,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/source_mix.py": 539
-    }
-  },
-  {
-    "area": "other",
-    "message": "No returned animation from Blender is waiting yet.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/blender_bridge/animation_controller.py": 237
     }
   },
   {
@@ -93495,7 +93511,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing was supplied to package into a DMM mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 291
+      "cdmw/services/blender_bridge/exporter.py": 311
     }
   },
   {
@@ -93591,7 +93607,7 @@ MESSAGE_REFERENCE = [
     "message": "Only a same-topology edit of one asset applies here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 469
+      "cdmw/services/blender_bridge/returns.py": 471
     }
   },
   {
@@ -93784,7 +93800,7 @@ MESSAGE_REFERENCE = [
     "message": "Original source bytes for {source_path} are unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1028
+      "cdmw/services/blender_bridge/hub.py": 1054
     }
   },
   {
@@ -94705,7 +94721,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview renderer is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 820
+      "cdmw/services/blender_bridge/hub.py": 843
     }
   },
   {
@@ -95275,7 +95291,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved loose mod files (imported locally without a mounted archive index).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 398
+      "cdmw/services/blender_bridge/exporter.py": 420
     }
   },
   {
@@ -95291,7 +95307,7 @@ MESSAGE_REFERENCE = [
     "message": "Say what to show or hide: original, clipping or both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 163
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 164
     }
   },
   {
@@ -95444,7 +95460,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one piece to send to Blender.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 234
+      "cdmw/services/blender_bridge/controller.py": 258
     }
   },
   {
@@ -95988,7 +96004,7 @@ MESSAGE_REFERENCE = [
     "message": "Skipped donor .pac_xml transplant: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1115
+      "cdmw/services/blender_bridge/hub.py": 1141
     }
   },
   {
@@ -96501,7 +96517,7 @@ MESSAGE_REFERENCE = [
     "message": "That body is not available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1140
+      "cdmw/services/blender_bridge/hub.py": 1166
     }
   },
   {
@@ -96541,7 +96557,7 @@ MESSAGE_REFERENCE = [
     "message": "That is already being added.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 137
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 138
     }
   },
   {
@@ -96645,7 +96661,7 @@ MESSAGE_REFERENCE = [
     "message": "The Blender Bridge link has closed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1390
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1660
     }
   },
   {
@@ -96653,7 +96669,7 @@ MESSAGE_REFERENCE = [
     "message": "The CDMW Bridge in Blender is too old for this. Click Install / Update Bridge in Blender and restart Blender.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 340
+      "cdmw/services/blender_bridge/hub.py": 376
     }
   },
   {
@@ -97309,7 +97325,7 @@ MESSAGE_REFERENCE = [
     "message": "The bone to paint must be a bone name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 952
+      "cdmw/services/blender_bridge/controller.py": 978
     }
   },
   {
@@ -97333,7 +97349,7 @@ MESSAGE_REFERENCE = [
     "message": "The broken LODs of this piece were not rebuilt: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 160
+      "cdmw/services/blender_bridge/exporter.py": 180
     }
   },
   {
@@ -97629,7 +97645,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit does not hold every Part of the set.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 423
+      "cdmw/services/blender_bridge/returns.py": 425
     }
   },
   {
@@ -97637,7 +97653,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit does not match the Parts CDMW sent.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 425
+      "cdmw/services/blender_bridge/returns.py": 427
     }
   },
   {
@@ -97830,6 +97846,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/domain/output_paths.py": 107
+    }
+  },
+  {
+    "area": "other",
+    "message": "The folder {mod_dir.name} already holds {holds}. Choose another Mod Name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/exporter.py": 44
     }
   },
   {
@@ -98222,7 +98246,7 @@ MESSAGE_REFERENCE = [
     "message": "The linked Blender package has changed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 740
+      "cdmw/services/blender_bridge/controller.py": 762
     }
   },
   {
@@ -98593,7 +98617,7 @@ MESSAGE_REFERENCE = [
     "message": "The models of {outfit.name} are not in the loaded archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/outfits.py": 257
+      "cdmw/services/blender_bridge/outfits.py": 260
     }
   },
   {
@@ -98828,6 +98852,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/view_tools.py": 275
+    }
+  },
+  {
+    "area": "other",
+    "message": "The preview picture could not be saved.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/hub.py": 861
     }
   },
   {
@@ -99163,7 +99195,7 @@ MESSAGE_REFERENCE = [
     "message": "The saved Blender program does not exist. Choose it again.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/launcher.py": 216
+      "cdmw/services/blender_bridge/launcher.py": 233
     }
   },
   {
@@ -99251,7 +99283,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected rig {target_name} is no longer available.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 190
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 263
     }
   },
   {
@@ -99740,7 +99772,7 @@ MESSAGE_REFERENCE = [
     "message": "The {rig} rig could not be read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/bodies.py": 156
+      "cdmw/services/blender_bridge/bodies.py": 172
     }
   },
   {
@@ -99885,7 +99917,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no game piece {wanted} in the Blender scene.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 85
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 86
     }
   },
   {
@@ -100005,7 +100037,7 @@ MESSAGE_REFERENCE = [
     "message": "This CDMW version cannot add a second copy. Update CDMW, or replace the piece.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1066
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1309
     }
   },
   {
@@ -100061,7 +100093,7 @@ MESSAGE_REFERENCE = [
     "message": "This add-on does not know {action}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 29
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 30
     }
   },
   {
@@ -100341,7 +100373,7 @@ MESSAGE_REFERENCE = [
     "message": "This outfit is no longer in CDMW's item list. Search for it again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/outfits.py": 245
+      "cdmw/services/blender_bridge/outfits.py": 247
     }
   },
   {
@@ -100349,7 +100381,7 @@ MESSAGE_REFERENCE = [
     "message": "This piece came from an older version and has no original to go back to.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 172
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 173
     }
   },
   {
@@ -100357,7 +100389,7 @@ MESSAGE_REFERENCE = [
     "message": "This piece came from an older version and has no original to show.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 149
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 150
     }
   },
   {
@@ -100389,15 +100421,7 @@ MESSAGE_REFERENCE = [
     "message": "This replacement review is out of date. Review Blender's return again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 791
-    }
-  },
-  {
-    "area": "other",
-    "message": "This return was made from package {generation}; CDMW has since sent package {package.get('generation')}.",
-    "recovery": "stale",
-    "sources": {
-      "cdmw/services/blender_bridge/returns.py": 106
+      "cdmw/services/blender_bridge/controller.py": 815
     }
   },
   {
@@ -100405,7 +100429,7 @@ MESSAGE_REFERENCE = [
     "message": "This review is out of date. Review Blender's return again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 662
+      "cdmw/services/blender_bridge/controller.py": 676
     }
   },
   {
@@ -100629,15 +100653,7 @@ MESSAGE_REFERENCE = [
     "message": "Topology changed: continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 681
-    }
-  },
-  {
-    "area": "other",
-    "message": "Topology changed; choose Full Replacement or switch to Replacement mode.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 105
+      "cdmw/services/blender_bridge/controller.py": 695
     }
   },
   {
@@ -100677,7 +100693,7 @@ MESSAGE_REFERENCE = [
     "message": "Transplanted donor .pac_xml shader(s) into the DMM mod (untested in game).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1111
+      "cdmw/services/blender_bridge/hub.py": 1137
     }
   },
   {
@@ -100685,7 +100701,15 @@ MESSAGE_REFERENCE = [
     "message": "Triangles of this {ext} piece were added, removed or rearranged, which only the Mesh Editor can write. Click Send to CDMW to finish it there.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 126
+      "cdmw/services/blender_bridge/exporter.py": 146
+    }
+  },
+  {
+    "area": "other",
+    "message": "Triangles were added, removed or rearranged. Click Send to CDMW to finish it there.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/blender_bridge/exporter.py": 125
     }
   },
   {
@@ -100829,7 +100853,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown Blender Bridge command {command}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 995
+      "cdmw/services/blender_bridge/controller.py": 1021
     }
   },
   {
@@ -100893,7 +100917,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown browse category: {kind}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 386
+      "cdmw/services/blender_bridge/hub.py": 422
     }
   },
   {
@@ -101135,7 +101159,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/core/protocol.py": 160,
-      "cdmw/services/blender_bridge/controller.py": 747
+      "cdmw/services/blender_bridge/controller.py": 769
     }
   },
   {
@@ -101239,7 +101263,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsafe zip member path: {member}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 834
+      "cdmw/services/blender_bridge/catalog.py": 912
     }
   },
   {
@@ -101399,7 +101423,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported direct mesh export route: {effective_route}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 107
+      "cdmw/services/blender_bridge/exporter.py": 127
     }
   },
   {
@@ -101465,7 +101489,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported game output file extension: {target.suffix or '<none>'}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 275
+      "cdmw/services/blender_bridge/exporter.py": 295
     }
   },
   {
@@ -101473,7 +101497,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported glTF accessor component type: {component_type}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 250
+      "cdmw/modding/scene_gltf_geometry.py": 252
     }
   },
   {
@@ -101585,7 +101609,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported local file format: {ext or target.name}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 922
+      "cdmw/services/blender_bridge/catalog.py": 1000
     }
   },
   {
@@ -101593,7 +101617,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh format for direct export: {ext}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 123
+      "cdmw/services/blender_bridge/exporter.py": 143
     }
   },
   {
@@ -102090,7 +102114,7 @@ MESSAGE_REFERENCE = [
     "message": "Zip member escapes extract folder: {member}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 846
+      "cdmw/services/blender_bridge/catalog.py": 924
     }
   },
   {
@@ -102098,7 +102122,7 @@ MESSAGE_REFERENCE = [
     "message": "Zip member exceeds size limit: {member}",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 843
+      "cdmw/services/blender_bridge/catalog.py": 921
     }
   },
   {
@@ -103090,7 +103114,7 @@ MESSAGE_REFERENCE = [
     "message": "blocked",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/pieces.py": 210,
+      "cdmw/blender_addon/cdmw_blender_bridge/pieces.py": 218,
       "cdmw/modding/animation_parser.py": 266
     }
   },
@@ -103845,7 +103869,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF accessor count is outside supported bounds.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 247
+      "cdmw/modding/scene_gltf_geometry.py": 249
     }
   },
   {
@@ -103853,7 +103877,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF accessor exceeds its bufferView or has an invalid stride.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 258
+      "cdmw/modding/scene_gltf_geometry.py": 260
     }
   },
   {
@@ -103861,7 +103885,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF accessor index is invalid: {accessor_index}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 239
+      "cdmw/modding/scene_gltf_geometry.py": 241
     }
   },
   {
@@ -103869,7 +103893,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF bufferView exceeds its buffer.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 308
+      "cdmw/modding/scene_gltf_geometry.py": 310
     }
   },
   {
@@ -103877,7 +103901,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF bufferView index is invalid: {view_index}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 296
+      "cdmw/modding/scene_gltf_geometry.py": 298
     }
   },
   {
@@ -103893,7 +103917,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF face references a missing vertex.",
     "recovery": "missing",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 41
+      "cdmw/modding/scene_gltf_geometry.py": 42
     }
   },
   {
@@ -103901,7 +103925,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF image references missing buffer {buffer_index}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 304
+      "cdmw/modding/scene_gltf_geometry.py": 306
     }
   },
   {
@@ -104125,7 +104149,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF morph normal count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 189
+      "cdmw/modding/scene_gltf_geometry.py": 191
     }
   },
   {
@@ -104133,7 +104157,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF morph tangent count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 194
+      "cdmw/modding/scene_gltf_geometry.py": 196
     }
   },
   {
@@ -104141,7 +104165,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF morph target count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 184
+      "cdmw/modding/scene_gltf_geometry.py": 186
     }
   },
   {
@@ -104189,7 +104213,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF normal count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 112
+      "cdmw/modding/scene_gltf_geometry.py": 113
     }
   },
   {
@@ -104237,7 +104261,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF skin attribute count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 167
+      "cdmw/modding/scene_gltf_geometry.py": 169
     }
   },
   {
@@ -104253,7 +104277,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF skin needs matching JOINTS/WEIGHTS attributes in {name}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 159
+      "cdmw/modding/scene_gltf_geometry.py": 161
     }
   },
   {
@@ -104269,7 +104293,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF sparse accessor count exceeds its accessor.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 272
+      "cdmw/modding/scene_gltf_geometry.py": 274
     }
   },
   {
@@ -104277,7 +104301,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF sparse indices must be increasing and within the accessor.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 286
+      "cdmw/modding/scene_gltf_geometry.py": 288
     }
   },
   {
@@ -104309,7 +104333,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF triangle index count is incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 43
+      "cdmw/modding/scene_gltf_geometry.py": 44
     }
   },
   {
@@ -104317,7 +104341,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF {key} vertex count mismatch in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_geometry.py": 149
+      "cdmw/modding/scene_gltf_geometry.py": 151
     }
   },
   {
@@ -105271,7 +105295,7 @@ MESSAGE_REFERENCE = [
     "message": "on_existing is one of {', '.join(_ON_EXISTING)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 122
+      "cdmw/blender_addon/cdmw_blender_bridge/remote.py": 123
     }
   },
   {
@@ -105535,7 +105559,7 @@ MESSAGE_REFERENCE = [
       "cdmw/modding/working_mod_recipe.py": 123,
       "cdmw/services/animation_speed_service.py": 551,
       "cdmw/services/audio_studio_service.py": 452,
-      "cdmw/services/blender_bridge/catalog.py": 1040,
+      "cdmw/services/blender_bridge/catalog.py": 1118,
       "cdmw/services/blender_bridge/item_names.py": 233,
       "cdmw/services/cdmwproj_service.py": 825,
       "cdmw/services/diagnostic_bundle_service.py": 109,
@@ -106926,7 +106950,7 @@ MESSAGE_REFERENCE = [
     "message": "{Path(path).name}: its bone palette does not match the rig, so it cannot be sent with it.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/bodies.py": 270
+      "cdmw/services/blender_bridge/bodies.py": 290
     }
   },
   {
@@ -107046,7 +107070,7 @@ MESSAGE_REFERENCE = [
     "message": "{bone} is not a bone of this mesh's rig.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 956
+      "cdmw/services/blender_bridge/controller.py": 982
     }
   },
   {
@@ -107462,7 +107486,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is empty or could not be read.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 651
+      "cdmw/services/blender_bridge/catalog.py": 740
     }
   },
   {
@@ -109201,7 +109225,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: vertices or faces changed. Send it as a Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 436
+      "cdmw/services/blender_bridge/returns.py": 438
     }
   },
   {
@@ -109513,7 +109537,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} exceeds {MAX_MESSAGE_BYTES} bytes.",
     "recovery": "limits",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 171
+      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 179
     }
   },
   {
@@ -109530,7 +109554,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} holds a {message['type']} message.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 181
+      "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py": 189
     }
   },
   {
@@ -109761,7 +109785,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} was not found in the loaded archives.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 648
+      "cdmw/services/blender_bridge/catalog.py": 737
     }
   },
   {
@@ -110011,7 +110035,7 @@ MESSAGE_REFERENCE = [
     "message": "{removed} removed triangle(s) are gone from the close-up model. The simpler models the game shows from far away still have them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 146
+      "cdmw/services/blender_bridge/exporter.py": 166
     }
   },
   {
@@ -110137,7 +110161,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "{row['name']}: the CDMW vertex ids are gone.",
+    "message": "{row['name']}: the vertex numbers CDMW needs are gone. Undo the step in Blender that removed them, then send it again.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/blender_bridge/returns.py": 203
@@ -110148,7 +110172,7 @@ MESSAGE_REFERENCE = [
     "message": "{row['name']}: vertices or faces changed. Send it as a Replacement instead.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 205
+      "cdmw/services/blender_bridge/returns.py": 206
     }
   },
   {
@@ -110157,14 +110181,6 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/game_tables/value_codec.py": 365
-    }
-  },
-  {
-    "area": "other",
-    "message": "{self.batch_failed}/{self.batch_total} failed: {self.batch_errors[-1]}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1507
     }
   },
   {
@@ -115213,7 +115229,7 @@ MESSAGE_REFERENCE = [
     "message": "Native FBX helper is unavailable or disabled; FBX files require Blender fallback on import.",
     "recovery": "helper",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 340
+      "tools/paa_motion/gltf_import.py": 361
     }
   },
   {
@@ -115381,7 +115397,7 @@ MESSAGE_REFERENCE = [
     "message": "No animated node in the file matches a bone of this character. Export from the file Placement & Animations wrote, and keep the bone names.",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 212
+      "tools/paa_motion/gltf_import.py": 217
     }
   },
   {
@@ -118215,7 +118231,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mocap file extension: {src.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 526
+      "tools/paa_motion/gltf_import.py": 547
     }
   },
   {
@@ -118223,7 +118239,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mocap format for direct inspection: {src.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 408
+      "tools/paa_motion/gltf_import.py": 429
     }
   },
   {
@@ -122487,7 +122503,7 @@ MESSAGE_REFERENCE = [
     "message": "Image {getattr(image, 'name', '')} has zero size.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 392
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 397
     }
   },
   {
@@ -123373,7 +123389,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Part {part + 1} needs one {role} texture. Found {len(candidates)}. Check its material assignment or resend without that map.",
+    "message": "Part {part + 1} needs one {role} texture. Found {len(candidates)}. Check its material assignment, or apply without textures.",
     "recovery": "internal",
     "sources": {
       "cdmw/services/blender_bridge/texture_batch.py": 79
@@ -125587,7 +125603,7 @@ MESSAGE_REFERENCE = [
     "message": "asset",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 243
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 248
     }
   },
   {
@@ -126668,34 +126684,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "{name}: you painted on a picture CDMW made from several game layers ({role}). Applying it replaces those layers with one flat texture, and the part may no longer take dye.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 250
+    }
+  },
+  {
+    "area": "textures",
     "message": "{new_path} already exists, so a unique copy cannot take that name.",
     "recovery": "conflict",
     "sources": {
       "cdmw/services/model_textures.py": 273
-    }
-  },
-  {
-    "area": "textures",
-    "message": "{obj.name}: painted over a baked layered preview ({baked_role}); importing this flattens the game's layered dyeable shader.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 245
-    }
-  },
-  {
-    "area": "textures",
-    "message": "{obj.name}: painted over a baked layered preview ({role}); importing this overwrites the game's layered dyeable shader with a flat texture.",
-    "recovery": "conflict",
-    "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 471
-    }
-  },
-  {
-    "area": "textures",
-    "message": "{obj.name}: skipped unmodified baked preview ({role}) to preserve native layered shader and dye masks.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 465
     }
   },
   {
@@ -127724,6 +127724,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py",
     "cdmw/blender_addon/cdmw_blender_bridge/core/features.py",
     "cdmw/blender_addon/cdmw_blender_bridge/core/mailbox.py",
+    "cdmw/blender_addon/cdmw_blender_bridge/panel.py",
     "cdmw/blender_addon/cdmw_blender_bridge/remote.py",
     "cdmw/blender_addon/cdmw_blender_bridge/rig_tools.py",
     "cdmw/blender_addon/cdmw_blender_bridge/session.py",
@@ -128177,7 +128178,7 @@ SOURCE_COVERAGE = {
     "raise": 3
   },
   "cdmw/blender_addon/cdmw_blender_bridge/blender_io.py": {
-    "raise": 7
+    "raise": 8
   },
   "cdmw/blender_addon/cdmw_blender_bridge/clipping.py": {},
   "cdmw/blender_addon/cdmw_blender_bridge/core/__init__.py": {},
@@ -128218,6 +128219,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/blender_addon/cdmw_blender_bridge/originals.py": {},
   "cdmw/blender_addon/cdmw_blender_bridge/panel.py": {
+    "diagnostic_field": 1,
     "report": 1
   },
   "cdmw/blender_addon/cdmw_blender_bridge/pieces.py": {
@@ -128238,20 +128240,19 @@ SOURCE_COVERAGE = {
   },
   "cdmw/blender_addon/cdmw_blender_bridge/session.py": {
     "code": 4,
-    "diagnostic_field": 4,
-    "diagnostic_text": 1,
+    "diagnostic_field": 8,
     "failure": 1,
-    "finding": 7,
+    "finding": 8,
     "raise": 14,
-    "report": 1
+    "report": 3
   },
   "cdmw/blender_addon/cdmw_blender_bridge/shared_rig.py": {},
   "cdmw/blender_addon/cdmw_blender_bridge/textures.py": {
-    "finding": 6,
+    "finding": 5,
     "raise": 2
   },
   "cdmw/blender_addon/cdmw_blender_bridge/ui.py": {
-    "diagnostic_field": 1
+    "diagnostic_field": 2
   },
   "cdmw/build_metadata.py": {},
   "cdmw/constants.py": {},
@@ -130775,12 +130776,12 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 1,
     "raise": 5,
     "report": 2,
-    "validation": 11
+    "validation": 9
   },
   "cdmw/services/blender_bridge/controller.py": {
     "code": 1,
     "finding": 1,
-    "raise": 24,
+    "raise": 26,
     "report": 1
   },
   "cdmw/services/blender_bridge/daemon.py": {
@@ -130790,7 +130791,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/blender_bridge/exporter.py": {
     "diagnostic_field": 2,
     "finding": 5,
-    "raise": 10
+    "raise": 11
   },
   "cdmw/services/blender_bridge/handoff.py": {
     "raise": 1
@@ -130798,8 +130799,8 @@ SOURCE_COVERAGE = {
   "cdmw/services/blender_bridge/hub.py": {
     "diagnostic_field": 3,
     "finding": 2,
-    "raise": 5,
-    "report": 23
+    "raise": 3,
+    "report": 28
   },
   "cdmw/services/blender_bridge/item_names.py": {
     "diagnostic_field": 1
@@ -130808,7 +130809,9 @@ SOURCE_COVERAGE = {
     "raise": 7
   },
   "cdmw/services/blender_bridge/link.py": {
-    "code": 1
+    "code": 1,
+    "raise": 1,
+    "report": 1
   },
   "cdmw/services/blender_bridge/live_link.py": {
     "validation": 1
@@ -132997,9 +133000,10 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/mesh_editor/blender_bridge_flow.py": {
     "diagnostic_field": 2,
-    "display": 4,
+    "display": 2,
     "failure": 3,
     "raise": 5,
+    "report": 2,
     "validation": 2
   },
   "cdmw/ui/mesh_editor/body_hiding_panel.py": {

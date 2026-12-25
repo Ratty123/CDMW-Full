@@ -1153,10 +1153,10 @@ def _deliver_hub_return_to_tab(tab, event: Mapping[str, Any]) -> None:
 
     def work():
         if isinstance(doc_tab, QObject) and not isValid(doc_tab):
-            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab closed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor was closed before your edit could open there. Send it again."])
             return
         if getattr(doc_tab, "standalone_rust_authoring_session", None) is not session:
-            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab changed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor opened another mesh before your edit could open there. Send it again."])
             return
         try:
             state = controller.adopt_hub_return(
@@ -1609,7 +1609,8 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
             part = int(key_parts[1])
         if row.get("baked_preview_modified"):
             problems.append(
-                f"{role}: painted over a baked layered preview; applying it overrides native layered dyeable shaders with a flat base texture."
+                f"{role}: you painted on a picture CDMW made from several game layers. Applying it replaces those layers "
+                "with one flat texture, and the part may no longer take dye."
             )
         matches = [t for t in targets if str(getattr(t, "channel", "")).lower() in ROLE_CHANNELS.get(role, set())]
         if part is not None and (groups or row.get("part_name") or "source_part_index" in row):
@@ -1621,8 +1622,10 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
                 )
             ]
         if len(matches) != 1:
-            problems.append(f"{role}: open {'that' if not matches else 'only one'} texture in the Texture Editor "
-                            f"before applying a return. The skipped PNG is at {row['path']}.")
+            problems.append(f"{role}: open that texture in the Texture Editor before you apply. The PNG that was "
+                            f"skipped is at {row['path']}." if not matches else
+                            f"{role}: this texture is open more than once in the Texture Editor. Close all but one "
+                            f"before you apply. The PNG that was skipped is at {row['path']}.")
             continue
         try:
             with Image.open(row["path"]) as image:

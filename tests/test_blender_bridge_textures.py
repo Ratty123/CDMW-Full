@@ -150,7 +150,7 @@ def test_docked_textures_take_one_matching_target_and_refuse_the_rest(tmp_path):
     two = StubDock([target, SimpleNamespace(channel="base_color", session_id="s", source_sha256="ef" * 32)])
     problems = apply_textures_to_dock(SimpleNamespace(standalone_workspace=SimpleNamespace(texture_tools_dock=two)),
                                       rows[:1])
-    assert two.synced == [] and "only one" in problems[0]
+    assert two.synced == [] and "Close all but one" in problems[0]
 
 
 def test_return_targets_the_original_part_and_document_even_with_only_one_open_texture(tmp_path):

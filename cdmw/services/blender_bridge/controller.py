@@ -497,7 +497,7 @@ class BlenderBridgeController:
             "ok": False,
             "mode": mode,
             "output_path": "",
-            "message": "Direct export from an Edit in Blender session uses Send to CDMW, then Build Mod in CDMW.",
+            "message": "This mesh came from Edit in Blender. Click Send to CDMW, then use Build Mod in CDMW.",
             "warnings": [],
         })
         self.message = "Click Send to CDMW in Blender, then use Build Mod here."
@@ -596,8 +596,8 @@ class BlenderBridgeController:
         if apply_now:
             return self.apply_return(authoring, {"token": staged.token, "_fast": True}, stop_event)
         with self._lock:
-            self.message = "Review Blender's return." if not self.fast_apply else (
-                "Fast Apply paused: " + ", ".join(r for r in reasons if r != "FAST_APPLY_OFF"))
+            self.message = ("Review Blender's return." if not self.fast_apply
+                            else "Fast Apply paused. Review Blender's return first.")
             return {"blender_bridge": self.state(), "outcome": "review", "pause_reasons": list(reasons)}
 
     def _record_review(self, staged: StagedReturn, summary: dict[str, Any], revision: int) -> StagedReturn:
@@ -876,7 +876,7 @@ class BlenderBridgeController:
             result = run_replacement_command(authoring, name, arguments, stop_event) or {}
         with self._lock:
             self.pending_cloth_drop = False
-            self.message = "Dropped the old cloth binding; bind cloth again in Cloth / Guides if you need it."
+            self.message = "Dropped the old cloth binding; bind cloth again under Cloth if you need it."
             out = dict(result) if isinstance(result, Mapping) else {}
             out["blender_bridge"] = self.state()
             return out

@@ -1350,8 +1350,8 @@ class BlenderBridgeHub:
             files = body.get("files") or ()
             asset_ref = next((ref for ref in files if ref.get("role") == "asset"), None) or (files[0] if files else None)
             if asset_ref is None:
-                self.link.send_result("refused", seq=seq, reasons=["No animation GLB file was attached."])
-                return {"kind": "refused", "text": "No animation GLB file was attached."}
+                self.link.send_result("refused", seq=seq, reasons=["Blender sent no animation. Send it again."])
+                return {"kind": "refused", "text": "Blender sent no animation. Send it again."}
             try:
                 resolved_glb = protocol.resolve_payload(self.link.root, asset_ref)
             except protocol.ProtocolError as exc:

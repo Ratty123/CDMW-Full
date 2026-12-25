@@ -302,7 +302,7 @@ class CdmwLink:
         if self.status.state != "faulted" or self.mailbox.resume_at("hello", after=self._fault_seq):
             try:
                 # Taken one by one, so a message that cannot be read never costs the ones before it.
-                self.mailbox.receive(lambda message: events.extend(self._take(message)))
+                self.mailbox.receive(lambda message: self._take(message, events))
             except protocol.ProtocolError as exc:
                 self._on_unreadable(exc)
                 events.append({"kind": "faulted", "code": exc.code, "text": self.status.reason})
@@ -337,12 +337,12 @@ class CdmwLink:
         except OSError:
             pass
 
-    def _take(self, message: Mapping[str, Any]) -> list[dict[str, Any]]:
+    def _take(self, message: Mapping[str, Any], events: list[dict[str, Any]]) -> None:
         try:
-            return self._on_message(message)
+            events.extend(self._on_message(message))
         except (KeyError, TypeError, ValueError) as exc:
             # Left unread it would come back on every poll.
-            return [{"kind": "refused", "text": f"CDMW could not use a message from Blender: {exc}"}]
+            events.append({"kind": "refused", "text": f"CDMW could not use a message from Blender: {exc}"})
 
     def _on_message(self, message: Mapping[str, Any]) -> list[dict[str, Any]]:
         kind, body = message["type"], message["body"]
