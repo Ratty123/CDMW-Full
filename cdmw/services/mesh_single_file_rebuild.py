@@ -235,6 +235,18 @@ def rebuilt_skin_parts(session, base_parts, exact, palette_size, cache) -> tuple
     return tuple(found)
 
 
+def guard_left_out_islands(session, mesh, selection) -> None:
+    """Islands are left out by the numbers of the file's faces, so their part keeps those faces."""
+    if session.replacement_state is None:
+        return
+    held = {part.target_index for part in session.replacement_state.parts
+            if part.included and part.excluded_island_faces}
+    chosen = {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(), *selection.face_map()}
+    for index in sorted(held & chosen):
+        if index < len(mesh.submeshes):
+            raise ValueError(f"Islands of '{mesh.submeshes[index].name}' are left out of the mod. Include them again before you add or remove geometry on this part.")
+
+
 def guard_single_file_topology(session, mesh, action, selection) -> None:
     """Refuse a command whose result the file could not hold, before the command runs."""
     if replacement_rebuilds_parts(session):

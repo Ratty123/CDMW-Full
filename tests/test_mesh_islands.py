@@ -610,6 +610,23 @@ def test_island_mod_topology_restriction_tracks_delete_and_undo(island_host):
     assert not changed['mesh_islands']['parts'][0]['islands'][0]['included']
 
 
+def test_a_part_with_left_out_islands_refuses_geometry_commands_until_they_are_back(island_host):
+    from tests.test_mesh_rust_replacement import command
+
+    _, _, _, host, _, arguments = island_host
+    faces = host.state_payload()["mesh_islands"]["parts"][0]["islands"][0]["faces"]
+    arguments = {**arguments, "faces": faces}
+    command(host, "replacement_islands", arguments)
+    chosen = {"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"0": faces}, "source_indices": []}
+    split = {"action": "subdivide", "params": {}, "selection": chosen}
+    before = host.shadow_service.session_view(host.shadow_session_id).revision
+    with pytest.raises(ValueError, match="are left out of the mod. Include them again"):
+        command(host, "topology", split)
+    assert host.shadow_service.session_view(host.shadow_session_id).revision == before
+    command(host, "replacement_islands", {**arguments, "included": True})
+    command(host, "topology", split)
+
+
 def test_island_mod_free_edit_reason_explains_obj_output(island_host, tmp_path):
     from tests.test_mesh_rust_replacement import command
 
