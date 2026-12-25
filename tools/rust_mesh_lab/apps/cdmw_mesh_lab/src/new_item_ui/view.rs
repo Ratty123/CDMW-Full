@@ -788,11 +788,13 @@ impl PresentationView {
         if self.fixed_child_heights.len() > 512 {
             self.fixed_child_heights.clear();
         }
+        // The last panel of a page reaches down to the foot of the window.
+        let foot = (self.panel_depth == 0).then(|| children.len() - 1);
         let most: Vec<Option<f32>> = children
             .iter()
             .enumerate()
             .map(|(index, node)| {
-                is_flexible[index]
+                (is_flexible[index] && foot != Some(index))
                     .then(|| most_height(ui, node, available_width))
                     .flatten()
             })
