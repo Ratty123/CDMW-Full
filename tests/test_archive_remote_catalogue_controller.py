@@ -105,8 +105,8 @@ class _FakeCatalogueService(QObject):
     def fetch_structure_children(self, session_id: str, request, *, ui_generation: int) -> str:
         return self._request("fetch_structure_children", (session_id, request), ui_generation)
 
-    def facets(self, session_id: str, *, ui_generation: int) -> str:
-        return self._request("facets", session_id, ui_generation)
+    def facets(self, session_id: str, *, ui_generation: int, query_id: str = "") -> str:
+        return self._request("facets", (session_id, query_id) if query_id else session_id, ui_generation)
 
     def resolve_entries(self, request, *, ui_generation: int) -> str:
         return self._request("resolve_entries", request, ui_generation)
@@ -225,9 +225,9 @@ def test_extension_counts_dispatch_before_publication_warmups_without_blocking_r
     order = []
     original_facets = service.facets
 
-    def facets(session_id, *, ui_generation):
+    def facets(session_id, **options):
         order.append("facets")
-        return original_facets(session_id, ui_generation=ui_generation)
+        return original_facets(session_id, **options)
 
     service.facets = facets
 
@@ -410,13 +410,15 @@ def test_folder_and_category_queries_publish_worker_children_and_facets() -> Non
     controller.apply_query(ArchiveQuery("", view_mode=ArchiveViewMode.CATEGORIES))
     category_query_id, _query, category_generation = service.latest("create_query")
     service.complete(category_query_id, ArchiveQueryHandle("session-a", "categories", category_generation, 10))
-    facets_id, _session_id, _ = service.latest("facets")
+    facets_id, scope, _ = service.latest("facets")
+    # The categories count the files this query matched, not the whole game.
+    assert scope == ("session-a", "categories")
     service.complete(
         facets_id,
-        ArchiveFacetsResult("session-a", (), (), (), (ArchiveFacet("model", "Models", 10),)),
+        ArchiveFacetsResult("session-a", (), (), (), (ArchiveFacet("TextureImage", "TextureImage", 10),)),
     )
     assert model.rowCount() == 1
-    assert model.data(model.index(0, 0)) == "Models (10)"
+    assert model.data(model.index(0, 0)) == "Texture / Image (10)"
 
 
 def test_structure_picker_uses_session_scoped_package_root_children() -> None:

@@ -354,12 +354,12 @@ class ArchiveBackendClient(QObject):
             newline = self._stdout_buffer.find(b"\n")
             if newline < 0:
                 if len(self._stdout_buffer) > ARCHIVE_BACKEND_MAXIMUM_MESSAGE_BYTES:
-                    self._protocol_failure("Archive backend stdout exceeded the 1 MiB message bound.")
+                    self._unreadable_reply("Archive backend stdout exceeded the 1 MiB message bound.")
                 break
             raw_line = bytes(self._stdout_buffer[:newline])
             del self._stdout_buffer[: newline + 1]
             if len(raw_line) > ARCHIVE_BACKEND_MAXIMUM_MESSAGE_BYTES:
-                self._protocol_failure("Archive backend emitted an oversized protocol message.")
+                self._unreadable_reply("Archive backend emitted an oversized protocol message.")
                 break
             if raw_line.endswith(b"\r"):
                 raw_line = raw_line[:-1]
@@ -401,7 +401,7 @@ class ArchiveBackendClient(QObject):
             raw_message = json.loads(text)
             message = ArchiveBackendEnvelope.from_wire(raw_message)
         except (UnicodeDecodeError, json.JSONDecodeError, ArchiveContractError, TypeError, ValueError) as exc:
-            self._protocol_failure(f"Archive backend emitted invalid protocol JSON: {exc}")
+            self._unreadable_reply(f"Archive backend emitted invalid protocol JSON: {exc}")
             return
         if message.protocol_version != ARCHIVE_BACKEND_PROTOCOL_VERSION:
             self._protocol_failure(
@@ -668,6 +668,12 @@ class ArchiveBackendClient(QObject):
             self._restart_requested = False
             self._ensure_started()
 
+    def _unreadable_reply(self, message: str) -> None:
+        """End a working backend whose output broke as a crash: its archive sessions are gone with it."""
+
+        crashed = self._state is ArchiveBackendClientState.READY
+        self._protocol_failure(message, code="worker_crashed" if crashed else "protocol_failure")
+
     def _protocol_failure(self, message: str, *, code: str = "protocol_failure") -> None:
         self._stdout_timer.stop()
         self._stdout_buffer.clear()
@@ -675,7 +681,7 @@ class ArchiveBackendClient(QObject):
         had_sessions = bool(self._session_fingerprints)
         self._expected_stop = True
         self._set_state(ArchiveBackendClientState.FAILED)
-        if had_sessions:
+        if had_sessions or code == "worker_crashed":
             # The next worker knows none of the open archives, so their owner has
             # to reopen them exactly as it does after a crash.
             self.worker_crashed.emit(self.diagnostics_tail)

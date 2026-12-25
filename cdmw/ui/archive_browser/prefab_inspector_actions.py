@@ -329,7 +329,7 @@ class ArchivePrefabInspectorActionsMixin:
             prompt_for_metadata=True,
             dialog_title="Build Prefab Package",
             allow_dmm_texture_structure=False,
-            initial_package_title="Prefab Edit",
+            initial_package_title=f"{PurePosixPath(entry.path).stem} prefab",
             initial_package_description=f"CDMW prefab path edit for {entry.path}",
         )
         if export_target is None:

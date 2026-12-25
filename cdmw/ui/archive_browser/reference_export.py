@@ -57,7 +57,7 @@ class ArchiveReferenceExportMixin:
             return
 
         def _task(log: Callable[[str], None]) -> Path:
-            log(f"Exporting referenced file for {entry.path}...")
+            log(f"Exporting {entry.path}...")
             source_path, _note = ensure_archive_preview_source(entry)
             target_path = Path(output_path).expanduser()
             target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,7 +112,7 @@ class ArchiveReferenceExportMixin:
                 source_path, _note = ensure_archive_preview_source(related_entry)
                 target_path = exported_root.joinpath(*PurePosixPath(related_entry.path.replace("\\", "/")).parts)
                 target_path.parent.mkdir(parents=True, exist_ok=True)
-                log(f"Exporting referenced file: {related_entry.path}")
+                log(f"Exporting {related_entry.path}")
                 shutil.copy2(source_path, target_path)
                 exported_paths.append(target_path.resolve())
             return exported_paths

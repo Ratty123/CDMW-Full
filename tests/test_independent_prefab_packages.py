@@ -443,7 +443,8 @@ def test_prefab_edit_json_import_offers_the_same_outputs_as_the_inspector(tmp_pa
     monkeypatch.setattr(actions, 'read_archive_entry_data', lambda entry: (prefab_payload(), False, ''))
     patched = retargeted() if changes else prefab_payload()
     monkeypatch.setattr(actions, 'apply_prefab_edit_json', lambda data, text, virtual_path: patched)
-    calls, offered, loose = [], [], []
+    calls, offered, loose, told = [], [], [], []
+    monkeypatch.setattr(actions.QMessageBox, 'information', lambda *args, **kwargs: told.append(args[2]))
     entry = SimpleNamespace(path=PREFAB_PATH, basename=PREFAB_PATH.rsplit('/', 1)[-1])
     browser = SimpleNamespace(
         shell=SimpleNamespace(set_status_message=lambda *args, **kwargs: None,
@@ -460,7 +461,8 @@ def test_prefab_edit_json_import_offers_the_same_outputs_as_the_inspector(tmp_pa
     if changes:
         assert offered and offered[0][:3] == (entry, prefab_payload(), retargeted()) and not loose
     else:
-        assert loose and loose[0][:2] == (entry, prefab_payload()) and not offered
+        # A prefab identical to the game's makes a mod that does nothing.
+        assert told and not offered and not loose
 
 
 def test_several_prefab_edits_become_one_reviewed_package(tmp_path):

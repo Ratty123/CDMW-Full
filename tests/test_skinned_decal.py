@@ -10,7 +10,7 @@ from cdmw.core.prefab_component_graft import encode_prefab_type
 from cdmw.core.skinned_decal import SkinnedDecalError, _parse, read_skinned_decal, write_skinned_decal
 
 
-def sequence_fixture(revision=14, *, persistent=True, inline=False):
+def sequence_fixture(revision=14, *, version=3, persistent=True, inline=False):
     def member(name, kind, size, typename):
         return PrefabMember(name, typename, kind, size, 0, 0)
     types = (
@@ -26,9 +26,10 @@ def sequence_fixture(revision=14, *, persistent=True, inline=False):
             member("_unowned", 0, 8, "uint64")), 0),
         PrefabType("ResourceReferencePath_ITexture", (member("_path", 1, 1, "staticstringA"),), 0),
     )
-    prefix = bytes(16) + struct.pack("<HHHIH", 0xFFFF, 3, 0, revision, len(types))
+    head = struct.pack("<HHH", 0xFFFF, version, 0) + bytes(8 if version == 4 else 0) + struct.pack("<I", revision)
+    prefix = bytes(16) + head + struct.pack("<H", len(types))
     prefix += b"".join(encode_prefab_type(t) for t in types)
-    if revision == 14:
+    if revision >= 14:
         prefix += bytes(4)
     text = b"texture/shared.dds"
     prefix += struct.pack("<III", 1, 0, len(text)) + text
@@ -62,22 +63,24 @@ def sequence_fixture(revision=14, *, persistent=True, inline=False):
 
     header(0, 0)
     blob.append(0)
+    if revision >= 15:
+        blob.append(0)  # The collection is not empty.
     blob.extend(struct.pack("<I", 1))
-    if revision == 14:
+    if revision >= 14:
         blob.append(0)
     blob.extend(bytes(12))
     record(1, 3, event_values)
     offset = blob_start - 16
     directory = struct.pack("<IIIQII", 1, offset + len(blob), 0, 0xFFFFFFFFFFFFFFFF, offset, len(blob))
-    trailer = struct.pack("<HHHIH", 0xFFFF, 3, 0, revision, 0)
-    trailer += bytes(12 if revision == 14 else 8) + struct.pack("<I", 28 if revision == 14 else 24)
+    trailer = head + bytes(2) + bytes(12 if revision >= 14 else 8)
+    trailer += struct.pack("<I", len(trailer) + 4)
     return prefix + directory + blob + trailer
 
 
-@pytest.mark.parametrize("revision", [13, 14])
+@pytest.mark.parametrize("version,revision", [(3, 13), (3, 14), (4, 14), (4, 15)])
 @pytest.mark.parametrize("persistent", [False, True])
-def test_noop_is_exact_including_omitted_and_explicit_false(revision, persistent):
-    source = sequence_fixture(revision, persistent=persistent)
+def test_noop_is_exact_including_omitted_and_explicit_false(version, revision, persistent):
+    source = sequence_fixture(revision, version=version, persistent=persistent)
     document = read_skinned_decal(source)
     assert write_skinned_decal(document, {}) == source
     assert write_skinned_decal(document, {f.path: f.text() for f in document.fields}) == source
@@ -87,11 +90,11 @@ def test_noop_is_exact_including_omitted_and_explicit_false(revision, persistent
         assert fields["_isPersistent"].value is False
 
 
-@pytest.mark.parametrize("revision", [13, 14])
+@pytest.mark.parametrize("version,revision", [(3, 13), (3, 14), (4, 14), (4, 15)])
 @pytest.mark.parametrize("inline", [False, True])
 @pytest.mark.parametrize("replacement", ["a.dds", "effect/texture/a_much_longer_unique_normal_map.dds"])
-def test_resized_texture_changes_only_selected_reference_and_relocation(revision, inline, replacement):
-    source = sequence_fixture(revision, inline=inline)
+def test_resized_texture_changes_only_selected_reference_and_relocation(version, revision, inline, replacement):
+    source = sequence_fixture(revision, version=version, inline=inline)
     document, _, walker, _, pool_site, header_site = _parse(source)
     field = next(f for f in document.fields if "_decalNormalTexture" in f.path)
     output = write_skinned_decal(document, {field.path: replacement})
@@ -157,6 +160,12 @@ def test_absent_setting_and_unsupported_tail_are_refused():
     for broken in (source[:-1], source + b"unknown", bytes(16) + source[16:22] + struct.pack("<I", 15) + source[26:]):
         with pytest.raises(SkinnedDecalError):
             read_skinned_decal(broken)
+
+
+def test_a_sequence_without_a_decal_says_so():
+    source = sequence_fixture().replace(b"SkinnedDecal", b"FloatingText")
+    with pytest.raises(SkinnedDecalError, match="no skinned decal settings"):
+        read_skinned_decal(source)
 
 
 def test_service_cancellation_and_failure_preserve_existing_destination(tmp_path, monkeypatch):

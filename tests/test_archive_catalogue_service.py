@@ -12,6 +12,7 @@ from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
 from cdmw.domain.archives.catalogue import (
+    ArchiveAssociationRequest,
     ArchiveChildrenRequest,
     ArchiveChildrenResult,
     ArchiveEntryDto,
@@ -341,6 +342,55 @@ def test_work_that_is_never_repeated_waits_for_the_archive_after_the_worker_was_
     assert operations.count("text_search") == 1
     assert len(lost_workers) == 1
     service.request_shutdown()
+
+
+def test_a_garbled_reply_or_a_crash_does_not_leave_later_requests_failing(tmp_path: Path) -> None:
+    _app()
+    client = _own_client(ArchiveBackendClient(
+        cache_root=tmp_path,
+        worker_program=sys.executable,
+        worker_arguments=("-u", str(_STUB)),
+    ))
+    service = ArchiveCatalogueService(client)
+    results: dict[str, object] = {}
+    failures: dict[str, object] = {}
+    service.result_ready.connect(lambda request_id, _operation, result: results.__setitem__(request_id, result))
+    service.request_failed.connect(failures.__setitem__)
+
+    def finished(request_id: str) -> bool:
+        return _wait_until(lambda: request_id in results or request_id in failures, timeout_ms=8_000)
+
+    open_id = service.open_archive(OpenArchiveRequest("synthetic-root"), ui_generation=1)
+    assert finished(open_id)
+    session_id = results[open_id].session_id
+
+    # The lookup that met the garbled reply is asked again.
+    lookup_id = service.resolve_entries(
+        ArchiveLookupRequest(session_id=session_id, kind=ArchiveLookupKind.EXTENSIONS, values=("garbled_once",), limit=8),
+        ui_generation=1,
+    )
+    assert finished(lookup_id) and lookup_id in results, failures
+
+    # An export that was running when the worker stopped is not repeated ...
+    export_id = service.export(
+        ArchiveExportRequest(
+            session_id=session_id, selection_kind=ArchiveExportSelectionKind.ENTRY_IDS,
+            destination=str(tmp_path / "export"), entry_ids=(1,),
+        ),
+        ui_generation=1,
+    )
+    assert finished(export_id) and export_id in failures
+    # ... and what is asked for next opens the archives again first.
+    related_id = service.find_association_candidates(ArchiveAssociationRequest(session_id, 7), ui_generation=1)
+    assert finished(related_id) and related_id in results, failures
+    assert results[related_id].entry_id == 7
+
+    operations = (tmp_path / "stub-operations.log").read_text(encoding="utf-8").splitlines()
+    assert operations.count("open_archive") == 3
+    assert operations.count("export") == 1
+
+    service.request_shutdown()
+    assert _wait_until(lambda: client.state is ArchiveBackendClientState.STOPPED)
 
 
 def test_catalogue_service_retries_session_scoped_structure_children_after_crash(tmp_path: Path) -> None:

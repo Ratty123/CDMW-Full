@@ -1572,7 +1572,10 @@ def test_texture_selection_fill_generate_and_derive_undo(texture_pair):
     for args in ({"action": "pack", "channel": "green"}, {"action": "unpack", "channel": "alpha"},
                  {"action": "resize", "width": 20, "height": 17}, {"action": "canvas_size", "width": 17, "height": 20}):
         _undoable_texture_call(mcp, rail, "textures_derive", args)
-    for action, value, control in (("mips", "full", rail.native_dds_mip_combo),
+    refused = mcp.error("textures_derive", {"editor": "tool", "action": "mips", "value": "single"})
+    assert refused["code"] == "invalid_arguments" and '"" (Preset Mips), "full" (Full Mips)' in refused["message"]
+    for action, value, control in (("preset", "ui_icon", rail.native_dds_preset_combo),
+                                   ("mips", "single", rail.native_dds_mip_combo),
                                    ("format", rail.native_dds_format_combo.itemData(0), rail.native_dds_format_combo)):
         result = mcp.ok("textures_derive", {"editor": "tool", "action": action, "value": value})
         assert result["history_before"] == result["history_after"] and control.currentData() == value
@@ -1630,9 +1633,6 @@ def test_texture_export_and_reopen_project(texture_pair, tmp_path, settings):
     dds = tmp_path / "output.dds"
     dds_args = {**target, "format": "dds", "path": str(dds)}
     if find_directxtex_texture_binary():
-        # A colour texture is written with all its mips; a single one is not offered.
-        failure = mcp.error("textures_derive", {**target, "action": "mips", "value": "single"})
-        assert failure["code"] == "invalid_arguments" and failure["message"] == "Choose one of full."
         mcp.ok("textures_derive", {**target, "action": "mips", "value": "full"})
         mcp.ok("textures_export", dds_args)
         mcp.wait_until(lambda: dds.exists() and not rail._busy())

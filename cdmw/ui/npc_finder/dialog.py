@@ -448,7 +448,6 @@ class NpcFinderDialog(QDialog):
             self._results.setItem(index, 1, _cell(row.character_id or "", grey=grey))
             self._results.setItem(index, 2, _cell(KIND_NAMES.get(row.kind, row.kind), grey=grey))
             self._results.setItem(index, 3, _cell(row.piece_count, grey=grey))
-        self._results.blockSignals(False)
         shown = f"{self._page_start + 1:,} to {self._page_start + len(self._rows):,} of {total:,}" if self._rows else "No matches"
         self._count.setText(shown)
         statistics = self._summary.statistics if self._summary else None
@@ -460,8 +459,9 @@ class NpcFinderDialog(QDialog):
         target = self._select_after_search or (self._rows[0].key if self._rows else "")
         self._select_after_search = ""
         self._select_key(target)
-        if not self._rows:
-            self._clear_outfit()
+        self._results.blockSignals(False)
+        # A new list often has another NPC on the row that was already current, which Qt does not report.
+        self._selection_changed()
 
     def _select_key(self, key: str) -> None:
         for index in range(self._results.rowCount()):

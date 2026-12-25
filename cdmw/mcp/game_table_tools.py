@@ -426,6 +426,7 @@ def _remember_dmm_folder(given, settings=None):
 _RELATION_SERVICES: "OrderedDict[tuple, object]" = OrderedDict()
 _LOADED_TABLES: "OrderedDict[tuple, object]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
+_TABLE_LOCKS: "dict[tuple, threading.Lock]" = {}
 #: Loaded tables kept between calls (questinfo alone is tens of megabytes decoded).
 LOADED_KEPT = 6
 #: Linked tables read for names in one relations call.
@@ -492,21 +493,38 @@ def _loaded(call, service, table: str):
     if table not in DECODED_TABLES:
         raise ToolError(INVALID_ARGUMENTS, f"CDMW does not decode {table}.", {"tables": sorted(DECODED_TABLES)})
     key = (str(service.game_root).casefold(), service.language, table)
-    with _CACHE_LOCK:
-        found = _LOADED_TABLES.get(key)
-        if found is not None:
-            _LOADED_TABLES.move_to_end(key)
+
+    def kept():
+        with _CACHE_LOCK:
+            found = _LOADED_TABLES.get(key)
+            if found is not None:
+                _LOADED_TABLES.move_to_end(key)
             return found
-    call.check_cancelled()
-    try:
-        loaded = service.load(table, stop_event=call.cancel_event)
-    except ValueError as exc:
-        raise ToolError(NOT_FOUND, str(exc)) from None
+
+    found = kept()
+    if found is not None:
+        return found
     with _CACHE_LOCK:
-        _LOADED_TABLES[key] = loaded
-        while len(_LOADED_TABLES) > LOADED_KEPT:
-            _LOADED_TABLES.popitem(last=False)
-    return loaded
+        loading = _TABLE_LOCKS.setdefault(key, threading.Lock())
+    # A large table takes many seconds to read, so a second call for it waits for the first.
+    while not loading.acquire(timeout=0.2):
+        call.check_cancelled()
+    try:
+        found = kept()
+        if found is not None:
+            return found
+        call.check_cancelled()
+        try:
+            loaded = service.load(table, stop_event=call.cancel_event)
+        except ValueError as exc:
+            raise ToolError(NOT_FOUND, str(exc)) from None
+        with _CACHE_LOCK:
+            _LOADED_TABLES[key] = loaded
+            while len(_LOADED_TABLES) > LOADED_KEPT:
+                _LOADED_TABLES.popitem(last=False)
+        return loaded
+    finally:
+        loading.release()
 
 
 def _game_row(loaded, key: int):

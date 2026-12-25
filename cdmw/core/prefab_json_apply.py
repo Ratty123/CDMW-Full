@@ -31,7 +31,7 @@ def apply_prefab_edit_document(data: bytes, document: Mapping[str, Any], *, virt
     payload = bytes(data or b'')
     root = _as_mapping(document, 'document')
     if root.get('format') != PREFAB_EDIT_JSON_FORMAT or root.get('version') != PREFAB_EDIT_JSON_VERSION:
-        raise PrefabEditJsonError(f'Prefab edit JSON must use {PREFAB_EDIT_JSON_FORMAT}.')
+        raise PrefabEditJsonError(f'This is not a Prefab Edit JSON file exported by CDMW ({PREFAB_EDIT_JSON_FORMAT}).')
     _require_keys(root, {'format', 'version', 'source', 'policy', 'structure', 'declared_fields', 'editable'}, 'document')
     _validate_source_identity(payload, root, virtual_path=virtual_path)
     _validate_policy(payload, root)
@@ -63,7 +63,7 @@ def apply_prefab_edit_document(data: bytes, document: Mapping[str, Any], *, virt
             raise PrefabEditJsonError(f'Unsupported prefab edit role: {role}.')
         key = (field_index, offset, byte_length, role, extension, original)
         if key not in current_keys:
-            raise PrefabEditJsonError('Prefab edit JSON row does not match the selected prefab.')
+            raise PrefabEditJsonError('Prefab edit JSON row does not match the selected prefab. Change only "value" in a row.')
         if key in seen_keys:
             raise PrefabEditJsonError('Prefab edit JSON contains a duplicate reference row.')
         seen_keys.add(key)
@@ -115,7 +115,7 @@ def rebuild_prefab_no_edit_from_edit_document(data: bytes, document: Mapping[str
     payload = bytes(data or b'')
     root = _as_mapping(document, 'document')
     if root.get('format') != PREFAB_EDIT_JSON_FORMAT or root.get('version') != PREFAB_EDIT_JSON_VERSION:
-        raise PrefabEditJsonError(f'Prefab edit JSON must use {PREFAB_EDIT_JSON_FORMAT}.')
+        raise PrefabEditJsonError(f'This is not a Prefab Edit JSON file exported by CDMW ({PREFAB_EDIT_JSON_FORMAT}).')
     _require_keys(root, {'format', 'version', 'source', 'policy', 'structure', 'declared_fields', 'editable'}, 'document')
     _validate_source_identity(payload, root, virtual_path=virtual_path)
     _validate_policy(payload, root)

@@ -26,8 +26,8 @@ present texture references and typed properties in `GameSkinnedDecalEventData`,
 `.paseq` copy. Missing properties remain absent, including omitted booleans and
 opacity defaults. An unchanged save returns the original bytes.
 
-`cdmw/core/skinned_decal.py` owns the bounded metadata-3, serialization-13/14
-reader and writer. It requires a complete structural walk, one Sequencer root,
+`cdmw/core/skinned_decal.py` owns the bounded reader and writer for metadata-3
+(serialization 13/14) and metadata-4 (serialization 14/15) sequences. It requires a complete structural walk, one Sequencer root,
 an indexed string pool, and the recognized empty trailing container. New texture
 strings are appended without reordering the pool; inline strings are supported
 too. Only the selected values, directory offsets, walked self-pointers and
@@ -40,8 +40,8 @@ distinct from the generic fixed-size structured-string editor.
 `skinned_decal_service.py` reads archives and atomically publishes the loose copy
 through the existing cancellable utility worker. `skinned_decal_actions.py`
 rejects stale results; the dialog validates typed values before closing.
-No PAMT/PAZ data is written. The three caller-supplied sequence donors exercise
-both serialization versions offline; their original game build is unrecorded.
+No PAMT/PAZ data is written. All 24 decal effect sequences of the 2026-12-24 game files reopen
+unchanged and take edited textures and values offline.
 No game attachment, normal-only blending, playback or removal is established.
 Owned fixture and hidden-widget tests live in `tests/test_skinned_decal*.py`.
 

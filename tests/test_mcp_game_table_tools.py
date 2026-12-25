@@ -314,3 +314,34 @@ def test_a_dry_run_lists_changes_health_and_conflicts_and_writes_nothing(tables,
     assert both["error"]["code"] == "invalid_arguments"
     relative = client.call("tables.cdpatch_dry_run", recipe_path="recipe.cdpatch")
     assert relative["error"]["code"] == "invalid_arguments"
+
+
+def test_two_calls_for_one_table_read_it_once() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    import time
+
+    import cdmw.mcp.game_table_tools as tools
+
+    started, reads = Barrier(2), []
+
+    def load(table, *, stop_event=None):
+        reads.append(table)
+        time.sleep(0.3)
+        return SimpleNamespace(table=table)
+
+    service = SimpleNamespace(game_root="C:/game", language="eng", load=load)
+    call = SimpleNamespace(check_cancelled=lambda: None, cancel_event=None)
+
+    def ask():
+        started.wait(5)
+        return tools._loaded(call, service, "skill")
+
+    tools._LOADED_TABLES.clear()
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.submit(ask), pool.submit(ask)
+            assert first.result(10) is second.result(10)
+        assert reads == ["skill"]
+    finally:
+        tools._LOADED_TABLES.clear()

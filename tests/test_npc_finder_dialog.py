@@ -137,6 +137,20 @@ def test_typing_searches_with_the_filters(finder) -> None:
     assert (request.query, request.kind, request.has_armor, request.page_size) == ("1001844", "creature", True, 100)
 
 
+def test_a_new_search_shows_the_pieces_of_its_own_first_result(finder) -> None:
+    dialog, service, *_ = finder
+    _ready(dialog, service)
+    service.answer("outfit", _outfit())
+    assert dialog._selected_key() == dialog._outfit.row.key == "npc:1001844"
+    dialog._search_edit.setText("anders")
+    dialog._search_timer.stop()
+    dialog._search()
+    service.answer("search", NpcCatalogSearchResult("session-a", 1, 0, 100, (_row("npc:655", "Anders", 655),), ()))
+    assert dialog._selected_key() == "npc:655"
+    assert service.last("outfit")[1].key == "npc:655"
+    assert dialog._outfit is None and dialog._title.text() == "Reading pieces…"
+
+
 def test_buttons_hand_the_right_entry_ids_to_browse_mesh_editor_and_create_new_item(finder) -> None:
     dialog, service, scopes, created, window = finder
     _ready(dialog, service)

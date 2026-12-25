@@ -40,6 +40,7 @@ from cdmw.core.archive_resident_index import (
 from cdmw.models import ArchiveEntry, ArchivePreviewResult, ModelPreviewData, RunCancelled
 from cdmw.services.mesh_rust_preview_cache import build_or_lookup_rust_preview_package_from_model
 from cdmw.services.preview_rendering_service import prepare_model_preview
+from cdmw.ui.archive_browser.model_wearers import WearingAppearances, start_model_wearers_lookup
 from cdmw.ui.archive_browser.preview_package_retirement import track_archive_preview_package
 
 
@@ -377,28 +378,37 @@ class ArchiveAppearanceCompositeMixin:
             return
         source, archive_entries, _path_index, _basename_index = lookup
 
-        def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
-            log(f"Searching appearance XML files that reference {entry.basename}...")
-            appearances = archive_files_with_extensions(
-                open_archive_files(source, archive_entries, stop_event=stop_event), (".app_xml",), stop_event=stop_event
-            )
-            return find_appearance_composite_candidates(entry, appearances, stop_event=stop_event)
+        def _search(wearing: WearingAppearances) -> None:
+            def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
+                files = open_archive_files(source, archive_entries, stop_event=stop_event)
+                worn_in = tuple(found for path in wearing if (found := files.active_entry(path)) is not None) if wearing else ()
+                if worn_in:
+                    return worn_in
+                log(f"Searching appearance XML files that reference {entry.basename}...")
+                appearances = archive_files_with_extensions(files, (".app_xml",), stop_event=stop_event)
+                return find_appearance_composite_candidates(entry, appearances, stop_event=stop_event)
 
-        def _complete(payload: object) -> None:
-            candidates = tuple(payload) if isinstance(payload, tuple) else ()
-            self._begin_archive_appearance_composite_selection(
-                entry,
-                candidates,
-                override_model_entry=override_model_entry,
+            def _complete(payload: object) -> None:
+                candidates = tuple(payload) if isinstance(payload, tuple) else ()
+                self._begin_archive_appearance_composite_selection(
+                    entry,
+                    candidates,
+                    override_model_entry=override_model_entry,
+                    wearing=wearing,
+                )
+
+            self.shell._run_utility_task_when_idle(
+                status_message=f"Finding appearance contexts for {entry.basename}...",
+                task=_task,
+                on_complete=_complete,
+                show_archive_progress=True,
+                task_accepts_cancel=True,
             )
 
-        self.shell._run_utility_task(
-            status_message=f"Finding appearance contexts for {entry.basename}...",
-            task=_task,
-            on_complete=_complete,
-            show_archive_progress=True,
-            task_accepts_cancel=True,
-        )
+        if extension in {".pac", ".pam", ".pamlod"} and start_model_wearers_lookup(self, entry.path, _search):
+            self.shell.set_status_message(f"Finding who wears {entry.basename}...")
+            return
+        _search({})
 
     def _begin_archive_appearance_composite_selection(
         self,
@@ -406,8 +416,9 @@ class ArchiveAppearanceCompositeMixin:
         candidates: Sequence[ArchiveEntry],
         *,
         override_model_entry: Optional[ArchiveEntry] = None,
+        wearing: Optional[WearingAppearances] = None,
     ) -> None:
-        selected_appearance = self._select_archive_appearance_candidate(entry, candidates)
+        selected_appearance = self._select_archive_appearance_candidate(entry, candidates, wearing=wearing)
         if candidates and selected_appearance is None and str(entry.extension or "").lower() != ".app_xml":
             return
         lookup = self._appearance_archive_lookup()

@@ -30,7 +30,7 @@ public sealed partial class ArchiveQueryService
         private QueryFilter(ArchiveQuery query)
         {
             _includeActive = !string.IsNullOrWhiteSpace(query.IncludeText);
-            _include = _includeActive ? SplitTerms(query.IncludeText!) : [];
+            _include = _includeActive ? SplitTerms(query.IncludeText!, words: true) : [];
             _exclude = string.IsNullOrWhiteSpace(query.ExcludeText) ? [] : SplitTerms(query.ExcludeText);
             _technical = query.TechnicalSuffixes is { Count: > 0 } suffixes
                 ? suffixes.Select(TextTerm.Parse).ToArray()
@@ -124,16 +124,29 @@ public sealed partial class ArchiveQueryService
             return !_technical.Any(term => term.Matches(path, name, entryNames));
         }
 
-        private static TextTerm[] SplitTerms(string filter) =>
+        private static TextTerm[] SplitTerms(string filter, bool words = false) =>
             filter
                 .Split([';', ',', '\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select(TextTerm.Parse)
+                .Select(term => words ? TextTerm.ParseInclude(term) : TextTerm.Parse(term))
                 .ToArray();
     }
 
     /// <summary>One include, exclude or technical-suffix pattern, as the old per-entry test read it.</summary>
-    private sealed class TextTerm(string text, Regex? wildcard)
+    private sealed class TextTerm(string text, Regex? wildcard, string[]? words = null)
     {
+        /// <summary>
+        /// Game paths hold no spaces, so "vest 0130" also finds paths that hold every word.
+        /// Item names are still matched as the whole phrase.
+        /// </summary>
+        public static TextTerm ParseInclude(string filter)
+        {
+            var term = Parse(filter);
+            var words = filter.Split(' ', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            return term.IsWildcard || words.Length < 2 ? term : new TextTerm(filter.Trim(), null, words);
+        }
+
+        private bool IsWildcard => wildcard is not null;
+
         public static TextTerm Parse(string filter)
         {
             var text = filter.Trim();
@@ -148,6 +161,7 @@ public sealed partial class ArchiveQueryService
                 // unless the path test already matched it.
                 return path.Contains(text, StringComparison.OrdinalIgnoreCase) ||
                     name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    words is not null && words.All(word => path.Contains(word, StringComparison.OrdinalIgnoreCase)) ||
                     names is not null &&
                     (names.KnownName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
                      names.ExactName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
