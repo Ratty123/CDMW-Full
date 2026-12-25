@@ -195,6 +195,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         mesh = SimpleNamespace(submeshes=[SimpleNamespace(name="part_0", material="Blade")])
         source = SimpleNamespace(preview_mesh=mesh)
         tab.controller.model_import = source
+        tab.controller.draft.model_source = ModelSource.IMPORTED
         try:
             with patch.object(tab.controller, "material_parts", return_value=(("Blade", "Blade"),)), \
                  patch.object(type(panel.preview), "showing_placement", new_callable=PropertyMock, return_value=True), \

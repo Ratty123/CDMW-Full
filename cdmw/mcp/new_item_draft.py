@@ -10,7 +10,7 @@ from cdmw.mcp.ui_actions import ANSWERS_SCHEMA
 
 _DRAFT_FIELDS = {
     "template": "template_key",
-    "identity": "internal_name display_names descriptions stem item_key independent_identity",
+    "identity": "internal_name display_names descriptions stem item_key independent_identity issued_identity",
     "model": (
         "model_source material_route sheathed_model keep_template_physics icon icon_source_path socket_slots "
         "variants translucency template_transform shader_controls body_visibility surface_settings excluded_bindings "
