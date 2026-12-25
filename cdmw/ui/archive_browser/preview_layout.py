@@ -301,7 +301,7 @@ class ArchivePreviewLayoutMixin:
         self.archive_advanced_menu_button = FileGroupButton(self, "advanced")
         for button in (self.archive_open_menu_button, self.archive_export_menu_button,
                        self.archive_related_menu_button, self.archive_advanced_menu_button):
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         archive_preview_title_row.addWidget(self.archive_preview_title_label, stretch=1)
         archive_preview_title_row.addWidget(self.archive_preview_role_badge)
         archive_preview_title_row.addWidget(self.archive_preview_warning_badge)
@@ -419,6 +419,7 @@ class ArchivePreviewLayoutMixin:
         )
         for button in archive_model_action_menus:
             archive_model_actions_layout.addWidget(button)
+        archive_model_actions_layout.addStretch(1)
         archive_preview_toolbar_layout.addLayout(archive_model_actions_layout)
         archive_preview_toolbar_layout.addLayout(archive_model_overrides_layout)
         archive_preview_header.addLayout(archive_preview_title_row)

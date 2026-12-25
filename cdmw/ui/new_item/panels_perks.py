@@ -386,7 +386,7 @@ class PerksPanel(QGroupBox):
         authoring_autoloader(self._controller).bind_retry_button("bonuses", self.bonus_editor.load)
         experimental = QSplitter(Qt.Orientation.Horizontal)
         experimental.setChildrenCollapsible(False)
-        perks.setProperty("paneWidth", 340)
+        perks.setProperty("paneWidth", 316)
         experimental.addWidget(perks)
         settings = QSplitter(Qt.Orientation.Vertical)
         settings.setChildrenCollapsible(False)

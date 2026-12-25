@@ -321,7 +321,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         margin-bottom: 6px;
     }}
     QTabWidget[cornerTools="true"] > QTabBar::tab {{
-        margin-bottom: 5px;
+        margin-bottom: 6px;
     }}
     QTabBar[pageTabs="true"]::tab:hover:!selected,
     QPushButton[modeButton="true"]:hover:enabled {{
