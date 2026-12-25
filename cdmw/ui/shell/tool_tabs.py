@@ -636,9 +636,11 @@ class ShellToolTabsMixin:
         root off the Settings widget rather than assuming the default install path.
         """
 
+        from cdmw.app.app_folder import workspace_folder
         from tools.translation_studio.tab import TranslationStudioTab
 
-        tab = TranslationStudioTab(settings=self.settings, window=self)
+        tab = TranslationStudioTab(settings=self.settings, window=self,
+                                   draft_folder=workspace_folder() / "translation_drafts")
         tab.setObjectName("translation_studio")
         return tab
 

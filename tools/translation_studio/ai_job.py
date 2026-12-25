@@ -1,7 +1,7 @@
 """Running a translation pass: batches out, checked lines back, cancellable throughout.
 
 A pass over the whole English table is 187,521 lines and thousands of requests, so this
-layer is about what happens when that goes wrong halfway. Three rules follow from it:
+layer is about what happens when that goes wrong halfway. These rules follow from it:
 
 **Partial work is kept.** Each batch is applied to the catalogue as it lands, not at the
 end, so cancelling after twenty minutes leaves twenty minutes of translation in the table
@@ -9,6 +9,12 @@ rather than nothing.
 
 **A rate limit is not a failure.** 429 and 5xx are retried with backoff, honouring
 `Retry-After` when the provider sends one; the sleep is sliced so Cancel still answers.
+
+**A wrong key is noticed at once.** When the provider turns three requests in a row down, the
+rest of the pass would only fail the same way, so it stops and says why.
+
+**A line the model left out is asked for again.** Long replies are cut off at the token limit;
+what arrived before the cut is kept, and only the missing lines are sent once more.
 
 **A line whose markup came back wrong is not applied.** It is reported with the tokens
 that changed, and left as the game shipped it. Silently writing a broken `{Key:...}` into
@@ -40,11 +46,16 @@ from .ai_translate import (
     describe_error,
     extract_text,
     parse_translations,
+    refusal,
     token_mismatch,
 )
 
 _MAX_ATTEMPTS = 4
 _BACKOFF_SECONDS = (2.0, 6.0, 15.0)
+#: Requests in a row that the provider turned down before the pass gives up.
+_GIVE_UP_AFTER = 3
+#: How often one request is sent in all to get the lines that a reply left out.
+_ROUNDS = 3
 #: Providers answer a bad key or a wrong model instantly; only these are worth waiting on.
 _RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 
@@ -106,7 +117,8 @@ def send_once(
         message = describe_error(status, body)
         retryable = status in _RETRYABLE_STATUS
         raise ProviderError(
-            message, retryable=retryable, retry_after=_retry_after(body, 0.0) if retryable else 0.0
+            message, retryable=retryable, retry_after=_retry_after(body, 0.0) if retryable else 0.0,
+            status=status,
         )
     try:
         payload = json.loads(body.decode("utf-8", errors="replace"))
@@ -114,6 +126,9 @@ def send_once(
         raise ProviderError("the provider did not return JSON") from error
     if not isinstance(payload, dict):
         raise ProviderError("the provider returned an unexpected reply")
+    declined = refusal(config.api, payload)
+    if declined:
+        raise ProviderError(f"the model declined to translate these lines ({declined})")
     return extract_text(config.api, payload)
 
 
@@ -163,6 +178,8 @@ class BatchResult:
     #: `(line index, why)` -- markup that did not survive, or a line the model dropped.
     rejected: Tuple[Tuple[int, str], ...] = ()
     error: str = ""
+    #: The provider turned the request itself down, whatever lines were in it.
+    turned_down: bool = False
 
 
 @dataclass
@@ -173,6 +190,8 @@ class JobSummary:
     rejected: int = 0
     failed_batches: int = 0
     cancelled: bool = False
+    #: The provider turned several requests in a row down, so the rest were not sent.
+    gave_up: bool = False
     errors: Tuple[str, ...] = ()
 
     def describe(self) -> str:
@@ -181,7 +200,9 @@ class JobSummary:
             parts.append(f"{self.rejected:,} left alone (markup changed or line dropped)")
         if self.failed_batches:
             parts.append(f"{self.failed_batches} request(s) failed")
-        if self.cancelled:
+        if self.gave_up:
+            parts.append(f"stopped because {_GIVE_UP_AFTER} requests in a row failed, so the other lines were not sent")
+        elif self.cancelled:
             parts.append("stopped early")
         return "; ".join(parts) + "."
 
@@ -238,22 +259,39 @@ def run_job(
     errors: List[str] = []
     system = brief.system_prompt()
 
+    def _ask(batch: Sequence[Line]) -> Dict[int, str]:
+        text = send_with_retry(
+            config, system, brief.user_prompt(batch), transport=send, should_stop=stop
+        )
+        if not text.strip():
+            # Usually the reply hit the token ceiling. Reporting it as a failed
+            # request names the cause; reporting it as "the model dropped every
+            # line" would send the reader looking at the prompt instead.
+            raise ProviderError(
+                "the provider returned no text -- try a smaller batch or a higher "
+                "max reply tokens"
+            )
+        wanted = {line.index for line in batch}
+        return {index: reply for index, reply in parse_translations(text).items() if index in wanted}
+
     def _one(number: int, batch: Tuple[Line, ...]) -> BatchResult:
         try:
-            text = send_with_retry(
-                config, system, brief.user_prompt(batch), transport=send, should_stop=stop
-            )
-            if not text.strip():
-                # Usually the reply hit the token ceiling. Reporting it as a failed
-                # request names the cause; reporting it as "the model dropped every
-                # line" would send the reader looking at the prompt instead.
-                raise ProviderError(
-                    "the provider returned no text -- try a smaller batch or a higher "
-                    "max reply tokens"
-                )
-            replies = parse_translations(text)
+            replies = _ask(batch)
+            for _round in range(_ROUNDS - 1):
+                missing = [line for line in batch if line.index not in replies]
+                if not missing or not replies or stop():
+                    break
+                try:
+                    found = _ask(missing)
+                except ProviderError:
+                    break  # What arrived already is paid for and stays.
+                if not found:
+                    break
+                replies.update(found)
         except ProviderError as error:
-            return BatchResult(number=number, lines=len(batch), error=str(error))
+            return BatchResult(
+                number=number, lines=len(batch), error=str(error), turned_down=error.concerns_every_request
+            )
         except Exception as error:  # noqa: BLE001 - one bad batch must not end the pass
             return BatchResult(number=number, lines=len(batch), error=str(error))
         return check_batch(number, batch, replies, skip_on_mismatch=skip_on_mismatch)
@@ -262,10 +300,11 @@ def run_job(
     done_count = 0
     pending: Dict[Future, int] = {}
     queue = iter(list(enumerate(batches, start=1)))
+    turned_down = 0
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         def _fill() -> None:
-            while len(pending) < workers and not stop():
+            while len(pending) < workers and not stop() and not summary.gave_up:
                 try:
                     number, batch = next(queue)
                 except StopIteration:
@@ -279,6 +318,8 @@ def run_job(
                 pending.pop(future, None)
                 result = future.result()
                 done_count += 1
+                turned_down = turned_down + 1 if result.turned_down else 0
+                summary.gave_up = summary.gave_up or turned_down >= _GIVE_UP_AFTER
                 if result.error:
                     summary.failed_batches += 1
                     if result.error not in errors and len(errors) < 8:
@@ -294,6 +335,7 @@ def run_job(
             _fill()
 
     summary.cancelled = bool(stop()) and done_count < len(batches)
+    summary.gave_up = summary.gave_up and done_count < len(batches)
     summary.errors = tuple(errors)
     return summary
 

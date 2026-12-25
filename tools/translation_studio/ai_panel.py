@@ -354,6 +354,9 @@ class _JobWorker(QObject):
 class TranslateDialog(QDialog):
     """Pick a scope and a target language, then watch the pass land line by line."""
 
+    #: The pass is over and its thread is gone. Sent on the UI thread.
+    idle = Signal()
+
     def __init__(
         self,
         *,
@@ -362,18 +365,21 @@ class TranslateDialog(QDialog):
         apply_translations: Callable[[Mapping[int, str]], None],
         parent: Optional[QWidget] = None,
         transport=None,
+        line_name: Callable[[int], str] = str,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Translate with AI")
         self.setMinimumWidth(560)
         self._scopes = list(scopes)
         self._apply = apply_translations
+        self._line_name = line_name
         self._working_language = working_language
         self._transport = transport
         self._stop = threading.Event()
         self._thread: Optional[QThread] = None
         self._worker: Optional[_JobWorker] = None
         self._closed = False
+        self._closing = False
         self.finished.connect(self.request_shutdown)
         self.destroyed.connect(self._stop.set)
         self._rejected_examples: list[str] = []
@@ -539,7 +545,7 @@ class TranslateDialog(QDialog):
             self._apply(dict(result.accepted))
         for index, reason in result.rejected:
             if len(self._rejected_examples) < 20:
-                self._rejected_examples.append(f"line {index}: {reason}")
+                self._rejected_examples.append(f"{self._line_name(index)}: {reason}")
         self._note(
             f"Request {result.number}: {len(result.accepted)} applied"
             + (f", {len(result.rejected)} left alone" if result.rejected else "")
@@ -568,8 +574,11 @@ class TranslateDialog(QDialog):
     def _on_job_idle(self):
         self._thread = None
         self._worker = None
-        if not self._closed:
+        if self._closing and not self._closed:
+            super().reject()
+        elif not self._closed:
             self.start_button.setEnabled(True)
+        self.idle.emit()
 
     def iter_shutdown_workers(self):
         return (("AI translation", self._thread, self._worker),) if self._thread is not None else ()
@@ -581,6 +590,12 @@ class TranslateDialog(QDialog):
             self._thread.requestInterruption()
 
     def reject(self) -> None:  # noqa: D102 - Qt override
+        if self._thread is not None and not self._closing and not self._closed:
+            # The requests under way are paid for, so their lines still go into the table.
+            self._closing = True
+            self._on_stop()
+            self._note("This window closes when their lines are in. Press Close again to drop them.")
+            return
         self.request_shutdown()
         super().reject()
 

@@ -168,12 +168,22 @@ class HttpRequest:
 
 
 class ProviderError(RuntimeError):
-    """A request failed. `retryable` says whether trying again could help."""
+    """A request failed. `retryable` says whether trying again could help.
 
-    def __init__(self, message: str, *, retryable: bool = False, retry_after: float = 0.0):
+    `status` is the HTTP status when the provider turned the request itself down.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = False, retry_after: float = 0.0, status: int = 0):
         super().__init__(message)
         self.retryable = retryable
         self.retry_after = retry_after
+        self.status = status
+
+    @property
+    def concerns_every_request(self) -> bool:
+        """A wrong key, model or address, or no connection: the next lines fare no better."""
+
+        return self.retryable or bool(self.status)
 
 
 def build_request(config: ProviderConfig, system: str, user: str) -> HttpRequest:
@@ -236,20 +246,22 @@ def build_request(config: ProviderConfig, system: str, user: str) -> HttpRequest
     return HttpRequest(f"{versioned}/chat/completions", headers, _encode(body))
 
 
-#: Models whose thinking cannot be switched off: `{"type": "disabled"}` is a 400 on them,
-#: so the cheapest request is the lowest effort instead.
-_ALWAYS_THINKING = ("claude-opus-5-5", "claude-fable-", "claude-mythos-")
+#: The Claude models that take `{"type": "disabled"}`. The newer ones answer it with a 400, so a
+#: model that is not listed gets the lowest effort instead, which they all take.
+_CAN_STOP_THINKING = re.compile(
+    r"claude-(?:instant|[23]|(?:opus|sonnet|haiku)-4|(?:opus|sonnet)-5(?=$|[-@]\d{8})|haiku-5-5)"
+)
 
 
 def _thinking_off(model: str) -> Dict[str, object]:
     """The request fields that keep a Claude model from thinking, or think least."""
 
     name = model.lower()
-    if name.startswith(_ALWAYS_THINKING):
-        return {"output_config": {"effort": "low"}}
-    if name.startswith("claude-sonnet-5-5"):
+    if "claude-sonnet-5-5" in name:
         # Sonnet 5.5 refuses `disabled` too; `between_tools` is its thinking-off mode.
         return {"thinking": {"type": "between_tools"}}
+    if "claude-" in name and not _CAN_STOP_THINKING.search(name):
+        return {"output_config": {"effort": "low"}}
     return {"thinking": {"type": "disabled"}}
 
 
@@ -286,6 +298,40 @@ def extract_text(api: str, payload: Mapping[str, object]) -> str:
     return str(content or "")
 
 
+def refusal(api: str, payload: Mapping[str, object]) -> str:
+    """Why the model would not answer, or "" when it did. A refusal arrives as a normal reply."""
+
+    def first(name: str) -> Mapping[str, object]:
+        entries = payload.get(name)
+        entry = entries[0] if isinstance(entries, list) and entries else None
+        return entry if isinstance(entry, dict) else {}
+
+    if api == ANTHROPIC:
+        if payload.get("stop_reason") != "refusal":
+            return ""
+        details = payload.get("stop_details")
+        return str((details.get("category") if isinstance(details, dict) else "") or "no reason given")
+    if api == GEMINI:
+        feedback = payload.get("promptFeedback")
+        blocked = str((feedback.get("blockReason") if isinstance(feedback, dict) else "") or "")
+        finish = str(first("candidates").get("finishReason") or "")
+        return blocked or (finish if finish in _GEMINI_REFUSALS else "")
+    choice = first("choices")
+    message = choice.get("message")
+    said = str((message.get("refusal") if isinstance(message, dict) else "") or "")
+    return said or ("content filter" if choice.get("finish_reason") == "content_filter" else "")
+
+
+_GEMINI_REFUSALS = frozenset({"SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "LANGUAGE"})
+
+#: What to do about the answers that come from the settings rather than from the lines.
+_STATUS_ADVICE = {
+    401: "Check the API key in AI settings.",
+    403: "Check in AI settings that the API key may use this model.",
+    404: "Check the model name and the base URL in AI settings.",
+}
+
+
 def describe_error(status: int, body: bytes) -> str:
     """A provider's own words when it has them, the status line when it does not."""
 
@@ -304,7 +350,9 @@ def describe_error(status: int, body: bytes) -> str:
             message = str(payload.get("message") or "")
     if not message:
         message = body.decode("utf-8", errors="replace")[:200].strip()
-    return f"HTTP {status}: {message}" if message else f"HTTP {status}"
+    said = f"HTTP {status}: {message}" if message else f"HTTP {status}"
+    advice = _STATUS_ADVICE.get(status)
+    return f"{said.rstrip('.')}. {advice}" if advice else said
 
 
 # -------------------------------------------------------------------- parsing
@@ -368,7 +416,23 @@ def _first_json(raw: str):
             return json.loads(raw[start:end + 1])
         except ValueError:
             continue
-    return None
+    return _finished_objects(raw)
+
+
+def _finished_objects(raw: str):
+    """The entries before the point where a reply was cut off, or None when there are none."""
+
+    decoder = json.JSONDecoder()
+    found, position = [], raw.find("{")
+    while position >= 0:
+        try:
+            entry, end = decoder.raw_decode(raw, position)
+        except ValueError:
+            end = position + 1
+        else:
+            found.append(entry)
+        position = raw.find("{", end)
+    return found or None
 
 
 __all__ = [
@@ -381,6 +445,7 @@ __all__ = [
     "describe_error",
     "extract_text",
     "parse_translations",
+    "refusal",
     "token_mismatch",
     "tokens",
 ]
