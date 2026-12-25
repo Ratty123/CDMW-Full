@@ -116,8 +116,11 @@ def _snapshot_view(snapshot, *, freeze=False):
     if snapshot.provenance is not None and getattr(reader, '__self__', None) is snapshot.provenance:
         reader = snapshot.provenance.reader
     tracker = snapshot.provenance.fork(reader, include_reads=True) if snapshot.provenance is not None else None
+    # Tables read later belong to this request alone: another request that found them in a shared
+    # map would write a mod that does not say which version of the table it was made from.
     changes = dict(read_entry=tracker.read if tracker is not None else reader, provenance=tracker,
                    _contexts={}, _families={}, _payloads={}, _authoring_indexes={},
+                   metadata_pairs=dict(snapshot.metadata_pairs), row_sources=dict(snapshot.row_sources),
                    entries=_SnapshotEntries(snapshot.entries), _index_maps=None)
     for name in ('iteminfo', 'stringinfo', 'storeinfo', 'itemgroupinfo', 'multichange'):
         table = getattr(snapshot, name)
@@ -191,6 +194,8 @@ class NewItemService:
                     _families={},
                     _payloads={},
                     _authoring_indexes={},
+                    metadata_pairs=dict(cached[1].metadata_pairs),
+                    row_sources=dict(cached[1].row_sources),
                 )
         snapshot = build_snapshot(
             entries,
@@ -214,6 +219,7 @@ class NewItemService:
                     provenance=cached_provenance,
                     read_entry=cached_provenance.read if cached_provenance is not None else snapshot.read_entry,
                     _contexts={}, _families={}, _payloads={}, _authoring_indexes={},
+                    metadata_pairs=dict(snapshot.metadata_pairs), row_sources=dict(snapshot.row_sources),
                 ))
         return snapshot
 

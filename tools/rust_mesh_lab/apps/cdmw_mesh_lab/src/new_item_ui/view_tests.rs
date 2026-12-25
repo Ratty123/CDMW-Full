@@ -4683,3 +4683,49 @@ fn a_long_choice_ends_in_dots_until_someone_types_in_it() {
         material.text("text")
     );
 }
+
+#[test]
+fn the_chosen_row_of_a_list_stays_in_view_when_the_list_gets_shorter() {
+    let context = egui::Context::default();
+    let page = |chosen: usize| {
+        let mut table = control(
+            "list",
+            "table",
+            "",
+            json!({"total":60,"headers":true,"columns":[{"index":0,"text":"Name","width":200}]}),
+        );
+        table.stretch = 1;
+        table.props["rows"] = json!(
+            (0..60)
+                .map(|index| json!({"path":[index],"cells":[
+                    {"text":format!("Sword {index}"),"enabled":true,"selected":index == chosen}]}))
+                .collect::<Vec<_>>()
+        );
+        table
+    };
+    let mut view = PresentationView::default();
+    let mut place = |table: &Node, height: f32| {
+        let page = state(table.clone());
+        apply_theme(&context, &page.theme);
+        for _ in 0..3 {
+            frame(
+                &context,
+                &mut view,
+                &page,
+                egui::vec2(400.0, height),
+                vec![],
+            );
+        }
+        let row = context.data(|data| data.get_temp::<egui::Rangef>(chosen_row_id(table)));
+        (row.unwrap(), height)
+    };
+    let seen = |(row, height): (egui::Rangef, f32)| row.min > 0.0 && row.max <= height;
+    // The row that was clicked at the lower end is still there once details take room under it.
+    let clicked = place(&page(20), 700.0);
+    assert!(seen(clicked), "{clicked:?}");
+    let shorter = place(&page(20), 300.0);
+    assert!(seen(shorter), "{shorter:?}");
+    // A row chosen from elsewhere is brought into view, and taller lists move nothing.
+    let elsewhere = place(&page(55), 300.0);
+    assert!(seen(elsewhere), "{elsewhere:?}");
+}

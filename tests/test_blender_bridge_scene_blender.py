@@ -60,7 +60,7 @@ def cdmw(tmp_path):
     hub.close()
 
 
-def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None:
+def in_blender(root: Path, code: str, *, hub=None, beside=None, startup_scene=False, **names) -> None:
     """Run `code` in a background Blender, with CDMW answering when the test has a hub."""
 
     script, job, log = root / "scene.py", root / "job.json", root / "blender.log"
@@ -68,6 +68,7 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
     job.write_text(json.dumps({
         "addon_parent": str(ADDON_PARENT), "script": str(script), "names": names,
         "link_root": str(hub.link.root) if hub else "", "link_id": hub.link.link_id if hub else "",
+        "startup_scene": startup_scene,
     }), encoding="utf-8")
     with log.open("wb") as output:
         process = subprocess.Popen([blender_executable(), "--background", "--factory-startup", "--python-exit-code",
@@ -90,6 +91,35 @@ def in_blender(root: Path, code: str, *, hub=None, beside=None, **names) -> None
 
 
 # -- pieces from the game ---------------------------------------------------------------
+
+def test_the_cube_of_an_empty_blender_is_never_the_artists_work(tmp_path, cdmw):
+    in_blender(tmp_path, """
+        cube = bpy.data.objects["Cube"]
+        assert blender_io.is_startup_cube(cube)
+        pull(UPPER)
+        assert [row.kind for row in pieces.rows()] == ["game"], [row.label for row in pieces.rows()]
+
+        # Select All takes the cube along; it is still no part of the piece.
+        select(cube, *parts())
+        pieces.refresh(force=True)
+        assert [(row.kind, row.extras) for row in pieces.rows()] == [("game", ())]
+        select(cube)
+        assert hub.own_models() == [] and hub.detect_export_context()["kind"] == "mesh_edit"
+
+        # Changed, or added by hand, it counts like any other mesh.
+        cube.location.z = 1.0
+        bpy.context.view_layer.update()
+        assert hub.own_models() == [cube]
+        cube.location.z = 0.0
+        cube.data.vertices[0].co.z += 0.5
+        bpy.context.view_layer.update()
+        pieces.refresh(force=True)
+        assert [row.kind for row in pieces.rows()] == ["game", "model"]
+        bpy.data.objects.remove(cube)
+        bpy.ops.mesh.primitive_cube_add()
+        assert not blender_io.is_startup_cube(bpy.context.object)
+    """, hub=cdmw, startup_scene=True, UPPER=UPPER)
+
 
 def test_pieces_share_one_rig_and_an_edit_survives_the_same_import(tmp_path, cdmw):
     in_blender(tmp_path, """

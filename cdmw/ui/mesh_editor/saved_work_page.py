@@ -64,7 +64,7 @@ from cdmw.services.mesh_saved_work_service import (
     duplicate_saved_draft,
     list_projects,
     list_saved_work,
-    local_built_mod_mesh_path,
+    mod_brings_its_model,
     remove_built_mod_from_list,
     rename_project,
     saved_work_status,
@@ -235,6 +235,8 @@ class SavedWorkPage(QWidget):
         self._statuses: dict[str, str] = {}
         self._hash_cache: dict[object, str] = {}
         self._token = 0
+        #: Whether the list was read, so an AI tool that asks before the page was ever shown reads it first.
+        self.list_was_read = False
         #: File work under way, and how the last action ended. An AI tool waits for both and
         #: takes the error itself, instead of leaving a message open in the user's window.
         self.background_jobs = 0
@@ -265,7 +267,7 @@ class SavedWorkPage(QWidget):
         self.add_folder_button = QPushButton("Add Mod Folder...", self)
         self.add_folder_button.setObjectName("SavedWorkAddFolder")
         self.add_folder_button.setToolTip(
-            "List a mod folder built before saved drafts existed, or by someone else. "
+            "List a mod folder with a changed model, built before saved drafts existed or by someone else. "
             "Continue Editing then opens its finished mesh as a new edit pass."
         )
         self.refresh_button = QPushButton("Refresh", self)
@@ -625,6 +627,7 @@ class SavedWorkPage(QWidget):
     def _list_done(self, token: int, result: object, error: str) -> None:
         if token != self._token:
             return
+        self.list_was_read = True
         if error:
             self._rows, self._projects = (), ()
             self._populate()
@@ -684,7 +687,7 @@ class SavedWorkPage(QWidget):
                 def check_loose() -> dict[str, str]:
                     statuses: dict[str, str] = {}
                     for row in loose_rows:
-                        if local_built_mod_mesh_path(row) is not None:
+                        if mod_brings_its_model(row):
                             statuses[_row_key(row)] = STATUS_LOCAL_ONLY
                     return statuses
 
@@ -708,7 +711,7 @@ class SavedWorkPage(QWidget):
                         except Exception:
                             cache[key] = ""
                     current = cache[key]
-                local_exists = entry is None and local_built_mod_mesh_path(row) is not None
+                local_exists = entry is None and mod_brings_its_model(row)
                 statuses[_row_key(row)] = saved_work_status(
                     row,
                     found=entry is not None,

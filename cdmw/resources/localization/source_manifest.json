@@ -23481,7 +23481,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 583,
+          "line": 586,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -23491,7 +23491,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 563,
+          "line": 566,
           "sink": "ValueError"
         }
       ]
@@ -23501,12 +23501,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 528,
+          "line": 531,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 542,
+          "line": 545,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -33756,12 +33756,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 738,
+          "line": 741,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 777,
+          "line": 780,
           "sink": "ValueError"
         }
       ]
@@ -41427,21 +41427,6 @@
       ]
     },
     {
-      "key": "Choose included parts with existing cloth bindings.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_item_set_physics.py",
-          "line": 189,
-          "sink": "ValueError"
-        },
-        {
-          "path": "cdmw/services/mesh_rust_cloth.py",
-          "line": 234,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "Choose isolated renderer host without --cli or --gui.",
       "origins": [
         {
@@ -41593,6 +41578,21 @@
           "path": "cdmw/ui/tools/mod_package_retrofit_widget.py",
           "line": 552,
           "sink": "getExistingDirectory"
+        }
+      ]
+    },
+    {
+      "key": "Choose parts that move as cloth and are included in the mod.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_item_set_physics.py",
+          "line": 189,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_rust_cloth.py",
+          "line": 234,
+          "sink": "ValueError"
         }
       ]
     },
@@ -45547,21 +45547,6 @@
       ]
     },
     {
-      "key": "Cloth influence requires an original PAC mesh.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_rust_cloth.py",
-          "line": 79,
-          "sink": "python-return:cloth_ui_state"
-        },
-        {
-          "path": "cdmw/services/mesh_rust_cloth.py",
-          "line": 119,
-          "sink": "python-return:cloth_ui_state"
-        }
-      ]
-    },
-    {
       "key": "Cloth influence settings require replacement draft version 4.",
       "origins": [
         {
@@ -45788,6 +45773,21 @@
           "path": "cdmw/services/mesh_replacement_draft.py",
           "line": 238,
           "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Cloth works on .pac models opened from the game.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_rust_cloth.py",
+          "line": 79,
+          "sink": "python-return:cloth_ui_state"
+        },
+        {
+          "path": "cdmw/services/mesh_rust_cloth.py",
+          "line": 119,
+          "sink": "python-return:cloth_ui_state"
         }
       ]
     },
@@ -74261,7 +74261,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 544,
+          "line": 547,
           "sink": "RuntimeError"
         }
       ]
@@ -77451,7 +77451,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 58,
+          "line": 66,
           "sink": "ValueError"
         }
       ]
@@ -78218,6 +78218,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 3959,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Fit to Original cannot tell the size of the original here. Move and scale the import by hand.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 688,
+          "sink": "ValueError"
         }
       ]
     },
@@ -83617,7 +83627,7 @@
       ]
     },
     {
-      "key": "Glow editing requires a PAC and its material sidecar.",
+      "key": "Glow needs a .pac model with its material file.",
       "origins": [
         {
           "path": "cdmw/services/mesh_emission.py",
@@ -83633,16 +83643,6 @@
           "path": "cdmw/services/mesh_emission.py",
           "line": 114,
           "sink": "python-return:emission_ui_state"
-        }
-      ]
-    },
-    {
-      "key": "Glow material sources are ambiguous.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_emission.py",
-          "line": 46,
-          "sink": "ValueError"
         }
       ]
     },
@@ -84623,16 +84623,6 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs",
           "line": 30,
           "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
-      "key": "Guide creation requires an original PAC outside the hair workflow.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_rust_cloth_guides.py",
-          "line": 102,
-          "sink": "python-return:guide_authoring_ui_state"
         }
       ]
     },
@@ -91027,6 +91017,16 @@
       ]
     },
     {
+      "key": "Import Replacement works on .pac, .pam and .pamlod models opened from the game.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 45,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Import Replacement…",
       "origins": [
         {
@@ -91557,16 +91557,6 @@
       ]
     },
     {
-      "key": "Import topology changed; undo topology edits before resetting placement.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 693,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "Import validation:",
       "origins": [
         {
@@ -91937,16 +91927,6 @@
         {
           "path": "cdmw/services/mesh_replacement_materials.py",
           "line": 241,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "Imported materials require one source material part per target part. Split the mapping before applying.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 526,
           "sink": "ValueError"
         }
       ]
@@ -95956,7 +95936,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 740,
+          "line": 743,
           "sink": "ValueError"
         }
       ]
@@ -95966,7 +95946,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 748,
+          "line": 751,
           "sink": "ValueError"
         }
       ]
@@ -95976,7 +95956,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 751,
+          "line": 754,
           "sink": "ValueError"
         }
       ]
@@ -97553,6 +97533,21 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_authoring.rs",
           "line": 344,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Islands can only be left out of .pac models opened from the game, at LOD0.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_island_authoring.py",
+          "line": 110,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_replacement_output.py",
+          "line": 399,
+          "sink": "ValueError"
         }
       ]
     },
@@ -99752,21 +99747,6 @@
       ]
     },
     {
-      "key": "Jiggle editing requires an original PAC mesh.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_rust_jiggle.py",
-          "line": 257,
-          "sink": "python-return:jiggle_ui_state"
-        },
-        {
-          "path": "cdmw/services/mesh_rust_jiggle.py",
-          "line": 329,
-          "sink": "python-return:jiggle_ui_state"
-        }
-      ]
-    },
-    {
       "key": "Jiggle settings require a jiggle-capable draft format.",
       "origins": [
         {
@@ -99868,6 +99848,21 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs",
           "line": 1787,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Jiggle works on .pac models opened from the game.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_rust_jiggle.py",
+          "line": 257,
+          "sink": "python-return:jiggle_ui_state"
+        },
+        {
+          "path": "cdmw/services/mesh_rust_jiggle.py",
+          "line": 329,
+          "sink": "python-return:jiggle_ui_state"
         }
       ]
     },
@@ -109947,16 +109942,6 @@
       ]
     },
     {
-      "key": "Material colour sources are ambiguous.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_material_colours.py",
-          "line": 68,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "Material colours",
       "origins": [
         {
@@ -109987,7 +109972,7 @@
       ]
     },
     {
-      "key": "Material colours require a PAC and its material sidecar.",
+      "key": "Material colours need a .pac model with its material file.",
       "origins": [
         {
           "path": "cdmw/services/mesh_material_colours.py",
@@ -122812,6 +122797,16 @@
       ]
     },
     {
+      "key": "New cloth guides work on .pac models opened from the game, and not while Hair Tools is in use.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_rust_cloth_guides.py",
+          "line": 102,
+          "sink": "python-return:guide_authoring_ui_state"
+        }
+      ]
+    },
+    {
       "key": "New from Folder",
       "origins": [
         {
@@ -135371,7 +135366,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 63,
+          "line": 71,
           "sink": "ValueError"
         }
       ]
@@ -142278,6 +142273,16 @@
           "path": "cdmw/ui/mesh_editor/workspace_skeleton_state.py",
           "line": 558,
           "sink": "QTreeWidgetItem"
+        }
+      ]
+    },
+    {
+      "key": "Parts were added or removed. Undo that first, because Import Replacement needs the game file's own parts.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 48,
+          "sink": "ValueError"
         }
       ]
     },
@@ -164897,21 +164902,6 @@
       ]
     },
     {
-      "key": "Replacement is stale because the mesh changed. Import again.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 623,
-          "sink": "ValueError"
-        },
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 632,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "Replacement is unavailable",
       "origins": [
         {
@@ -165022,32 +165012,12 @@
       ]
     },
     {
-      "key": "Replacement requires an eligible original PAC, PAM or PAMLOD archive mesh.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 45,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "Replacement requires an eligible original PAC, PAM or PAMLOD at LOD0.",
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_replacement.py",
           "line": 103,
           "sink": "python-return:replacement_ui_state"
-        }
-      ]
-    },
-    {
-      "key": "Replacement requires the original target part layout. Undo added or deleted parts first.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 48,
-          "sink": "ValueError"
         }
       ]
     },
@@ -170387,26 +170357,6 @@
         {
           "path": "cdmw/services/mesh_service_replacement.py",
           "line": 717,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "Reversible island exclusion requires an original PAC mesh.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_output.py",
-          "line": 399,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "Reversible island inclusion requires an original PAC at LOD0.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_island_authoring.py",
-          "line": 110,
           "sink": "ValueError"
         }
       ]
@@ -186033,6 +185983,26 @@
           "path": "cdmw/services/archive_overlay_manager.py",
           "line": 328,
           "sink": "OverlayConflict"
+        }
+      ]
+    },
+    {
+      "key": "Several material files match this model, so CDMW cannot tell which one the game uses.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_emission.py",
+          "line": 46,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_material_colours.py",
+          "line": 68,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_translucency.py",
+          "line": 43,
+          "sink": "ValueError"
         }
       ]
     },
@@ -207787,36 +207757,6 @@
       ]
     },
     {
-      "key": "The matching PAC XML is missing. Open this item from the archive to change its colours.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_material_colours.py",
-          "line": 71,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "The matching PAC XML is missing. Open this item from the archive to edit glow.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_emission.py",
-          "line": 50,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "The matching PAC XML is missing. Open this item from the archive to edit translucency.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_translucency.py",
-          "line": 47,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "The matching material sidecar is missing or incomplete for: {value_0}",
       "origins": [
         {
@@ -207953,6 +207893,21 @@
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
           "line": 853,
           "sink": "emit"
+        }
+      ]
+    },
+    {
+      "key": "The mesh changed since this import. Import again.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 623,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 632,
+          "sink": "ValueError"
         }
       ]
     },
@@ -208666,12 +208621,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 61,
+          "line": 69,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 73,
+          "line": 81,
           "sink": "ValueError"
         }
       ]
@@ -208868,16 +208823,6 @@
           "path": "cdmw/ui/archive_browser/hkx_physics_editor_dialog.py",
           "line": 517,
           "sink": "translate_active_ui_text"
-        }
-      ]
-    },
-    {
-      "key": "The original mesh bounds cannot provide a usable uniform fit.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 688,
-          "sink": "ValueError"
         }
       ]
     },
@@ -213117,36 +213062,6 @@
       ]
     },
     {
-      "key": "This PAC has no existing cloth bindings.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_rust_cloth.py",
-          "line": 79,
-          "sink": "python-return:cloth_ui_state"
-        },
-        {
-          "path": "cdmw/services/mesh_rust_cloth.py",
-          "line": 119,
-          "sink": "python-return:cloth_ui_state"
-        }
-      ]
-    },
-    {
-      "key": "This PAC has zero vertex jiggle contribution on every vertex.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_rust_jiggle.py",
-          "line": 257,
-          "sink": "python-return:jiggle_ui_state"
-        },
-        {
-          "path": "cdmw/services/mesh_rust_jiggle.py",
-          "line": 329,
-          "sink": "python-return:jiggle_ui_state"
-        }
-      ]
-    },
-    {
       "key": "This ZIP contains multiple importable models. Choose one:",
       "origins": [
         {
@@ -214392,12 +214307,42 @@
       ]
     },
     {
+      "key": "This model has no cloth to change.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_rust_cloth.py",
+          "line": 79,
+          "sink": "python-return:cloth_ui_state"
+        },
+        {
+          "path": "cdmw/services/mesh_rust_cloth.py",
+          "line": 119,
+          "sink": "python-return:cloth_ui_state"
+        }
+      ]
+    },
+    {
       "key": "This model has no collision shapes. Load body or head volumes under Collision sources to edit them.",
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_collision_volumes.rs",
           "line": 212,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "This model has no jiggle to change.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_rust_jiggle.py",
+          "line": 257,
+          "sink": "python-return:jiggle_ui_state"
+        },
+        {
+          "path": "cdmw/services/mesh_rust_jiggle.py",
+          "line": 329,
+          "sink": "python-return:jiggle_ui_state"
         }
       ]
     },
@@ -214413,6 +214358,36 @@
           "path": "cdmw/services/mesh_replacement_import.py",
           "line": 385,
           "sink": "python-return:_palette_extension_for"
+        }
+      ]
+    },
+    {
+      "key": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to change its colours.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_material_colours.py",
+          "line": 71,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit glow.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_emission.py",
+          "line": 50,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit translucency.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_translucency.py",
+          "line": 47,
+          "sink": "ValueError"
         }
       ]
     },
@@ -218132,17 +218107,7 @@
       "manual": true
     },
     {
-      "key": "Translucency material sources are ambiguous.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_translucency.py",
-          "line": 43,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "Translucency requires a PAC and its material sidecar.",
+      "key": "Translucency needs a .pac model with its material file.",
       "origins": [
         {
           "path": "cdmw/services/mesh_translucency.py",
@@ -226877,6 +226842,16 @@
       ]
     },
     {
+      "key": "Vertices were added or removed after the import. Undo that before you reset the placement.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 693,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Vertices whose weights do not add up to 100%.",
       "origins": [
         {
@@ -232008,6 +231983,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1482,
           "sink": "python-return:_build_environment_sections"
+        }
+      ]
+    },
+    {
+      "key": "With Imported Materials, each game part takes one imported part. Choose another target for the others, or use Original Materials.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 526,
+          "sink": "ValueError"
         }
       ]
     },
@@ -253891,7 +253876,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 74,
+          "line": 82,
           "sink": "run_replacement_command"
         },
         {
@@ -259226,7 +259211,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 66,
+          "line": 74,
           "sink": "run_replacement_command"
         },
         {
@@ -263151,7 +263136,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 74,
+          "line": 82,
           "sink": "run_replacement_command"
         },
         {

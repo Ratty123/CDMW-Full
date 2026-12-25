@@ -148,7 +148,7 @@ def test_wrapped_mesh_path_is_read_as_its_game_path(tmp_path):
 def test_folder_without_models_is_refused(game, tmp_path):
     mod = tmp_path / "textures-only"
     _write(mod, "character/texture/a.dds", b"DDS")
-    with pytest.raises(ValueError, match="no mesh files"):
+    with pytest.raises(ValueError, match="changes no model"):
         add_built_mod_folder(game.drafts, mod)
 
 

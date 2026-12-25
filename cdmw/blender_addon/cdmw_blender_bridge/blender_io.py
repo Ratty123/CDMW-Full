@@ -1384,6 +1384,32 @@ def _is_active_cdmw_part(obj, live_ids: set[str]) -> bool:
     return bool(lid and lid in live_ids)
 
 
+def is_startup_cube(obj) -> bool:
+    """The cube of Blender's own startup scene, as long as nothing was done to it.
+
+    It lies in every scene that Edit in Blender opens, and it is not the artist's work: the panel
+    does not list it and nothing sends it. Moved, edited or given another material, it counts.
+    """
+
+    if getattr(obj, "type", "") != "MESH" or getattr(obj, "parent", None) is not None:
+        return False
+    data = getattr(obj, "data", None)
+    points = getattr(data, "vertices", None) or ()
+    if len(points) != 8 or len(getattr(data, "polygons", None) or ()) != 6:
+        return False
+    # Add > Cube makes one without a material, so that one is the artist's.
+    if [getattr(slot, "name", "") for slot in getattr(data, "materials", None) or ()] != ["Material"]:
+        return False
+    if len(getattr(obj, "modifiers", None) or ()) or len(getattr(obj, "vertex_groups", None) or ()):
+        return False
+    if any(str(key).startswith("cdmw_") for key in obj.keys()):
+        return False
+    corners = {tuple(round(float(value), 5) for value in point.co) for point in points}
+    unmoved = all(abs(float(value) - float(row == column)) < 1e-5
+                  for row, values in enumerate(obj.matrix_world) for column, value in enumerate(values))
+    return unmoved and len(corners) == 8 and all(abs(value) == 1.0 for corner in corners for value in corner)
+
+
 def user_models(link_id: str, *, skip: Iterable[str] = ()) -> list:
     """Meshes the artist made: selected ones first, never an active CDMW Part or reference.
 
@@ -1393,7 +1419,7 @@ def user_models(link_id: str, *, skip: Iterable[str] = ()) -> list:
     live_ids = _active_cdmw_link_ids(link_id)
     candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and not _is_active_cdmw_part(obj, live_ids)
                   and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects
-                  and obj.name not in skip]
+                  and obj.name not in skip and not is_startup_cube(obj)]
     selected = [obj for obj in candidates if obj.select_get()]
     return selected or candidates
 
@@ -1671,7 +1697,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     for obj in getattr(bpy.data, "objects", ()) or ():
         if getattr(obj, "type", "") != "MESH":
             continue
-        if _id_key(obj) in part_ids or obj.get("cdmw_reference"):
+        if _id_key(obj) in part_ids or obj.get("cdmw_reference") or is_startup_cube(obj):
             continue
         is_active = _is_active_cdmw_part(obj, live_ids)
         same_link = str(obj.get("cdmw_link_id") or "") == str(link_id)

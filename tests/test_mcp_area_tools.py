@@ -1453,11 +1453,11 @@ def test_select_topology_output_and_findings_take_the_real_host_path(editor, con
     for index in (0, 1):
         assert after_rows[index][2] == pytest.approx(before_rows[index][2] + 0.25, abs=1e-4)
     assert after_rows[2] == pytest.approx(before_rows[2])
-    # Exact output refuses Flip Normals (it reverses winding) before anything changes.
+    # Flip Normals reverses winding: the part is written again, and it is one History step.
     # Checked before the delete below, which removes this part's only triangles.
     mcp.ok("mesh_select", {"faces": {"0": [0]}})
     flipped = mcp.ok("mesh_mesh_action", {"action": "flip_normals"})
-    assert flipped["history"] == flipped["history_before"], flipped
+    assert flipped["done"] and flipped["history"]["undo"] == flipped["history_before"]["undo"] + 1, flipped
     chosen = mcp.ok("mesh_select", {"faces": {"0": [0, 1]}})
     deleted = mcp.ok("mesh_topology", {"action": "delete"})
     assert deleted["done"], deleted

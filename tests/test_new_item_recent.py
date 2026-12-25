@@ -116,3 +116,21 @@ def test_step_1_shows_the_row_only_when_there_is_something_to_open(studio):
     panel.show_recent(())
     assert not panel.recent_row.isVisibleTo(panel)
     panel.deleteLater()
+
+
+def test_the_newest_recent_item_is_chosen_until_another_one_is_picked(studio):
+    controller, _keeper = studio()
+    panel = TemplatePanel(controller)
+    first = RecentItem("a" * 32, "Fire Sword", 1001295, "Sword", 1.0, b"{}")
+    second = RecentItem("b" * 32, "Ice Sword", 1001295, "Sword", 2.0, b"{}")
+    third = RecentItem("c" * 32, "Storm Sword", 1001295, "Sword", 3.0, b"{}")
+    panel.show_recent((first,))
+    panel.show_recent((second, first))
+    assert panel.recent.currentData() == second
+    panel.recent.setCurrentIndex(1)
+    panel.recent.activated.emit(1)
+    panel.show_recent((third, second, first))
+    assert panel.recent.currentData() == first
+    panel.show_recent((third, second))
+    assert panel.recent.currentData() == third
+    panel.deleteLater()

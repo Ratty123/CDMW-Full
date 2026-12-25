@@ -72,11 +72,27 @@ def test_a_change_that_fails_is_this_calls_error_and_leaves_no_message_open(comb
     folder.mkdir()
     (folder / "readme.txt").write_text("text only", encoding="utf-8")
     refused = client.call("saved.change", action="add_folder", path=str(folder))
-    assert refused["error"]["message"] == "This folder contains no mesh files." and not shown
+    assert refused["error"]["message"].startswith("This mod changes no model") and not shown
 
     combine.page._run(lambda: (_ for _ in ()).throw(ValueError("The person sees this one.")), combine.page._action_done)
     wait_for(lambda: shown)
     assert shown == ["That did not work: The person sees this one."]
+
+
+def test_a_combine_that_fails_after_its_review_returns_the_reason(combine, monkeypatch):
+    from cdmw.workers import mesh_build_combine_workers
+
+    def refuse(*_args, **_kwargs):
+        def task(_log, _stop):
+            raise ValueError("The table was made from another game version.")
+        return task
+
+    monkeypatch.setattr(mesh_build_combine_workers, "mesh_build_combine_export_task", refuse)
+    client = RailClient(combine.tmp, widgets={"saved_work": combine.page})
+    ids = [row["id"] for row in client.ok("saved.list")["rows"]]
+    failed = client.call("saved.combine", ids=ids, destination=str(combine.tmp / "combined"), name="Combined")
+    assert "The table was made from another game version." in failed["error"]["message"]
+    assert not combine.page.combine_flow.busy
 
 
 def test_the_list_names_its_view_and_a_busy_app_says_so(combine):
@@ -91,3 +107,14 @@ def test_the_list_names_its_view_and_a_busy_app_says_so(combine):
         assert "busy with another task" in client.call("saved.list")["error"]["message"]
     finally:
         combine.page.setEnabled(True)
+
+
+def test_the_list_is_read_even_when_the_page_was_never_shown(combine):
+    from cdmw.ui.mesh_editor.saved_work_page import SavedWorkPage
+
+    page = SavedWorkPage(draft_root=combine.drafts)
+    try:
+        client = RailClient(combine.tmp, widgets={"saved_work": page})
+        assert len(client.ok("saved.list")["rows"]) == 2 and not page.isVisible()
+    finally:
+        page.deleteLater()

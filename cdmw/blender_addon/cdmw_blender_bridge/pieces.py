@@ -148,7 +148,8 @@ def _animation_row(current) -> Row | None:
 def _model_row(current, taken: set[str]) -> Row | None:
     models = [obj for obj in bpy.data.objects
               if obj.type == "MESH" and obj.name not in taken and not obj.get("cdmw_reference")
-              and "cdmw_part_index" not in obj.keys() and obj.name in bpy.context.view_layer.objects]
+              and "cdmw_part_index" not in obj.keys() and obj.name in bpy.context.view_layer.objects
+              and not blender_io.is_startup_cube(obj)]
     if not models:
         return None
     # Like Blender's own exporters: with some of them selected, only those are sent.

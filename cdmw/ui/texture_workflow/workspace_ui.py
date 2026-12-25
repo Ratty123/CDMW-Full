@@ -431,7 +431,20 @@ class TextureJobUiMixin:
 
         asset = self.job.assets.get(self.job.active_asset_key)
         if asset is not None and asset.source_path is not None:
-            self.ensure_pbr_studio_widget().show_texture(asset.source_path, chosen=chosen)
+            entry = asset.original_entry
+            self.ensure_pbr_studio_widget().show_texture(
+                asset.source_path, chosen=chosen, archives=self._loaded_archives(),
+                game_path=getattr(entry, "path", "") or asset.source_binding.archive_relative_path,
+            )
+
+    def _loaded_archives(self):
+        """The loaded archive catalogue, for a worker to open; None when none is loaded."""
+
+        from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+        service = getattr(getattr(self.shell, "archive", None), "archive_catalogue_service", None)
+        root = getattr(getattr(service, "current_session", None), "package_root", "")
+        return ResidentArchiveSource.capture(service, root) if root else None
 
     def _open_upscale_controls(self) -> None:
         """The short path is what Upscale opens on, so its section is open the first time."""

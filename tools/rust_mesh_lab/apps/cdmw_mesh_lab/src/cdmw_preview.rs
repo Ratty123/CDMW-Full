@@ -1723,6 +1723,11 @@ impl PreviewApplication {
                 self.apply_presentation(false);
                 if request.reset_view {
                     self.apply_canonical_view(true);
+                } else if !self.icon_capture
+                    && let Some((low, high)) = self.current_world_bounds()
+                {
+                    let view = self.viewport_rect();
+                    self.camera.step_back_for(low, high, view);
                 }
                 Ok(())
             })();

@@ -39814,7 +39814,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 328
+      "cdmw/core/pac_xml_standard_material.py": 348
     }
   },
   {
@@ -39822,7 +39822,7 @@ MESSAGE_REFERENCE = [
     "message": "Glow material sidecar exceeds the supported size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 297
+      "cdmw/core/pac_xml_standard_material.py": 317
     }
   },
   {
@@ -40147,14 +40147,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
-    "message": "Material colour sources are ambiguous.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/mesh_material_colours.py": 68
-    }
-  },
-  {
-    "area": "materials",
     "message": "Material colours are unavailable.",
     "recovery": "missing",
     "sources": {
@@ -40179,8 +40171,8 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
-    "message": "Material colours require a PAC and its material sidecar.",
-    "recovery": "input",
+    "message": "Material colours need a .pac model with its material file.",
+    "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_material_colours.py": 63
     }
@@ -41254,6 +41246,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "Several material files match this model, so CDMW cannot tell which one the game uses.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/mesh_material_colours.py": 68
+    }
+  },
+  {
+    "area": "materials",
     "message": "Shader material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
@@ -41641,7 +41641,7 @@ MESSAGE_REFERENCE = [
     "message": "Surface overrides must belong to selected translucent materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 364
+      "cdmw/core/pac_xml_standard_material.py": 384
     }
   },
   {
@@ -41870,14 +41870,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
-    "message": "The matching PAC XML is missing. Open this item from the archive to change its colours.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/services/mesh_material_colours.py": 71
-    }
-  },
-  {
-    "area": "materials",
     "message": "The material file is not UTF-8 text: {exc}",
     "recovery": "format",
     "sources": {
@@ -41897,7 +41889,7 @@ MESSAGE_REFERENCE = [
     "message": "The material has no editable parameter vector.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 340
+      "cdmw/core/pac_xml_standard_material.py": 360
     }
   },
   {
@@ -41905,7 +41897,7 @@ MESSAGE_REFERENCE = [
     "message": "The material parameter vector is incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 353
+      "cdmw/core/pac_xml_standard_material.py": 373
     }
   },
   {
@@ -42006,6 +41998,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "materials",
+    "message": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to change its colours.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/mesh_material_colours.py": 71
+    }
+  },
+  {
+    "area": "materials",
     "message": "This part has multiple materials. Pick a single material before syncing its surface.",
     "recovery": "internal",
     "sources": {
@@ -42049,7 +42049,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 404
+      "cdmw/core/pac_xml_standard_material.py": 424
     }
   },
   {
@@ -42057,7 +42057,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency material sidecar exceeds the supported size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 360
+      "cdmw/core/pac_xml_standard_material.py": 380
     }
   },
   {
@@ -42209,7 +42209,7 @@ MESSAGE_REFERENCE = [
     "message": "a plain material needs a base colour texture",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 226
+      "cdmw/core/pac_xml_standard_material.py": 246
     }
   },
   {
@@ -42382,7 +42382,7 @@ MESSAGE_REFERENCE = [
     "message": "no material wrappers were found in the sidecar",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 416
+      "cdmw/core/pac_xml_standard_material.py": 436
     }
   },
   {
@@ -42584,7 +42584,7 @@ MESSAGE_REFERENCE = [
     "message": "translucency needs thickness and extinction in 0..1",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 229
+      "cdmw/core/pac_xml_standard_material.py": 249
     }
   },
   {
@@ -42953,7 +42953,7 @@ MESSAGE_REFERENCE = [
     "message": "{wrapper.submesh_name}: this material has no base colour texture. Convert it to Plain PBR before using translucency.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_standard_material.py": 374
+      "cdmw/core/pac_xml_standard_material.py": 394
     }
   },
   {
@@ -44546,7 +44546,7 @@ MESSAGE_REFERENCE = [
     "message": "Baked PBR plan has no target .pac_xml sidecar.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 563
+      "cdmw/services/mesh_pbr_paint_output.py": 566
     }
   },
   {
@@ -46225,7 +46225,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot restore baked material draft: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 738
+      "cdmw/services/mesh_pbr_paint_output.py": 741
     }
   },
   {
@@ -46822,15 +46822,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Choose included parts with existing cloth bindings.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/mesh_item_set_physics.py": 189,
-      "cdmw/services/mesh_rust_cloth.py": 234
-    }
-  },
-  {
-    "area": "mesh",
     "message": "Choose one piece in Send options or Browse Archives, then send it again for Import Replacement.",
     "recovery": "internal",
     "sources": {
@@ -46843,6 +46834,15 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_rust_rig_tools.py": 995
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Choose parts that move as cloth and are included in the mod.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_item_set_physics.py": 189,
+      "cdmw/services/mesh_rust_cloth.py": 234
     }
   },
   {
@@ -49439,7 +49439,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed encoding baked PBR DDS map {dds_path.name} ({dds_format}).",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 544
+      "cdmw/services/mesh_pbr_paint_output.py": 547
     }
   },
   {
@@ -50830,18 +50830,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Glow editing requires a PAC and its material sidecar.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_emission.py": 41
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "Glow material sources are ambiguous.",
+    "message": "Glow needs a .pac model with its material file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_emission.py": 46
+      "cdmw/services/mesh_emission.py": 41
     }
   },
   {
@@ -51813,7 +51805,7 @@ MESSAGE_REFERENCE = [
     "message": "Input is missing the PAR mesh header.",
     "recovery": "missing",
     "sources": {
-      "cdmw/modding/mesh_parser.py": 2955
+      "cdmw/modding/mesh_parser.py": 2959
     }
   },
   {
@@ -51949,7 +51941,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material draft manifest.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 740
+      "cdmw/services/mesh_pbr_paint_output.py": 743
     }
   },
   {
@@ -51957,7 +51949,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material generation.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 748
+      "cdmw/services/mesh_pbr_paint_output.py": 751
     }
   },
   {
@@ -51965,7 +51957,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material image path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 751
+      "cdmw/services/mesh_pbr_paint_output.py": 754
     }
   },
   {
@@ -52875,6 +52867,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_islands_host.rs": 73
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Islands can only be left out of .pac models opened from the game, at LOD0.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_island_authoring.py": 110
     }
   },
   {
@@ -58920,7 +58920,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC LOD index is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_parser.py": 2617
+      "cdmw/modding/mesh_parser.py": 2621
     }
   },
   {
@@ -59368,7 +59368,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC parse failed while inspecting layout: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_parser.py": 3074
+      "cdmw/modding/mesh_parser.py": 3078
     }
   },
   {
@@ -59761,7 +59761,7 @@ MESSAGE_REFERENCE = [
     "message": "PAM parse failed while inspecting layout: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_parser.py": 3000
+      "cdmw/modding/mesh_parser.py": 3004
     }
   },
   {
@@ -60009,7 +60009,7 @@ MESSAGE_REFERENCE = [
     "message": "PAMLOD parse failed while inspecting layout: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_parser.py": 3035
+      "cdmw/modding/mesh_parser.py": 3039
     }
   },
   {
@@ -63800,14 +63800,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Reversible island inclusion requires an original PAC at LOD0.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_island_authoring.py": 110
-    }
-  },
-  {
-    "area": "mesh",
     "message": "Rig inspection cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
@@ -64462,6 +64454,15 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_service_morph_authoring.py": 473
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Several material files match this model, so CDMW cannot tell which one the game uses.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/mesh_emission.py": 46,
+      "cdmw/services/mesh_translucency.py": 43
     }
   },
   {
@@ -67286,22 +67287,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "The matching PAC XML is missing. Open this item from the archive to edit glow.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/services/mesh_emission.py": 50
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "The matching PAC XML is missing. Open this item from the archive to edit translucency.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/services/mesh_translucency.py": 47
-    }
-  },
-  {
-    "area": "mesh",
     "message": "The matching material sidecar is missing or incomplete for: {detail}",
     "recovery": "missing",
     "sources": {
@@ -68876,6 +68861,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit glow.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/mesh_emission.py": 50
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit translucency.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/services/mesh_translucency.py": 47
+    }
+  },
+  {
+    "area": "mesh",
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
@@ -69284,16 +69285,8 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Translucency material sources are ambiguous.",
+    "message": "Translucency needs a .pac model with its material file.",
     "recovery": "internal",
-    "sources": {
-      "cdmw/services/mesh_translucency.py": 43
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "Translucency requires a PAC and its material sidecar.",
-    "recovery": "input",
     "sources": {
       "cdmw/services/mesh_translucency.py": 38
     }
@@ -87179,14 +87172,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Cloth editing requires an original PAC mesh.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/modding/pac_cloth.py": 50
-    }
-  },
-  {
-    "area": "other",
     "message": "Cloth editing requires both skeletal and guide weights.",
     "recovery": "input",
     "sources": {
@@ -87487,6 +87472,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/modding/pac_cloth_collisions.py": 703
+    }
+  },
+  {
+    "area": "other",
+    "message": "Cloth works on .pac models opened from the game.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/modding/pac_cloth.py": 50
     }
   },
   {
@@ -89853,7 +89846,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish or cancel the pending import before applying Blender's return.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 58
+      "cdmw/services/blender_bridge/topology.py": 66
     }
   },
   {
@@ -94158,7 +94151,7 @@ MESSAGE_REFERENCE = [
     "message": "Open the original archive mesh to apply topology changes or continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 63
+      "cdmw/services/blender_bridge/topology.py": 71
     }
   },
   {
@@ -99096,7 +99089,7 @@ MESSAGE_REFERENCE = [
     "message": "The new parts need manual mapping. Continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 61
+      "cdmw/services/blender_bridge/topology.py": 69
     }
   },
   {
@@ -114362,6 +114355,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "Fit to Original cannot tell the size of the original here. Move and scale the import by hand.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 688
+    }
+  },
+  {
+    "area": "placement",
     "message": "Fit to Original works on parts that an import replaced. Move a joined part by hand.",
     "recovery": "internal",
     "sources": {
@@ -114586,6 +114587,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "Import Replacement works on .pac, .pam and .pamlod models opened from the game.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 45
+    }
+  },
+  {
+    "area": "placement",
     "message": "Import a replacement before adjusting its placement.",
     "recovery": "internal",
     "sources": {
@@ -114598,14 +114607,6 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_rust_replacement.py": 412
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Import topology changed; undo topology edits before resetting placement.",
-    "recovery": "configuration",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 693
     }
   },
   {
@@ -114710,14 +114711,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_replacement_materials.py": 241
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Imported materials require one source material part per target part. Split the mapping before applying.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 526
     }
   },
   {
@@ -115295,6 +115288,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_replacement_draft.py": 296
+    }
+  },
+  {
+    "area": "placement",
+    "message": "Islands can only be left out of .pac models opened from the game, at LOD0.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_output.py": 399
     }
   },
   {
@@ -116740,6 +116741,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "Parts were added or removed. Undo that first, because Import Replacement needs the game file's own parts.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 48
+    }
+  },
+  {
+    "area": "placement",
     "message": "Passed: {states.get('Passed', 0)} · Warning: {states.get('Warning', 0)} · Unverified: {states.get('Unverified', 0)} · Blocked: {states.get('Blocked', 0)}",
     "recovery": "input",
     "sources": {
@@ -117286,14 +117295,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
-    "message": "Replacement is stale because the mesh changed. Import again.",
-    "recovery": "stale",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 632
-    }
-  },
-  {
-    "area": "placement",
     "message": "Replacement mappings do not cover the original target sections.",
     "recovery": "internal",
     "sources": {
@@ -117346,22 +117347,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_rust_replacement_materials.py": 61
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Replacement requires an eligible original PAC, PAM or PAMLOD archive mesh.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 45
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Replacement requires the original target part layout. Undo added or deleted parts first.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 48
     }
   },
   {
@@ -117466,14 +117451,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service_replacement.py": 717
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Reversible island exclusion requires an original PAC mesh.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_replacement_output.py": 399
     }
   },
   {
@@ -118245,6 +118222,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "The mesh changed since this import. Import again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 632
+    }
+  },
+  {
+    "area": "placement",
     "message": "The mesh session closed during replacement selection.",
     "recovery": "input",
     "sources": {
@@ -118297,14 +118282,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "tools/placement_studio/preflight.py": 718
-    }
-  },
-  {
-    "area": "placement",
-    "message": "The original mesh bounds cannot provide a usable uniform fit.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/mesh_replacement_import.py": 688
     }
   },
   {
@@ -118965,6 +118942,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "Vertices were added or removed after the import. Undo that before you reset the placement.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 693
+    }
+  },
+  {
+    "area": "placement",
     "message": "Warnings",
     "recovery": "internal",
     "sources": {
@@ -119009,6 +118994,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_rust_replacement.py": 512
+    }
+  },
+  {
+    "area": "placement",
+    "message": "With Imported Materials, each game part takes one imported part. Choose another target for the others, or use Original Materials.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_replacement_import.py": 526
     }
   },
   {
@@ -122437,6 +122430,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "Could not look up the maps of %s in the archives: %s",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 155
+    }
+  },
+  {
+    "area": "textures",
     "message": "Could not open any external URLs for {label}.",
     "recovery": "internal",
     "sources": {
@@ -122448,7 +122449,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open archive file in Textures: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 227
+      "cdmw/ui/texture_workflow/editor_bridge.py": 211
     }
   },
   {
@@ -122976,7 +122977,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected (H, W, 4) uint8 array for DDS export, got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 96
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 100
     }
   },
   {
@@ -123032,7 +123033,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed to decode DDS '{src.name}': {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 80
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 84
     }
   },
   {
@@ -123464,7 +123465,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor shell bridge unavailable",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 900
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 906
     }
   },
   {
@@ -124377,7 +124378,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 298
+      "cdmw/ui/texture_workflow/editor_bridge.py": 282
     }
   },
   {
@@ -124385,7 +124386,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path must not be absolute.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 300
+      "cdmw/ui/texture_workflow/editor_bridge.py": 284
     }
   },
   {
@@ -124393,7 +124394,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path must not contain '.' or '..' segments.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 303
+      "cdmw/ui/texture_workflow/editor_bridge.py": 287
     }
   },
   {
@@ -126003,7 +126004,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or unreadable DDS file '{src.name}'.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 81
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 85
     }
   },
   {
@@ -134916,6 +134917,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/texture_workflow/pbr_studio/history.py": {},
   "cdmw/ui/texture_workflow/pbr_studio/image_files.py": {
+    "log": 1,
     "raise": 3
   },
   "cdmw/ui/texture_workflow/pbr_studio/render.py": {},

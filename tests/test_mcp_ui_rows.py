@@ -136,3 +136,75 @@ def test_a_key_in_a_user_only_window_is_refused(page, monkeypatch):
     with pytest.raises(ToolError, match="Only you"):
         act(page.files, "key", keys="Delete")
     assert page.files.count() == 6
+
+
+def test_the_flat_file_list_of_browse_archives_shows_its_rows(app):
+    from PySide6.QtGui import QStandardItem, QStandardItemModel
+
+    from cdmw.ui.archive_browser.model import ArchiveBrowserTreeView
+
+    class Files(QStandardItemModel):
+        view_mode = "flat"
+        node_from_index = top_level_node = entry_for_index = staticmethod(lambda *_args: None)
+        request_visible_rows = staticmethod(lambda *_args: None)
+
+    model = Files()
+    model.setHorizontalHeaderLabels(["Name", "Type"])
+    for name in ("vest_0083.pac", "vest_0083.dds", "vest_0083_n.dds"):
+        model.appendRow([QStandardItem(name), QStandardItem(name.rsplit(".")[-1])])
+    tree = ArchiveBrowserTreeView()
+    tree.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    tree.use_remote_model(model)
+    tree.show()
+    app.processEvents()
+    try:
+        listed = describe(tree)
+        assert listed["row_count"] == 3 and listed["rows"][1]["cells"][0] == "vest_0083.dds"
+        act(tree, "select", row="vest_0083_n.dds")
+        assert tree.currentIndex().data() == "vest_0083_n.dds"
+        assert [row["row"] for row in describe(tree)["rows"] if row.get("selected")] == [2]
+    finally:
+        tree.close()
+        tree.deleteLater()
+        app.processEvents()
+
+
+def test_mod_managements_controls_are_listed_but_its_game_folder_stays_the_users(app):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QLineEdit, QPushButton
+
+    from cdmw.mcp.control_tools import _ui
+
+    workflow = QWidget()
+    layout = QVBoxLayout(workflow)
+    folder, change, check = QLineEdit("C:/game"), QPushButton("Change…"), QPushButton("Check My Mods")
+    folder.setObjectName("mod_management_game_folder")
+    change.setObjectName("mod_management_choose_game")
+    pressed = []
+    change.clicked.connect(lambda: pressed.append("change"))
+    check.clicked.connect(lambda: pressed.append("check"))
+    for widget in (folder, change, check):
+        layout.addWidget(widget)
+    tab = QWidget()
+    tab.workflow, tab._bridge = workflow, object()
+    dialog = QWidget()
+    dialogs = []
+    tab._dialogs = SimpleNamespace(dialogs=lambda: tuple(dialogs), native_modal=lambda: False)
+    window = SimpleNamespace(shell=SimpleNamespace(
+        mod_management_tab=tab, compact_workspace=SimpleNamespace(_active_tool_key="mod_management")))
+    call = SimpleNamespace(arguments={}, context=SimpleNamespace(window=window))
+    try:
+        assert not workflow.isVisible()
+        assert [row["text"] for row in _ui(call)["controls"] if row["kind"] == "button"] == ["Change…", "Check My Mods"]
+        act(check, "click", window=window)
+        with pytest.raises(ToolError, match="Only you can use this control"):
+            act(change, "click", window=window)
+        dialogs.append(dialog)
+        with pytest.raises(ToolError, match="Complete the open dialog first"):
+            act(check, "click", window=window)
+        assert pressed == ["check"]
+    finally:
+        for widget in (workflow, tab, dialog):
+            widget.deleteLater()
+        app.processEvents()

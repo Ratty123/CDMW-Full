@@ -195,9 +195,6 @@ class LogControllerMixin:
             and remote_bridge.displays_v2
             and remote_bridge.current_session is not None
         )
-        # Actions still has Scan and Refresh once a game is loaded.
-        self.archive.archive_scan_button.setVisible(
-            not remote_session_ready and not getattr(self.archive, "archive_entries", None))
         self.archive.archive_asset_catalog_button.setEnabled(
             not busy and (remote_session_ready or bool(self.archive.archive_item_asset_catalog))
         )

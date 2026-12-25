@@ -587,6 +587,11 @@ class ArchiveBrowserTreeView(QTreeView):
         else:
             self._activate_tree_model(model)
 
+    def rows_view(self) -> QAbstractItemView:
+        """The view that shows the rows now: the flat table that covers the tree, or the tree."""
+
+        return self._flat_table if self.remote_flat_view_active else self
+
     def archive_model(self) -> QAbstractItemModel:
         return self._active_archive_model
 

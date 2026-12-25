@@ -183,6 +183,9 @@ class TemplatePanel(QGroupBox):
         self.recent.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.recent.setMinimumContentsLength(24)
         self.recent.setToolTip("CDMW keeps the settings of the last 20 items you worked on, finished or not.")
+        # The newest item stays chosen until someone picks another one.
+        self._recent_picked = False
+        self.recent.activated.connect(lambda _row: setattr(self, "_recent_picked", True))
         row.addWidget(self.recent, 1)
         self.recent_open = QPushButton("Open")
         self.recent_open.setObjectName("new_item_recent_open")
@@ -199,7 +202,8 @@ class TemplatePanel(QGroupBox):
     def show_recent(self, items) -> None:
         from cdmw.services.new_item_recent import saved_text
 
-        chosen = getattr(self.recent.currentData(), "item_id", "")
+        chosen = getattr(self.recent.currentData(), "item_id", "") if self._recent_picked else ""
+        self._recent_picked = any(item.item_id == chosen for item in items)
         self.recent.clear()
         for item in items:
             self.recent.addItem(" · ".join(dict.fromkeys((item.title, item.template_name, saved_text(item.saved_at)))), item)

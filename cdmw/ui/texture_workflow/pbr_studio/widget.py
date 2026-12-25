@@ -34,7 +34,7 @@ from cdmw.ui.button_icons import button_icon, icon_button
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
 from cdmw.ui.texture_workflow.pbr_studio.export import export_packed_pbr_set, planned_export_files
 from cdmw.ui.texture_workflow.pbr_studio.history import clone_document
-from cdmw.ui.texture_workflow.pbr_studio.image_files import companion_maps, load_image_rgba8
+from cdmw.ui.texture_workflow.pbr_studio.image_files import companion_maps, game_companion_maps, load_image_rgba8
 from cdmw.ui.texture_workflow.pbr_studio.state import (
     PBR_STUDIO_CHANNELS,
     PbrStudioState,
@@ -798,8 +798,8 @@ class PbrStudioWidget(QWidget):
                 status += ". Maps opened from a game texture keep its name and format; add them in Replace to build a mod"
             self._refresh_status(status)
 
-    def show_texture(self, path: Path | str, *, chosen: bool = False) -> None:
-        """Open one texture with the normal and material maps beside it.
+    def show_texture(self, path: Path | str, *, chosen: bool = False, game_path: str = "", archives=None) -> None:
+        """Open one texture with its normal and material maps, from beside it or from the game.
 
         A set with edits stays when the page only opens; picking another texture asks first.
         """
@@ -815,9 +815,15 @@ class PbrStudioWidget(QWidget):
             ) != QMessageBox.Yes:
                 return
         self._shown_texture = path
-        maps = {"albedo": path, **companion_maps(path)}
+        stop = self._io_stop_event
+
+        def load():
+            maps = {"albedo": path, **companion_maps(path)}
+            maps.update(game_companion_maps(archives, game_path, maps, stop_event=stop))
+            return {role: (map_path, load_image_rgba8(map_path)) for role, map_path in maps.items()}
+
         self._submit_io(
-            lambda: {role: (map_path, load_image_rgba8(map_path)) for role, map_path in maps.items()},
+            load,
             ("texture", path.name),
             f"Loading {path.name}...",
         )

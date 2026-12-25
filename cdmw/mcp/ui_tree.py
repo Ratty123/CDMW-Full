@@ -27,7 +27,8 @@ TEXT_LIMIT = 2000
 ACTIONS = ("click", "set_text", "set_value", "check", "uncheck", "select", "activate", "focus", "menu", "set_cell",
            "expand", "collapse", "key")
 #: A button whose text starts with one of these writes a file or deletes something.
-OUTPUT_WORDS = ("build", "export", "save", "extract", "combine", "create", "write", "pack", "send", "generate")
+OUTPUT_WORDS = ("build", "export", "save", "extract", "combine", "create", "write", "pack", "send", "generate",
+                "update", "repackage")
 DESTRUCTIVE_WORDS = ("delete", "remove", "discard", "clear", "reset", "uninstall", "revert")
 USER_ONLY_MESSAGE = ("Only you can use this control in CDMW: AI connections, their approvals, Full access, the "
                      "game folder and what writes into the game are never driven by a tool.")
@@ -36,6 +37,8 @@ USER_ONLY_MESSAGE = ("Only you can use this control in CDMW: AI connections, the
 _USER_ONLY_CONTROLS = ("archive_package_root_edit", "archive_package_root_browse_button",
                        "archive_package_root_detect_button", "archive_remove_old_install_button",
                        "archive_restore_patch_backup_button")
+#: The same on a page a helper draws, by object name: Mod Management's game folder.
+_USER_ONLY_NAMES = ("mod_management_game_folder", "mod_management_choose_game")
 #: Windows whose every control is the user's: the AI settings, the approval question, the
 #: first-run dialog that sets the game folder, and the command palette (it runs any command,
 #: the user-only ones too; a tool runs commands with app.run_command, which refuses those).
@@ -213,12 +216,20 @@ def _columns(model, parent=None) -> int:
 
 
 # ----- rows -------------------------------------------------------------------------------
+def _rows_view(view):
+    """The view that holds the rows: Browse Archives' tree shows its flat list in a table inside it."""
+
+    rows_view = getattr(view, "rows_view", None)
+    return rows_view() if callable(rows_view) else view
+
+
 def _model_rows(view, offset: int, limit: int) -> tuple[list[dict[str, object]], int]:
     """The view's rows as shown, depth first for a tree: (rows from ``offset``, how many in all)."""
 
     from PySide6.QtCore import QModelIndex, Qt
     from PySide6.QtWidgets import QTreeView
 
+    view = _rows_view(view)
     model = view.model()
     if model is None:
         return [], 0
@@ -274,6 +285,7 @@ def _index_of_row(view, wanted: object):
     from PySide6.QtCore import QModelIndex, Qt
     from PySide6.QtWidgets import QTreeView
 
+    view = _rows_view(view)
     model = view.model()
     if model is None:
         raise ToolError(NOT_FOUND, "The list is empty.")
@@ -466,16 +478,25 @@ def find_by_text(root, text: str, kind: str = ""):
 
 
 # ----- pages a helper draws from hidden Qt controls -------------------------------------------
-def mirrored_page(window) -> tuple[object, list]:
-    """Create New Item's page: (its Qt controls, its open dialogs, newest last), or (None, []).
+#: The tools a helper draws, by tool key: the shell's attribute for the tab.
+MIRRORED_TOOLS = {"new_item_studio": "new_item_studio_tab", "mod_management": "mod_management_tab"}
+
+
+def _mirrored_tab(window, tool: str):
+    from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
+
+    return created_tool_widget(getattr(getattr(window, "shell", None), MIRRORED_TOOLS[tool], None))
+
+
+def mirrored_page(window, tool: str = "new_item_studio") -> tuple[object, list]:
+    """The page of Create New Item or Mod Management: (its Qt controls, its open dialogs, newest
+    last), or (None, []).
 
     Its helper draws the page from these controls, which are themselves never shown; a
     click in the helper runs the control's handler, and so does a tool.
     """
 
-    from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
-
-    tab = created_tool_widget(getattr(getattr(window, "shell", None), "new_item_studio_tab", None))
+    tab = _mirrored_tab(window, tool)
     workflow = getattr(tab, "workflow", None)
     if tab is None or not _valid(workflow) or getattr(tab, "_bridge", None) is None:
         return None, []
@@ -487,22 +508,25 @@ def mirrored_page(window) -> tuple[object, list]:
 
 
 def mirrored_gate(widget, window=None) -> str:
-    """Why Create New Item takes no input for ``widget`` now, or "": its own page refuses
+    """Why a page a helper draws takes no input for ``widget`` now, or "": the page refuses
     input while a file or colour chooser is open, and outside its newest dialog."""
 
-    from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
-
-    workflow, dialogs = mirrored_page(window)
-    if workflow is None or not any(root is widget or root.isAncestorOf(widget) for root in (*dialogs, workflow)):
+    for tool in MIRRORED_TOOLS:
+        workflow, dialogs = mirrored_page(window, tool)
+        if workflow is not None and any(root is widget or root.isAncestorOf(widget) for root in (*dialogs, workflow)):
+            break
+    else:
         return ""
-    tab = created_tool_widget(getattr(getattr(window, "shell", None), "new_item_studio_tab", None))
+    tab = _mirrored_tab(window, tool)
     try:
         if getattr(tab, "_dialogs").native_modal():
-            return "Complete the file or colour dialog before editing the item."
+            return ("Complete the file or colour dialog before editing the item." if tool == "new_item_studio" else
+                    "Complete the open file dialog first.")
     except (AttributeError, RuntimeError, TypeError):
         pass
     if dialogs and not (dialogs[-1] is widget or dialogs[-1].isAncestorOf(widget)):
-        return "Complete the active dialog before editing the item."
+        return ("Complete the active dialog before editing the item." if tool == "new_item_studio" else
+                "Complete the open dialog first.")
     return ""
 
 
@@ -511,10 +535,11 @@ def shown_to_user(widget, window=None) -> bool:
 
     if widget.isVisible():
         return True
-    workflow, dialogs = mirrored_page(window)
-    for root in (*dialogs, workflow):
-        if root is not None and (root is widget or root.isAncestorOf(widget)):
-            return bool(widget.isVisibleTo(root))
+    for tool in MIRRORED_TOOLS:
+        workflow, dialogs = mirrored_page(window, tool)
+        for root in (*dialogs, workflow):
+            if root is not None and (root is widget or root.isAncestorOf(widget)):
+                return bool(widget.isVisibleTo(root))
     return False
 
 
@@ -534,6 +559,8 @@ def user_only_reason(widget, window=None) -> str:
         parent = parent.parentWidget()
     archive = getattr(window, "archive", None)
     if archive is not None and any(getattr(archive, name, None) is widget for name in _USER_ONLY_CONTROLS):
+        return USER_ONLY_MESSAGE
+    if widget.objectName() in _USER_ONLY_NAMES:
         return USER_ONLY_MESSAGE
     if isinstance(widget, QAbstractButton):
         registry = command_registry()
@@ -740,6 +767,7 @@ def _act_on_rows(view, action: str, *, row, rows, extend: bool, column, value, g
     from PySide6.QtCore import QItemSelectionModel, Qt
     from PySide6.QtWidgets import QAbstractItemView, QTreeView
 
+    view = _rows_view(view)
     model = view.model()
     if model is None:
         raise ToolError(NOT_FOUND, "The list is empty.")

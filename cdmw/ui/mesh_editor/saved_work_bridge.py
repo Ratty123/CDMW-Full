@@ -153,7 +153,7 @@ class MeshEditorSavedWorkBridgeMixin:
             return None
 
     def _reveal_mesh_saved_work_source(self, row: SavedWorkRow, sources: object) -> None:
-        from cdmw.services.mesh_saved_work_service import local_built_mod_mesh_path
+        from cdmw.services.mesh_saved_work_service import local_built_mod_mesh_path, mod_brings_its_model
 
         name = Path(row.source_archive_path).name
         if sources is None:
@@ -187,6 +187,8 @@ class MeshEditorSavedWorkBridgeMixin:
                 )
                 return
             self.set_status_message(
+                f"{name} is a new model that only this mod has. Change it in Create New Item, where the item was made."
+                if mod_brings_its_model(row) else
                 f"The game file this was made from is not in the current game files: {row.source_archive_path}",
                 error=True,
             )

@@ -2548,6 +2548,7 @@ impl PresentationView {
                             ui.weak(if empty.is_empty() { "—" } else { empty });
                         }
                         self.table_rows(ui,node,&node.props,&columns,&widths,row_header_width,0);
+                        keep_chosen_row_in_view(ui, node, &columns);
                     });
                 let scrolling_down = ui.input(|input| input.pointer.latest_pos().is_some_and(|point| rows.inner_rect.contains(point))
                     && input.raw.events.iter().any(|event| matches!(event, egui::Event::MouseWheel { delta, .. } if delta.y < 0.0)));
@@ -2599,11 +2600,7 @@ impl PresentationView {
                     row_height(ui, node).max(wrapped_row_height(ui, node, row, columns, widths));
                 let tall = height > control_height(ui);
                 // A row that is chosen as a whole is marked as a whole, not cell by cell.
-                let whole = row["cells"].as_array().is_some_and(|cells| {
-                    columns.iter().all(|column| {
-                        cells[column["index"].as_u64().unwrap_or(0) as usize]["selected"] == true
-                    })
-                });
+                let whole = chosen_as_a_whole(row, columns);
                 // A colour that all cells of a row share is the colour of the row.
                 let shade = row["cells"]
                     .as_array()
@@ -2625,6 +2622,7 @@ impl PresentationView {
                         Vec2::new(row_width.max(ui.available_width()), height),
                     );
                     if whole {
+                        ui.data_mut(|data| data.insert_temp(chosen_row_id(node), row_rect.y_range()));
                         ui.painter().rect_filled(row_rect, f32::from(look::RADIUS), ui.visuals().selection.bg_fill);
                     } else if let Some(shade) = shade {
                         ui.painter().rect_filled(row_rect, f32::from(look::RADIUS), shade);
@@ -2759,6 +2757,61 @@ fn each_row(props: &Value, depth: usize, visit: &mut impl FnMut(&Value, usize)) 
             each_row(&row["nested"], depth + 1, visit);
         }
     }
+}
+
+fn chosen_as_a_whole(row: &Value, columns: &[&Value]) -> bool {
+    row["cells"].as_array().is_some_and(|cells| {
+        columns
+            .iter()
+            .all(|column| cells[column["index"].as_u64().unwrap_or(0) as usize]["selected"] == true)
+    })
+}
+
+/// Where the place of a table's chosen row is kept, from top to bottom.
+fn chosen_row_id(node: &Node) -> egui::Id {
+    egui::Id::new(("chosen-row", &node.id))
+}
+
+/// Which row was chosen last, how high its list was, and whether the row stood in it in full.
+#[derive(Clone, Default)]
+struct ChosenRow {
+    path: String,
+    height: f32,
+    shown: bool,
+}
+
+/// Scrolls to a row when it is chosen, and back to it when the list gets shorter around it.
+/// Someone who scrolled away from the chosen row stays where they are.
+fn keep_chosen_row_in_view(ui: &Ui, node: &Node, columns: &[&Value]) {
+    let mut chosen = Vec::new();
+    each_row(&node.props, 0, &mut |row, _| {
+        if chosen_as_a_whole(row, columns) {
+            chosen.push(row["path"].to_string());
+        }
+    });
+    let id = chosen_row_id(node).with("last");
+    let place = ui.data(|data| data.get_temp::<egui::Rangef>(chosen_row_id(node)));
+    let (Some(place), [path]) = (place, chosen.as_slice()) else {
+        ui.data_mut(|data| data.remove::<ChosenRow>(id));
+        return;
+    };
+    let view = ui.clip_rect().shrink(ui.visuals().clip_rect_margin);
+    let last = ui
+        .data(|data| data.get_temp::<ChosenRow>(id))
+        .unwrap_or_default();
+    let shown = place.min >= view.top() - 1.0 && place.max <= view.bottom() + 1.0;
+    let shorter = view.height() < last.height - 0.5;
+    let scroll = !shown && (last.path != *path || (shorter && last.shown));
+    if scroll {
+        let row = egui::Rect::from_x_y_ranges(view.x_range(), place);
+        ui.scroll_to_rect_animation(row, None, egui::style::ScrollAnimation::none());
+    }
+    let now = ChosenRow {
+        path: path.clone(),
+        height: view.height(),
+        shown: shown || scroll,
+    };
+    ui.data_mut(|data| data.insert_temp(id, now));
 }
 
 /// The room of a cell's check box and the gap after it.

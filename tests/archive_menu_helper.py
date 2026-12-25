@@ -7,9 +7,13 @@ def menu_actions(menu) -> dict:
     """Every action of ``menu`` and its submenus by text, a submenu's own title left out."""
 
     found = {}
+    # PySide on Windows deletes a submenu, with its actions, once Python lets go of what
+    # ``QAction.menu`` returned: the menu that was asked for holds on to them.
+    menu.submenus_in_use = held = []
     for action in menu.actions():
         submenu = action.menu()
         if submenu is not None:
+            held.append(submenu)
             found.update(menu_actions(submenu))
         elif not action.isSeparator():
             found[action.text()] = action

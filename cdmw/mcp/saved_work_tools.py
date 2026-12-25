@@ -32,6 +32,17 @@ def _state(tab, args):
 
 def _list(call):
     args = {"count": 100, **call.arguments}
+
+    def read_once():
+        tab = page(call, "saved_work")
+        if not tab.list_was_read and not tab.background_jobs:
+            tab.refresh()  # The page reads its list when it is shown, and it may not have been yet.
+        return tab.list_was_read
+
+    deadline = time.monotonic() + 60
+    while not call.context.ui_call(read_once) and time.monotonic() < deadline:
+        time.sleep(0.05)
+        call.check_cancelled()
     return call.context.ui_call(lambda: _state(page(call, "saved_work"), args))
 
 
@@ -229,7 +240,9 @@ def _combine(call):
                 raise ToolError(FAILED, "Combine into One Mod closed before producing an output.")
             if stage == STAGE_REFUSED:
                 raise ToolError(FAILED, message)
-            if stage == STAGE_REVIEW and not publishing:
+            if stage == STAGE_REVIEW and publishing:
+                raise ToolError(FAILED, message)  # The window is back at its review and says why.
+            if stage == STAGE_REVIEW:
                 output(call, args["destination"])
                 ui(call, publish)
                 publishing = True
@@ -246,7 +259,7 @@ def _combine(call):
 def saved_work_tools():
     return [
         tool("saved.list", READ, "Read Drafts & Mods IDs, projects and entries.", "ui:SavedWorkPage.rows", _list,
-             {"offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}),
+             {"offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}, runs_on=ON_WORKER),
         tool("saved.change", EDIT, "Continue, rename, duplicate, move or add saved work. Refresh the list or create "
              "and rename projects. IDs come from saved_list.", "ui:SavedWorkPage", _change,
              {"action": choices("continue", "rename", "duplicate", "move", "add_folder", "add_package",

@@ -14,6 +14,7 @@ from cdmw.domain.packages.export_policy import mod_package_export_options_for_ma
 from cdmw.domain.packages.game_file_label import ELLIPSIS, game_file_label, shorten_game_path
 from cdmw.domain.packages.mesh_build_combine import (
     CONFLICT_DIFFERENT_COMPANION,
+    CONFLICT_GAME_TABLES,
     CONFLICT_SHARED_TARGET,
     LAYOUT_ARCHIVE_GROUP,
     LAYOUT_LOOSE,
@@ -163,6 +164,17 @@ def test_a_shared_companion_is_kept_once_and_a_different_one_conflicts():
         plan_mesh_build_combine((source("a", b"t"),))
     with pytest.raises(ValueError, match="more than once"):
         plan_mesh_build_combine((source("a", b"t"), source("a", b"t")))
+
+
+def test_two_new_items_are_told_once_how_to_share_one_mod():
+    def item(label):
+        return MeshBuildSource(label, f"C:/mods/{label}", LAYOUT_ARCHIVE_GROUP, "dmm", tuple(
+            MeshBuildFile(path, hashlib.sha256(f"{label}{path}".encode()).hexdigest()) for path in (
+                "gamedata/iteminfo.staticinfobody", "gamedata/iteminfo.staticinfoheader", "gamedata/item.paloc")))
+
+    plan = plan_mesh_build_combine((item("Sword"), item("Shield")))
+    assert [conflict.kind for conflict in plan.conflicts] == [CONFLICT_GAME_TABLES]
+    assert '"Sword" and "Shield"' in plan.refusal and "Add to existing mod" in plan.refusal
 
 
 @pytest.mark.parametrize(("other", "compatible"), [

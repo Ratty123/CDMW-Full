@@ -234,12 +234,13 @@ def _root(call, name: str = "widget"):
     if modal is not None:
         return modal
     window = _window(call.context)
-    # Create New Item is drawn by a helper from Qt controls that are not shown themselves.
-    shell = getattr(window, "shell", None)
-    if str(getattr(getattr(shell, "compact_workspace", None), "_active_tool_key", "") or "") == "new_item_studio":
-        from cdmw.mcp.ui_tree import mirrored_page
+    # Create New Item and Mod Management are drawn by a helper from Qt controls not shown themselves.
+    from cdmw.mcp.ui_tree import MIRRORED_TOOLS, mirrored_page
 
-        workflow, dialogs = mirrored_page(window)
+    shell = getattr(window, "shell", None)
+    tool = str(getattr(getattr(shell, "compact_workspace", None), "_active_tool_key", "") or "")
+    if tool in MIRRORED_TOOLS:
+        workflow, dialogs = mirrored_page(window, tool)
         if workflow is not None:
             return dialogs[-1] if dialogs else workflow
     return window
