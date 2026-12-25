@@ -84880,7 +84880,7 @@ MESSAGE_REFERENCE = [
     "message": "An older CDMW version broke the simpler models of {len(repaired)} part(s) that the game shows from far away. They now use the full model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 183
+      "cdmw/services/blender_bridge/exporter.py": 234
     }
   },
   {
@@ -85917,7 +85917,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW has no reference bodies loaded.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1166
+      "cdmw/services/blender_bridge/hub.py": 1171
     }
   },
   {
@@ -87921,7 +87921,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom models export as DMM mods via Send to CDMW (Create New Item).",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2118
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2122
     }
   },
   {
@@ -88545,7 +88545,7 @@ MESSAGE_REFERENCE = [
     "message": "Direct export can move vertices and delete faces; this edit adds, joins or kitbashes geometry. Click Send to CDMW to map parts and transplant donor shaders via Existing Game Materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 152
+      "cdmw/services/blender_bridge/exporter.py": 203
     }
   },
   {
@@ -88553,7 +88553,7 @@ MESSAGE_REFERENCE = [
     "message": "Direct export cannot write this edit exactly ({exc}). Click Send to CDMW to build it there.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 162
+      "cdmw/services/blender_bridge/exporter.py": 213
     }
   },
   {
@@ -90281,7 +90281,7 @@ MESSAGE_REFERENCE = [
     "message": "Import or select a mesh to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2335
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2339
     }
   },
   {
@@ -91644,7 +91644,7 @@ MESSAGE_REFERENCE = [
     "message": "Kitbashed parts from another game asset retain target shaders during direct export. Open in CDMW and choose Existing Game Materials to transplant donor .pac_xml materials and dye wiring.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 112
+      "cdmw/services/blender_bridge/exporter.py": 163
     }
   },
   {
@@ -91652,7 +91652,7 @@ MESSAGE_REFERENCE = [
     "message": "Kitbashed parts from another pulled CDMW asset were exported; use Send to CDMW, then Existing Game Materials, if direct export cannot transplant donor shaders.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2187
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2191
     }
   },
   {
@@ -92281,7 +92281,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing skeleton or original .paa template for animation export.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 280
+      "cdmw/services/blender_bridge/exporter.py": 331
     }
   },
   {
@@ -92377,7 +92377,7 @@ MESSAGE_REFERENCE = [
     "message": "Modified Blender textures are not included in geometry-only direct export; tick Send changed textures and click Send to CDMW to update textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2195
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2199
     }
   },
   {
@@ -92893,7 +92893,7 @@ MESSAGE_REFERENCE = [
     "message": "No animation armature found for this CDMW link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2317
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2321
     }
   },
   {
@@ -93511,7 +93511,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing was supplied to package into a DMM mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 311
+      "cdmw/services/blender_bridge/exporter.py": 367
     }
   },
   {
@@ -95291,7 +95291,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved loose mod files (imported locally without a mounted archive index).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 420
+      "cdmw/services/blender_bridge/exporter.py": 475
     }
   },
   {
@@ -96517,7 +96517,7 @@ MESSAGE_REFERENCE = [
     "message": "That body is not available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/hub.py": 1166
+      "cdmw/services/blender_bridge/hub.py": 1171
     }
   },
   {
@@ -96661,7 +96661,7 @@ MESSAGE_REFERENCE = [
     "message": "The Blender Bridge link has closed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1660
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1664
     }
   },
   {
@@ -97349,7 +97349,7 @@ MESSAGE_REFERENCE = [
     "message": "The broken LODs of this piece were not rebuilt: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 180
+      "cdmw/services/blender_bridge/exporter.py": 231
     }
   },
   {
@@ -97853,7 +97853,7 @@ MESSAGE_REFERENCE = [
     "message": "The folder {mod_dir.name} already holds {holds}. Choose another Mod Name.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 44
+      "cdmw/services/blender_bridge/exporter.py": 61
     }
   },
   {
@@ -97990,6 +97990,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/mod_merge_service.py": 289
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game was updated since the other pieces in this mod were built. Build those again too.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/blender_bridge/exporter.py": 395
     }
   },
   {
@@ -100037,7 +100045,7 @@ MESSAGE_REFERENCE = [
     "message": "This CDMW version cannot add a second copy. Update CDMW, or replace the piece.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1309
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1313
     }
   },
   {
@@ -100701,7 +100709,7 @@ MESSAGE_REFERENCE = [
     "message": "Triangles of this {ext} piece were added, removed or rearranged, which only the Mesh Editor can write. Click Send to CDMW to finish it there.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 146
+      "cdmw/services/blender_bridge/exporter.py": 197
     }
   },
   {
@@ -100709,7 +100717,7 @@ MESSAGE_REFERENCE = [
     "message": "Triangles were added, removed or rearranged. Click Send to CDMW to finish it there.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 125
+      "cdmw/services/blender_bridge/exporter.py": 176
     }
   },
   {
@@ -101423,7 +101431,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported direct mesh export route: {effective_route}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 127
+      "cdmw/services/blender_bridge/exporter.py": 178
     }
   },
   {
@@ -101489,7 +101497,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported game output file extension: {target.suffix or '<none>'}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 295
+      "cdmw/services/blender_bridge/exporter.py": 346
     }
   },
   {
@@ -101617,7 +101625,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh format for direct export: {ext}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 143
+      "cdmw/services/blender_bridge/exporter.py": 194
     }
   },
   {
@@ -110035,7 +110043,7 @@ MESSAGE_REFERENCE = [
     "message": "{removed} removed triangle(s) are gone from the close-up model. The simpler models the game shows from far away still have them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/exporter.py": 166
+      "cdmw/services/blender_bridge/exporter.py": 217
     }
   },
   {
@@ -130790,8 +130798,9 @@ SOURCE_COVERAGE = {
   "cdmw/services/blender_bridge/deleted_faces.py": {},
   "cdmw/services/blender_bridge/exporter.py": {
     "diagnostic_field": 2,
-    "finding": 5,
-    "raise": 11
+    "failure": 1,
+    "finding": 6,
+    "raise": 13
   },
   "cdmw/services/blender_bridge/handoff.py": {
     "raise": 1

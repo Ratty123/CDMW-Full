@@ -399,6 +399,8 @@
   "Build Mod includes a cloned profile, the profile catalogue and this variant's assignment. Profile edits do not create cloth guides or physics/bone bindings.",
   "Build Tattoo Mod…",
   "Builds a simulation mesh from a stored LOD, using the existing bones.",
+  "Built DMM mod in {value_0}.",
+  "Built DMM mod in {value_0}. It holds {value_1} pieces.",
   "Bump",
   "Bundle into one DMM pack",
   "Bundled CDMW Bridge add-on files were not found under {value_0}.",

@@ -1853,7 +1853,7 @@ structure, vertex identity, Part names, influence limits) before import.
 - *Several pieces in one scene.* Since add-on 3.2.0, the add-on hangs pieces of the same character on one shared rig, brings in the
   pieces of an armor set or worn item found by its in-game name, and keeps the untouched mesh of each piece for
   comparing and going back. Evidence: 11 tests in a real Blender 5.3.1 on owned fixtures, and a separate check with
-  shipped Kliff armor pieces in 5.1.1 and 5.3.1. Open: a whole shipped outfit from the search to Build Mod.
+  shipped Kliff armor pieces in 5.1.1 and 5.3.1. Whole shipped outfits: see 25 December 2026 below.
 - *Body clipping check.* The add-on marks body points that lie outside the clothes, in the current pose and in every
   test pose. It compares the two meshes in Blender. It knows nothing about the game's own cloth simulation or hidden
   body sections, so a marked point is a place to look at, not proof of clipping in game.
@@ -1876,6 +1876,13 @@ the mounted table confirmed one new item ID and both localized strings. A second
 store table with one extra row in the camp general store. The belt changed to turquoise and the garments
 remained intact during short steps and a turn. Controlled movement comparisons, a purchase, equipping the
 new item and reloading a save with it still need verification.
+
+**Whole outfits, 25 December 2026.** Four shipped outfits (Kairos, Belkandor and Valortread armor and one mixed
+set, 32 pieces) were found by name in the full game index and brought into Blender 5.3.1 with add-on 3.3.0: every piece
+arrived, 92 Parts on one shared rig. Kairos was edited (some points of five Parts moved) and its nine pieces built
+into one DMM mod. Read back, the archive held nine models with the original sizes; only the moved points and the
+normals next to them differed, weights and UVs did not, and the pieces that were not edited kept their points. The mixed set gave the same
+result in 4.5.3 LTS. Not loaded in the game.
 
 **Archive Refit stop.** An Archive Refit that is not a worn set refuses Edit in Blender and refuses to apply a
 return ("Finish this refit first, then edit the result in Blender"), in the panel, the host command, the Review

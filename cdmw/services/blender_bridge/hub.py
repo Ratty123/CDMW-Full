@@ -921,7 +921,7 @@ class BlenderBridgeHub:
 
     def _answer_export_request(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-        from .exporter import BlenderDirectExporter
+        from .exporter import BlenderDirectExporter, mod_pieces
 
         mode = str(body.get("mode", "game_file") or "game_file")
         request_id = body.get("request_id", int(seq))
@@ -1144,8 +1144,13 @@ class BlenderBridgeHub:
                     output_root=Path(out_root),
                     mod_title=title,
                     game_root=Path(game_root) if game_root else None,
+                    entry_for=catalog.bodies.entry if catalog is not None else None,
                 )
-                return _send_result(True, str(mod_dir), f"Built DMM mod in {mod_dir.name}.", [*warnings, *dmm_warns])
+                count = len(mod_pieces(mod_dir))
+                message = f"Built DMM mod in {mod_dir.name}."
+                if count > 1:
+                    message = f"Built DMM mod in {mod_dir.name}. It holds {count} pieces."
+                return _send_result(True, str(mod_dir), message, [*warnings, *dmm_warns])
         except Exception as exc:  # noqa: BLE001
             return _send_result(False, "", str(exc))
         return _send_result(False, "", f"Unknown export mode: {mode!r}.")

@@ -6,6 +6,7 @@ with no skeleton of its own: each must leave the link working and the artist's e
 
 from __future__ import annotations
 
+import json
 import threading
 import zipfile
 from pathlib import Path
@@ -365,8 +366,8 @@ def test_blender_hears_when_mesh_editor_never_opens_the_mesh(handoffs):
 
 # -- mod folders --------------------------------------------------------------------------
 
-def test_build_mod_updates_its_own_folder_and_leaves_any_other_alone(tmp_path):
-    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
+def test_build_mod_adds_to_its_own_folder_and_leaves_any_other_alone(tmp_path):
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter, mod_pieces
 
     def build(path, data, title="Knight"):
         return BlenderDirectExporter.build_dmm_mod(entries_payloads=[(None, path, data)],
@@ -375,9 +376,21 @@ def test_build_mod_updates_its_own_folder_and_leaves_any_other_alone(tmp_path):
     folder = build("character/armor/knight.pac", b"one")
     assert build("character/armor/knight.pac", b"two") == folder
     assert (folder / "character/armor/knight.pac").read_bytes() == b"two"
+    # Another piece of the outfit joins the mod, and building one again changes only that one.
+    build("character/armor/Other.pac", b"three")
+    build("character/armor/knight.pac", b"four")
+    assert (folder / "character/armor/knight.pac").read_bytes() == b"four"
+    assert (folder / "character/armor/Other.pac").read_bytes() == b"three"
+    assert sorted(mod_pieces(folder)) == ["character/armor/Other.pac", "character/armor/knight.pac"]
+    listed = json.loads((folder / "cdmw_mod_manifest.json").read_text(encoding="utf-8"))["files"]
+    assert [row["size"] for row in listed] == [5, 4]
+
+    # A mod made elsewhere is not CDMW's to change, also when it is for the same piece.
+    theirs = tmp_path / "mods" / "Theirs"
+    theirs.mkdir()
+    (theirs / "manifest.json").write_text(json.dumps({"overrides": ["character/armor/knight.pac"]}))
     with pytest.raises(ValueError, match="already holds a mod for knight.pac. Choose another Mod Name"):
-        build("character/armor/other.pac", b"three")
-    assert not (folder / "character/armor/other.pac").exists()
+        build("character/armor/knight.pac", b"one", title="Theirs")
 
     mine = tmp_path / "mods" / "Handmade"
     mine.mkdir()
@@ -385,6 +398,37 @@ def test_build_mod_updates_its_own_folder_and_leaves_any_other_alone(tmp_path):
     with pytest.raises(ValueError, match="already holds other files"):
         build("character/armor/knight.pac", b"one", title="Handmade")
     assert [path.name for path in mine.iterdir()] == ["notes.txt"]
+
+
+def test_build_mod_packs_the_pieces_of_an_outfit_into_one_archive(tmp_path):
+    from cdmw.core.archive_extraction import read_archive_entry_data
+    from cdmw.core.archive_format import parse_archive_pamt
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter, mod_pieces
+    from cdmw.models import ArchiveEntry
+
+    first, second, material = (
+        ArchiveEntry(path=path, pamt_path=tmp_path / "0.pamt", paz_file=tmp_path / "0.paz", offset=0, comp_size=0,
+                     orig_size=0, flags=flags, paz_index=0)
+        for path, flags in (("character/model/armor/hel_01.pac", 0), ("character/model/armor/foot_01.pac", 2),
+                            ("character/modelproperty/armor/hel_01.pac_xml", 0x32)))
+    entries = {str(entry.path).lower(): entry for entry in (first, second, material)}
+
+    def build(*rows):
+        folder, warnings = BlenderDirectExporter.build_dmm_mod(
+            entries_payloads=[(entry, str(entry.path), data) for entry, data in rows],
+            output_root=tmp_path / "mods", mod_title="Outfit", entry_for=entries.get)
+        assert not warnings
+        held = {entry.path: read_archive_entry_data(entry)[0] for entry in parse_archive_pamt(folder / "0036" / "0.pamt")}
+        return folder, held
+
+    build((first, b"helmet"), (material, b"its new colours"))
+    folder, held = build((second, b"boots"))
+    assert held == {first.path: b"helmet", second.path: b"boots", material.path: b"its new colours"}
+    assert sorted(mod_pieces(folder)) == sorted([first.path, second.path])
+
+    # Built again without new materials, a piece takes its old ones out of the mod.
+    _folder, held = build((first, b"helmet, wider"))
+    assert held == {first.path: b"helmet, wider", second.path: b"boots"}
 
 
 # -- vertices made in Blender ------------------------------------------------------------

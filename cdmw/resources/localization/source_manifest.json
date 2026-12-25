@@ -25356,7 +25356,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1234,
+          "line": 1239,
           "sink": "rust-presentation"
         }
       ]
@@ -25376,7 +25376,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1379,
+          "line": 1384,
           "sink": "rust-presentation"
         }
       ]
@@ -25386,12 +25386,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1286,
+          "line": 1291,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1345,
+          "line": 1350,
           "sink": "rust-presentation"
         }
       ]
@@ -25421,12 +25421,12 @@
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1353,
+          "line": 1358,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1354,
+          "line": 1359,
           "sink": "rust-presentation"
         }
       ]
@@ -29880,6 +29880,26 @@
       "key": "Built DDS",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Built DMM mod in {value_0}.",
+      "origins": [
+        {
+          "path": "cdmw/services/blender_bridge/hub.py",
+          "line": 1150,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Built DMM mod in {value_0}. It holds {value_1} pieces.",
+      "origins": [
+        {
+          "path": "cdmw/services/blender_bridge/hub.py",
+          "line": 1152,
+          "sink": "rust-presentation"
+        }
+      ]
     },
     {
       "key": "Built Items",
@@ -51386,7 +51406,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1200,
+          "line": 1205,
           "sink": "rust-presentation"
         }
       ]
@@ -58151,7 +58171,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 152,
+          "line": 203,
           "sink": "ValueError"
         }
       ]
@@ -58161,7 +58181,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 162,
+          "line": 213,
           "sink": "ValueError"
         }
       ]
@@ -91752,7 +91772,7 @@
       ]
     },
     {
-      "key": "In This Scene lists every piece. Send to CDMW, Build Mod... and Game File... use the chosen one. When you add a piece that is already there, choose to keep yours, replace it or add a second copy. Build Mod... updates its own earlier mod, and asks for another Mod Name when the folder holds anything else.",
+      "key": "In This Scene lists every piece. Send to CDMW, Build Mod... and Game File... use the chosen one. When you add a piece that is already there, choose to keep yours, replace it or add a second copy. Build Mod... puts every piece you build with the same Mod Name into one mod, so a whole outfit can be one mod. It asks for another Mod Name when the folder holds anything else.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -114756,7 +114776,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 280,
+          "line": 331,
           "sink": "ValueError"
         }
       ]
@@ -125611,7 +125631,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1295,
+          "line": 1300,
           "sink": "rust-presentation"
         }
       ]
@@ -129151,7 +129171,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 311,
+          "line": 367,
           "sink": "ValueError"
         }
       ]
@@ -182636,7 +182656,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1181,
+          "line": 1186,
           "sink": "rust-presentation"
         }
       ]
@@ -204371,7 +204391,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 44,
+          "line": 61,
           "sink": "ValueError"
         }
       ]
@@ -215616,7 +215636,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 146,
+          "line": 197,
           "sink": "ValueError"
         }
       ]
@@ -215626,7 +215646,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 125,
+          "line": 176,
           "sink": "ValueError"
         }
       ]
@@ -218926,7 +218946,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 127,
+          "line": 178,
           "sink": "ValueError"
         }
       ]
@@ -219011,7 +219031,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 295,
+          "line": 346,
           "sink": "ValueError"
         }
       ]
@@ -219131,7 +219151,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/exporter.py",
-          "line": 143,
+          "line": 194,
           "sink": "ValueError"
         }
       ]
@@ -270076,17 +270096,17 @@
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1231,
+          "line": 1236,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1275,
+          "line": 1280,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1334,
+          "line": 1339,
           "sink": "rust-presentation"
         },
         {
