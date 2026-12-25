@@ -762,6 +762,12 @@ def test_worker_preparation_applies_only_to_current_revision_and_shuts_down(monk
         app.processEvents()
 
 
+def _open_cards(panel):
+    # Most Appearance cards start closed; a user opens the card before its buttons can be pressed.
+    for card in panel.appearance_cards:
+        card.set_expanded(True)
+
+
 def test_rust_paint_action_opens_canvas_and_apply_invalidates_plan(studio, monkeypatch):
     from cdmw.core.material_shader_controls import equipment_shader_options
     from tests.test_shader_controls import material
@@ -778,6 +784,7 @@ def test_rust_paint_action_opens_canvas_and_apply_invalidates_plan(studio, monke
     tab.show_step(2)
     _send(bridge, panel.inspector_tabs, "tab", 1)
     revision = controller._draft_revision
+    _open_cards(panel)
     _send(bridge, panel.shader_controls_editor.paint_mask, "activate")
     dialog = panel._transparency_painter
     try:
@@ -818,6 +825,7 @@ def test_painter_opens_with_or_without_applied_placement(model_studio, monkeypat
     tab.show()
     bridge = NewItemPresentationBridge(tab)
     _send(bridge, panel.inspector_tabs, "tab", 1)
+    _open_cards(panel)
     button = (panel.translucency_editor if mode == "translucency" else panel.shader_controls_editor).paint_mask
     messages = []
     controller.status_message.connect(lambda text, _error: messages.append(text))
