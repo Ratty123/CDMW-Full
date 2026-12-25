@@ -161,11 +161,11 @@ def test_operations_on_the_copy_give_way_to_the_fold_and_keep_the_revision_chain
     ("mesh_format", "lod_index", "policy", "ready", "authorable", "reason"),
     (
         ("pac", 0, "exact_game_asset", False, True, ""),
-        ("pam", 0, "exact_game_asset", False, False, "PAC game files only"),
-        ("pac", 1, "exact_game_asset", False, False, "LOD1 and above"),
-        ("pac", 0, "free_edit_rebuild", False, False, "output folder"),
+        ("pam", 0, "exact_game_asset", False, False, "Pasted layers cannot be saved in this file"),
+        ("pac", 1, "exact_game_asset", False, False, "Only the full-detail model"),
+        ("pac", 0, "free_edit_rebuild", False, False, "Choose a folder for Free Edit first"),
         ("pac", 0, "free_edit_rebuild", True, True, ""),
-        ("pac", 0, "replacement_game_asset", False, False, "Paste has no exact writeback route"),
+        ("pac", 0, "replacement_game_asset", False, False, "Paste cannot be saved in this file"),
     ),
 )
 def test_layer_paste_capability_by_output_route(
@@ -181,6 +181,11 @@ def test_layer_paste_capability_by_output_route(
     assert capability is not None
     assert capability.authorable is authorable
     assert reason in capability.reason
+
+
+def test_a_static_model_takes_pasted_layers_where_its_parts_are_rebuilt() -> None:
+    capability = geometry_layer_authoring_capability("paste", mesh_format="pam", rebuilds_parts=True)
+    assert capability is not None and capability.authorable
 
 
 def _request(session, event: str, request_id: int, command: str | None = None, arguments=None) -> dict:

@@ -614,7 +614,8 @@ class MeshRebuildServiceMixin:
                 no_op_unexpected_differences=_service_call("_session_roundtrip_unexpected_differences", session),
                 sidecar_warnings=session.sidecar_warnings,
                 edit_operations=edit_operations,
-                requires_edit_operations=session.requires_edit_operations,
+                # Asked of the session's own list: folding takes a made part's rows with it.
+                requires_edit_operations=session.requires_edit_operations and not session.edit_operations,
             )
 
         return validate_output(session, session.working_mesh, session.edit_operations, original_mesh, validate,
@@ -817,7 +818,10 @@ class MeshRebuildServiceMixin:
             raise RuntimeError("Use Build Mod to save all body and armor archive assets together")
         if not snapshot.original_data:
             raise RuntimeError("mesh rebuild report requires original source bytes")
+        requires_edit_operations = snapshot.requires_edit_operations and not snapshot.edit_operations
         snapshot, _refusal = folded_snapshot(snapshot)
+        # Folding, and leaving out a rebuilt part, takes that part's rows with it.
+        snapshot = replace(snapshot, requires_edit_operations=requires_edit_operations)
         validation = None
         overridden_blockers: tuple[str, ...] = ()
 
@@ -836,8 +840,9 @@ class MeshRebuildServiceMixin:
                     output_path=output_path,
                 )
                 if not overridden_blockers:
-                    codes = ", ".join(issue.code for issue in validation.blockers[:6]) or "validation blocked rebuild"
-                    raise RuntimeError(f"mesh rebuild blocked: {codes}")
+                    reasons = " ".join(dict.fromkeys(issue.message for issue in validation.blockers[:6]))
+                    codes = ", ".join(dict.fromkeys(issue.code for issue in validation.blockers[:6]))
+                    raise RuntimeError(f"The game file cannot be built. {reasons} ({codes})")
             if current.edit_operations:
                 setattr(current.mesh, "_cdmw_edit_operations", tuple(current.edit_operations))
             return _service_call("rebuild_mesh_with_report",

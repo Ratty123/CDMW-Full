@@ -710,7 +710,7 @@ def build_pac_topology_rebuild(
     blockers = topology_rebuild_blockers(original_mesh, edited_mesh, original_data)
     if blockers:
         raise PacTopologyRebuildBlocked(
-            blockers, "Exact PAC LOD0 topology rebuild is blocked: " + ", ".join(blockers)
+            blockers, "The changed vertices or faces cannot be written into this PAC: " + ", ".join(blockers)
         )
 
     operations = mesh_edit_operations_from_dicts(getattr(edited_mesh, "_cdmw_edit_operations", ()) or ())

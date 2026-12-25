@@ -80,15 +80,15 @@ def mesh_editor_action_authoring_blocker(
         native_capabilities=native_capabilities,
     )
     if capability is not None and not capability.authorable:
-        return " ".join(part for part in (capability.reason, capability.detail) if str(part).strip())
+        return capability.message
     if (
         deletes_parts
         and key == "delete"
         and normalized_policy in {MeshOutputPolicy.EXACT_GAME_ASSET, MeshOutputPolicy.REPLACEMENT_GAME_ASSET}
     ):
-        return "Deleting whole parts changes the protected PAC submesh table and has no exact writeback route."
+        return "Deleting whole parts needs Free Edit. To leave a part out of the game file, untick Include instead."
     if key == "toggle_visibility":
-        return "Part visibility editing has no stored output authority in direct authoring."
+        return "Hiding a part is not saved in the game file. Untick Include to leave a part out."
     if capability is not None:
         return ""
     state = output_policy_state(

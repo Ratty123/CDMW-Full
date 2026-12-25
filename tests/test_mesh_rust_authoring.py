@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from cdmw.domain.mesh import MeshObjectTransformState
+from cdmw.domain.mesh import MeshEditSelection, MeshObjectTransformState
 from cdmw.modding.mesh_parser import parse_pac
 from cdmw.modding.skeleton_parser import Bone, Skeleton
 from cdmw.models import (
@@ -6385,7 +6385,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
 
             with patch("cdmw.services.mesh_rust_authoring.session_rebuilds_parts", return_value=False), self.assertRaisesRegex(
                 RustMeshValidationError,
-                "Mirror has no exact writeback route",
+                "Mirror cannot be saved in this file",
             ):
                 session.run_command(blocked)
             self.assertEqual(
@@ -6469,7 +6469,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
 
                 with patch("cdmw.services.mesh_rust_authoring.session_rebuilds_parts", return_value=False), self.assertRaisesRegex(
                     RustMeshValidationError,
-                    "Extrude has no exact writeback route",
+                    "Extrude cannot be saved in this file",
                 ):
                     session.run_command(request)
 
@@ -6659,10 +6659,14 @@ class RustMeshAuthoringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             _authoritative, session = self._create(Path(temporary) / "session")
             try:
+                whole = MeshEditSelection(source_indices=(0,))
                 with self.assertRaisesRegex(RustMeshValidationError, "Deleting whole parts requires Free Edit"):
-                    session._require_mesh_action_policy("delete", {"delete_parts": True})
-                # Face deletion on a PAC stays exact.
-                session._require_mesh_action_policy("delete", {})
+                    session._require_mesh_action_policy("delete", {"delete_parts": True}, whole)
+                # Face deletion on a PAC stays exact, and a part made while editing can go again.
+                session._require_mesh_action_policy("delete", {}, whole)
+                made = len(session.shadow_service._session(session.shadow_session_id).base_mesh.submeshes)
+                session._require_mesh_action_policy(
+                    "delete", {"delete_parts": True}, MeshEditSelection(source_indices=(made,)))
             finally:
                 session.cancel()
 

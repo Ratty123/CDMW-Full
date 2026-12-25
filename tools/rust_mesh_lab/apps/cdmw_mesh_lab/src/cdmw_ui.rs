@@ -2918,8 +2918,15 @@ impl LabApplication {
         self.cdmw_state["replacement"]["item_set"] == true
     }
 
-    /// A static model (PAM or PAMLOD). Their exact writers keep the source
-    /// faces and store no normals or tangents.
+    /// How many parts the opened file has, when CDMW rebuilds a part whose vertices or
+    /// faces changed: no mesh command needs Free Edit then. Later parts were made here.
+    pub(super) fn cdmw_rebuilt_file_parts(&self) -> Option<usize> {
+        self.cdmw_state["rebuilt_file_parts"]
+            .as_u64()
+            .map(|parts| parts as usize)
+    }
+
+    /// A static model (PAM or PAMLOD). These files store no normals or tangents.
     pub(super) fn cdmw_static_model(&self) -> bool {
         matches!(
             state_str(&self.cdmw_state, "mesh_format"),
@@ -4716,7 +4723,7 @@ impl LabApplication {
         open
     }
 
-    fn cdmw_part_action_reason(&self, action: &str) -> Option<&'static str> {
+    pub(crate) fn cdmw_part_action_reason(&self, action: &str) -> Option<&'static str> {
         if self.cdmw_busy() {
             return Some("Wait for the selected parts to finish updating");
         }
@@ -4726,8 +4733,17 @@ impl LabApplication {
         if !state_bool(&self.cdmw_state, "authoring_enabled") {
             return Some("This session is read-only");
         }
+        // A part made while editing is written into the part it came from, so it can go again.
+        let rebuilt = self.cdmw_rebuilt_file_parts().is_some_and(|parts| {
+            action != "delete"
+                || self
+                    .selected_part_indices()
+                    .iter()
+                    .all(|part| *part as usize >= parts)
+        });
         if state_str(&self.cdmw_state, "output_policy") != Some("free_edit_rebuild")
             && self.cdmw_state["replacement"]["item_set"] != true
+            && !rebuilt
         {
             if action == "delete" {
                 if self.cdmw_has_archive_refit()

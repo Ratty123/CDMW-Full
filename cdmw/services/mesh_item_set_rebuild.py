@@ -20,6 +20,7 @@ from cdmw.domain.mesh.topology import (
     TOPOLOGY_MAX_PAC_VERTEX_COUNT,
     VertexOrigin,
 )
+from cdmw.services.mesh_static_part_rebuild import is_static_mesh, rebuild_static_parts
 
 #: Per-vertex ``VertexOrigin | None`` rows for a part whose complete lineage is unproven.
 RECORD_ORIGINS_ATTRIBUTE = "_cdmw_item_set_record_origins"
@@ -63,6 +64,9 @@ def parts_the_exact_writer_refuses(snapshot) -> tuple[int, ...]:
     from cdmw.modding.mesh_pac_topology_builder import topology_rebuild_blockers
 
     base, mesh = snapshot.base_mesh, snapshot.mesh
+    if is_static_mesh(base):
+        # PAM and PAMLOD have no topology contract: every changed part is written again.
+        return _topology_changed_parts(snapshot)
     refused = []
     for index in _topology_changed_parts(snapshot):
         part = mesh.submeshes[index]
@@ -146,6 +150,8 @@ def validate_with_rebuilt_parts(snapshot, validate):
 
 
 def _rebuild_parts(snapshot, exact, indices):
+    if is_static_mesh(snapshot.base_mesh):
+        return rebuild_static_parts(snapshot, exact, indices)
     from cdmw.modding.mesh_importer import _build_rebuild_report
     from cdmw.modding.mesh_pac_builder import _build_pac_full_rebuild
     from cdmw.modding.mesh_parser import parse_pac

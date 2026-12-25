@@ -1923,7 +1923,7 @@ def test_imported_model_direct_session_requires_explicit_free_edit_output_for_to
         )
     start_worker.assert_not_called()
     assert rejected[-1]["status"] == "unavailable"
-    assert "output folder" in rejected[-1]["diagnostics"][0]
+    assert "Choose a folder for Free Edit first" in rejected[-1]["diagnostics"][0]
 
     tab.standalone_controller.configure_output_policy(
         MeshOutputPolicy.FREE_EDIT,

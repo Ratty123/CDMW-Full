@@ -20,14 +20,15 @@ from pathlib import PurePosixPath
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.mesh.cross_body import CROSS_BODY_KEY, CrossBodySettings, match_bone_names
 
-#: Player rig folders and the Create New Item wearer each one is.
+#: Player body folders and the Create New Item wearer each one is. Oongka's body is in
+#: ``5_pom`` and hangs on Kliff's skeleton; ``14_ptm`` is another race with its own armour.
 RIG_WEARERS = {
     "character/model/1_pc/1_phm": "kliff",
     "character/model/1_pc/2_phw": "damiane",
-    "character/model/1_pc/14_ptm": "oongka",
+    "character/model/1_pc/5_pom": "oongka",
 }
 
-_RIG_LABELS = {"1_phm": "Kliff (1_phm)", "2_phw": "Damiane (2_phw)", "14_ptm": "Oongka (14_ptm)"}
+_RIG_LABELS = {"1_phm": "Kliff (1_phm)", "2_phw": "Damiane (2_phw)", "5_pom": "Oongka (5_pom)"}
 
 
 def rig_label(rig: str) -> str:

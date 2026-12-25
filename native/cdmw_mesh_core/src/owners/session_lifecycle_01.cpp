@@ -25,7 +25,10 @@ std::string mesh_editor_open_session_report(
             continue;
         }
         MeshSessionSubmesh submesh = mesh_session_submesh_from_item(item);
-        if (submesh.vertices.empty() && !mesh_editor_topology_provenance_shape_valid(submesh)) {
+        // A part emptied by an edit keeps its place: without it the parts after it
+        // would answer to the wrong index, and Undo could not fill it again.
+        if (submesh.vertices.empty() && !bool_or(item.get("empty_part"), false)
+            && !mesh_editor_topology_provenance_shape_valid(submesh)) {
             continue;
         }
         // Every editable original submesh starts as its own provenance: each

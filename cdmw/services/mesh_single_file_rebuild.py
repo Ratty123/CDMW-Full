@@ -1,9 +1,9 @@
-"""Save topology edits on one opened PAC that the exact writer refuses.
+"""Save topology edits on one opened game mesh that the exact writer refuses.
 
 An opened set already rebuilds a part whose new vertices or faces the exact LOD0
-writer cannot trace (``mesh_item_set_rebuild``). A PAC opened by itself uses the same
-rebuild here, so Subdivide, Extrude, Mirror and the other mesh commands work without
-Free Edit. Parts made while editing (Duplicate, Mirror, Create Part, Paste) are written
+writer cannot trace (``mesh_item_set_rebuild``). A PAC, PAM or PAMLOD opened by itself
+uses the same rebuild here, so Subdivide, Extrude, Mirror and the other mesh commands
+work without Free Edit. Parts made while editing (Duplicate, Mirror, Create Part, Paste) are written
 back into the game part they came from, because the file keeps its own part list.
 """
 
@@ -12,9 +12,17 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, replace
 
-from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
-from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
-from cdmw.domain.mesh.topology import TOPOLOGY_MAX_PAC_VERTEX_COUNT, VertexOrigin
+from cdmw.domain.mesh.authoring_capability import STATIC_MESH_FORMATS, MeshOutputPolicy, normalize_mesh_format
+from cdmw.domain.mesh.operations import MeshEditOperation, mesh_edit_operations_from_dicts
+from cdmw.domain.mesh.topology import (
+    TOPOLOGY_MAX_PAC_VERTEX_COUNT,
+    TOPOLOGY_METADATA_RESULT_REVISION,
+    TOPOLOGY_OPERATION_DELETE_FACES,
+    TOPOLOGY_PROVENANCE_VERSION,
+    SubmeshTopologyProvenance,
+    VertexOrigin,
+    topology_operation_metadata,
+)
 from cdmw.modding.mesh_pac_paste_fold import (
     PastedPartFoldBlocked,
     exact_output_with_folded_copies,
@@ -26,23 +34,40 @@ from cdmw.services.mesh_item_set_rebuild import (
     topology_changed,
     validate_with_rebuilt_parts,
 )
+from cdmw.services.mesh_static_part_rebuild import (
+    is_static_mesh,
+    static_file_rebuilds,
+    with_emptied_parts_hidden,
+)
 
 PAC_REBUILD_STRIDE = 40
+_EDGE_SPLITTING_ACTIONS = frozenset({"subdivide", "refine_smooth"})
+#: Commands that can push a part over the vertices one part of a file can hold.
+GROWING_ACTIONS = _EDGE_SPLITTING_ACTIONS | {"duplicate", "mirror", "extrude", "inset"}
 _ROW_CHANNELS = ("uvs", "normals", "bone_indices", "bone_weights")
 
 
 def session_rebuilds_parts(session, output_policy: str | None = None) -> bool:
-    """True for one game PAC under Exact output, edited without an import or a loaded set."""
-    return (
-        str(getattr(session, "mesh_format", "") or "").strip().lower() == "pac"
-        and (output_policy or session.output_policy) == MeshOutputPolicy.EXACT_GAME_ASSET.value
-        and session.archive_refit_context is None
-        and session.replacement_state is None
-        and session.hair_state is None
-        and bool(session.original_data)
-        # The rebuild starts from the 40-byte vertex records of the part itself.
-        and all(part.source_vertex_stride == PAC_REBUILD_STRIDE for part in session.base_mesh.submeshes)
-    )
+    """True for one game mesh under Exact output, edited without an import or a loaded set."""
+    if (
+        (output_policy or session.output_policy) != MeshOutputPolicy.EXACT_GAME_ASSET.value
+        or session.archive_refit_context is not None
+        or session.replacement_state is not None
+        or session.hair_state is not None
+        or not session.original_data
+    ):
+        return False
+    mesh_format = normalize_mesh_format(session.mesh_format)
+    if mesh_format in STATIC_MESH_FORMATS:
+        return static_file_rebuilds(session.original_data, mesh_format)
+    # The PAC rebuild starts from the 40-byte vertex records of the part itself.
+    return mesh_format == "pac" and all(
+        part.source_vertex_stride == PAC_REBUILD_STRIDE for part in session.base_mesh.submeshes)
+
+
+def selects_file_parts(session, selection) -> bool:
+    """Whether ``selection`` names a part of the file, not only parts made while editing."""
+    return any(int(index) < len(session.base_mesh.submeshes) for index in selection.source_indices)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,16 +111,52 @@ def folded_snapshot(snapshot):
     joined without a complete lineage, which sends them to the part rebuild.
     """
     base = snapshot.base_mesh
+    rebuilds = snapshot.rebuild_refused_parts and base is not None
+    static = rebuilds and is_static_mesh(base)
+    if rebuilds and not static:
+        snapshot = _with_emptied_parts_recorded(snapshot)
     mesh, operations, refusal = exact_output_with_folded_copies(base, snapshot.mesh, snapshot.edit_operations)
-    if refusal and snapshot.rebuild_refused_parts and base is not None:
+    if refusal and rebuilds:
         try:
             mesh, operations = _joined_parts(base, snapshot.mesh, snapshot.edit_operations)
         except PastedPartFoldBlocked as exc:
             return snapshot, str(exc)
         refusal = ""
-    if mesh is snapshot.mesh:
-        return snapshot, refusal
-    return replace(snapshot, mesh=mesh, edit_operations=operations), refusal
+    if mesh is not snapshot.mesh:
+        snapshot = replace(snapshot, mesh=mesh, edit_operations=operations)
+    # Only now: a part split off whole and kept is back in its place.
+    return (with_emptied_parts_hidden(snapshot) if static else snapshot), refusal
+
+
+def _with_emptied_parts_recorded(snapshot):
+    """Give a part that was split off whole and then deleted the record a deletion leaves."""
+    base = snapshot.base_mesh
+    parts = list(snapshot.mesh.submeshes)
+    if not any(part.faces for part in parts):
+        return snapshot
+    rows = list(mesh_edit_operations_from_dicts(snapshot.edit_operations))
+    revision = max((int(row.metadata.get(TOPOLOGY_METADATA_RESULT_REVISION, 0) or 0) for row in rows), default=0)
+    for index, original in enumerate(base.submeshes[: len(parts)]):
+        part = parts[index]
+        if part.vertices or part.faces or part.topology_provenance is not None or not original.faces:
+            continue
+        parts[index] = part = copy.copy(part)
+        part.source_vertex_map, part.source_vertex_offsets = [], []
+        part.source_vertex_map_authority = "topology"
+        part.topology_provenance = SubmeshTopologyProvenance(
+            TOPOLOGY_PROVENANCE_VERSION, len(original.vertices), len(original.faces), (), ())
+        rows.append(MeshEditOperation(TOPOLOGY_OPERATION_DELETE_FACES, submesh_index=index, metadata=(
+            topology_operation_metadata(
+                input_vertex_count=len(original.vertices), input_face_count=len(original.faces),
+                output_vertex_count=0, output_face_count=0,
+                source_revision=revision, result_revision=revision + 1))))
+        revision += 1
+    if all(part is known for part, known in zip(parts, snapshot.mesh.submeshes)):
+        return snapshot
+    mesh = copy.copy(snapshot.mesh)
+    mesh.submeshes = parts
+    mesh.lod_levels = [parts, *mesh.lod_levels[1:]] if mesh.lod_levels else []
+    return replace(snapshot, mesh=mesh, edit_operations=tuple(rows))
 
 
 def part_owner(base_mesh, part) -> int:
@@ -106,6 +167,48 @@ def part_owner(base_mesh, part) -> int:
     owners = {index for index, original in enumerate(base_mesh.submeshes)
               if not offsets.isdisjoint(original.source_vertex_offsets)}
     return owners.pop() if len(owners) == 1 else -1
+
+
+def guard_single_file_topology(session, mesh, action, selection) -> None:
+    """Refuse a command whose result the file could not hold, before the command runs."""
+    if not session_rebuilds_parts(session):
+        return
+    base = session.base_mesh
+    sections = [index if index < len(base.submeshes) else part_owner(base, part)
+                for index, part in enumerate(mesh.submeshes)]
+    chosen = {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(), *selection.face_map()}
+    refuse_oversized_parts(mesh, action, sorted(index for index in chosen if 0 <= index < len(sections)),
+                           selection, sections.__getitem__)
+
+
+def refuse_oversized_parts(mesh, action, indices, selection, section_of):
+    """Refuse an edit whose result could not fit the source section's 16-bit vertex indices.
+
+    Parts made from one section are written back into it together, so they share its limit;
+    ``section_of(index)`` names the section of a part.
+    """
+    splits_edges = action in _EDGE_SPLITTING_ACTIONS
+    if action not in GROWING_ACTIONS:
+        return
+    whole, by_face, by_vertex = set(selection.source_indices), selection.face_map(), selection.vertex_map()
+    for index in indices:
+        part = mesh.submeshes[index]
+        chosen = part.faces
+        if index not in whole and index in by_face:
+            chosen = [part.faces[face] for face in by_face[index] if 0 <= face < len(part.faces)]
+        elif index not in whole and index in by_vertex:
+            vertices = set(by_vertex[index])
+            chosen = [face for face in part.faces if vertices.intersection(face)]
+        if splits_edges:
+            added = len({tuple(sorted((face[n], face[(n + 1) % 3]))) for face in chosen for n in range(3)})
+        else:
+            added = len({vertex for face in chosen for vertex in face})
+        section = section_of(index)
+        total = added + sum(len(other.vertices) for row, other in enumerate(mesh.submeshes)
+                            if section_of(row) == section)
+        if total > TOPOLOGY_MAX_PAC_VERTEX_COUNT:
+            raise ValueError(f"{part.name} would have {total:,} vertices; a game file part holds at most "
+                             f"{TOPOLOGY_MAX_PAC_VERTEX_COUNT:,}. Select fewer faces.")
 
 
 def _joined_parts(base, mesh, operations):
@@ -163,6 +266,10 @@ def _joined_part(original, part, others):
     result.source_vertex_map = [origin.direct_parent if origin is not None else -1 for origin in origins]
     result.source_vertex_map_authority = ""
     result.source_vertex_offsets = []
+    if not topology_changed(original, result):
+        # A whole part split off and joined again: the file's own records, in their order.
+        result.source_vertex_map_authority = original.source_vertex_map_authority
+        result.source_vertex_offsets = list(original.source_vertex_offsets)
     result.vertex_count, result.face_count = len(result.vertices), len(result.faces)
     setattr(result, RECORD_ORIGINS_ATTRIBUTE, tuple(origins))
     return result

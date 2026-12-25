@@ -18,6 +18,7 @@ from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_
 from cdmw.modding.mesh_obj_importer import with_source_lod_identity
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.mesh_single_file_rebuild import parts_differ, session_rebuilds_parts, validate_output
+from cdmw.services.mesh_service_history import _active_native_history_indices
 from cdmw.services.mesh_service_state import (
     MeshPreparedWorkingMeshReplacement,
     _MeshEditSession,
@@ -259,6 +260,19 @@ class _ReplacementCheckpoint:
     old_morph_session_revision: int
 
 
+def _restorable_history(stack, step):
+    """``stack`` without the resident steps that are lost when the core opens the mesh again.
+
+    ``step`` is the snapshot of this replacement: the steps the core saved with it stay.
+    """
+    state = step.morph_session_state if step is not None else None
+    native = state.native_snapshot if state is not None else None
+    if native is not None and native.get("history_captured") is True:
+        return list(stack)
+    lost = set(_active_native_history_indices(stack))
+    return [snapshot for index, snapshot in enumerate(stack) if index not in lost]
+
+
 class MeshWorkingReplacementServiceMixin:
     def replace_working_mesh(self, session_id: str, mesh: ParsedMesh):
         prepared = self.prepare_working_mesh_replacement(session_id, mesh)
@@ -491,7 +505,8 @@ class MeshWorkingReplacementServiceMixin:
                     ),
                     sidecar_warnings=sidecar_warnings,
                     edit_operations=operations,
-                    requires_edit_operations=requires_edit_operations,
+                    # Asked of the whole list: folding takes a made part's rows with it.
+                    requires_edit_operations=requires_edit_operations and not edit_operations,
                     allowed_operation_lod_indices=allowed_operation_lods,
                     require_operation_source_mapping=not free_edit,
                     exact_output=not free_edit,
@@ -563,17 +578,13 @@ class MeshWorkingReplacementServiceMixin:
                 session.output_policy = checkpoint.old_output_policy
                 session.output_destination = checkpoint.old_output_destination
                 session.output_destination_ready = checkpoint.old_output_destination_ready
-                # The resident history was destroyed at the replacement
-                # boundary. Keep only history entries that remain valid.
-                session.undo_stack[:] = [
-                    snapshot for snapshot in checkpoint.old_undo if not snapshot.native_editor_history
-                ]
-                session.redo_stack[:] = [
-                    snapshot for snapshot in checkpoint.old_redo if not snapshot.native_editor_history
-                ]
+                session.undo_stack[:] = checkpoint.old_undo
+                session.redo_stack[:] = checkpoint.old_redo
             except Exception as exc:
                 rollback_errors.append(exc)
             morph_restore_error = None
+            restorable = {id(snapshot) for stack in (checkpoint.old_undo, checkpoint.old_redo)
+                          for snapshot in _restorable_history(stack, history_snapshot)}
             if history_snapshot.morph_session_state is not None:
                 try:
                     self._install_morph_session_state_locked(
@@ -584,6 +595,12 @@ class MeshWorkingReplacementServiceMixin:
                     )
                 except Exception as exc:  # pragma: no cover - catastrophic native rollback
                     morph_restore_error = exc
+                    restorable = {id(snapshot) for stack in (checkpoint.old_undo, checkpoint.old_redo)
+                                  for snapshot in _restorable_history(stack, None)}
+            # The resident history was destroyed at the replacement boundary.
+            # Keep only the steps that were saved and installed again.
+            for stack in (session.undo_stack, session.redo_stack):
+                stack[:] = [snapshot for snapshot in stack if id(snapshot) in restorable]
             try:
                 _service_call("_dispose_history_snapshot", history_snapshot)
             except Exception as exc:
@@ -591,7 +608,7 @@ class MeshWorkingReplacementServiceMixin:
             for invalid_marker in (
                 snapshot
                 for snapshot in (*checkpoint.old_undo, *checkpoint.old_redo)
-                if snapshot.native_editor_history
+                if id(snapshot) not in restorable
             ):
                 try:
                     _service_call("_dispose_history_snapshot", invalid_marker)
@@ -667,8 +684,10 @@ class MeshWorkingReplacementServiceMixin:
                 history_snapshot.output_destination_ready = session.output_destination_ready
             if options.morph_session_state is not None:
                 history_snapshot.morph_session_state = (
-                    self._capture_morph_session_state_locked(session)
+                    self._capture_morph_session_state_locked(session, preserve_history=True)
                 )
+            else:
+                history_snapshot.morph_session_state = self._native_history_state_locked(session, history_snapshot)
             if options.morph_profile_root is not None:
                 if (
                     options.morph_profile_root_existed is None
@@ -897,12 +916,9 @@ class MeshWorkingReplacementServiceMixin:
             old_morph_session_revision = session.morph_session_revision
             removed_after_commit: list[_MeshHistorySnapshot] = []
             try:
-                next_undo: list[_MeshHistorySnapshot] = []
-                for snapshot in old_undo:
-                    if snapshot.native_editor_history:
-                        removed_after_commit.append(snapshot)
-                    else:
-                        next_undo.append(snapshot)
+                next_undo = _restorable_history(old_undo, history_snapshot)
+                kept = {id(snapshot) for snapshot in next_undo}
+                removed_after_commit.extend(snapshot for snapshot in old_undo if id(snapshot) not in kept)
                 removed_after_commit.extend(old_redo)
                 next_undo.append(history_snapshot)
                 next_redo: list[_MeshHistorySnapshot] = []

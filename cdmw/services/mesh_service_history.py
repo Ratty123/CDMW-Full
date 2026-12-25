@@ -638,7 +638,13 @@ class MeshHistoryServiceMixin:
 
         target_morph = snapshot.morph_session_state
         if target_morph is None and snapshot.morph_profile_root is None:
-            return _service_call("_restore_snapshot", session, snapshot)
+            # The core forgets its steps with the mesh it held: the way back needs them.
+            kept = self._native_history_state_locked(session, snapshot)
+            outcome = _service_call("_restore_snapshot", session, snapshot)
+            if kept is not None:
+                outcome.snapshot.morph_session_state = kept
+                outcome.snapshot.retained_bytes = 0
+            return outcome
 
         # A preceding native Undo/Redo can leave Python geometry deferred. Export
         # it before capturing the reciprocal or installing the target geometry.
@@ -858,7 +864,26 @@ class MeshHistoryServiceMixin:
         snapshot.history_label = str(label or "")
         self._push_history_snapshot(session, snapshot)
 
+    def _native_history_state_locked(self, session: _MeshEditSession, step: _MeshHistorySnapshot):
+        """The core's own Undo and Redo steps, to be saved beside ``step``; None when nothing would be lost.
+
+        A weight edit, cloth paint or an object transform changes the mesh on this side,
+        so the core opens it again and forgets the steps it held.
+        """
+        if (
+            step.native_editor_history
+            or step.selection_only
+            or not session.native_editor_session_ready
+            or not (_active_native_history_indices(session.undo_stack)
+                    or _active_native_history_indices(session.redo_stack))
+        ):
+            return None
+        return self._capture_morph_session_state_locked(session, preserve_history=True)
+
     def _push_history_snapshot(self, session: _MeshEditSession, snapshot: _MeshHistorySnapshot) -> None:
+        if snapshot.morph_session_state is None:
+            snapshot.morph_session_state = self._native_history_state_locked(session, snapshot)
+            snapshot.retained_bytes = 0
         _service_call("_capture_history_material_state", session, snapshot)
         self._append_history_snapshot(session.undo_stack, snapshot)
 

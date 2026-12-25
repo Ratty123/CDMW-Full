@@ -216,7 +216,7 @@ def validate_mesh_export(
                 issues,
                 "blocker",
                 "empty_part",
-                "Mesh part has no vertices.",
+                "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.",
                 "topology",
                 submesh_index=submesh_index,
                 expected=">=1",

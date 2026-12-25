@@ -394,7 +394,7 @@ _UV2 = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number
 TOPOLOGY: dict[str, dict] = {
     **{name: NONE for name in ("subdivide", "duplicate", "edge_split", "split", "dissolve", "bridge", "fill",
                                "merge", "separate")},
-    "delete": shape({"delete_parts": _d(BOOL, "Delete whole selected parts (Free Edit only).")}),
+    "delete": shape({"delete_parts": _d(BOOL, "Delete whole selected parts. In Exact output only parts made while editing.")}),
     "refine_smooth": shape({"smooth_strength": _UNIT,
                             "smooth_iterations": {"type": "integer", "minimum": 1, "maximum": 12}}),
     "extrude": shape({"offset": VEC3}),

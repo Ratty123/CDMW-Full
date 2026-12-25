@@ -129,7 +129,7 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
-from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
+from cdmw.services.mesh_single_file_rebuild import selects_file_parts, session_rebuilds_parts
 
 _CANDIDATE_FILE_RE = re.compile(r"candidate-[0-9]+-[A-Za-z0-9_-]+\.json\Z")
 _STATE_FILE_RE = re.compile(r"state-[0-9]+-[0-9a-f]{10}\.(?:json|bin)\Z")
@@ -8854,12 +8854,14 @@ class RustMeshAuthoringSession:
             lod_index=view.lod_index,
             output_policy=view.output_policy,
             free_edit_destination_ready=view.output_destination_ready,
+            rebuilds_parts=session_rebuilds_parts(self.shadow_service._session(self.shadow_session_id)),
         )
 
     def _require_mesh_action_policy(
         self,
         action: str,
         params: Mapping[str, object],
+        selection: MeshEditSelection,
     ) -> None:
         from cdmw.services.mesh_asset_context import is_item_set
         capability_key = (
@@ -8872,9 +8874,11 @@ class RustMeshAuthoringSession:
         whole_parts = action == "delete" and _command_truthy(params.get("delete_parts", False))
         if capability_key in ITEM_SET_REBUILD_ACTIONS and (
                 is_item_set(shadow_session.archive_refit_context)
-                or session_rebuilds_parts(shadow_session) and not whole_parts):
+                or session_rebuilds_parts(shadow_session) and not (
+                    whole_parts and selects_file_parts(shadow_session, selection))):
             # The service keeps the edit inside one source file, and the writer
-            # rebuilds a part whose lineage the exact route cannot prove.
+            # rebuilds a part whose lineage the exact route cannot prove. A part
+            # made while editing is not in the file, so it can be deleted whole.
             return
         view = self.shadow_service.session_view(self.shadow_session_id)
         if whole_parts and view.output_policy != MeshOutputPolicy.FREE_EDIT.value:
@@ -8893,13 +8897,8 @@ class RustMeshAuthoringSession:
         )
         if capability is None or capability.authorable:
             return
-        reason = " ".join(
-            part
-            for part in (capability.reason, capability.detail)
-            if str(part).strip()
-        )
         raise RustMeshValidationError(
-            reason or f"Edit Mesh cannot run {action} under the current output policy."
+            capability.message or f"This output cannot save the command {action}."
         )
 
     def _mesh_action_command(self, args: Mapping[str, object]) -> MeshEditCommand:
@@ -8925,7 +8924,7 @@ class RustMeshAuthoringSession:
             self.shadow_session_id,
             args.get("selection"),
         )
-        self._require_mesh_action_policy(action, params)
+        self._require_mesh_action_policy(action, params, selection)
         if action == "copy_normals":
             params["source_mesh"] = self.shadow_service.original_normals_source(self.shadow_session_id, selection)
         label_value = args.get("label", "")
@@ -8987,7 +8986,7 @@ class RustMeshAuthoringSession:
                 raise RustMeshValidationError(
                     "Delete Part cannot remove every Part because the editable mesh must retain geometry."
                 )
-        self._require_mesh_action_policy(action, params)
+        self._require_mesh_action_policy(action, params, selection)
         label_value = args.get("label", "")
         if label_value is not None and not isinstance(label_value, str):
             raise RustMeshProtocolError("Mesh topology label must be text")
@@ -9850,6 +9849,7 @@ class RustMeshAuthoringSession:
             lod_index=view.lod_index,
             output_policy=view.output_policy,
             free_edit_destination_ready=view.output_destination_ready,
+            rebuilds_parts=session_rebuilds_parts(shadow_session),
         )
         state: dict[str, object] = {
             "vertex_parameters": {"capability": RUST_VERTEX_PARAMETERS_CAPABILITY, "max_page_size": 128},
@@ -9927,6 +9927,9 @@ class RustMeshAuthoringSession:
             state["replacement"], state["cloth"], state["jiggle"], state["physics_profiles"])
         from cdmw.services.mesh_rust_hair import hair_ui_state
         state["hair"] = hair_ui_state(self)
+        # How many parts the file has, where commands that add or remove geometry save in it.
+        state["rebuilt_file_parts"] = (
+            len(shadow_session.base_mesh.submeshes) if session_rebuilds_parts(shadow_session) else None)
         if self.replacement_comparison != "edit":
             state["authoring_enabled"] = False
         if include_document:
@@ -10232,6 +10235,7 @@ class RustMeshAuthoringSession:
             prepared = self.shadow_service.prepare_working_mesh_replacement(
                 self.shadow_session_id,
                 candidate,
+                editor_candidate=session_rebuilds_parts(shadow_session),
             )
             blockers = _validation_blockers(prepared.validation_report)
             if blockers:
@@ -11275,7 +11279,7 @@ class RustMeshAuthoringSession:
         except Exception as exc:
             self._raise_if_cancelled(stop_event)
             raise RustMeshValidationError(
-                f"Exact game-asset writer rejected Edit Mesh Finish: {exc}"
+                f"The game file could not be written: {exc}"
             ) from exc
         self._raise_if_cancelled(stop_event)
 
@@ -11370,7 +11374,7 @@ class RustMeshAuthoringSession:
         except Exception as exc:
             self._raise_if_cancelled(stop_event)
             raise RustMeshValidationError(
-                f"Free Edit writer rejected Edit Mesh Finish: {exc}"
+                f"The Free Edit package could not be written: {exc}"
             ) from exc
         self._raise_if_cancelled(stop_event)
         return validation

@@ -256,13 +256,13 @@ impl LabApplication {
             .len()
     }
 
-    /// Why the output cannot save added or removed geometry. Free Edit can, and so
-    /// can an opened set while the selection stays inside one of its files.
+    /// Why the output cannot save added or removed geometry. Free Edit and a single game
+    /// file can, and so can an opened set while the selection stays inside one file.
     pub(super) fn cdmw_topology_output_refusal(
         &self,
         needs_free_edit: &'static str,
     ) -> Option<&'static str> {
-        if self.cdmw_free_edit() {
+        if self.cdmw_free_edit() || self.cdmw_rebuilt_file_parts().is_some() {
             None
         } else if !self.cdmw_has_item_set() {
             Some(needs_free_edit)
@@ -724,12 +724,16 @@ impl LabApplication {
                 _ => self.draw_cdmw_normals_commands(ui, column, actions),
             },
         );
-        if self.cdmw_has_item_set() {
+        if self.cdmw_has_item_set() || self.cdmw_rebuilt_file_parts().is_some() {
             let (icon, text) = match targets.output_refusal {
                 Some(reason) => (CdmwIcon::Warning, reason),
                 None => (
                     CdmwIcon::Info,
-                    "Changes are saved in the part's own .pac file. A rebuilt part uses the edited mesh at every detail level.",
+                    if self.cdmw_static_model() {
+                        "Changes are saved in the opened file. The simpler models shown at a distance stay as they are."
+                    } else {
+                        "Changes are saved in the part's own .pac file. A part with added geometry uses the edited mesh at every distance."
+                    },
                 ),
             };
             cdmw_menu_note(ui, Some(icon), |ui| {
@@ -775,11 +779,12 @@ impl LabApplication {
         numbers: Option<&mut dyn FnMut(&mut egui::Ui)>,
     ) {
         let refusal = self.rail_page_refusal(CdmwRailPage::Topology);
-        // The PAM and PAMLOD exact writers keep the source face list, so an
-        // exact Delete Selection there would only be refused at Finish.
+        // Where CDMW cannot rebuild a PAM or PAMLOD, the exact writer keeps the source
+        // face list, so an exact Delete Selection there would only be refused at Finish.
         let static_exact_delete = action == "delete"
             && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
             && !self.cdmw_has_item_set()
+            && self.cdmw_rebuilt_file_parts().is_none()
             && self.cdmw_static_model();
         // Exact PAC output can store a deletion.
         let output_refusal = targets
@@ -1186,11 +1191,15 @@ impl LabApplication {
             }
             // Create New Item's build keeps the template's tangent lanes, so a
             // generated tangent would be silently lost on the way back.
+            // Flipped faces are stored, unlike the normals themselves.
+            let static_exact = static_exact
+                && !(action == "flip_normals" && self.cdmw_rebuilt_file_parts().is_some());
             let tangents_dropped = action == "generate_tangents" && self.cdmw_returns_to_new_item();
-            // Flip reverses face winding, which no exact writer can store. A set
-            // rebuilds the Part instead.
+            // Flip reverses face winding, which no exact writer can store. A set and a
+            // single game file rebuild the Part instead.
             let flip_blocked = action == "flip_normals"
                 && !self.cdmw_has_item_set()
+                && self.cdmw_rebuilt_file_parts().is_none()
                 && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset");
             let enabled = refusal.is_none()
                 && selected
