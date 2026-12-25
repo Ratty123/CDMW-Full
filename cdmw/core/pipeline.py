@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
@@ -427,6 +428,23 @@ def overlay_texture_editor_pngs(
     return copied
 
 
+def _changed_texture_outputs(
+    normalized: NormalizedConfig,
+    results: Sequence[JobResult],
+    edited_originals: Collection[str],
+) -> List[Path]:
+    """This run's DDS files that differ from the game's: made from a picture, or from an edited original."""
+
+    edited = {str(path).replace("\\", "/").casefold() for path in edited_originals}
+    changed: List[Path] = []
+    for row in results:
+        relative = Path(row.original_dds).relative_to(normalized.original_dds_root)
+        output = normalized.output_root / relative
+        if (row.png or relative.as_posix().casefold() in edited) and (normalized.dry_run or output.is_file()):
+            changed.append(output)
+    return changed
+
+
 def rebuild_dds_files(
     config: AppConfig,
     *,
@@ -437,7 +455,10 @@ def rebuild_dds_files(
     on_phase: Optional[Callable[[str, str, bool], None]] = None,
     on_phase_progress: Optional[Callable[[int, int, str], None]] = None,
     stop_event: Optional[threading.Event] = None,
+    edited_originals: Collection[str] = (),
 ) -> RunSummary:
+    """Write a DDS for every texture. ``edited_originals`` names originals that are no longer the game's own."""
+
     normalized = normalize_config(config, validate_backend_runtime=False)
     # Decision 46: no output root of the texture pipeline lies in a game folder.
     for output in (normalized.output_root, normalized.png_root, normalized.dds_staging_root):
@@ -1271,6 +1292,10 @@ def rebuild_dds_files(
             normalized.mod_ready_export_options,
             kind="dds_loose_mod",
         )
+        package_files = _changed_texture_outputs(normalized, results, edited_originals)
+        kept = total - len(package_files)
+        if kept > 0:
+            emit_log(f"Left {kept:,} unchanged texture(s) out of the mod package.")
         total_copied = 0
         total_skipped = 0
         total_failed = 0
@@ -1285,6 +1310,7 @@ def rebuild_dds_files(
             export_result = copy_mod_ready_loose_tree(
                 normalized.output_root,
                 final_package_root,
+                selected_paths=package_files,
                 overwrite=True,
                 dry_run=normalized.dry_run,
                 on_log=None,

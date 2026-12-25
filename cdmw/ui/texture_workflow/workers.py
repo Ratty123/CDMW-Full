@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Sequence
 
@@ -10,15 +11,26 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox
 
 from cdmw.constants import UPSCALE_BACKEND_NONE
+from cdmw.services.texture_job_service import staged_texture_originals
 from cdmw.services.texture_workflow_service import get_registered_texture_classification
 from cdmw.services.texture_workflow_service import collect_dds_files
 from cdmw.services.texture_workflow_service import build_texture_processing_plan
 from cdmw.services.texture_workflow_service import build_texture_policy_preview_payload
 from cdmw.services.texture_workflow_service import normalize_config, validate_backend_runtime_requirements
-from cdmw.services.texture_workflow_service import get_texture_preset_definition
-from cdmw.models import AppConfig, ArchiveEntry, RunSummary
+from cdmw.models import AppConfig, RunSummary
 from cdmw.ui.policy_preview_dialog import TexturePolicyPreviewDialog
 from cdmw.workers.texture_workers import BuildWorker, DdsToPngWorker, ScanWorker
+
+
+UNKNOWN_TEXTURES_TITLE = "Texture Type Not Known"
+
+
+def _plan_texture_job(config: AppConfig, originals: Path):
+    normalized = normalize_config(
+        replace(config, original_dds_root=str(originals), include_filters=""), validate_backend_runtime=False
+    )
+    dds_files = collect_dds_files(normalized.original_dds_root, ())
+    return normalized, dds_files, build_texture_processing_plan(normalized, dds_files)
 
 
 class TextureWorkflowWorkerMixin:
@@ -58,22 +70,19 @@ class TextureWorkflowWorkerMixin:
             return
 
         config = self.collect_config()
+        job_inputs = self._ticked_texture_job_inputs()
+        if not job_inputs:
+            return
 
-        def task(on_log: Callable[[str], None]) -> Dict[str, object]:
+        def task(on_log: Callable[[str], None], stop_event=None) -> Dict[str, object]:
             on_log("Building per-texture policy preview...")
-            normalized = normalize_config(config, validate_backend_runtime=False)
-            dds_files = collect_dds_files(
-                normalized.original_dds_root,
-                normalized.include_filter_patterns,
-            )
-            if not dds_files:
-                raise ValueError("No DDS files were found under the original root with the current filter.")
-            processing_plan = build_texture_processing_plan(normalized, dds_files)
-            payload = build_texture_policy_preview_payload(
-                normalized,
-                dds_files,
-                processing_plan=processing_plan,
-            )
+            with staged_texture_originals(job_inputs, stop_event=stop_event) as originals:
+                normalized, dds_files, processing_plan = _plan_texture_job(config, originals)
+                payload = build_texture_policy_preview_payload(
+                    normalized,
+                    dds_files,
+                    processing_plan=processing_plan,
+                )
             requires_png_processing = any(entry.requires_png_processing for entry in processing_plan)
             if normalized.upscale_backend != UPSCALE_BACKEND_NONE and requires_png_processing:
                 try:
@@ -104,7 +113,20 @@ class TextureWorkflowWorkerMixin:
             status_message="Building texture policy preview...",
             task=task,
             on_complete=on_complete,
+            task_accepts_cancel=True,
         )
+
+    def _ticked_texture_job_inputs(self) -> tuple:
+        """The textures Start would work on, or nothing after saying why there are none."""
+
+        try:
+            job_inputs = self.capture_texture_job_inputs()
+        except ValueError as exc:
+            self.shell.set_status_message(str(exc), error=True)
+            return ()
+        if not job_inputs:
+            self.shell.set_status_message("Tick at least one texture in the list first.", error=True)
+        return job_inputs
 
     def start_dds_to_png(self) -> None:
         if self.shell._background_task_active():
@@ -298,19 +320,13 @@ class TextureWorkflowWorkerMixin:
         )
 
     def _check_unclassified_files_before_build(self, config: AppConfig) -> None:
-        def task(on_log: Callable[[str], None]) -> Dict[str, object]:
-            normalized = normalize_config(config, validate_backend_runtime=False)
-            dds_files = collect_dds_files(
-                normalized.original_dds_root,
-                normalized.include_filter_patterns,
-            )
-            total = len(dds_files)
-            if total <= 0:
-                raise ValueError("No DDS files were found under the original root with the current filter.")
-            processing_plan = build_texture_processing_plan(
-                normalized,
-                dds_files,
-            )
+        job_inputs = self._ticked_texture_job_inputs()
+        if not job_inputs:
+            return
+
+        def task(on_log: Callable[[str], None], stop_event=None) -> Dict[str, object]:
+            with staged_texture_originals(job_inputs, stop_event=stop_event) as originals:
+                normalized, dds_files, processing_plan = _plan_texture_job(config, originals)
             unknown_entries = [
                 entry
                 for entry in processing_plan
@@ -334,13 +350,12 @@ class TextureWorkflowWorkerMixin:
                 f"Pre-run classification check: {len(unknown_entries):,} matched DDS file(s) are still unclassified."
             )
             return {
-                "total_files": total,
+                "total_files": len(dds_files),
                 "unknown_total": len(unknown_entries),
                 "processed_unknowns": processed_unknowns,
                 "preserved_unknowns": preserved_unknowns,
                 "unknown_paths": unknown_paths,
                 "example_names": example_names,
-                "preset_label": get_texture_preset_definition(normalized.upscale_texture_preset).label,
             }
 
         def on_complete(result: object) -> None:
@@ -356,35 +371,21 @@ class TextureWorkflowWorkerMixin:
                 str(item) for item in payload.get("example_names", [])
                 if str(item).strip()
             ]
-            preset_label = str(payload.get("preset_label", "") or "").strip()
 
             box = QMessageBox(self)
-            box.setWindowTitle("DDS Files Need Saved Classification")
+            box.setWindowTitle(UNKNOWN_TEXTURES_TITLE)
             box.setIcon(QMessageBox.Question)
-            box.setText(
-                f"{unknown_total:,} matched DDS file(s) still lack a saved local classification approval for this workflow input."
-            )
-            detail_lines = []
-            if preset_label:
-                detail_lines.append(f"Current texture preset: {preset_label}.")
-            detail_lines.append(
-                "Research may still show an inferred family classification from archive context, but Texture Workflow only stops warning once the DDS has a saved local approval."
-            )
+            box.setText(f"CDMW cannot tell what kind of texture {unknown_total:,} of the ticked file(s) hold.")
             if processed_unknowns <= 0:
-                detail_lines.append(
-                    "Under the current preset and policy rules, these files will likely be left unchanged."
-                )
+                detail_lines = ["With the current settings they are left unchanged."]
             elif preserved_unknowns <= 0:
-                detail_lines.append(
-                    "Under the current preset and policy rules, these files will likely still be processed."
-                )
+                detail_lines = ["With the current settings they are enlarged like the others."]
             else:
-                detail_lines.append(
-                    f"Under the current preset and policy rules, about {processed_unknowns:,} would be processed and {preserved_unknowns:,} would likely be left unchanged."
-                )
-            detail_lines.append(
-                "Review them now if you want to approve classifications before the run starts."
-            )
+                detail_lines = [
+                    f"With the current settings {processed_unknowns:,} are enlarged like the others and "
+                    f"{preserved_unknowns:,} are left unchanged."
+                ]
+            detail_lines.append("You can continue, or first say what they are in Asset Research.")
             if example_names:
                 detail_lines.extend(
                     [
@@ -394,9 +395,9 @@ class TextureWorkflowWorkerMixin:
                     ]
                 )
             box.setInformativeText("\n".join(detail_lines))
-            review_button = box.addButton("Review Classifications", QMessageBox.ActionRole)
+            review_button = box.addButton("Choose Their Types", QMessageBox.ActionRole)
             continue_button = box.addButton("Continue Anyway", QMessageBox.AcceptRole)
-            cancel_button = box.addButton(QMessageBox.Cancel)
+            box.addButton(QMessageBox.Cancel)
             box.setDefaultButton(review_button)
             box.exec()
 
@@ -422,9 +423,10 @@ class TextureWorkflowWorkerMixin:
             QTimer.singleShot(0, lambda config=config: self._begin_build_when_idle(config))
 
         self.shell._run_utility_task(
-            status_message="Checking for unclassified DDS files before build...",
+            status_message="Checking what kind of texture each file is...",
             task=task,
             on_complete=on_complete,
+            task_accepts_cancel=True,
         )
 
     def stop_build(self) -> None:
