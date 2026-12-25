@@ -1815,7 +1815,7 @@ structure, vertex identity, Part names, influence limits) before import.
 - *Same-topology return is exact on the tested inputs.* A no-edit round trip through the bridge's own Blender import
   and export rebuilds PAC, PAM and PAMLOD byte-identical, and a posed Blender sends the Rest mesh back
   byte-identical. Evidence: byte-exact round trip on owned synthetic fixtures in Blender 5.1.1, recorded at
-  `ab07ab3e7`, and in Blender 5.3.1, recorded at `84cc77f`. Open: Blender versions other than these two.
+  `ab07ab3e7`, and in Blender 5.3.1, recorded at `84cc77f`; add-on 3.3.0 repeats it in 4.5.3, 5.1.1, 5.2.3 and 5.3.1.
 - *Topology changes.* A changed vertex or face set requires a reviewed replacement. If CDMW can uniquely
   match the parts, Apply uses the original game materials directly. Manual mapping is available for other
   cases. Vertex identity is compared in ID space, so regrouping a quad into two triangles alone is harmless.
@@ -1893,11 +1893,10 @@ slice that would have built it recorded that this would need refit-aware applies
 Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets are not stopped: only the pieces
 Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
 
-**Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and, for add-on
-3.3.0, with 4.5.3 LTS, 5.2.3 LTS and 5.3.1 on Linux (61 tests in seven suites, `e752345`), most of them in a real
-Blender, with owned fixtures. 5.1.1, 5.2.3 and 5.3.1 also ran one test in a visible window. The panel of
-add-on 3.2.0 and later has not been run on Windows. Other versions show an "untested version" note. Live checks above used
-separate Mesh Editor outputs.
+**Status:** Experimental. Add-on 3.3.0 was tested with Blender 5.1.1 on Windows (`13e606c`) and with 4.5.3 LTS, 5.2.3 LTS
+and 5.3.1 on Linux (`e752345`): 61 tests in seven suites, most of them in a real Blender, with owned fixtures. 5.1.1, 5.2.3
+and 5.3.1 also ran one test in a visible window. Nobody has looked at the panel of add-on 3.2.0 and later on Windows. Other
+versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at

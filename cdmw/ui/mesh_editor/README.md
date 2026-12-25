@@ -156,8 +156,8 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
 - AI connections: `blender_bridge_status` (read) and `blender_bridge_edit`,
   `_review`, `_apply`, `_discard`, `_update_blender`, `_fast_apply` (edit, ask first).
   There is no install tool.
-- Proof limits: tested with Blender 5.1.1 only (recorded in the add-on's
-  `tested_versions.json`), on owned fixtures. Nothing here is in-game proof.
+- Proof limits: tested with the Blender versions recorded in the add-on's
+  `tested_versions.json`, on owned fixtures. Nothing here is in-game proof.
 
 ### Precise numeric controls
 
