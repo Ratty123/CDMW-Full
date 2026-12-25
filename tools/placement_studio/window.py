@@ -170,6 +170,10 @@ _LAZY_TAB_NAMES = {
         "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out _timeline_collapse_button"
     ),
     "edit": (
+        "_clip_blend_note _facial_add _facial_browse_button _facial_browse_path _facial_clip_combo "
+        "_facial_duration _facial_ease _facial_fade _facial_list _facial_play_motion _facial_remove "
+        "_facial_start _facial_strength _mocap_fit_contacts_box _mocap_joint_limits_box "
+        "_reach_joint_limits _reach_spine_give "
         "_advanced_edit_layers _advanced_edit_section _animation_editor_page _bridge_apply_blender_button _bridge_blender_status "
         "_bridge_edit_blender_button _clip_edit_add_button _clip_edit_body "
         "_clip_edit_export_button _clip_edit_picker_combo _clip_edit_picker_load_button "
@@ -208,6 +212,7 @@ _LAZY_TAB_NAMES = {
         "_start_over_button"
     ),
     "advanced": (
+        "_blend_advice _blend_durations _blend_space _blend_window "
         "_advanced_mode_buttons _advanced_page_box _advanced_tabs _behaviour_apply "
         "_blend_add_button _blend_box _blend_data _blend_path _blend_read_button _blend_rows "
         "_blend_status _blend_table "
@@ -470,7 +475,7 @@ class PlacementStudioWindow(
              "Where the weapon hangs, fine-tuning its attach point, dressing in gear, replacing "
              "draws, and fixing hand-off timing."),
             (self._lazy_tab("animations", self._build_animation_tab), "Moves && Animation",
-             "Browse playable movesets, all 558 charts or raw clips, edit timeline events and "
+             "Browse playable movesets, all charts or raw clips, edit timeline events and "
              "speed, and pose or create animations."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),
@@ -943,6 +948,9 @@ class PlacementStudioWindow(
         model = self._model_box.currentData()
         if not model:
             return
+        if getattr(self, "_pending_chart_play", None) is None:
+            # Picked by hand. A move that brings its own character along keeps its set open.
+            self._show_character_movesets()
         if self._background_loading:
             self._request_model(model)
             return

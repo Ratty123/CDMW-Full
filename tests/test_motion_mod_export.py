@@ -113,6 +113,29 @@ def test_speed_sets_alone_save_as_one_loose_dmm_mod_that_reopens(tmp_path, store
     assert reopened.factors.set == 2.0 and reopened.factors.kinds == {"attack": 3.0}
 
 
+def test_a_saved_mod_records_the_games_own_files_so_an_update_of_the_game_is_noticed(tmp_path, monkeypatch):
+    """Patch Health called every mod from Motion & Combat stale, because nothing was recorded."""
+    from cdmw.core.mod_compatibility import game_identity, read_compatibility
+
+    game = tmp_path / "game"
+    (game / "meta").mkdir(parents=True)
+    (game / "bin64").mkdir()
+    (game / "meta" / "0.paver").write_bytes(b"\x01\x00\x05\x00\x01\x00\x00\x00\x00\x00")
+    (game / "bin64" / "CrimsonDesert.exe").write_bytes(b"MZ")
+    monkeypatch.setenv("CDMW_PS_GAME_ROOT", str(game))
+    bones = "character/binary__/driven.pab"
+    outcome = save_mod.save_mod(
+        None, save_mod.SaveRequest(name="Both", folder=tmp_path / "out",
+                                   include=(SPEED_GROUP_KEY, save_mod.DRIVEN_BONES)),
+        chart_groups=[speed_edit_group([_entry()], SHIPPED.get)],
+        other_files={save_mod.DRIVEN_BONES: {bones: b"MINE"}}, originals={bones: b"SHIPPED"})
+    assert outcome.saved, outcome.problems
+    recorded = read_compatibility(outcome.results[0].root)
+    assert {path.lower(): data for path, data in recorded.originals.items()} == {
+        PATH.lower(): SHIPPED[PATH], bones: b"SHIPPED"}
+    assert recorded.target_game == game_identity(game)
+
+
 def test_leaving_the_speed_line_out_saves_nothing(tmp_path):
     group = speed_edit_group([_entry()], SHIPPED.get)
     outcome = _save(tmp_path, [group], include=())

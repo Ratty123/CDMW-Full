@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.ui.next_step import highlight_next_step
+from cdmw.ui.page_header import set_tone
 from cdmw.workers.project_jobs import ProjectJobRunner
 
 _KIND = {"project": "Project", "cdmw_mod": "Made with CDMW", "third_party_mod": "From others"}
@@ -57,10 +58,12 @@ class PatchHealthPage(QWidget):
         self.audit = None
         self.context = None
         self.rebase_plan = None
-        self._audited_once = False
+        #: `loadout_stamp` of the last audit; None before the first one.
+        self._audited_for: Optional[tuple] = None
         self.jobs = ProjectJobRunner(self, name="cdmw-patch-health")
         self.jobs.finished.connect(self._job_finished)
-        self.jobs.failed.connect(lambda _g, _n, message: self._set_status(message))
+        self.jobs.failed.connect(lambda _g, _n, message: self._set_status(message, True))
+        self.jobs.log.connect(self.show_progress)
         self.jobs.cancelled.connect(lambda _g, _n: self._set_status(self.tr("Cancelled.")))
         self.jobs.busy_changed.connect(lambda _busy: self._sync_buttons())
 
@@ -129,7 +132,12 @@ class PatchHealthPage(QWidget):
         self.export_button.clicked.connect(self._export)
         self._sync_buttons()
 
-    def _set_status(self, message: str) -> None:
+    def show_progress(self, message: str) -> None:
+        if self.jobs.busy:
+            self.status.setText(message)
+
+    def _set_status(self, message: str, error: bool = False) -> None:
+        set_tone(self.status, "error" if error else "")
         self.status.setText(message)
         if message:
             self.activity.emit(message)
@@ -175,15 +183,26 @@ class PatchHealthPage(QWidget):
         self.rebase_plan = None  # the preview no longer matches the selection
         self._sync_buttons()
 
+    def _stamp(self) -> tuple:
+        from cdmw.services.dmm_inventory_service import loadout_stamp
+
+        return loadout_stamp(self._get_game_root(), self._get_dmm_folder())
+
     def refresh_if_needed(self) -> None:
-        if not self._audited_once and not self.jobs.busy and str(self._get_game_root() or "").strip():
+        """Audit on the first visit, and again after the folders, DMM's settings or its mount changed."""
+
+        if self.jobs.busy:
+            return
+        if not str(self._get_game_root() or "").strip():
+            self._set_status(self.tr("Choose the Crimson Desert game folder."))
+        elif self._audited_for != self._stamp():
             self.start_audit()
 
     def start_audit(self) -> None:
         game = str(self._get_game_root() or "").strip()
         dmm = str(self._get_dmm_folder() or "").strip()
         draft_root = str(self._get_draft_root() or "")
-        self._audited_once = True
+        self._audited_for = self._stamp()
         self.rebase_plan = None
 
         def job(stop, log):
@@ -252,7 +271,12 @@ class PatchHealthPage(QWidget):
         elif kind == "applied":
             self.rebase_plan = None
             self.details.setPlainText("\n".join(f"{item.name}: {item.message}" for item in payload))
-            self._set_status(self.tr("Update finished. Click Check My Mods to confirm."))
+            failed = [item.name for item in payload if not item.ok]
+            if failed:
+                self._set_status(self.tr("Not updated: {names}. The details say why.").format(
+                    names=", ".join(failed)), True)
+            else:
+                self._set_status(self.tr("Update finished. Click Check My Mods to confirm."))
         self._sync_buttons()
 
     def _populate(self) -> None:
@@ -312,7 +336,11 @@ class PatchHealthPage(QWidget):
         document = self.report()
         text = (json.dumps(document, indent=2, ensure_ascii=False) + "\n" if target.lower().endswith(".json")
                 else report_markdown(document))
-        atomic_write_text(Path(target), text)
+        try:
+            atomic_write_text(Path(target), text)
+        except OSError as exc:
+            self._set_status(self.tr("Could not save {name}: {reason}").format(name=Path(target).name, reason=exc), True)
+            return
         self._set_status(self.tr("Report saved: {name}").format(name=Path(target).name))
 
     def request_shutdown(self) -> None:

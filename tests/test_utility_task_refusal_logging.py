@@ -41,7 +41,6 @@ class _RefusalOwner(UtilityControllerMixin, LogControllerMixin):
         self.archive = self
         self.textures = self
         self.worker_thread = None
-        self.archive_basic_index_thread = None
         self.text_search_tab = None
         self._utility_updates_archive_progress = False
         self.log_messages: list[str] = []
@@ -97,7 +96,7 @@ def test_refused_task_with_archive_progress_also_reaches_the_archive_log() -> No
 
 def test_refusal_that_no_worker_thread_caused_still_reaches_the_log() -> None:
     owner = _RefusalOwner()
-    owner.archive_basic_index_thread = object()
+    owner._texture_export_kind = "dds"  # a texture export runs without the shell's worker thread
 
     owner._run_utility_task(
         status_message="Extracting selected archive entries...",

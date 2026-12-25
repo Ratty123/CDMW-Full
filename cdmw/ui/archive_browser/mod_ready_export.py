@@ -32,11 +32,32 @@ from cdmw.domain.packages.export_policy import (
     MOD_PACKAGE_MANAGER_PROFILE_LABELS,
     MOD_PACKAGE_METADATA_ARTIFACTS_BY_KEY,
     ModPackageExportOptions,
+    mod_package_expanded_export_options,
     mod_package_export_options_for_profiles,
 )
+from cdmw.domain.packages.layout import resolve_mod_package_profile_root
 from cdmw.services.texture_workflow_service import resolve_default_mod_ready_export_root
 from cdmw.models import ModPackageInfo
 from cdmw.services.workspace_layout import workspace_paths
+
+
+def existing_mod_folders(
+    export_root: Path, package_info: ModPackageInfo, export_options: ModPackageExportOptions
+) -> Tuple[Path, ...]:
+    """The folders this export would write that already hold files, one per chosen mod manager."""
+
+    found = []
+    for profile, options in mod_package_expanded_export_options(export_options):
+        suffix = str(options.output_profile_suffix or "")
+        folder = resolve_mod_package_profile_root(
+            export_root, package_info, suffix or profile, multi_profile=bool(suffix)
+        )
+        try:
+            if any(folder.iterdir()):
+                found.append(folder)
+        except OSError:
+            continue
+    return tuple(found)
 
 
 class ArchiveModReadyExportMixin:
@@ -58,6 +79,7 @@ class ArchiveModReadyExportMixin:
         show_texture_resolution_manifest_option: bool = False,
         show_material_authority_report_option: bool = False,
         show_active_file_authority_audit_option: bool = False,
+        remember_title: bool = True,
         parent: Optional[QWidget] = None,
     ) -> Optional[Tuple[Path, ModPackageInfo, bool, bool, ModPackageExportOptions]]:
         # Only exports that rebuild a model offer these options.
@@ -234,6 +256,18 @@ class ArchiveModReadyExportMixin:
                 if show_active_file_authority_audit_option
                 else False,
             )
+            taken = existing_mod_folders(export_root, package_info, export_options)
+            if taken and QMessageBox.question(
+                dialog,
+                "Replace Existing Mod?",
+                f"This folder already holds a mod with that title:\n{taken[0]}\n\n"
+                "Yes replaces it with the new mod. No goes back, so that you can choose another title.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                title_edit.setFocus()
+                title_edit.selectAll()
+                return
             result[:] = [
                 export_root,
                 package_info,
@@ -257,7 +291,8 @@ class ArchiveModReadyExportMixin:
         export_options = result[4] if isinstance(result[4], ModPackageExportOptions) else ModPackageExportOptions()
 
         self.textures.mod_ready_export_root_edit.setText(str(export_root))
-        self.textures.mod_ready_package_title_edit.setText(package_info.title)
+        if remember_title:
+            self.textures.mod_ready_package_title_edit.setText(package_info.title)
         self.textures.mod_ready_package_version_edit.setText(package_info.version)
         self.textures.mod_ready_package_author_edit.setText(package_info.author)
         self.textures.mod_ready_package_description_edit.setText(package_info.description)
@@ -324,6 +359,8 @@ class ArchiveModReadyExportMixin:
                 show_texture_resolution_manifest_option=show_texture_resolution_manifest_option,
                 show_material_authority_report_option=show_material_authority_report_option,
                 show_active_file_authority_audit_option=show_active_file_authority_audit_option,
+                # A title suggested for this one mod must not become the next mod's title.
+                remember_title=not str(initial_package_title or "").strip(),
                 parent=parent,
             )
         return (

@@ -52,7 +52,7 @@ def unified_studio(qt_app, monkeypatch, tmp_path):
         draft=lambda: draft,
         read_file=lambda p: (lambda: files.get(p)),
         sound_names=lambda: (lambda: _Names()),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
     window = _window(monkeypatch, tmp_path, services)
     monkeypatch.setattr(type(window), "_run_combat_job",

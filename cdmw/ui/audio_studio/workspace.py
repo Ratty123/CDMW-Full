@@ -12,6 +12,7 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
@@ -26,6 +27,9 @@ from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.page_header import PANEL_GAP, page_layout, use_page_tabs
 from cdmw.workers.audio_studio_workers import AudioStudioTaskRunner
+
+if TYPE_CHECKING:
+    from cdmw.services.audio_studio_service import AudioArchiveFiles
 
 
 AUDIO_NOT_SCANNED_TEXT = "Scan the game archives in Browse Archives, then play and replace their voice lines and sounds here."
@@ -95,6 +99,9 @@ class AudioStudioHost:
     game_root: Callable[[], str] | None = None
     """Optional getter for the configured Crimson Desert game folder when Browse runs standalone."""
 
+    archive_files: Callable[[], AudioArchiveFiles] | None = None
+    """The loaded archives, whose sound files the studio lists on its worker."""
+
 
 class AudioStudioWorkspace(QWidget):
     def __init__(self, host: AudioStudioHost, parent: QWidget | None = None) -> None:
@@ -110,6 +117,7 @@ class AudioStudioWorkspace(QWidget):
         self._audition_page = None
         self._scanned_mapping: dict[str, tuple[object, ...]] = {}
         self._scanned_entries: tuple[object, ...] = ()
+        self._listed_files: AudioArchiveFiles | None = None
         self._loaded_once = False
         self._names_done = False
         self._scan_found_nothing = False
@@ -169,11 +177,26 @@ class AudioStudioWorkspace(QWidget):
         super().showEvent(event)
         if not self._loaded_once:
             self.refresh()
+        elif self._archives_changed():
+            self._status("The game's archives changed since they were read here. Press Reload Archives.", True)
+
+    def _capture_files(self) -> AudioArchiveFiles:
+        from cdmw.services.audio_studio_service import AudioArchiveFiles
+
+        if self.host.archive_files is not None:
+            return self.host.archive_files()
+        return AudioArchiveFiles(None, self._game_root())
+
+    def _archives_changed(self) -> bool:
+        if self._listed_files is None:
+            return False
+        now, then = self._capture_files(), self._listed_files
+        if now.game_root != then.game_root:
+            return True
+        return now.source is not None and then.source is not None and now.source.fingerprint != then.source.fingerprint
 
     def refresh(self, *, force_rescan: bool = False) -> None:
         """Rebuilds the name index and bank list for the archives as scanned now."""
-
-        from cdmw.services.audio_studio_service import scan_audio_archive_entries
 
         if force_rescan:
             self._scanned_mapping = {}
@@ -185,15 +208,14 @@ class AudioStudioWorkspace(QWidget):
         self._mixer_loaded = self._configs_loaded = self._names_done = self._scan_found_nothing = False
         mapping = self._mapping()
         self.work_switch.set_empty(False)
+        self._listed_files = None
         if not mapping:
             game_root = self._game_root()
             if game_root and Path(game_root).is_dir():
                 self._loaded_once = True
                 self._status("Scanning audio, soundbanks, and dialogue tables from the game folder...")
-                self.runner.submit(
-                    LANE_SCAN,
-                    lambda stop_event: scan_audio_archive_entries(game_root, stop_event=stop_event),
-                )
+                self._listed_files = files = self._capture_files()
+                self.runner.submit(LANE_SCAN, files.listing)
                 return
             # Not latched: the next time the tool is shown it tries again.
             self._loaded_once = False

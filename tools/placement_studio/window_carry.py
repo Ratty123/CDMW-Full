@@ -839,7 +839,10 @@ class CarryPickerMixin:
             )
             listing.item(listing.count() - 1).setData(Qt.UserRole, "")
         if not operations and not loose:
-            listing.addItem("(nothing has been changed yet)")
+            listing.addItem(
+                "No placement changes yet. Your mod lists the changes to speeds and moves."
+                if self._mod_changes() else "(nothing has been changed yet)"
+            )
 
         # Undo and redo here work a whole change at a time; removing one, or everything, is
         # done from Your mod, which lists the same changes in the same words.

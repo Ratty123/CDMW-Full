@@ -92,6 +92,8 @@ class SaveOutcome:
     #: The mod folder is already there and replacing it was not asked for. The window asks;
     #: it cannot look for words in `problems`, which are already in the user's language.
     already_exists: bool = False
+    #: What to look at in game, see `packaging.PackageNotes.checks`.
+    checks: str = "carry"
 
     @property
     def saved(self) -> bool:
@@ -258,19 +260,25 @@ def save_mod(
     other_files: Optional[Mapping[str, Mapping[str, bytes]]] = None,
     baseline_current: Callable[[], bool] = lambda: True,
     chart_groups: Sequence[object] = (),
+    other_changes: Optional[Mapping[str, Sequence[str]]] = None,
+    originals: Optional[Mapping[str, bytes]] = None,
 ) -> SaveOutcome:
     """Write the chosen changes as one DMM mod, or say plainly why not.
 
-    `other_files` maps `DRIVEN_BONES` / `RIG_BEHAVIOUR` to the files those panels edited.
+    `other_files` maps `DRIVEN_BONES` / `RIG_BEHAVIOUR` to the files those panels edited, and
+    `other_changes` to the lines that say what they changed, for the README.
     Hand adjustments are first gathered into one operation (`adopt_loose_commands`), so they
     pass through the same isolated replay and preflight as everything else.
 
     `chart_groups` (`motion_mod_compose.ChartEditGroup`) whose key is included are applied
     to the charts after the replay, on top of any operation's edit of the same chart, and
     their manifest blocks (`speed_tuning`) go into `manifest.json` so the mod reopens.
+
+    `originals` are the game's own bytes of the `other_files`; with the charts' own they are
+    recorded for the mod, so a later game update can be compared with it.
     """
 
-    from .packaging import PackageMetadata, PackagingError, build_all, build_for_operations
+    from .packaging import PackageMetadata, PackageNotes, PackagingError, build_all, build_for_operations
     from .packaging import package_destinations
     from .ops import Plan
 
@@ -359,11 +367,30 @@ def save_mod(
         if path.lower() in extra_keys:
             return SaveOutcome(problems=(translate_active_ui_text(
                 f"Two panels changed {path} differently."),))
+    chosen = [op for op in edits.operations() if op.operation_id in operation_ids] if operation_ids else []
+    notes = PackageNotes(
+        changes=(
+            *((describe_operation(op).title, describe_operation(op).detail)
+              for op in chosen if op.kind == OP_EDIT_ANIMATION),
+            *((translate_active_ui_text(title), tuple((other_changes or {}).get(key, ())))
+              for key, title in ((DRIVEN_BONES, "Driven bones (secondary motion)"),
+                                 (RIG_BEHAVIOUR, "Rig behaviour settings")) if key in include),
+            *((group.title, tuple(group.detail)) for group in groups),
+        ),
+        checks=("carry" if any(op.kind != OP_EDIT_ANIMATION for op in chosen)
+                else "moves" if chosen or groups else "rig"),
+    )
+    shipped = {**(originals or {}), **{path: transform.base for path, transform in transforms.items()}}
     if not operation_ids and not extra and not transforms:
         return SaveOutcome(problems=(translate_active_ui_text("Nothing is selected to save."),),
                            manual_operation=manual_id)
 
     try:
+        from cdmw.core.mod_compatibility import game_identity
+
+        from .corpus import game_root
+
+        target_game = game_identity(game_root())
         if operation_ids:
             results, verdict = build_for_operations(
                 edits,
@@ -381,6 +408,9 @@ def save_mod(
                 managed_folder=request.into_dmm,
                 file_transforms=transforms,
                 manifest_json_extra=manifest_extra,
+                notes=notes,
+                originals=shipped,
+                target_game=target_game,
             )
             if verdict.blocked:
                 return SaveOutcome(problems=tuple(plain_finding(f) for f in verdict.errors),
@@ -392,7 +422,7 @@ def save_mod(
                                    manual_operation=manual_id)
             return SaveOutcome(tuple(results), detail=verdict.summary.render(),
                                destination=destination, manual_operation=manual_id,
-                               backup=results[0].backup_root)
+                               backup=results[0].backup_root, checks=notes.checks)
         files = dict(extra)
         for path, transform in transforms.items():
             files[path] = transform.apply(None)
@@ -402,9 +432,10 @@ def save_mod(
                             keep_backup=not request.into_dmm,
                             managed_folder=request.into_dmm,
                             manifest_json_extra=manifest_extra,
-                            shipped_paths=tuple(dict.fromkeys((*transforms, *extra))))
+                            shipped_paths=tuple(dict.fromkeys((*transforms, *extra))), notes=notes,
+                            originals=shipped, target_game=target_game)
         return SaveOutcome(tuple(results), destination=destination, manual_operation=manual_id,
-                           backup=results[0].backup_root)
+                           backup=results[0].backup_root, checks=notes.checks)
     except (PackagingError, EditError, OSError, ValueError) as exc:
         # Never into the Qt slot: a refusal the preflight did not anticipate is still a
         # reason to give, and nothing has been published when these are raised.

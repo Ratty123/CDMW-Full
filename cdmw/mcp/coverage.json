@@ -3122,6 +3122,10 @@
       "by_points": "new_item.model"
     },
     {
+      "key": "dialog:cdmw/ui/archive_browser/structured_text_dialog.py|StructuredTextDialog",
+      "command": "browse.edit_structured_data"
+    },
+    {
       "key": "dialog:cdmw/ui/character_finder/dialog.py|CharacterFinderDialog",
       "tool": "characters.finder"
     },
@@ -4889,6 +4893,14 @@
     {
       "key": "menu:cdmw/ui/new_item/panels_template.py|Show in Browse Archives",
       "tool": "view.open"
+    },
+    {
+      "key": "menu:cdmw/ui/recolor_variants_tab.py|Mod .zip File...",
+      "tool": "textures.recolor"
+    },
+    {
+      "key": "menu:cdmw/ui/recolor_variants_tab.py|Mod Folder...",
+      "tool": "textures.recolor"
     },
     {
       "key": "menu:cdmw/ui/shell/activation_controller.py|Exit",

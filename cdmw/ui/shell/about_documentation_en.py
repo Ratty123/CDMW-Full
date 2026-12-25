@@ -444,7 +444,7 @@ class AboutDocumentationEnglishMixin:
                 "keywords": "archive browser pamt paz scan preview filter extract patch mod ready mesh audio video text dds workflow research texture editor item finder dmm active mod shadowed placement hkx bnk wem wwise sound bank",
                 "html": """
                 <p><b>Browse Archives</b> scans and browses Crimson Desert archives in flat or tree view. Use it to preview and extract files or write supported edits as loose DMM mods.</p>
-                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Game folder</b> first. Optional global sidecar indexing can take a long time because it reads many material sidecars to build reverse texture connections. If you enable it, let it complete; worker count and cache behavior are configured in <b>Settings &gt; Performance</b>.</div>
+                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Game folder</b> first. The first scan reads every game package and can take a few minutes; later starts use the saved result. To start CDMW without loading the archives, turn off <b>Auto-load</b> in <b>Settings &gt; General</b> and press <b>Scan</b> when you need them.</div>
                 <p>Game-folder scans ignore bin64 (including BSX, CDAL, dmm, CrimsonFastLoad, and .CrimsonModsCache) as well as top-level BSX, CDAL, CrimsonFastLoad, dmm, and .CrimsonModsCache by default. Saved custom exclusion lists stay unchanged. To exclude a mod loader or dump folder manually, add bin64 or that folder in Settings &gt; Paths &gt; Ignored folders, then reload or refresh the archives. No files are deleted.</p>
                 <p>If a scan fails, the error window shows the failing archive path when the worker provides it. For a recognised mod or backup folder, Exclude folder and refresh saves that folder in Ignored folders and starts a new scan. This does not delete files. Original game archives and unknown folders do not receive this shortcut; review Details and verify the installation when appropriate.</p>
                 <table>
@@ -998,7 +998,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Open <b>Moves &amp; Animation &gt; Moves</b>. The <b>Now editing</b> bar above the sub-tabs always shows the loaded move, chart, animation index, length and any unsaved clip edits:</p>
                 <ul>
                   <li><b>Playable sets</b>: pick a set and click a move to load its timeline and play it in 3D right away.</li>
-                  <li><b>All 558 charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
+                  <li><b>All charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
                   <li><b>Raw .paa clips</b>: filter any animation clip in the archives by rig, kind or name and play it directly.</li>
                 </ul>
                 <p><b>Change how fast moves play</b></p>
@@ -1359,7 +1359,9 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>Choose a language and optional reference, load them, then search keys and text or filter by group.</li>
                   <li>Double-click a text to change it. Highlighting, original-text tooltips, <b>Revert line</b>, <b>Edited only</b>, and <b>Reset all</b> keep the change set explicit.</li>
-                  <li>Optional bring-your-own-key AI translation is available from its own settings; ordinary manual editing does not require it.</li>
+                  <li>CDMW keeps your changed lines when you close it or load another language. Load the same language again and they come back. Lines the game has changed since are named, so you can check them.</li>
+                  <li>Game text holds codes such as <code>{Key:Key_Jump}</code>, which the game turns into keys, names and line breaks. CDMW says so when an edited line lost or gained one, and <b>Build Mod…</b> asks before it writes such lines.</li>
+                  <li>Optional bring-your-own-key AI translation is available from its own settings; ordinary manual editing does not require it. A run can cover the selected lines, the lines shown, every unchanged line or the whole language. It asks again for lines the AI left out, stops after 3 requests in a row were turned down, and keeps the lines it already has.</li>
                   <li>Once a line has changed, <b>Build Mod…</b> writes a mod for the edited language. Choose a new name if another folder already uses that name. When CDMW recognizes a previous translation for the same language, you can confirm replacement and keep the previous folder as a backup.</li>
                 </ul>
                 """,
@@ -1411,7 +1413,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "What app profiles, settings pages, diagnostics, and language files include.",
                 "keywords": "profile settings export import diagnostics language appearance startup performance preview texture editor replacer",
                 "html": """
-                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Browse Archives controls, appearance, language, startup restore, performance, archive cache/indexing preferences, 3D preview graphics controls, Textures &gt; Replace options, Texture Editor brush/tool preferences, safety prompts, and saved window geometry.</p>
+                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Browse Archives controls, appearance, language, startup restore, performance, preview cache preferences, 3D preview graphics controls, Textures &gt; Replace options, Texture Editor brush/tool preferences, safety prompts, and saved window geometry.</p>
                 <ul>
                   <li>An app profile is one app-wide snapshot, not a separate profile per tab. It includes per-tool preferences and detached window layout inside that one profile file.</li>
                   <li><b>Import Profile</b> restores the workflow config first, then reloads the saved app settings into the live Settings and Textures controls.</li>
@@ -1422,9 +1424,9 @@ class AboutDocumentationEnglishMixin:
                 <p>Settings has these pages in its left-hand list: <b>Setup</b>, <b>General</b>, <b>Paths</b>, <b>Performance</b>, <b>Appearance</b>, <b>Shortcuts</b>, and <b>AI connections</b>.</p>
                 <ul>
                   <li><b>Settings / Setup</b> holds workspace initialization, external tool discovery, and asset-authoring helper status.</li>
-                  <li><b>Settings / General</b> combines archive auto-load, cache preference, last-tab restore, cleanup confirmations, diagnostic context, verbose Browse Archives logging, and direct profile import/export. Archive filters start neutral after launch.</li>
+                  <li><b>Settings / General</b> combines loading the archives at the start (on by default), cache preference, last-tab restore, cleanup confirmations, diagnostic context, verbose Browse Archives logging, and direct profile import/export. Archive filters start neutral after launch.</li>
                   <li><b>Settings / Paths</b> holds workflow roots, archive locations, game/package roots, extraction roots, the workspace folder, and the Mods mounted in DMM (experimental) option.</li>
-                  <li><b>Settings / Performance</b> controls workload presets, archive-list batching/native helper use, optional DDS related-file indexing, preview caches, and Preview package caching.</li>
+                  <li><b>Settings / Performance</b> sets the largest texture size for mesh exports, whether each exported file is saved to disk before an export finishes, and how many previews CDMW remembers in memory and on disk.</li>
                   <li><b>Settings / Appearance</b> controls the shared theme, pane-size memory, all 13 built-in app languages plus imported custom language files, fonts, density, log colors, preview colors, and 3D graphics defaults. Interface, list and log fonts accept 6 to 16 pt. <b>Preview Settings...</b> opens the existing full preview-settings window and reuses the same live controls and stored values.</li>
                   <li><b>Settings / Shortcuts</b> lists the keys of every command in every tool, the Mesh Editor's and the Texture Editor's included, in a table with the command, its keys, where it works and what it clashes with. Group it by area, sort by any column, search, or show only conflicts or changed keys. Double-click a key and press the new one to change it in place; Change... also sets a second key. Reset to default restores one command and Restore all defaults restores every command. Keys set in the Mesh Editor or Texture Editor shortcut windows also appear here.</li>
                   <li><b>Settings / AI connections</b> lets AI apps on this computer, such as Claude Code, Claude Desktop and Codex CLI, use CDMW's tools while CDMW is open. It is experimental and off by default. <a href="topic:ai_connections">AI Connections (MCP)</a> explains what works, how to connect an AI app and what it may do without asking.</li>

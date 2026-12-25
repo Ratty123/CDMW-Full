@@ -34,7 +34,7 @@ from .model import DescriptorPart, PlacementBinding, Socket, SocketRef
 
 KNOWN_MODELS = {
     "1_phm": "Kliff (PHM)",
-    "2_phw": "Damian (PHW)",
+    "2_phw": "Damiane (PHW)",
     "14_ptm": "PTM",
 }
 

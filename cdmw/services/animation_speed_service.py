@@ -40,7 +40,6 @@ from cdmw.services.action_chart_edit_service import (
     ChartArchiveIndex,
     ChartValueRow,
     chart_rate_row,
-    chart_scan,
     character_rows_from_index,
     compare_charts,
     apply_action_chart_edits,
@@ -56,6 +55,7 @@ from cdmw.services.action_chart_edit_service import (
     write_action_charts_mod,
 )
 from cdmw.domain.cancellation import raise_if_cancelled
+from cdmw.services.chart_scan_cache import cached_chart_scan
 
 MIN_FACTOR, MAX_FACTOR = 0.1, 5.0
 #: The manifest key the factors of each chart are kept under, so a reopened mod shows them.
@@ -588,7 +588,7 @@ def linked_sets(
     path = _normal(entry.path)
     data = read(entry)
     chart = load_editable_chart(data, path)
-    scan = chart_scan(index, read, stop_event=stop_event)
+    scan = cached_chart_scan(index, read, stop_event=stop_event)
     included = {item.lower() for item in included_charts(scan.includes, path)}
     found: dict[str, str] = {}
     for clip in _clip_names(chart, data).values():

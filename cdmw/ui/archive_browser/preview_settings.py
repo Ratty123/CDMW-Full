@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 
 from cdmw.services.archive_workflow_service import set_model_texture_display_preview_max_dimension
@@ -797,13 +797,6 @@ class ArchivePreviewSettingsMixin:
         performance_settings = clamp_archive_performance_settings(performance_settings)
         previous_cache_limit = int(self.archive_preview_cache_limit)
         previous_settings = self.shell._current_archive_performance_settings()
-        previous_sidecar_indexing_enabled = previous_settings.enable_sidecar_indexing
-        sidecar_indexing_work_active = bool(
-            self.archive_sidecar_worker is not None
-            or self.archive_sidecar_thread is not None
-            or self.archive_sidecar_pending_start
-            or self.archive_browser_warmup_pending
-        )
         previous_native_cache_mode = str(getattr(previous_settings, "native_preview_cache_mode", "balanced") or "balanced")
         self._archive_performance_settings = performance_settings
         self.archive_preview_cache_limit = performance_settings.preview_cache_limit
@@ -818,47 +811,5 @@ class ArchivePreviewSettingsMixin:
             self.shell.append_archive_log(
                 f"Preview package cache mode set to {performance_settings.native_preview_cache_mode}."
             )
-        if (
-            not performance_settings.enable_sidecar_indexing
-            and (previous_sidecar_indexing_enabled or sidecar_indexing_work_active)
-        ):
-            self.archive_sidecar_request_id += 1
-            self.archive_sidecar_pending_start = False
-            self.archive_browser_warmup_pending = False
-            self.archive_tree.setEnabled(True)
-            if self.archive_sidecar_worker is not None:
-                try:
-                    self.archive_sidecar_worker.stop()
-                except Exception:
-                    pass
-                self.shell.append_archive_log("Texture sidecar indexing disabled; stopping the current sidecar index run.")
-            self._finish_archive_sidecar_status("Texture sidecar indexing stopped.", success=False)
-            self._set_archive_warmup_overlay(False)
-            if self.archive_entries:
-                self._refresh_or_defer_archive_browser_view(
-                    activate_tab=self._activate_archive_browser_on_scan_complete,
-                )
-                self._activate_archive_browser_on_scan_complete = False
-                self._refresh_or_defer_research_archive_picker()
-                ready_text = "Archive list available. Global texture sidecar indexing is disabled."
-                self._set_archive_load_progress(ready_text, phase="Ready", percent=100)
-                self.shell.set_status_message(ready_text)
-                self.shell.append_archive_log(ready_text)
-                if self.shell.worker_thread is None:
-                    self.shell.set_busy(False, build_mode=False)
-        elif (
-            not previous_sidecar_indexing_enabled
-            and performance_settings.enable_sidecar_indexing
-            and self.archive_entries
-            and self.archive_sidecar_thread is None
-        ):
-            self.archive_sidecar_pending_start = True
-            self.shell.append_archive_log("Texture sidecar indexing enabled; it will run in the background.")
-            QTimer.singleShot(0, self._start_archive_sidecar_index_worker)
-        if (
-            previous_settings.resource_profile != performance_settings.resource_profile
-            or previous_settings.archive_fetch_batch_size != performance_settings.archive_fetch_batch_size
-        ) and self.archive_filtered_entries:
-            self._refresh_or_defer_archive_browser_view(activate_tab=False)
         if self.shell._settings_ready:
             self.shell.schedule_settings_save()

@@ -299,6 +299,8 @@ class LiveMocapMixin:
             self._live_mocap_camera_combo.blockSignals(False)
         if not cams:
             self._live_mocap_status.setText(translate_active_ui_text("No webcam detected on this PC."))
+            # The picture area said "Starting live webcam monitor…" for as long as the panel was open.
+            self._live_mocap_preview.setText(translate_active_ui_text("No webcam detected on this PC."))
 
     def _on_live_mocap_camera_changed(self, _index: int) -> None:
         if self._live_mocap_active and not self._live_mocap_recording and self._live_mocap_camera_combo.count() > 0:

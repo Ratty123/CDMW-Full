@@ -1066,7 +1066,7 @@ class ArchiveRemoteWindowBridge(QObject):
         detail = getattr(error, "message", str(error))
         if kind.startswith("structure_"):
             self._window.archive_structure_filter_state = "failed"
-            self._window.append_archive_log(
+            self._window.shell.append_archive_log(
                 f"Warning: archive folder filters could not be loaded from the worker: {detail}"
             )
             self._window._rebuild_archive_structure_filter_controls(defer_missing_children=True)
@@ -1094,6 +1094,7 @@ class ArchiveRemoteWindowBridge(QObject):
                     f"Cache Status: Unhealthy. The archive list could not be loaded: {detail}",
                     package_root=self._last_open_root,
                 )
+        window.shell._write_heartbeat("running")
         window.shell.set_status_message(message)
         window.shell.append_archive_log(message)
         self._record_runtime("archive_backend_v2_failed", operation=kind, error=detail)

@@ -14,13 +14,15 @@ PATHS = {"type": "array", "items": PATH, "minItems": 1, "maxItems": 256}
 
 
 def _state(tab, args):
-    from cdmw.ui.mesh_editor.saved_work_page import _row_key
+    from cdmw.ui.mesh_editor.saved_work_page import ALL_WORK, NO_PROJECT, _row_key
 
     rows = tab.rows()
     offset = args.get("offset", 0)
     count = args.get("count", 0)
     return {
-        "project": tab._selected_project, "total": len(rows), "combining": tab.combine_flow.busy,
+        # The page's two entries that are no project of their own, by the names it shows.
+        "project": {ALL_WORK: "All work", NO_PROJECT: "No project"}.get(tab._selected_project, tab._selected_project),
+        "total": len(rows), "combining": tab.combine_flow.busy,
         "projects": [{"id": project.project_id, "name": project.name} for project in tab.projects()],
         "rows": [{"id": _row_key(row), "name": row.display_name, "kind": row.kind, "notes": row.notes,
                   "folder": str(row.folder), "project": row.project_id, "game_files": list(row.game_files)}
@@ -83,6 +85,34 @@ def _pick_folder_models(call, picker):
     return QDialog.DialogCode.Accepted
 
 
+def _finished(call, start, answers=None, **options):
+    """Run a page action and wait for its file work, so its result or its error is this call's answer."""
+
+    def begin():
+        tab = page(call, "saved_work")
+        tab.last_action_error = ""
+        tab.errors_go_to_caller = True
+        return start()
+
+    def waiting():
+        tab = page(call, "saved_work")
+        return tab.background_jobs, tab.last_action_error, _state(tab, {})
+
+    try:
+        result = ui(call, begin, answers, **options)
+        deadline = time.monotonic() + 120
+        while True:
+            jobs, error, state = call.context.ui_call(waiting)
+            if error:
+                raise ToolError(FAILED, error, {"asked": result["asked"]} if result.get("asked") else {})
+            if not jobs or time.monotonic() >= deadline:
+                return {**result, **state}
+            time.sleep(0.05)
+            call.check_cancelled()
+    finally:
+        call.context.ui_call(lambda: setattr(page(call, "saved_work"), "errors_go_to_caller", False))
+
+
 def _change(call):
     from PySide6.QtWidgets import QDialog
     from cdmw.ui.mesh_editor.folder_model_picker import FolderModelPicker
@@ -132,7 +162,7 @@ def _change(call):
                    "add_package": tab.add_package_button, "move": tab.move_button}[action])
         return _state(tab, {})
 
-    return ui(call, change, answers)
+    return _finished(call, change, answers)
 
 
 def _delete(call):
@@ -149,7 +179,7 @@ def _delete(call):
             press(tab.delete_button)
         return _state(tab, {})
 
-    return ui(call, delete, {"confirm": "yes"})
+    return _finished(call, delete, {"confirm": "yes"})
 
 
 def _combine(call):

@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette, QPen, QWheelEvent
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette, QPen, QPolygonF, QWheelEvent
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
@@ -104,19 +104,7 @@ class CombatTimeline(QWidget):
             and tracks.animation == prev_tracks.animation
             and tracks.clip == prev_tracks.clip
         ):
-            sel = self._selected
-            matched = next(
-                (
-                    bar for bar in tracks.bars
-                    if (bar.source, bar.item, bar.kind, bar.label) == (sel.source, sel.item, sel.kind, sel.label)
-                ),
-                None,
-            )
-            if matched is None and len(tracks.bars) == len(prev_tracks.bars):
-                matched = next(
-                    (bar for bar in tracks.bars if (bar.source, bar.item, bar.kind) == (sel.source, sel.item, sel.kind)),
-                    None,
-                )
+            matched = self._same_bar(self._selected, tracks, prev_tracks)
             self._selected = matched
         else:
             self._selected = None
@@ -189,6 +177,30 @@ class CombatTimeline(QWidget):
 
     def visible_span(self) -> float:
         return self._length() / max(1.0, self._zoom)
+
+    def follow(self, edits) -> None:
+        """Move the selection to where ``edits`` leave its bar, for the `set_tracks` that comes next."""
+
+        bar = self._selected
+        if bar is None:
+            return
+        own = [edit for edit in edits
+               if edit.get("animation") == bar.animation and edit.get("event", edit.get("item")) == bar.item]
+        self._selected = with_edit(bar, own)
+
+    @staticmethod
+    def _same_bar(bar: Bar, tracks: CombatTracks, before: CombatTracks) -> Optional[Bar]:
+        """``bar`` in rebuilt ``tracks``: events are numbered by their start, so one that moved past
+        another has a new number."""
+
+        alike = [other for other in tracks.bars
+                 if (other.source, other.kind, other.label) == (bar.source, bar.kind, bar.label)]
+        if alike and (len(tracks.bars) >= len(before.bars) or any(other.begin == bar.begin for other in alike)):
+            return min(alike, key=lambda other: (abs(other.begin - bar.begin), abs(other.item - bar.item)))
+        if len(tracks.bars) == len(before.bars):
+            return next((other for other in tracks.bars
+                         if (other.source, other.item, other.kind) == (bar.source, bar.item, bar.kind)), None)
+        return None
 
     def _clamp_scroll(self) -> None:
         max_scroll = max(0.0, self._length() - self.visible_span())
@@ -356,7 +368,9 @@ class CombatTimeline(QWidget):
                 continue
             if bar.begin_field and bar.begin >= start_s - 1e-6 and abs(point.x() - rect.left()) <= edge:
                 return bar, "begin"
-            if bar.end_field and bar.end is not None and bar.end <= end_s + 1e-6 and abs(point.x() - rect.right()) <= edge:
+            # An end past the timeline is held where the bar leaves it, so it can be pulled back in.
+            end_shown = bar.end is not None and min(bar.end, self._length()) <= end_s + 1e-6
+            if bar.end_field and end_shown and abs(point.x() - rect.right()) <= edge:
                 return bar, "end"
             if rect.contains(point):
                 return bar, "body"
@@ -459,9 +473,15 @@ class CombatTimeline(QWidget):
             if bar == self._selected:
                 painter.setPen(QPen(text, 1.5))
                 painter.drawRect(rect)
+            runs_on = shown.end is not None and shown.end > self._length() + 1e-6 and rect.width() > 14
+            if runs_on:
+                tip, middle = rect.right() - 2, rect.center().y()
+                painter.setPen(QPen(text, 1.5))
+                painter.drawPolyline(QPolygonF([QPointF(tip - 4, middle - 4), QPointF(tip, middle),
+                                                QPointF(tip - 4, middle + 4)]))
             if rect.width() > 26:
                 painter.setPen(text)
-                inner = rect.adjusted(3, 0, -2, 0)
+                inner = rect.adjusted(3, 0, -10 if runs_on else -2, 0)
                 elided = painter.fontMetrics().elidedText(bar.label, Qt.TextElideMode.ElideRight,
                                                           max(0, int(inner.width())))
                 if elided:

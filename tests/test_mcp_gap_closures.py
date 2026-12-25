@@ -45,6 +45,7 @@ def _ctx(*, index=None, window=None, game_folder="", app_folder=None, ui_direct=
         window=window,
         ui_call=ui_call if ui_direct else ui_call,
         resident_index=lambda _cancel=None: index,
+        archive_source=lambda _root: None,
         game_folder=lambda: str(game_folder),
         app_folder=lambda: str(app_folder or ""),
         services=lambda: None,
@@ -381,9 +382,11 @@ def test_structured_data_read_and_export(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_action_chart_finder_and_link_clip(monkeypatch, tmp_path: Path) -> None:
+    opened = []
     monkeypatch.setattr(
         "cdmw.services.action_chart_edit_service.chart_archive_index",
-        lambda *_a, **_kw: SimpleNamespace(paths_by_extension={".paac": ("actionchart/bin__/kliff.paac",)}),
+        lambda root, **options: opened.append((root, options["resident_source"]))
+        or SimpleNamespace(paths_by_extension={".paac": ("actionchart/bin__/kliff.paac",)}),
     )
     monkeypatch.setattr(
         "cdmw.services.action_chart_edit_service.character_rows_from_index",
@@ -405,7 +408,9 @@ def test_action_chart_finder_and_link_clip(monkeypatch, tmp_path: Path) -> None:
     finder_tool = _tool("files.action_chart_finder")
     f_args = validate_arguments({"query": "kliff"}, finder_tool.input_schema)
     ctx = _ctx(game_folder=tmp_path, window=SimpleNamespace(archive=None))
+    ctx.archive_source = lambda root: ("loaded archives", root)
     res = finder_tool.handler(ToolCall(finder_tool, f_args, ctx, None))
+    assert opened == [(str(tmp_path), ("loaded archives", str(tmp_path)))]
     assert len(res["rows"]) == 1
     assert res["rows"][0]["includes"] == ["dualweapon.paac"]
 

@@ -196,6 +196,22 @@ class ModPackageRetrofitTests(unittest.TestCase):
             self.assertEqual((source / "meta/0.pathc").read_bytes(), b"old texture registry")
             self.assertEqual(read_compatibility(result.package_root).originals, {"character/texture/sample.dds": None})
 
+    def test_files_of_every_game_folder_reach_the_new_package(self) -> None:
+        """Speed, combat, object and level files were dropped from the new package without a word."""
+        paths = ["actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac", "object/chair.pam",
+                 "leveldata/stage.prefab"]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "Mixed"
+            for path in paths:
+                (source / path).parent.mkdir(parents=True, exist_ok=True)
+                (source / path).write_bytes(path.encode())
+            (source / "manifest.json").write_text(json.dumps({"title": "Mixed"}), encoding="utf-8")
+            (package,) = scan_retrofittable_mod_packages(source)
+            result = retrofit_mod_package(package, Path(temp_dir) / "converted", manager_profile="dmm")
+            self.assertEqual(sorted(paths), sorted(str(path) for path in result.payload_paths))
+            for path in paths:
+                self.assertEqual(path.encode(), (result.package_root / path).read_bytes())
+
     def test_dmm_mesh_retrofit_keeps_workbench_manifest_and_adds_modinfo(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "MeshMod"

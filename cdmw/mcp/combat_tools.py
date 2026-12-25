@@ -26,7 +26,29 @@ from cdmw.mcp.tools import ON_CALL, ON_WORKER, Tool, object_schema
 EXPERIMENTAL = "Experimental: "
 _TEXT = {"type": "string", "maxLength": 1024}
 _PATH = {**_TEXT, "minLength": 1}
-_EDITS = {"type": "array", "maxItems": 200, "items": {"type": "object"}}
+_INDEX = {"type": "integer", "minimum": 0}
+#: One draft edit as a client writes it; ``check_combat_edit`` checks each type's own keys.
+_EDITS = {
+    "type": "array", "minItems": 1, "maxItems": 200,
+    "description": (
+        "value: field, value, animation, item, as combat_tracks names them (begin_field, end_field, fields, item). "
+        "event: a frame event's payload field, with event as its item number; only_this false changes every move "
+        "that shares it. structure: op, animation and item; events take begin and end, windows take window "
+        "(speed, parry or defence), start and end; the insert ops copy source_animation's source_item. "
+        "resource: a clip or blend path for the animation."),
+    "items": {
+        "type": "object", "required": ["type"], "additionalProperties": False,
+        "properties": {
+            "type": {"type": "string", "enum": ["value", "event", "structure", "resource"]},
+            "animation": _INDEX, "item": _INDEX, "event": _INDEX, "field": _TEXT,
+            "value": {"type": ["number", "string"]}, "only_this": {"type": "boolean"},
+            "op": {"type": "string", "enum": ["insert_event", "duplicate_event", "delete_event", "insert_window",
+                                              "duplicate_window", "delete_window"]},
+            "window": _TEXT, "begin": {"type": "number"}, "end": {"type": "number"}, "start": {"type": "number"},
+            "source_animation": _INDEX, "source_item": _INDEX, "clip": _TEXT, "blend": _TEXT, "batch": _TEXT,
+        },
+    },
+}
 _ANIMATION = {"type": "integer", "minimum": 0}
 
 
@@ -44,7 +66,7 @@ def _index(context):
     if not root:
         raise ToolError(UNAVAILABLE, "No game folder is set: the user sets it in Settings > Paths.")
     try:
-        return chart_archive_index(root)
+        return chart_archive_index(root, resident_source=context.archive_source(root))
     except ActionChartError as exc:
         raise ToolError(UNAVAILABLE, str(exc)) from None
 
@@ -270,8 +292,8 @@ def combat_tools() -> list[Tool]:
               "(leads to other charts are counted, not resolved). with_draft (default) shows the draft's queued "
               "edits applied.", _tracks,
               {"path": _PATH, "animation": _ANIMATION, "with_draft": {"type": "boolean", "default": True}}, ("path",)),
-        _tool("combat.preview", READ, "Apply a batch of combat edits (value, event or structure; see the family's "
-              "description) to a copy of the chart and return its tracks afterwards and how many bytes change. "
+        _tool("combat.preview", READ, "Apply a batch of combat edits (see edits) to a copy of the "
+              "chart and return its tracks afterwards and how many bytes change. "
               "Writes nothing; refuses a batch a chart cannot take.", _preview,
               {"path": _PATH, "edits": _EDITS, "animation": _ANIMATION,
                "with_draft": {"type": "boolean", "default": True}}, ("path", "edits")),

@@ -154,6 +154,7 @@ class Bar:
 class CombatTracks:
     animation: int
     clip: str
+    #: Seconds the timeline covers. A bar whose end lies past it runs on until the move ends.
     length: float
     bars: tuple[Bar, ...] = ()
     notes: tuple[str, ...] = field(default=())
@@ -334,7 +335,13 @@ def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=N
         bar = _event_bar(chart, data, animation, item, names)
         if bar is not None:
             bars.append(bar)
-    length = max([float(info.end_time)] + [bar.end or bar.begin for bar in bars])
+    # The timeline is as long as the move, or up to the last bar that starts. A window's end does
+    # not count: most moves hold frame tags or guards that end at 33.3 s, the game's "until the
+    # move ends", and a 0.7 s move drawn on a 33 s timeline is two pixels per frame at best.
+    length = float(info.end_time)
+    if length <= 0:
+        length = max([0.0] + [bar.end or bar.begin for bar in bars])
+    length = max([length] + [bar.begin for bar in bars])
     branch_bars, note = _branch_bars(chart, data, animation, length)
     bars.extend(branch_bars)
     bars.sort(key=lambda bar: (TRACK_KEYS.index(bar.track), bar.begin, bar.item))

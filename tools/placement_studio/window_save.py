@@ -36,9 +36,14 @@ _TARGET = "placement_studio/save_target"
 _FOLDER = "placement_studio/save_folder"
 _AUTHOR = "placement_studio/mod_author"
 
-def _next_steps() -> str:
+def _next_steps(checks: str = "carry") -> str:
     """Shown after a successful save. The full in-game checklist is in the mod's README."""
 
+    if checks != "carry":
+        return translate_active_ui_text(
+            "Next: in DMM, tick the mod and press Mount, then start the game and look at what you "
+            "changed. The mod's README.txt has the full checklist."
+        )
     return translate_active_ui_text(
         "Next: in DMM, tick the mod and press Mount, then start the game. Check the item put "
         "away and drawn, walking and running, and on horseback. The mod's README.txt has the "
@@ -141,6 +146,12 @@ class SaveModMixin:
                 self._update_mod_summary()
             return
         changes = self._mod_changes()
+        rows = [listing.topLevelItem(row) for row in range(listing.topLevelItemCount())]
+        opened = {item.data(0, _KEY) for item in rows if item.isExpanded()}
+        current = listing.currentItem()
+        while current is not None and current.parent() is not None:
+            current = current.parent()
+        chosen = current.data(0, _KEY) if current is not None else None
         listing.blockSignals(True)
         listing.clear()
         for change in changes:
@@ -161,10 +172,13 @@ class SaveModMixin:
                 child.setFlags(child.flags() & ~Qt.ItemIsUserCheckable)
                 item.addChild(child)
             listing.addTopLevelItem(item)
-        listing.blockSignals(False)
         for row in range(listing.topLevelItemCount()):
-            if listing.topLevelItem(row).data(0, _KEY) == UNSAVEABLE:
-                listing.topLevelItem(row).setExpanded(True)
+            item = listing.topLevelItem(row)
+            key = item.data(0, _KEY)
+            item.setExpanded(key == UNSAVEABLE or key in opened)
+            if key == chosen or len(changes) == 1:
+                listing.setCurrentItem(item)  # Remove acts on the selected change
+        listing.blockSignals(False)
         self._mod_empty.setVisible(not changes)
         self._discard_change_button.setEnabled(bool(changes))
         self._start_over_button.setEnabled(bool(changes))
@@ -334,6 +348,8 @@ class SaveModMixin:
         driven = self._rig_constraints if DRIVEN_BONES in request.include else None
         original = self._rig_constraints_bytes
         behaviour = self._behaviour if RIG_BEHAVIOUR in request.include else None
+        changed = {DRIVEN_BONES: tuple(getattr(self, "constraint_changes", lambda: ())()),
+                   RIG_BEHAVIOUR: tuple(getattr(self, "rig_behaviour_changes", lambda: ())())}
         baseline = self._baseline
         units = self._packaged_units(ids)
         users = self._shared_socket_users() if ids or MANUAL in request.include else {}
@@ -372,8 +388,13 @@ class SaveModMixin:
                         raise ValueError("Animation speed and combat changes need CDMW's game archives to be saved.")
                     read = chart_reader_factory()
                     groups = [g for _k, entries, build in wanted if (g := build(entries, read)) is not None]
-            return dict(baseline=baseline, units=units, shared_socket_users=users,
-                        other_files=other, chart_groups=groups)
+            originals = {}
+            if driven:
+                originals[driven.game_path] = original
+            if behaviour:
+                originals[behaviour.game_path] = behaviour.original
+            return dict(baseline=baseline, units=units, shared_socket_users=users, originals=originals,
+                        other_files=other, other_changes=changed, chart_groups=groups)
 
         return inputs
 
@@ -455,12 +476,12 @@ class SaveModMixin:
             return
         root = outcome.results[0].root
         backup = self._backup_note(outcome.backup)
-        self._show_saved_mod(request, root, backup)
+        self._show_saved_mod(request, root, backup, outcome.checks)
         box = QMessageBox(self)
         box.setWindowTitle("Mod saved")
         box.setIcon(QMessageBox.Information)
         box.setText(f"Saved “{name}”.")
-        box.setInformativeText(f"{root}\n\n{_next_steps()}" + (f"\n\n{backup}" if backup else ""))
+        box.setInformativeText(f"{root}\n\n{_next_steps(outcome.checks)}" + (f"\n\n{backup}" if backup else ""))
         open_button = box.addButton("Open folder", QMessageBox.ActionRole)
         box.addButton(QMessageBox.Ok)
         box.exec()
@@ -473,7 +494,7 @@ class SaveModMixin:
             return ""
         return translate_active_ui_text(f"The earlier version is kept in {backup_root}.")
 
-    def _show_saved_mod(self, request, root, backup):
+    def _show_saved_mod(self, request, root, backup, checks="carry"):
         name, folder, into_dmm = request.name, request.folder, request.into_dmm
         settings = self._mod_settings()
         settings.setValue(_TARGET, "dmm" if into_dmm else "folder")
@@ -484,7 +505,7 @@ class SaveModMixin:
         saved = translate_active_ui_text(f"Saved {name} to {root}.")
         link = f"<a href='{url}'>{root}</a>"
         self._save_result.setText(
-            saved.replace(str(root), link) + f"<br>{_next_steps()}"
+            saved.replace(str(root), link) + f"<br>{_next_steps(checks)}"
             + (f"<br>{backup}" if backup else "")
         )
         self.statusBar().showMessage(f"Saved {name} to {root}")

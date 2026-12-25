@@ -60,3 +60,34 @@ def test_saved_work_adds_a_mod_folder_and_item_package_via_the_page(combine):
     saved = list_saved_work(combine.drafts)
     assert any(row.display_name == "Additional build" for row in saved)
     assert any(row.package_path == path for row in saved) and path.read_bytes() == raw
+
+
+def test_a_change_that_fails_is_this_calls_error_and_leaves_no_message_open(combine, monkeypatch):
+    from cdmw.ui.mesh_editor import saved_work_page
+
+    shown = []
+    monkeypatch.setattr(saved_work_page.QMessageBox, "warning", lambda *args, **kwargs: shown.append(args[2]))
+    client = RailClient(combine.tmp, widgets={"saved_work": combine.page})
+    folder = combine.tmp / "no meshes"
+    folder.mkdir()
+    (folder / "readme.txt").write_text("text only", encoding="utf-8")
+    refused = client.call("saved.change", action="add_folder", path=str(folder))
+    assert refused["error"]["message"] == "This folder contains no mesh files." and not shown
+
+    combine.page._run(lambda: (_ for _ in ()).throw(ValueError("The person sees this one.")), combine.page._action_done)
+    wait_for(lambda: shown)
+    assert shown == ["That did not work: The person sees this one."]
+
+
+def test_the_list_names_its_view_and_a_busy_app_says_so(combine):
+    from types import SimpleNamespace
+
+    client = RailClient(combine.tmp, widgets={"saved_work": combine.page})
+    assert client.ok("saved.list")["project"] == "All work"
+    shell = SimpleNamespace(_tool_widgets_by_key={"saved_work": combine.page}, _shell_busy=True)
+    client = RailClient(combine.tmp, window=SimpleNamespace(shell=shell))
+    combine.page.setEnabled(False)
+    try:
+        assert "busy with another task" in client.call("saved.list")["error"]["message"]
+    finally:
+        combine.page.setEnabled(True)

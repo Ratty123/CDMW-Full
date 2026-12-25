@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -324,20 +323,6 @@ class ArchiveBrowserRowPayloadMixin:
             return "folders"
         return "flat"
 
-    def _archive_virtual_fetch_batch_size(self) -> int:
-        settings = self.shell._current_archive_performance_settings()
-        manual_batch = int(getattr(settings, "archive_fetch_batch_size", 0) or 0)
-        if manual_batch > 0:
-            return max(100, min(5000, manual_batch))
-        profile = str(getattr(settings, "resource_profile", "balanced_60fps") or "balanced_60fps")
-        if self._archive_ui_interactive_active():
-            return 150 if profile == "quiet_laptop" else 240
-        if profile == "maximum_throughput":
-            return 1600
-        if profile == "quiet_laptop":
-            return 250
-        return 500
-
     def _prewarm_archive_browser_row_display_cache(self, limit: int = 160) -> None:
         if self._archive_virtual_tree_mode() != "flat":
             return
@@ -428,17 +413,6 @@ class ArchiveBrowserRowPayloadMixin:
         if ready_at <= 0.0:
             return False
         return (time.perf_counter() - ready_at) >= 0.45
-
-    def _archive_background_worker_limit(self) -> int:
-        """Preset-derived worker count, used when sidecar indexing has no manual one."""
-
-        settings = self.shell._current_archive_performance_settings()
-        profile = str(getattr(settings, "resource_profile", "balanced_60fps") or "balanced_60fps")
-        if profile == "maximum_throughput":
-            return min(16, max(4, (os.cpu_count() or 4) - 1))
-        if profile == "quiet_laptop":
-            return 2
-        return min(8, max(2, (os.cpu_count() or 4) // 2))
 
 
 class ArchiveBrowserTreeControllerMixin:

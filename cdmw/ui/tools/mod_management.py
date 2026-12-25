@@ -245,8 +245,8 @@ class ModManagementTab(QWidget):
         self.conflicts_page.set_game_root(root)
         if self._current_page() is self.mods_page:
             self.mods_page.refresh()
-        elif self._current_page() is self.mounted_page:
-            self.mounted_page.refresh_if_needed()
+        elif self._current_page() in (self.mounted_page, self.conflicts_page, self.health_page):
+            self._current_page().refresh_if_needed()
 
     def _status_changed(self, message, error=False):
         self.status_message_requested.emit(str(message), bool(error))
@@ -292,11 +292,29 @@ class ModManagementTab(QWidget):
         except (OSError, RuntimeError, TypeError, ValueError):
             return ''
 
-    def _open_project_from_health(self, _folder):
-        opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
-        if callable(opener):
-            opener('')
+    def _open_project_from_health(self, folder):
+        self._show_project(folder)
         self._append_activity(self.tr('Open the project in Drafts & Mods to review its failing component.'))
+
+    def _show_project(self, folder):
+        """Show Drafts & Mods with the project at `folder` open in it."""
+
+        opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
+        if not callable(opener):
+            return
+        opener('')
+        container = getattr(self._window, 'saved_work_tab', None)
+        when_created = getattr(container, 'when_created', None)
+
+        def show(page):
+            workspace = getattr(page, 'project_workspace', None)
+            if workspace is not None and str(folder or ''):
+                workspace.open_project(folder)
+
+        if callable(when_created):
+            when_created(show)
+        elif container is not None:
+            show(container)
 
     def _conflict_handoff(self, handoff):
         """Carry out a Conflict Inspector handoff; each one writes a separate mod, never a source mod."""
@@ -328,9 +346,7 @@ class ModManagementTab(QWidget):
         elif kind == rules.HANDOFF_SHIP_MERGE:
             self.conflicts_page.merge_ship_recipes(handoff)
         elif kind == rules.HANDOFF_PROJECT_PRIORITY:
-            opener = getattr(self._window, '_open_mesh_editor_saved_work', None)
-            if callable(opener):
-                opener('')
+            self._show_project(handoff.targets[0] if len(handoff.targets) > 1 else '')
             self._append_activity(self.tr('Choose a priority winner for {path} in the project.').format(
                 path=handoff.targets[-1] if handoff.targets else ''))
 

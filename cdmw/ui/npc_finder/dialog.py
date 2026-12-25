@@ -138,7 +138,7 @@ class NpcFinderDialog(QDialog):
         self._banner.setObjectName("NpcFinderWearersBanner")
         self._banner.setToolTip("Show every NPC again.")
         self._banner.setVisible(False)
-        self._banner.clicked.connect(self._clear_wearers)
+        self._banner.clicked.connect(self._banner_clicked)
         layout.addWidget(self._banner, 0, Qt.AlignmentFlag.AlignLeft)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -353,9 +353,9 @@ class NpcFinderDialog(QDialog):
 
     def _query_changed(self, *_args) -> None:
         self._page_start = 0
-        if self._wearers_of:
-            self._wearers_of = ""
-            self._banner.setVisible(False)
+        self._wearers_of = ""
+        self._banner.setVisible(False)
+        self._cancel("elsewhere")
         self._search_timer.start()
 
     def _search(self) -> None:
@@ -365,6 +365,15 @@ class NpcFinderDialog(QDialog):
             self._session_id, query=self._search_edit.text().strip(), kind=self._kind.currentData() or None,
             has_armor=self._armor_only.isChecked(), page_start=self._page_start, page_size=PAGE_SIZE)
         self._submit("search", lambda: self._service.search_npc_catalog(request, ui_generation=self._generation()))
+
+    def _look_elsewhere(self) -> None:
+        """Nothing found: ask whether the type or armour filter is what hides it (Kliff is no NPC)."""
+
+        query = self._search_edit.text().strip()
+        if not query or (self._kind.currentData() == "all" and not self._armor_only.isChecked()):
+            return
+        request = NpcCatalogSearchRequest(self._session_id, query=query, kind="all", page_size=1)
+        self._submit("elsewhere", lambda: self._service.search_npc_catalog(request, ui_generation=self._generation()))
 
     def _page(self, direction: int) -> None:
         self._page_start = max(0, self._page_start + direction * PAGE_SIZE)
@@ -386,11 +395,19 @@ class NpcFinderDialog(QDialog):
             self._search()
         elif kind == "search" and isinstance(result, NpcCatalogSearchResult):
             self._populate(result.rows, result.total_matches)
+            if not result.rows:
+                self._look_elsewhere()
+        elif kind == "elsewhere" and isinstance(result, NpcCatalogSearchResult):
+            if result.total_matches and not self._rows:
+                self._banner.setText(f"{result.total_matches:,} hidden by the filters · Show them")
+                self._banner.setToolTip("Show all types, with and without armour.")
+                self._banner.setVisible(True)
         elif kind == "wearers" and isinstance(result, NpcWearersResult):
             rows = list({wearer.row.key: wearer.row for wearer in result.wearers}.values())
             self._populate(rows, len(rows))
             more = f" (first {len(result.wearers):,} of {result.total_count:,})" if result.truncated else ""
             self._banner.setText(f"Worn by: {self._wearers_of}{more} · Show all results")
+            self._banner.setToolTip("Show every NPC again.")
             self._banner.setVisible(True)
         elif kind == "outfit" and isinstance(result, NpcOutfitResult):
             if result.row.key == self._selected_key():
@@ -450,7 +467,12 @@ class NpcFinderDialog(QDialog):
         for index in range(self._results.rowCount()):
             item = self._results.item(index, 0)
             if item is not None and item.data(Qt.ItemDataRole.UserRole) == key:
-                self._results.setCurrentCell(index, 0)
+                if self._results.currentRow() == index:
+                    # The same row number with another character in it: Qt reports no change, and the
+                    # pieces and buttons stayed with the character that was in this row before.
+                    self._selection_changed()
+                else:
+                    self._results.setCurrentCell(index, 0)
                 return
 
     def _selected_key(self) -> str:
@@ -697,6 +719,14 @@ class NpcFinderDialog(QDialog):
         self._armor_only.setChecked(False)
         self._kind.setCurrentIndex(max(0, self._kind.findData("all")))
         self._query_changed()
+
+    def _banner_clicked(self) -> None:
+        if self._wearers_of:
+            self._clear_wearers()
+            return
+        self._banner.setVisible(False)
+        self._armor_only.setChecked(False)
+        self._kind.setCurrentIndex(max(0, self._kind.findData("all")))
 
     def _clear_wearers(self) -> None:
         self._wearers_of = ""

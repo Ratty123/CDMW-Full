@@ -190,8 +190,13 @@ def test_open_paloc_is_background_and_preserves_mod_text_source_and_export_slot(
     assert rebuilt.entries[0].text == "Existing fan translation"
     assert rebuilt.entries[1].text == "My correction"
     assert source.read_bytes() == payload
+    monkeypatch.setattr(module.QMessageBox, "question", lambda *args: QMessageBox.No)
+    tab._on_reset()
+    assert tab._catalogue.text_at(1) == "My correction"
+    monkeypatch.setattr(module.QMessageBox, "question", lambda *args: QMessageBox.Yes)
     tab._on_reset()
     assert tab._catalogue.text_at(0) == "Existing fan translation"
+    assert not tab._catalogue.edit_count
 
 
 def test_build_mod_packages_writes_the_dmm_package_only(panel, monkeypatch, tmp_path):

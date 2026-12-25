@@ -358,6 +358,43 @@ def test_adding_several_rows_keeps_those_before_a_refused_one(app, tmp_path, mon
         panel.deleteLater()
 
 
+def test_the_open_project_keeps_its_place_in_the_list_and_its_selection(app, tmp_path):
+    """Opening one project no longer empties the list, two of one name can be told apart, a
+    project that cannot be opened is not shown as the open one, and Later works twice."""
+    from cdmw.services import cdmwproj_service as svc
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    folder, project, component = make_project(tmp_path)
+    for title in ("Second", "Third"):
+        project, _new = svc.adopt_folder(folder, project, "loose_files", title, tmp_path / "loose")
+    twin = tmp_path / "projects" / "copy"
+    svc.create_project(twin, "Knight", draft_root=tmp_path / "drafts")
+    panel = ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts", dmm_folder=lambda: "")
+    try:
+        panel.open_project(folder)
+        assert pump(app, lambda: panel.table.rowCount() == 3 and not panel.jobs.busy)
+        names = [panel.workspace_combo.itemText(i) for i in range(panel.workspace_combo.count())]
+        assert len(names) == 3 and len(set(names)) == 3 and all("Knight" in name for name in names[1:])
+        assert Path(panel.workspace_combo.currentData()) == folder
+        panel.table.selectRow(0)
+        for _step in range(2):
+            panel.down_button.click()
+            assert pump(app, lambda: not panel.jobs.busy)
+            assert panel.down_button.isEnabled(), "the moved part is still selected"
+        order = sorted(svc.open_project(folder).components, key=lambda item: (item.order, item.id))
+        assert [item.title for item in order] == ["Second", "Third", "Armour"]
+        assert panel._selected_component_ids() == [component.id]
+        (twin / "cdmwproj.json").unlink()
+        panel.workspace_combo.setCurrentIndex(panel.workspace_combo.findData(str(twin)))
+        panel.open_project(twin)
+        assert pump(app, lambda: not panel.jobs.busy)
+        assert Path(panel.workspace_combo.currentData()) == folder and panel.project_dir == folder
+    finally:
+        panel.request_shutdown()
+        panel.jobs.wait(3.0)
+        panel.deleteLater()
+
+
 def test_the_offered_export_name_is_one_windows_accepts(app, tmp_path, monkeypatch):
     from dataclasses import replace
 

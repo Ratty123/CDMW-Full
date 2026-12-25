@@ -150,8 +150,17 @@ class MovesSpeedMixin:
     def _speed_page_shown(self) -> None:
         self._attach_speed_page()
         workspace = self._speed_workspace
-        if workspace is not None and hasattr(workspace, "page_shown"):
-            workspace.page_shown("animation")
+        if workspace is None or not hasattr(workspace, "page_shown"):
+            return
+        workspace.page_shown("animation")
+        # The page opens on the moveset that is open here, once per moveset: after that the
+        # user's own choice on the page stays.
+        path = str(getattr(self, "_combat_path", "") or "")
+        if path and path != getattr(self, "_speed_opened_for", ""):
+            self._speed_opened_for = path
+            offer = getattr(workspace, "offer_set", None)
+            if callable(offer):
+                offer(path)
 
     def show_speed_page(self) -> None:
         """Open Moves & Speed > Speed (the shell's route for the Animation speed page)."""

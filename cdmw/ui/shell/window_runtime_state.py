@@ -13,16 +13,12 @@ class ShellWindowRuntimeStateMixin:
     def _initialize_window_runtime_state(self) -> None:
         self.worker_thread: Optional[QThread] = None
         self.textures.scan_worker: Optional[ScanWorker] = None
-        self.archive.archive_sidecar_thread: Optional[QThread] = None
-        self.archive.archive_sidecar_worker: Optional[ArchiveSidecarIndexWorker] = None
         self.textures.build_worker: Optional[BuildWorker] = None
         self.textures.dds_to_png_worker: Optional[DdsToPngWorker] = None
         self.utility_worker: Optional[UtilityWorker] = None
         self._utility_completion_handler: Optional[Callable[[object], None]] = None
         self._utility_error_handler: Optional[Callable[[str], None]] = None
         self._utility_updates_archive_progress = False
-        self.archive.archive_sidecar_request_id = 0
-        self.archive.archive_sidecar_pending_start = False
         self._shutting_down = False
         self._close_after_workers_requested = False
         self._close_force_accept = False
@@ -39,16 +35,7 @@ class ShellWindowRuntimeStateMixin:
         self._settings_save_timer.setSingleShot(True)
         self._settings_save_timer.setInterval(250)
         self._settings_save_timer.timeout.connect(self._save_settings)
-        self.archive._archive_sidecar_status_started_at = 0.0
-        self.archive._archive_sidecar_status_detail = ""
-        self.archive._archive_sidecar_status_current = 0
-        self.archive._archive_sidecar_status_total = 0
         self.archive.pending_in_game_mesh_swap_target: Optional[ArchiveEntry] = None
-        self.archive._archive_sidecar_status_timer = QTimer(self)
-        self.archive._archive_sidecar_status_timer.setInterval(1000)
-        self.archive._archive_sidecar_status_timer.timeout.connect(
-            lambda: self.archive._refresh_archive_sidecar_status_elapsed()
-        )
         self.archive._archive_scan_progress_pending: Optional[Tuple[int, int, str]] = None
         self.archive._archive_scan_progress_last_flush = 0.0
         self.archive._archive_scan_progress_min_interval_s = 1.0 / 30.0

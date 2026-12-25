@@ -185,6 +185,9 @@ def _export_related_archive_entries(
 
 
 
+_EARLIER_PACKAGE_MARKERS = ("cdmw-compatibility.json", "mod.json", "manifest.json", "modinfo.json", "info.json")
+
+
 def export_archive_payloads_to_mod_ready_loose(
     requests: Sequence[ArchivePatchRequest],
     *,
@@ -239,6 +242,9 @@ def export_archive_payloads_to_mod_ready_loose(
         multi_profile=bool(getattr(active_export_options, "output_profile_suffix", "")),
     )
     check_writable(package_root)  # never into a game folder (decision 46)
+    if any((package_root / name).is_file() for name in _EARLIER_PACKAGE_MARKERS):
+        # Files of an earlier mod with this title would stay in the folder without being in its manifest.
+        _clear_existing_mesh_loose_package_root(package_root, resolved_parent_root, on_log=on_log)
     package_root.mkdir(parents=True, exist_ok=True)
 
     written_files: List[Path] = []
@@ -695,7 +701,7 @@ def _clear_existing_mesh_loose_package_root(
         raise ValueError(
             f"Refusing to clear loose export folder outside the selected export root: {resolved_package_root}"
         ) from exc
-    _safe_log(on_log, f"Clearing existing loose mesh package folder: {resolved_package_root}")
+    _safe_log(on_log, f"Removing the earlier mod in {resolved_package_root}")
     for child in resolved_package_root.iterdir():
         if child.is_dir():
             shutil.rmtree(child)

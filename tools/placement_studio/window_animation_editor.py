@@ -896,6 +896,15 @@ class AnimationEditorMixin:
     def _editor_frame(self) -> int:
         return int(round(self._playback.frame)) if self._playback.loaded else 0
 
+    def _key_frame(self) -> int:
+        """The frame an edit puts its key on. A playing animation is paused there first: the playhead
+        would run on, and each step of a drag or a number box would leave a key on another frame."""
+
+        frame = self._editor_frame()
+        if self._playback.loaded and self._playback.playing:
+            self._stop_playback()
+        return frame
+
     def _begin_clip_edit(self, base, label: str, entry=None, target: str = "", *,
                          from_game: bool = False, skeleton=None) -> None:
         from tools.paa_motion.edit import ClipEdit, body_regions
@@ -1147,7 +1156,7 @@ class AnimationEditorMixin:
         half = math.radians(degrees) * 0.5
         s = math.sin(half)
         dq = (lx * s, ly * s, lz * s, math.cos(half))
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_rot = quat_normalize(quat_multiply(cur_rot, dq))
@@ -1180,7 +1189,7 @@ class AnimationEditorMixin:
         dlx = dx * rx[0] + dy * rx[1] + dz * rx[2]
         dly = dx * ry[0] + dy * ry[1] + dz * ry[2]
         dlz = dx * rz[0] + dy * rz[1] + dz * rz[2]
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_trans = (cur_trans[0] + dlx, cur_trans[1] + dly, cur_trans[2] + dlz)
@@ -1964,7 +1973,7 @@ class AnimationEditorMixin:
         roll, pitch, yaw = (spin.value() for spin in self._pose_turn)
         quat = Quat.from_euler_degrees(roll, pitch, yaw)
         key = PoseKey(
-            frame=self._editor_frame(),
+            frame=self._key_frame(),
             rotation=(quat.x, quat.y, quat.z, quat.w),
             translation=tuple(spin.value() / 100.0 for spin in self._pose_move),
         )
@@ -1979,7 +1988,7 @@ class AnimationEditorMixin:
     def _remove_pose_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_pose_key(self._selected_bone_hash(),
-                                                                 self._editor_frame()))
+                                                                 self._key_frame()))
 
     def _copy_pose_at_frame(self) -> None:
         from tools.paa_motion.edit import EditError, capture_pose_at
@@ -2003,7 +2012,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None or not self._pose_clipboard:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = paste_pose_at(edit, skeleton, frame, self._pose_clipboard)
         except EditError as exc:
@@ -2019,7 +2028,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = mirror_pose_at(edit, skeleton, frame)
         except EditError as exc:
@@ -2076,7 +2085,7 @@ class AnimationEditorMixin:
         edit, end = self._clip_edit, self._selected_reach_end()
         if edit is None or not end:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.reach_track(end)
         here = next((k for k in track.keys if k.frame == frame), None) if track is not None else None
         if pinned is None:
@@ -2123,7 +2132,7 @@ class AnimationEditorMixin:
     def _remove_reach_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_reach_key(self._selected_reach_end(),
-                                                                  self._editor_frame()))
+                                                                  self._key_frame()))
 
     def _clear_reach(self) -> None:
         from tools.paa_motion.edit import ReachTrack
@@ -2203,6 +2212,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, blend, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2416,6 +2426,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, region, weight, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2979,7 +2990,7 @@ class AnimationEditorMixin:
             tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
             if not combat_path or tracks is None:
                 self._clip_edit_status.setText(translate_active_ui_text(
-                    "This move only needs a move open in Moves > Playable sets or All 558 charts."))
+                    "This move only needs a move open in Moves > Playable sets or All charts."))
                 return
             if pinned is not None and (combat_path, int(tracks.animation)) != pinned:
                 self._clip_edit_status.setText(translate_active_ui_text(
@@ -3183,12 +3194,39 @@ class AnimationEditorMixin:
             return
         self.statusBar().showMessage(f"Wrote {path}")
 
-    def _retarget_paa_from_other_rig(self) -> None:
+    def _other_rig_motion(self, paa_path, pab_path=None):
+        """The motion in ``paa_path`` and the skeleton it moves: ``pab_path``, else the one the file names in the
+        game archives. The skeleton is None when it has to be chosen."""
+
         from pathlib import Path
         from cdmw.modding.skeleton_parser import parse_pab
-        from tools.paa_motion.fit import BodyFitSolver, FitOptions
-        from tools.paa_motion.fit import retarget_paa_between_skeletons
         from tools.paa_motion.format import parse_paa
+
+        paa_path = Path(paa_path)
+        clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+        if pab_path:
+            return clip, parse_pab(Path(pab_path).read_bytes(), Path(pab_path).name)
+        declared = str(getattr(clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
+        reader = getattr(self, "_archive_bytes", None)
+        if declared and callable(reader):
+            try:
+                pab_bytes = reader(declared)
+                if pab_bytes:
+                    return clip, parse_pab(bytes(pab_bytes), declared)
+            except Exception:  # noqa: BLE001 - not in the archives: the .pab file is asked for instead
+                pass
+        return clip, None
+
+    @staticmethod
+    def _fitted_to_this_rig(clip, skeleton, target_skeleton, template, should_stop):
+        from tools.paa_motion.fit import FitOptions, retarget_paa_between_skeletons
+
+        return retarget_paa_between_skeletons(
+            clip, skeleton, target_skeleton, template=template,
+            fit_options=FitOptions(floor=True, contacts=True, clearance=True), should_stop=should_stop).clip
+
+    def _retarget_paa_from_other_rig(self) -> None:
+        from pathlib import Path
         from .background import LatestTask
 
         target_skel = self._editor_skeleton()
@@ -3209,38 +3247,20 @@ class AnimationEditorMixin:
             return
         paa_path = Path(paa_path_str)
         try:
-            src_clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+            src_clip, src_skel = self._other_rig_motion(paa_path)
+            if src_skel is None:
+                pab_path_str, _ = QFileDialog.getOpenFileName(
+                    self,
+                    translate_active_ui_text("Choose source .pab skeleton"),
+                    str(paa_path.parent),
+                    "Crimson Desert skeleton (*.pab)",
+                )
+                if not pab_path_str:
+                    return
+                src_clip, src_skel = self._other_rig_motion(paa_path, pab_path_str)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
             return
-
-        # Try resolving declared skeleton_path from archive first; prompt for .pab if unavailable.
-        src_skel = None
-        declared = str(getattr(src_clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
-        reader = getattr(self, "_archive_bytes", None)
-        if declared and callable(reader):
-            try:
-                pab_bytes = reader(declared)
-                if pab_bytes:
-                    src_skel = parse_pab(bytes(pab_bytes), declared)
-            except Exception:  # noqa: BLE001
-                src_skel = None
-
-        if src_skel is None:
-            pab_path_str, _ = QFileDialog.getOpenFileName(
-                self,
-                translate_active_ui_text("Choose source .pab skeleton"),
-                str(paa_path.parent),
-                "Crimson Desert skeleton (*.pab)",
-            )
-            if not pab_path_str:
-                return
-            pab_path = Path(pab_path_str)
-            try:
-                src_skel = parse_pab(pab_path.read_bytes(), pab_path.name)
-            except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
-                return
 
         if getattr(self, "_retarget_rig_task", None) is None:
             self._retarget_rig_task = LatestTask(self)
@@ -3255,15 +3275,8 @@ class AnimationEditorMixin:
         def work(cancelled, _progress):
             if cancelled():
                 return None
-            report = retarget_paa_between_skeletons(
-                src_clip,
-                src_skel,
-                target_skel,
-                template=template,
-                fit_options=FitOptions(floor=True, contacts=True, clearance=True),
-                should_stop=cancelled,
-            )
-            return None if cancelled() else (report.clip, label)
+            clip = self._fitted_to_this_rig(src_clip, src_skel, target_skel, template, cancelled)
+            return None if cancelled() else (clip, label)
 
         self.statusBar().showMessage(translate_active_ui_text("Retargeting animation across rigs…"))
         self._retarget_rig_task.submit(work)

@@ -12,11 +12,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **Audio & Voiceover** (experimental) has a **Sounds** tab that lists every named sound effect and piece of music, with each version to play and replace. A sound stored only inside a sound bank can now be replaced too.
 - **Browse Archives** can open a DDS file straight in **Textures**, and **Actions > Prefab Speeds** opens the search for prefabs with speed values and **Scale Listed Prefabs...** again.
-- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, and export an edited animation as a motion pack. In **Create New Item** they can pick a template by its in-game name, list, open and forget recent items, and replace a mod folder CDMW wrote earlier or a saved effect when you ask for it.
+- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, export an edited animation as a motion pack, bring in an animation made for another skeleton, and see whether CDMW is busy with another task. In **Create New Item** they can pick a template by its in-game name, list, open and forget recent items, and replace a mod folder CDMW wrote earlier or a saved effect when you ask for it.
 - **Mesh Editor** can put something new in an armor without removing any of it. **Add** in the **Import** tab joins your model to a game part, which keeps what it has; your model uses that part's material. **Combine…** below the **Parts** list moves small parts into one of them, which frees the others for a new model with its own material. Moving cloth keeps moving. Both work on .pac models. **Combine…** worked in game with one armor; **Add** has not been checked in game. AI connections (experimental) can use them too.
 - **New part** (experimental) in **Mesh Editor**'s **Import** tab adds your model to a .pac model as a part of its own, with its own material. All game parts stay as they are. Choose which game part it starts as a copy of; that part gives it its bone and cloth settings. Undo, drafts and **Build Mod** keep new parts. Not tested in game yet. AI connections (experimental) can use it too.
 - **Blender Bridge** has **Apply without Textures**. When CDMW cannot tell which game texture a painted one from Blender belongs to, you can now apply the shape, weights and UVs and leave the textures out. **AI connections** (experimental) can do the same.
 - **Create New Item** keeps the last 20 items you worked on under **Recent items** on step 1, finished or not. Choose one and **Open** to go on with it after closing CDMW or starting another item. An imported model is read again from its file; the log names anything you have to import again.
+- **Settings > General** can turn off loading the game archives at the start (**Auto-load**). The box was there before, but CDMW loaded them anyway.
+- **Edit Translations** keeps your changed lines between starts, for each language. Load the language and they are back, and CDMW tells you which of them the game has changed since. Before, closing CDMW without building a mod lost them.
 
 ### Changed
 
@@ -35,7 +37,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Asset Research** reads the current files when you open it and has its pages in three groups, **Textures**, **References** and **Reports**. Notes open beside any page. **Rebuilt Textures** shows one wide list at a time, and **Review Texture Types** has the picture and its details beside the list.
 - **Search File Text** has the search on top, the other choices under **Options** and **Export Selected** and **Export All** below the results.
 - **Edit Translations** shows language names and puts the text before the internal keys. **Inspect File Formats** opens on the formats you can edit.
-- **Settings** has the game folder first, and most of **Performance** is under **Advanced**. **Item Icons** works in three steps: picture, game icon and result.
+- **Settings** has the game folder first. **Item Icons** works in three steps: picture, game icon and result.
 - **Mesh Editor** shows whole part names where they fit and keeps both ends of longer ones, says why commands in the **UV** menu are grey, and highlights **Build Mod...** after **Finish Edit Mesh**. The **Parts** list no longer shifts under the pointer.
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
@@ -46,6 +48,14 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Glow**, **Translucency** and **Surface** in **Create New Item** list every part and grey out the ones that cannot be changed, with the reason. A template without a model that can be changed says so, and so does one that cannot have an effect.
 - Saved effects in **Create New Item** ask before you replace one with **Save as...** or delete one.
 - Shops, recipes, rewards and item groups in **Create New Item** say what is wrong with an entry on the step itself, show item names instead of table names, and list the groups you chose first.
+- **Motion & Combat** is easier to read. A move's timeline is as long as the move, where a short move used to share a 33 second timeline with its open-ended windows, and an arrow marks what runs on until the move ends. **Playable sets** shows the moves of the character you chose, versions of a weapon have their own names, and more codes in clip names are spelled out.
+- **Motion & Combat** reacts faster. Every timeline edit used to redo all earlier ones, so the tenth took ten times as long as the first, and what the game's action charts play is now remembered between starts.
+- **Save mod** in **Motion & Combat** writes a README that lists the changed speeds and moves and has a test checklist that fits them. Before, a speed mod came with the checklist for weapon placement.
+- **Settings** no longer shows choices that did nothing: the performance preset, native helper, rows per update, sidecar index, workers, cache warmup and the confirmation for clearing PNG and DDS folders.
+- **Mod Management** checks for conflicts and for projects a game update made outdated when you open the page, and again after DMM mounted or changed something, and shows what it is working on. **Mounted in DMM** lists files from A to Z.
+- **Edit Translations** names the game's string tables in its group list, points out a line that lost or gained a game code such as a key or a name, and asks before **Reset all** drops your lines.
+- **AI translation** in **Edit Translations** works with the newer Claude models, asks again for lines a reply left out, stops after three failed requests in a row, and can go on with only the lines that are still unchanged.
+- The mod export window asks before a new mod takes the place of an earlier one with the same title. Sound mods get a title of their own, so the next one no longer replaces the last.
 
 ### Fixed
 
@@ -79,6 +89,21 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - Imported models that are stretched in one direction keep correct shading, in **Create New Item** and in **Mesh Editor**.
 - Horse armour, helmets, horseshoes and stirrups use the horse's skeleton for exports, weights and **Add bones...**. CDMW took the skeleton of a pig or of another mount.
 - A shop that sells nothing, an item that would replace a shop entry in a DMM mod, and an item that is already in the mod you add to are refused with a clear message instead of an unclear error.
+- **Replace Audio** in **Browse Archives** works again for numbered sounds; it always ended with "No archive payloads were provided". **Replace Embedded Sound** changes every bank that holds the sound, and **Edit Sound Bank** knows which ids other banks use.
+- **Speed & Prefabs** keeps the factors you typed for one set while you look at another, and its move list fits a narrow panel. Loading it, and jobs that wait for another task, no longer give up when that task takes long.
+- **Motion & Combat** keeps the right bar selected when an edit moves an event past another one, and an end that lies past the timeline can be pulled back in.
+- **Action Chart Editor** shows its numbers in full ("1.33" could read "1…3"), says when timing edits wait for **Apply**, and refuses text that is not a number without dropping your earlier edits.
+- **NPC Finder** shows the pieces of the character you selected. After a new search they could belong to the character that was in that row before. When the filters hide every match, it offers to show them.
+- **Conflicts** in **Mod Management** counts every variant of a mod package that is switched on, and no longer reports `.patch` and `.merge` files, which DMM combines, as conflicts.
+- **Mod Management** finds the files of every kind of mod. A few content folders were known to some of its pages and not to others.
+- **After a game update** in **Mod Management** says which projects could not be rebuilt; it reported success for them too. Saving a report where Windows refuses it shows the reason.
+- **Drafts & Mods** always names the project that is open, keeps your selection after **Earlier** and **Later**, and tells projects with the same name apart.
+- **Mounted in DMM** checks its files when the archives finish loading, and says why a check failed.
+- Previews, searches and exports open the archives again after CDMW had to restart its archive reader. They failed until you scanned the archives yourself.
+- CDMW leaves the archives unloaded after a crash only when the crash happened while it started. Before, Browse Archives also came up empty after Windows had shut down or CDMW had been closed by force. It now also says so and offers to load them.
+- CDMW closes without a long wait when Motion & Combat is still reading files.
+- The **Window** menu and **Report a Problem** list every tool.
+- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

@@ -32,7 +32,8 @@ from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.core.prefab_binary import decode_prefab_binary, walk_is_determined
 from cdmw.domain.archives.prefab_speed import CATEGORIES
 from cdmw.models import ArchiveEntry
-from cdmw.services.action_chart_edit_service import ChartArchiveIndex, chart_archive_index, chart_scan, mod_destination
+from cdmw.services.action_chart_edit_service import ChartArchiveIndex, chart_archive_index, mod_destination
+from cdmw.services.chart_scan_cache import cached_chart_scan
 from cdmw.services.animation_speed_service import (
     SpeedCharacter,
     SpeedExportResult,
@@ -179,7 +180,7 @@ def prepare_speed_tuning(root: str, log: Callable[[str], None] = lambda _text: N
     index = chart_archive_index(root, resident_source=resident_source, stop_event=stop_event)
     log("Finding which charts each set includes (the first time takes a few seconds)")
     try:
-        includes = dict(chart_scan(index, _read, stop_event=stop_event).includes)
+        includes = dict(cached_chart_scan(index, _read, stop_event=stop_event).includes)
     except (ActionChartError, OSError, ValueError):
         includes = None
     characters = list_characters(index, _read, includes=includes)
@@ -562,9 +563,11 @@ class ArchiveSpeedTuningActionsMixin:
             self.shell.set_status_message("Set the game folder in Browse Archives first.", error=True)
             return
 
+        source = _speed_source(self, root)
+
         def _task(log: Callable[[str], None]) -> ChartArchiveIndex:
             log("Indexing the game's files (the first time takes a few seconds)")
-            return chart_archive_index(root)
+            return chart_archive_index(root, resident_source=source)
 
         def _done(result: object) -> None:
             if not isinstance(result, ChartArchiveIndex):

@@ -108,19 +108,19 @@ def test_motion_mod_draft_unlocks_listeners_and_adds_reorder_barrier(tmp_path: P
 
     unsub = draft.subscribe(_listener)
     try:
-        draft.add_combat_edits(
-            "a/b.paac",
-            "Test",
-            (
-                {"type": "value", "field": "event.end", "value": 0.4, "animation": 0, "item": 1},
-                {"type": "value", "field": "event.begin", "value": 0.05, "animation": 0, "item": 1},
-                {"type": "value", "field": "event.end", "value": 0.8, "animation": 0, "item": 1},
-            ),
+        edits = (
+            {"type": "value", "field": "event.end", "value": 0.4, "animation": 0, "item": 1},
+            {"type": "value", "field": "event.begin", "value": 0.05, "animation": 0, "item": 1},
+            {"type": "value", "field": "event.end", "value": 0.8, "animation": 0, "item": 1},
         )
+        for edit in edits:
+            draft.add_combat_edit("a/b.paac", "Test", edit)
         assert nonblocking_ok is True
-        edits = draft.combat["a/b.paac"].edits
         # Both pre-reorder and post-reorder event.end edits must be preserved across the event.begin barrier.
-        assert [e["value"] for e in edits] == [0.4, 0.05, 0.8]
+        assert [e["value"] for e in draft.combat["a/b.paac"].edits] == [0.4, 0.05, 0.8]
+        # One batch is applied in one go, so its later value of a field replaces the earlier one.
+        draft.add_combat_edits("a/c.paac", "Test", edits)
+        assert [e["value"] for e in draft.combat["a/c.paac"].edits] == [0.05, 0.8]
     finally:
         unsub()
 

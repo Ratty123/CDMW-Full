@@ -94,11 +94,13 @@ class NavigationControllerMixin:
         self._tool_tab_home_index_by_key[key] = index
 
     def _build_window_tool_menu_actions(self) -> None:
-        for key in self._detachable_tool_order:
+        from cdmw.ui.shell.compact.registry import COMPACT_TOOL_SPECS, compact_tool_label
+
+        # Every tool, in the order of the navigation, whether or not it can have a window of its own.
+        rail = [spec.key for spec in COMPACT_TOOL_SPECS if spec.key in self._tool_widgets_by_key]
+        for key in (*rail, *(key for key in self._tool_widgets_by_key if key not in rail)):
             title = self._tool_titles_by_key[key]
             if getattr(self, "is_compact_shell", False):
-                from cdmw.ui.shell.compact.registry import compact_tool_label
-
                 title = compact_tool_label(key, title)
             action = self.window_menu.addAction(as_label(f"Show {title}"))
             widget = self._tool_widgets_by_key[key]

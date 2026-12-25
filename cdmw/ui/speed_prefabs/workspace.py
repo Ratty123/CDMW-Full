@@ -203,6 +203,31 @@ def plan_summary(plans: Sequence[SpeedPlan]) -> str:
     return "\n".join(lines)
 
 
+class _MoveTable(QTableWidget):
+    """The moves of a set. In a narrow side panel the side columns give way to the moves' names."""
+
+    #: The first to go first.
+    SIDE_COLUMNS = (3, 2, 1)
+    NAME_WIDTH = 170
+
+    def __init__(self) -> None:
+        super().__init__(0, len(_MOVE_COLUMNS))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self.fit_columns()
+
+    def fit_columns(self) -> None:
+        header = self.horizontalHeader()
+        widths = {column: max(self.sizeHintForColumn(column), header.sectionSizeHint(column))
+                  for column in self.SIDE_COLUMNS}
+        room = self.viewport().width() - header.sectionSize(len(_MOVE_COLUMNS) - 1) - self.NAME_WIDTH
+        for column in self.SIDE_COLUMNS:
+            self.setColumnHidden(column, sum(widths.values()) > room)
+            if self.isColumnHidden(column):
+                widths.pop(column)
+
+
 class SpeedPrefabsWorkspace(QWidget):
     """Speed factors for one set at a time, prefab speed values and speed tables, in one tab."""
 
@@ -282,9 +307,13 @@ class SpeedPrefabsWorkspace(QWidget):
         self._confirm_discard = confirm_discard or self._ask_discard
         self._load_failed = False
         self._pending_set = ""
+        self._offered_set = ""
         self._chart: Optional[SpeedChart] = None
         self._linked: tuple[tuple[str, bool], ...] = ()
         self._move_factors: dict[str, float] = {}
+        #: Set key -> factors typed there and not added to the mod yet, so another set can be looked at.
+        self._typed_factors: dict[str, tuple[SpeedFactors, bool]] = {}
+        self._typed_for_list = False  # the shown values were typed for every listed set, not for the open one
         self._filling = False
         self._prefab_path = ""
         self._prefab_searching = False
@@ -537,9 +566,12 @@ class SpeedPrefabsWorkspace(QWidget):
         self.stack.setCurrentIndex(1)
         self._sync_buttons()
         pending, self._pending_set = self._pending_set, ""
+        offered, self._offered_set = self._offered_set, ""
         if pending:
             if not self.select_set(pending):
                 self._show_unlisted_set(pending)
+            return
+        if offered and self.has_set(offered) and self.select_set(offered):
             return
         if self.set_list.currentItem() is None:
             visible = [row for row in range(self.set_list.count()) if not self.set_list.item(row).isHidden()]
@@ -600,6 +632,14 @@ class SpeedPrefabsWorkspace(QWidget):
             self.set_list.setCurrentRow(-1)
         return self.select_set(path)
 
+    def offer_set(self, path: str) -> None:
+        """Open ``path`` when the page lists it and works on one set; otherwise leave the page as it is."""
+
+        if self.loading:
+            self._offered_set = path
+        elif self.scope() == "set" and self.has_set(path):
+            self.select_set(path)
+
     def _show_unlisted_set(self, path: str) -> None:
         self._set_notice.setText(unlisted_set_message(path))
         self._set_notice.show()
@@ -608,6 +648,8 @@ class SpeedPrefabsWorkspace(QWidget):
         """Forget the sets, the open set and the prefab results; the owner reads another game folder."""
 
         self._batch = False
+        self._chart = None
+        self._typed_factors.clear()
         self.scope_combo.setCurrentIndex(0)
         self.set_mod("", {}, reload=False)
         self.set_filter_edit.clear()
@@ -933,7 +975,7 @@ class SpeedPrefabsWorkspace(QWidget):
             self.move_filter_edit, self._filter_moves
         )
         moves_layout.addWidget(self.move_filter_edit)
-        self.move_table = QTableWidget(0, len(_MOVE_COLUMNS))
+        self.move_table = _MoveTable()
         self.move_table.setObjectName("speedMoveTable")
         self.move_table.setProperty("_cdmwKeepFixedColumns", True)
         self.move_table.setHorizontalHeaderLabels(list(_MOVE_COLUMNS))
@@ -1275,6 +1317,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
     def _scope_changed(self) -> None:
         listed = self.scope() == "listed"
+        self._typed_for_list = True
         self._filling = True
         try:
             if listed:
@@ -1409,7 +1452,20 @@ class SpeedPrefabsWorkspace(QWidget):
         self.refresh_review()
         self._sync_buttons()
 
-    def _open_selected_set(self) -> None:
+    def _keep_typed_factors(self) -> None:
+        """Remember what was typed for the open set and not added yet, before another set replaces it."""
+
+        chart = self._chart
+        if chart is None or self._typed_for_list:
+            return
+        queued = self._queued_set(chart.path) if self._queued_set and not chart.mod else None
+        factors = self.factors()
+        if factors != (queued.factors if queued else chart.factors):
+            self._typed_factors[_set_key(chart.path)] = (factors, self.linked_checkbox.isChecked())
+
+    def _open_selected_set(self, *, keep_typed: bool = True) -> None:
+        if keep_typed:
+            self._keep_typed_factors()
         item = self.set_list.currentItem()
         if item is None:
             self._clear_chart()
@@ -1427,6 +1483,9 @@ class SpeedPrefabsWorkspace(QWidget):
             except Exception:  # noqa: BLE001 - linked charts are a hint, never a blocker
                 linked = ()
         self.show_chart(chart, linked)
+        typed = self._typed_factors.pop(_set_key(chart.path), None) if self.scope() == "set" else None
+        if typed is not None:
+            self.apply_factors(*typed)
 
     def show_chart(self, chart: SpeedChart, linked: Sequence[tuple[str, bool]] = ()) -> None:
         self._set_notice.hide()
@@ -1435,6 +1494,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._filling = True
         try:
             listed = self.scope() == "listed"
+            self._typed_for_list = listed
             queued = self._queued_set(chart.path) if self._queued_set and not listed and not chart.mod else None
             factors = queued.factors if queued else chart.factors
             self.set_title_label.setText(chart.label)
@@ -1517,6 +1577,7 @@ class SpeedPrefabsWorkspace(QWidget):
             self._filter_moves()
         finally:
             self.move_table.setUpdatesEnabled(True)
+            self.move_table.fit_columns()
 
     def _named(self) -> tuple[str, ...]:
         return named_texts(self.named_edit.text().split(","))
@@ -1759,7 +1820,9 @@ class SpeedPrefabsWorkspace(QWidget):
         # Whether all listed sets can go back to 1x depends on the sets this mod holds.
         self._sync_buttons()
         if reload and self.set_list.currentItem() is not None:
-            self._open_selected_set()
+            # The mod's own factors are what the page shows now.
+            self._typed_factors.clear()
+            self._open_selected_set(keep_typed=False)
 
     def move_clips(self) -> tuple[str, ...]:
         return tuple(move.clip for move in (self._chart.moves if self._chart else ()))

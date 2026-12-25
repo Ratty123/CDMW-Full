@@ -265,3 +265,33 @@ def test_a_busy_bar_shows_while_the_catalogue_is_read(finder) -> None:
     assert not dialog._busy.isVisible()
     assert dialog._results.columnCount() == 4 and "NHM_Unique_Russo_622" in dialog._results.item(0, 0).toolTip()
     assert dialog._variant.currentText().endswith("cd_nhm_south_10335.app_xml") and dialog._variant.toolTip() == ROSS_APP
+
+
+def test_another_character_in_the_same_row_replaces_the_pieces(finder) -> None:
+    dialog, service, *_ = finder
+    _ready(dialog, service)
+    service.answer("outfit", _outfit())
+    assert dialog._title.text() == "Ross"
+    dialog._search_edit.setText("goblin")
+    dialog._search()
+    service.answer("search", NpcCatalogSearchResult("session-a", 1, 0, 100, (_row("npc:4320", "Goblin Miner", 4320),), ()))
+    # Row 0 stays the current row, so Qt reports no change of selection.
+    assert service.last("outfit")[1].key == "npc:4320"
+    assert dialog._title.text() == "Reading pieces…" and dialog._outfit is None
+
+
+def test_a_search_the_filters_hide_offers_to_show_it(finder) -> None:
+    dialog, service, *_ = finder
+    _ready(dialog, service)
+    dialog._kind.setCurrentIndex(dialog._kind.findData("npc"))
+    dialog._search_edit.setText("Kliff")
+    dialog._search_timer.stop()
+    dialog._search()
+    service.answer("search", NpcCatalogSearchResult("session-a", 0, 0, 100, (), ()))
+    request = service.last("search")[1]
+    assert (request.query, request.kind, request.has_armor) == ("Kliff", "all", False)
+    service.answer("search", NpcCatalogSearchResult("session-a", 12, 0, 1, (_row("npc:1", "Kliff", 1),), ()))
+    assert dialog._banner.isVisibleTo(dialog) and "12" in dialog._banner.text()
+    assert dialog._results.rowCount() == 0
+    dialog._banner.click()
+    assert dialog._kind.currentData() == "all" and not dialog._banner.isVisibleTo(dialog)

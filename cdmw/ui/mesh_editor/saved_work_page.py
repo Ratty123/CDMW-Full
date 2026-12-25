@@ -235,6 +235,11 @@ class SavedWorkPage(QWidget):
         self._statuses: dict[str, str] = {}
         self._hash_cache: dict[object, str] = {}
         self._token = 0
+        #: File work under way, and how the last action ended. An AI tool waits for both and
+        #: takes the error itself, instead of leaving a message open in the user's window.
+        self.background_jobs = 0
+        self.last_action_error = ""
+        self.errors_go_to_caller = False
         self._selected_project = ALL_WORK
         self._project_keys: list[str] = [ALL_WORK, NO_PROJECT]
         self._detail_key = ""
@@ -583,6 +588,8 @@ class SavedWorkPage(QWidget):
         def run() -> None:
             try:
                 result, error = task(), ""
+            except (ValueError, OSError, RuntimeError) as exc:  # said in words by the code that refused
+                result, error = None, str(exc) or type(exc).__name__
             except Exception as exc:
                 result, error = None, f"{type(exc).__name__}: {exc}"
             try:
@@ -590,6 +597,7 @@ class SavedWorkPage(QWidget):
             except RuntimeError:
                 pass  # The page closed while this ran.
 
+        self.background_jobs += 1
         threading.Thread(target=run, name="mesh-saved-work", daemon=True).start()
 
     def refresh(self) -> None:
@@ -604,11 +612,13 @@ class SavedWorkPage(QWidget):
         self._run(lambda: (list_saved_work(root), list_projects(root)), self._list_done)
 
     def _handle_background_done(self, token: int, on_done: object, result: object, error: str) -> None:
+        self.background_jobs = max(0, self.background_jobs - 1)
         if callable(on_done):
             on_done(int(token), result, error)
 
     def _action_done(self, _token: int, _result: object, error: str) -> None:
-        if error:
+        self.last_action_error = error
+        if error and not self.errors_go_to_caller:
             QMessageBox.warning(self, "Drafts & Mods", f"That did not work: {error}")
         self.refresh()
 

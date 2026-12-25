@@ -45,11 +45,9 @@ from cdmw.ui.archive_browser.workspace_layout import ArchiveWorkspaceLayoutMixin
 # and attached directly onto ArchiveBrowserWorkspace so subsequent lookups pay
 # zero __getattr__ overhead while preserving normal bound-method semantics.
 _LAZY_MIXIN_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("cdmw.ui.archive_browser.sidecar_index", "ArchiveSidecarIndexMixin", ("_start_archive_sidecar_index_worker", "_compact_archive_sidecar_status_text", "_set_archive_sidecar_status", "_refresh_archive_sidecar_status_elapsed", "_finish_archive_sidecar_status", "_handle_archive_sidecar_progress", "_handle_archive_sidecar_complete", "_handle_archive_sidecar_error", "_cleanup_archive_sidecar_refs")),
     ("cdmw.ui.archive_browser.preview_settings", "ArchivePreviewSettingsMixin", ("_current_model_preview_render_settings", "_model_preview_settings_status", "_refresh_archive_preview_settings_status", "_read_model_preview_render_settings", "_sync_model_preview_settings_dialog", "_sync_model_preview_settings_controls", "_sync_archive_performance_settings_controls", "_open_model_preview_settings_dialog", "_open_modal_model_preview_settings_dialog", "_handle_clear_archive_preview_cache_requested", "_archive_preview_cache_maintenance_completed", "_handle_reset_tool_pbd_cloth_preview_requested", "_handle_archive_renderer_backend_changed", "_configure_model_preview_widget", "_schedule_current_model_preview_asset_refresh", "_refresh_current_model_preview_assets", "_force_refresh_current_model_preview_assets", "_handle_model_preview_settings_changed", "_handle_archive_performance_settings_changed")),
     ("cdmw.ui.archive_browser.reference_preview", "ArchiveReferencePreviewMixin", ("_current_archive_preview_result_for_reference_entry", "_show_archive_reference_preview_dialog", "_update_archive_texture_reference_action_controls", "_show_archive_texture_reference_context_menu", "_open_selected_archive_texture_reference", "_open_archive_reference_preview_entry", "_export_selected_archive_texture_reference", "_export_all_archive_texture_references")),
     ("cdmw.ui.archive_browser.preview_result", "ArchivePreviewResultMixin", ("_show_archive_preview_result", "_show_preview_held_for_edit", "_apply_archive_preview_health", "_toggle_archive_loose_preview", "_apply_archive_preview_result", "_set_archive_preview_image_controls_enabled", "_handle_archive_current_item_change", "_schedule_archive_selection_state_update", "_set_archive_isolated_renderer_debug", "_update_archive_selection_state")),
-    ("cdmw.ui.archive_browser.workers", "ArchiveWorkerLifecycleMixin", ("_stop_archive_sidecar_worker",)),
     ("cdmw.ui.archive_browser.workers", "ArchivePreviewWorkerMixin", ("_render_archive_preview", "_coalesce_into_scheduled_archive_preview_request", "_handle_archive_preview_track_selected", "_resolve_scheduled_remote_preview_dependencies", "_schedule_archive_preview_selection_retry", "_retry_scheduled_archive_preview_selection", "_flush_scheduled_archive_preview_request", "_handle_archive_remote_preview_dependencies_ready", "_schedule_archive_preview_secondary_index_retry", "_retry_archive_preview_for_secondary_index", "_handle_archive_remote_preview_dependencies_failed", "_start_archive_preview_worker", "_handle_archive_preview_ready", "_handle_archive_preview_error", "_cleanup_archive_preview_refs", "_start_pending_archive_preview_request", "_archive_preview_still_building")),
     ("cdmw.ui.archive_browser.source_mix_overlay", "ArchiveSourceMixOverlayMixin", ("_resolve_loose_mod_targets_from_live_catalogue", "_open_archive_loose_mod_overlay_dialog")),
     ("cdmw.ui.archive_browser.appearance_composite", "ArchiveAppearanceCompositeMixin", ("_appearance_composite_override_score", "_prompt_appearance_composite_override_component", "_appearance_composite_component_notes", "_prompt_appearance_composite_component_selection", "_open_current_archive_appearance_composite_preview", "_open_archive_appearance_composite_preview_for_entry", "_begin_archive_appearance_composite_selection", "_choose_archive_appearance_composite_parts", "_start_archive_appearance_composite_build", "_handle_archive_appearance_composite_build_result")),
@@ -219,12 +217,6 @@ class ArchiveBrowserWorkspace(
         return ArchiveBrowserWorkspace._update_archive_selection_state(self)
 
     def _ensure_preview_worker_mixins(self) -> None:
-        _attach_lazy_mixin(
-            ArchiveBrowserWorkspace,
-            "cdmw.ui.archive_browser.workers",
-            "ArchiveWorkerLifecycleMixin",
-            overwrite=True,
-        )
         _attach_lazy_mixin(
             ArchiveBrowserWorkspace,
             "cdmw.ui.archive_browser.workers",

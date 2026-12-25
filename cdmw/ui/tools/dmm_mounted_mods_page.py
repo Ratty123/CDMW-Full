@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.services.dmm_mount_overlaps import (
     DmmOverlapAnalysis,
@@ -347,7 +348,7 @@ def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
     return entry, prepared.path
 
 
-def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
+def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow, loaded_archives=None):
     """Read and decode DMM's served prefab (active or overridden) off the UI thread before Prefab Inspector."""
 
     from cdmw.domain.archives.prefab_companions import companion_extensions
@@ -374,7 +375,11 @@ def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
     }
     if wanted:
         try:
-            known_paths = collect_asset_paths(game_root, wanted | companion_extensions())
+            wanted |= companion_extensions()
+            # Without loaded archives the paths come from reading the game folder's own lists, which takes long.
+            scan = None if loaded_archives is None else (
+                lambda _root: loaded_archives.open().matching(tuple(sorted(wanted))))
+            known_paths = collect_asset_paths(game_root, wanted, scan=scan)
         except (OSError, ValueError):
             known_paths = {}
     else:
@@ -451,6 +456,8 @@ class DmmMountedModsPage(QWidget):
         self._mod_folders: dict[str, Path] = {}
         self._selected_mod: str = ""
         self._catalogue_lookup = None
+        #: Why the last check against the game's archives failed, until the next one.
+        self._catalogue_error = ""
         self._open_lookup = None
         self._prepare_cleanup = None
         self._overlap_stop: threading.Event | None = None
@@ -603,6 +610,8 @@ class DmmMountedModsPage(QWidget):
         self.file_tree.setAlternatingRowColors(True)
         self.file_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_tree.setSortingEnabled(True)
+        # Qt starts a sortable list with its last names first.
+        self.file_tree.sortByColumn(0, Qt.SortOrder.AscendingOrder)
         self.file_tree.setUniformRowHeights(True)
         file_header = self.file_tree.header()
         file_header.setStretchLastSection(True)
@@ -688,6 +697,9 @@ class DmmMountedModsPage(QWidget):
         self.copy_button.clicked.connect(self.copy_selected_dialog)
         self.show_source_button.clicked.connect(self.show_selected_source)
 
+        published = getattr(getattr(self._archive, "archive_catalogue_service", None), "session_published", None)
+        if callable(getattr(published, "connect", None)):
+            published.connect(self._on_archives_loaded)
         overlay = current_overlay()
         self._overlay_listener = self._on_overlay_changed
         overlay.add_listener(self._overlay_listener)
@@ -772,6 +784,17 @@ class DmmMountedModsPage(QWidget):
             self.enabled_checkbox.setChecked(current_overlay().enabled)
         if self.isVisible() or not self._dirty:
             self.reload()
+
+    def _on_archives_loaded(self, _session: object = None) -> None:
+        """Match the files against the game's archives that were loaded just now."""
+
+        def check() -> None:  # the archive browser takes over the new session first
+            if self._closed or self._dirty:
+                return
+            self._cancel_catalogue_lookup()
+            self._start_catalogue_lookup()
+
+        QTimer.singleShot(0, self, check)
 
     def _toggle_overlay(self, checked: bool) -> None:
         settings = self._settings()
@@ -1026,7 +1049,9 @@ class DmmMountedModsPage(QWidget):
             overlap_count = sum(1 for row in self._all_rows if row.overridden_mods)
             if overlap_count:
                 details.append(self.tr("{value_0} overlapping file(s)").format(value_0=f"{overlap_count:,}"))
-            if self._catalogue_lookup is None and self._session_loaded():
+            if self._catalogue_lookup is None and self._catalogue_error:
+                details.append(self._catalogue_error)
+            elif self._catalogue_lookup is None and self._session_loaded():
                 replaces = sum(1 for row in self._all_rows if row.in_catalogue is True and not row.kept_vanilla)
                 added = sum(1 for row in self._all_rows if row.in_catalogue is False and not row.kept_vanilla)
                 kept = sum(1 for row in self._all_rows if row.kept_vanilla)
@@ -1413,6 +1438,7 @@ class DmmMountedModsPage(QWidget):
             return
         self._catalogue_generation += 1
         generation = self._catalogue_generation
+        self._catalogue_error = ""
 
         def on_done(outcome) -> None:
             if self._closed or generation != self._catalogue_generation:
@@ -1448,9 +1474,9 @@ class DmmMountedModsPage(QWidget):
         def on_error(message: str) -> None:
             if self._closed or generation != self._catalogue_generation:
                 return
+            self._catalogue_error = str(message or "").strip().rstrip(".")
             self._populate_tree()
-            if message:
-                self.status_label.setText(message)
+            self._update_status_text()
 
         start_live_catalogue_lookup(
             self,
@@ -1463,6 +1489,7 @@ class DmmMountedModsPage(QWidget):
 
     def _cancel_catalogue_lookup(self) -> None:
         self._catalogue_generation += 1
+        self._catalogue_error = ""
         lookup = self._catalogue_lookup
         if lookup is not None:
             self._catalogue_lookup = None
@@ -1782,12 +1809,13 @@ class DmmMountedModsPage(QWidget):
             self._report_status(self.tr("Prefab Inspector is unavailable."), error=True)
             return ""
         game_root = self._game_root()
+        loaded = ResidentArchiveSource.capture(getattr(self._archive, "archive_catalogue_service", None), game_root)
         self._prefab_generation += 1
         generation, relay = self._prefab_generation, self._prefab_relay
 
         def run() -> None:
             try:
-                outcome: object = _prepare_prefab_row(game_root, row)
+                outcome: object = _prepare_prefab_row(game_root, row, loaded)
             except (OSError, ValueError, RuntimeError) as exc:
                 outcome = exc
             try:

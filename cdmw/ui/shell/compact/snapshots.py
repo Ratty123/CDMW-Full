@@ -38,6 +38,16 @@ def _attribute(target: object | None, name: str) -> object | None:
         return None
 
 
+def _built_attribute(target: object | None, name: str) -> object | None:
+    """An attribute `target` already holds.
+
+    Motion & Combat builds a closed page when one of its widgets is read, and that page then
+    starts reading the archives, so the strip must not ask for it with `getattr`.
+    """
+
+    return getattr(target, "__dict__", {}).get(name)
+
+
 def _first_attribute(sources: tuple[object, ...], *names: str) -> object | None:
     for source in sources:
         for name in names:
@@ -287,7 +297,7 @@ def _placement_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
         except (RuntimeError, TypeError):
             mode = ""
     tree = _attribute(studio, "_tree")
-    clips = _view_row_count(_attribute(studio, "_clip_list"))
+    clips = _view_row_count(_built_attribute(studio, "_clip_list"))
     selected = _selected_row_count(tree)
     return _snapshot(
         key,
