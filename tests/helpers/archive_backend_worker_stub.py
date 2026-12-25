@@ -155,6 +155,14 @@ def main() -> int:
                 if not marker.exists():
                     marker.write_text("crashed", encoding="utf-8")
                     os._exit(78)
+            if "garbled_once" in values:
+                marker = cache_root / "garbled-lookup-once.marker"
+                if not marker.exists():
+                    marker.write_text("garbled", encoding="utf-8")
+                    # Half a reply with the next one on the same line.
+                    sys.stdout.write(json.dumps(_message(request, "result", {"entries": []}))[:-30])
+                    _send(_message(request, "cancelled", {"cancelled": True}))
+                    continue
             _send(
                 _message(
                     request,
@@ -247,6 +255,12 @@ def main() -> int:
                     },
                 )
             )
+        elif operation == "find_association_candidates":
+            payload = request.get("payload") or {}
+            _send(_message(request, "result", {
+                "session_id": request.get("session_id"), "entry_id": payload.get("entry_id"),
+                "candidates": [], "total_candidates": 0, "truncated": False,
+            }))
         elif operation == "export":
             os._exit(74)
         elif operation == "cancel":

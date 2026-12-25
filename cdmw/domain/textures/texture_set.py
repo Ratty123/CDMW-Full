@@ -8,6 +8,7 @@ packed DDS roles while keeping existing production Texture Editor types intact.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -91,7 +92,10 @@ class TextureSetLayer:
 
 @dataclass(slots=True)
 class TextureSetDocument:
-    """In-memory multi-channel PBR texture set backed by Crimson Desert DDS roles."""
+    """In-memory multi-channel PBR texture set backed by Crimson Desert DDS roles.
+
+    ``base_channels`` holds the opened maps as uint8 (or float 0 to 1) and is never written to.
+    """
 
     width: int
     height: int
@@ -99,6 +103,8 @@ class TextureSetDocument:
     layers: list[TextureSetLayer] = field(default_factory=list)
     source_maps: Dict[str, np.ndarray] = field(default_factory=dict)
     two_channel_normal: bool = False
+    #: The file each map of ``source_maps`` was opened from.
+    source_paths: Dict[str, Path] = field(default_factory=dict)
 
 
 def _validate_dimensions(width: int, height: int) -> Tuple[int, int]:
@@ -221,29 +227,18 @@ def unpack_packed_maps_to_texture_set(
     for raw_key, raw_array in source_maps.items():
         key = str(raw_key or "").strip().lower()
         rgba_u8 = _to_uint8_rgba(raw_array, w, h)
-        stored_sources[key] = rgba_u8.copy()
+        stored_sources[key] = rgba_u8
         if key == "material":
-            rough = rgba_u8[..., 1].astype(np.float32) / np.float32(255.0)
-            metal = rgba_u8[..., 2].astype(np.float32) / np.float32(255.0)
-            base_channels["roughness"] = _scalar_to_float_rgba(rough)
-            base_channels["metalness"] = _scalar_to_float_rgba(metal)
+            base_channels["roughness"] = rgba_u8[..., 1]
+            base_channels["metalness"] = rgba_u8[..., 2]
             continue
         canonical = _CHANNEL_ALIASES.get(key)
         if canonical is None:
             continue
-        if canonical == "normal":
-            if two_channel_normal:
-                base_channels["normal"] = _reconstruct_normal_from_rg(rgba_u8)
-            else:
-                base_channels["normal"] = _to_float_rgba(rgba_u8, w, h)
-        elif canonical in SCALAR_CHANNELS:
-            scalar = rgba_u8[..., 0].astype(np.float32) / np.float32(255.0)
-            base_channels[canonical] = _scalar_to_float_rgba(scalar)
-        else:
-            base_channels[canonical] = _to_float_rgba(rgba_u8, w, h)
+        base_channels[canonical] = rgba_u8[..., 0] if canonical in SCALAR_CHANNELS else rgba_u8
 
     if "base_color" in base_channels and "opacity" not in base_channels:
-        base_channels["opacity"] = _scalar_to_float_rgba(base_channels["base_color"][..., 3])
+        base_channels["opacity"] = base_channels["base_color"][..., 3]
 
     return TextureSetDocument(
         width=w,
@@ -253,16 +248,6 @@ def unpack_packed_maps_to_texture_set(
         source_maps=stored_sources,
         two_channel_normal=bool(two_channel_normal),
     )
-
-
-def _scalar_to_float_rgba(scalar: np.ndarray) -> np.ndarray:
-    out = np.empty((scalar.shape[0], scalar.shape[1], 4), dtype=np.float32)
-    clamped = np.clip(scalar.astype(np.float32), 0.0, 1.0)
-    out[..., 0] = clamped
-    out[..., 1] = clamped
-    out[..., 2] = clamped
-    out[..., 3] = 1.0
-    return out
 
 
 def _reoriented_normal_blend(dst_01: np.ndarray, src_01: np.ndarray) -> np.ndarray:
@@ -356,6 +341,16 @@ def _expand_fill_tuple(value: Tuple[float, ...], channel: str) -> Tuple[float, f
     raise ValueError(f"Invalid fill tuple length {len(value)} for channel {channel}")
 
 
+def layer_paints_channel(layer: TextureSetLayer, channel: str) -> bool:
+    """Whether the layer changes the channel when the set is flattened."""
+    if not layer.visible or layer.opacity <= 0.0 or channel not in layer.enabled_channels:
+        return False
+    if layer.kind == "fill":
+        return channel in layer.fill_values
+    pixels = layer.channel_pixels.get(channel)
+    return pixels is not None and bool(np.any(pixels[..., 3]))
+
+
 def _layer_channel_source(
     layer: TextureSetLayer,
     channel: str,
@@ -398,6 +393,8 @@ def _blend_float_rgba(
     src_alpha = src[..., 3:4] * alpha_scale
     if mask is not None:
         src_alpha = src_alpha * mask[..., None]
+    if not normalize_normal and not src_alpha.any() and not (preserve_hidden_rgb and src[..., :3].any()):
+        return dst  # The layer does not touch this part of the texture.
     dst_alpha = dst[..., 3:4]
     blended_rgb = src[..., :3] * (1.0 - dst_alpha) + _blend_rgb(dst[..., :3], src[..., :3], blend_mode) * dst_alpha
     if normalize_normal:
@@ -419,8 +416,11 @@ def _blend_float_rgba(
 
 
 def _initial_channel_buffer(doc: TextureSetDocument, channel: str) -> np.ndarray:
-    if channel in doc.base_channels:
-        return doc.base_channels[channel].astype(np.float32, copy=True)
+    base = doc.base_channels.get(channel)
+    if base is not None:
+        if channel == "normal" and doc.two_channel_normal and base.dtype == np.uint8:
+            return _reconstruct_normal_from_rg(base)
+        return _to_float_rgba(base, doc.width, doc.height)
     default = _DEFAULT_CHANNEL_RGBA[channel]
     buf = np.empty((doc.height, doc.width, 4), dtype=np.float32)
     buf[..., 0] = default[0]

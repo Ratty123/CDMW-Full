@@ -124,7 +124,15 @@ internal sealed class WorkerRuntime : IAsyncDisposable
             case WorkerProtocol.Facets:
                 {
                     var sessionId = RequireSession(request);
+                    var queryId = RequirePayload<ArchiveFacetsRequest>(request).QueryId;
                     var result = await _lookups.FacetsAsync(sessionId, cancellationToken, publishProgress).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(queryId))
+                    {
+                        result = result with
+                        {
+                            Categories = _queries.CountCategories(sessionId, queryId, cancellationToken) ?? result.Categories,
+                        };
+                    }
                     return WorkerProtocol.Response(request, WorkerMessageStatus.Result, result, sessionId);
                 }
             case WorkerProtocol.ResolveEntries:

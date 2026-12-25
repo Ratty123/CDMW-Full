@@ -23,7 +23,7 @@ from cdmw.mcp.tools import ON_WORKER
 WAIT_S = 6 * 60 * 60
 DIALOG_WAIT_S = 120
 LOG_LINES = 40
-UNCLASSIFIED_TITLE = "DDS Files Need Saved Classification"
+UNCLASSIFIED_TITLE = "Texture Type Not Known"
 #: The collapsible sections whose controls are built when first opened.
 SECTIONS = ("settings_section", "dds_output_section", "filters_section", "chainner_section")
 #: Settings an AI app may change, with the control that holds each. ``folder`` is a folder

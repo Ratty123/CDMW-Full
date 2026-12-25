@@ -193,7 +193,15 @@ it contains a slash, the path from any folder, and a leading slash anchors it at
 the archive root. These rules mirror Text Search's Python search
 (`cdmw/core/text_search.py`); the `text_search_matching_rules` test in
 `--archive-query` covers them. Byte search (`match_bytes`) shares the path filter
-and is otherwise unchanged.
+and is otherwise unchanged. Files are searched in parallel and reported in catalogue
+order; a search that reaches its match limit says so in its reply.
+
+An include filter without `*` or `?` may hold several words: a path matches when it
+holds every one of them, in any order. `facets` takes an optional `query_id` and then
+counts the categories of that query's matches instead of the whole archive.
+
+A request cancelled while its reply is being written still sends the complete line,
+so the next reply on the same pipe stays readable.
 
 ### Item Finder catalogue
 

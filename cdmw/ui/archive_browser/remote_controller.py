@@ -340,7 +340,9 @@ class ArchiveRemoteCatalogueController(QObject):
 
     def _request_stage_facets(self, staged: _StagedQuery) -> None:
         try:
-            request_id = self._service.facets(staged.session.session_id, ui_generation=staged.generation)
+            by_category = staged.query.view_mode in {ArchiveViewMode.CATEGORIES, ArchiveViewMode.CATEGORIES_AND_FOLDERS}
+            scope = {"query_id": staged.handle.query_id} if by_category and staged.handle is not None else {}
+            request_id = self._service.facets(staged.session.session_id, ui_generation=staged.generation, **scope)
         except Exception as exc:
             self._fail_publication("facets", exc)
             return

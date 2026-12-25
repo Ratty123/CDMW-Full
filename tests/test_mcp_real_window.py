@@ -57,7 +57,9 @@ def real(app, profile, tmp_path, preserve_app_appearance):
         yield session
     finally:
         session.close()
-        window.close()
+        # A test may leave texture edits; nobody is here to answer the question about losing them.
+        with patch("cdmw.ui.texture_workflow.close_prompt.unsaved_texture_names", return_value=[]):
+            window.close()
         window.deleteLater()
         app.processEvents()
 
@@ -135,10 +137,12 @@ def test_rail_texture_workflow_uses_the_real_workspace(real, tmp_path):
 
 
 
-def test_rail_opens_owned_archive_texture_with_its_binding(real, tmp_path):
+def test_rail_opens_owned_archive_texture_with_its_binding(real, tmp_path, monkeypatch):
     from io import BytesIO
     from PIL import Image
     from cdmw.models import ArchiveEntry
+    from cdmw.ui.ai_connections.context import AppToolContext
+    from tests.archive_resident_index_fixtures import write_resident_index
 
     png = BytesIO()
     Image.new("RGBA", (12, 9), "green").save(png, format="PNG")
@@ -146,8 +150,10 @@ def test_rail_opens_owned_archive_texture_with_its_binding(real, tmp_path):
     package.mkdir()
     archive = package / "0.paz"
     archive.write_bytes(png.getvalue())
+    (package / "0.pamt").write_bytes(b"")
     entry = ArchiveEntry("textures/owned.png", package / "0.pamt", archive, 0, png.tell(), png.tell(), 0, 0)
-    real.window.shell.archive.archive_entries = [entry]
+    files = write_resident_index(tmp_path, [entry], tmp_path / "generation").open()
+    monkeypatch.setattr(AppToolContext, "resident_index", lambda _context, _cancel=None: files)
     result = real.ok("textures_open", {"editor": "tool", "source": "archive", "texture": entry.path, "package": "0012"})
     assert result["opening"]
     container = real.window.shell.texture_editor_tab

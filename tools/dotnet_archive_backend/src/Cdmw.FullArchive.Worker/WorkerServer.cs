@@ -239,14 +239,21 @@ internal sealed class WorkerServer(Stream input, Stream output, string cacheRoot
         var payload = WorkerProtocol.ReadPayload<CancelRequest>(request);
         CancellationTokenSource? operation = null;
         var accepted = payload is not null && _operations.TryGetValue(payload.TargetRequestId, out operation);
-        operation?.Cancel();
+        try
+        {
+            operation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The operation finished between the lookup and the cancel.
+        }
         await WriteAsync(
             writer,
             WorkerProtocol.Response(request, WorkerMessageStatus.Result, new { accepted }),
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task WriteAsync(
+    internal async Task WriteAsync(
         StreamWriter writer,
         WorkerMessage message,
         CancellationToken cancellationToken)
@@ -259,7 +266,9 @@ internal sealed class WorkerServer(Stream input, Stream output, string cacheRoot
         await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await writer.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
+            // A long message leaves in several parts. A cancellation between two of them would leave
+            // half a line, and CDMW could not read this or any later reply.
+            await writer.WriteLineAsync(json.AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {

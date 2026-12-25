@@ -116,7 +116,7 @@ def _build_archive_sidecar_reference_index(
     for index, entry in enumerate(sidecar_entries, start=1):
         raise_if_cancelled(stop_event, "Research refresh cancelled.")
         text = _read_archive_sidecar_text(entry, stop_event=stop_event)
-        if text and entry.extension in {".xml", ".pami"}:
+        if text and entry.extension in {".xml", ".pac_xml", ".pami"}:
             for binding in parse_texture_sidecar_bindings(text, sidecar_path=entry.path):
                 normalized_texture = normalize_texture_reference_for_sidecar_lookup(binding.texture_path)
                 if not normalized_texture:

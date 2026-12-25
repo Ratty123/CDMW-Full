@@ -39,8 +39,8 @@ def enabled(control):
 def select_combo(combo, value):
     index = combo.findData(value)
     if index < 0:
-        values = [str(combo.itemData(i)) for i in range(combo.count())]
-        raise ToolError(INVALID_ARGUMENTS, f"Choose one of {', '.join(values)}.")
+        offered = [f'"{combo.itemData(i)}" ({combo.itemText(i)})' for i in range(combo.count())]
+        raise ToolError(INVALID_ARGUMENTS, f"Choose one of {', '.join(offered)}.")
     combo.setCurrentIndex(index)
 
 

@@ -198,6 +198,15 @@ class ArchiveFilterStateMixin:
             for widget, blocked in zip(widgets, previous_blocks):
                 widget.blockSignals(blocked)
 
+    def show_files_with_extension(self, extension: str) -> None:
+        """List only the files of one type, for tools that point at Browse Archives."""
+
+        state = self._neutral_archive_filter_state()
+        state.update(extension_filter=extension, view_mode=self._archive_browser_view_mode())
+        self._apply_archive_filter_state(state)
+        self._mark_archive_filters_dirty()
+        self.archive_path_search_button.click()
+
     def _archive_saved_filter_needs_item_search(self, state: Mapping[str, object]) -> bool:
         return archive_filter_text_needs_item_name_search(state.get("filter_text", ""))
 

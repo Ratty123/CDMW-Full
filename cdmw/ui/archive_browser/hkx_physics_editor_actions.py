@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.core.archive_hkx_tagfile_model import HkxTagfileRefused
+from cdmw.core.archive_resident_index import archive_files_with_extensions, open_archive_files
 from cdmw.domain.archives.mesh_contracts import ArchiveLooseExportResult
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.models import ArchiveEntry
@@ -45,6 +46,7 @@ from cdmw.services.hkx_physics_editor_service import (
     load_hkx_physics_session,
 )
 from cdmw.ui.archive_browser.hkx_physics_editor_dialog import HkxPhysicsEditorDialog
+from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
 
 _REPLACEMENT_LIST_LIMIT = 500
 _ENTRY_ROLE = int(Qt.ItemDataRole.UserRole)
@@ -127,11 +129,15 @@ class ArchiveHkxPhysicsEditorMixin:
     # Collision replacement --------------------------------------------------------------
 
     def _pick_hkx_collision_replacement(self, dialog: HkxPhysicsEditorDialog, entry: ArchiveEntry) -> None:
-        # Only the list reference is taken here; filtering the full scan runs in the worker.
-        entries = tuple(getattr(self, "archive_entries", ()) or ())
+        # Only what to read is taken here; listing the collision files runs in the worker.
+        source = archive_files_source(self)
+        entries = getattr(self, "archive_entries", ()) or ()
 
         def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
-            return hkx_replacement_candidates(entries, entry, stop_event)
+            files = archive_files_with_extensions(
+                open_archive_files(source, entries, stop_event=stop_event), (".hkx",), stop_event=stop_event
+            )
+            return hkx_replacement_candidates(files, entry, stop_event)
 
         def _handle_complete(candidates: object) -> None:
             if dialog.closed:

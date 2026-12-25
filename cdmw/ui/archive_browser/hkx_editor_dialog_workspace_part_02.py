@@ -216,7 +216,7 @@ def _dialog_step_0088(_state):
             _state._set_hkx_editor_section(9)
             exact_connected = _state._set_connected_target_filter(effective_viewer_id, label)
             if not exact_connected and _show_nearest_shape_fallback():
-                _state.self.set_status_message(f"Selected HKX overlay target {effective_viewer_id}; showing nearest decoded shape link.")
+                _state.self.shell.set_status_message(f"Selected HKX overlay target {effective_viewer_id}; showing nearest decoded shape link.")
                 return
             if not _state._select_best_connected_row_for_target(effective_viewer_id):
                 _state.connected_detail_text.setPlainText(
@@ -258,7 +258,7 @@ def _dialog_step_0088(_state):
                 else "linked HKX rows are filtered below."
             )
         )
-        _state.self.set_status_message(f"Selected HKX physics overlay target {effective_viewer_id}.")
+        _state.self.shell.set_status_message(f"Selected HKX physics overlay target {effective_viewer_id}.")
     _state._show_preview_overlay_target_in_hkx_editor = _show_preview_overlay_target_in_hkx_editor
 
 def _dialog_step_0089(_state):
@@ -413,7 +413,7 @@ def _dialog_step_0092(_state):
                 if not quiet:
                     label.setText(f"Exact 3D target selected: highlighted {preview_viewer_id} in the HKX 3D preview.")
             _state._set_connected_target_filter(preview_viewer_id, label_hint)
-            _state.self.set_status_message(f"Highlighted HKX overlay target {preview_viewer_id}.")
+            _state.self.shell.set_status_message(f"Highlighted HKX overlay target {preview_viewer_id}.")
             return True
         if not quiet:
             available_targets = _state._available_hkx_preview_target_ids()

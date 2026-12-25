@@ -530,3 +530,77 @@ def test_delete_worker_refuses_a_folder_replaced_after_confirmation(tmp_path: Pa
 
     assert result.deleted_paths == () and "identity changed" in result.errors[0]
     assert (asset / "unrelated.txt").is_file()
+
+
+def _local_row(folder: Path, name: str, extension: str = ".obj", supported: bool = True) -> dict[str, object]:
+    path = folder / f"{name}{extension}"
+    path.write_bytes(b"model")
+    return {
+        "kind": "local",
+        "name": name,
+        "path": str(path),
+        "root": str(folder),
+        "extension": extension,
+        "import_supported": supported,
+    }
+
+
+def test_an_action_result_is_still_shown_after_the_list_was_filled(tmp_path: Path) -> None:
+    app = _app()
+    tab = ModelLibraryTab(settings=create_settings(settings_file_path=tmp_path / "settings.ini"), base_dir=tmp_path)
+    tab.auto_preview_checkbox.setChecked(False)
+    tab._set_active_results_view("mirror", persist=False)
+    try:
+        tab._populate_results([{"kind": "mirror", "uid": "a", "name": "Shield"}])
+        tab._report_after_population("Mirror download failed: HTTP Error 404", error=True)
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        assert tab.status_label.text() == "Mirror download failed: HTTP Error 404"
+    finally:
+        _close_tab(app, tab)
+
+
+def test_preview_is_cleared_when_a_refilled_list_selects_another_model(tmp_path: Path) -> None:
+    app = _app()
+    tab = ModelLibraryTab(settings=create_settings(settings_file_path=tmp_path / "settings.ini"), base_dir=tmp_path)
+    tab.auto_preview_checkbox.setChecked(False)
+    tab._set_active_results_view("local", persist=False)
+    sword, shield = _local_row(tmp_path, "sword"), _local_row(tmp_path, "shield")
+    try:
+        tab._populate_results([sword])
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        tab._inline_preview_loaded_payload = dict(tab._selected_payload() or {})
+        tab._inline_preview_loaded_import_path = Path(str(sword["path"]))
+
+        tab._populate_results([sword])
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        assert tab._inline_preview_loaded_payload is not None
+
+        tab._populate_results([shield])
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        assert tab._inline_preview_loaded_payload is None
+        assert tab._inline_preview_loaded_import_path is None
+    finally:
+        _close_tab(app, tab)
+
+
+def test_removing_a_folder_takes_its_models_out_of_the_list_and_keeps_the_files(tmp_path: Path) -> None:
+    app = _app()
+    folder = tmp_path / "models"
+    folder.mkdir()
+    row = _local_row(folder, "sword")
+    tab = ModelLibraryTab(settings=create_settings(settings_file_path=tmp_path / "settings.ini"), base_dir=tmp_path)
+    tab.auto_preview_checkbox.setChecked(False)
+    tab._set_active_results_view("local", persist=False)
+    try:
+        tab.local_roots = [str(folder)]
+        tab._refresh_roots_tree()
+        tab._populate_results([row])
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        tab.roots_tree.setCurrentItem(tab.roots_tree.topLevelItem(0))
+        tab.remove_selected_local_root()
+        assert _wait_for(app, lambda: tab._task_thread is None and not tab._populating_results)
+        assert tab.results_tree.topLevelItemCount() == 0
+        assert "stay on disk" in tab.status_label.text()
+        assert Path(str(row["path"])).is_file()
+    finally:
+        _close_tab(app, tab)

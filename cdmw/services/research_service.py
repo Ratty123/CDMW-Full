@@ -76,6 +76,17 @@ class ResearchArchiveService:
 
 @dataclass(slots=True)
 class ResearchReferenceService:
+    def material_files(
+        self, archive_source: object, texture_paths: Sequence[str], *, limit: int = 4096, stop_event: Optional[object] = None
+    ) -> Tuple[ArchiveEntry, ...]:
+        """The material files named after these textures, among all loaded game files."""
+
+        from cdmw.core.archive_resident_index import open_archive_files
+        from cdmw.core.research_archive_files import material_files_for_textures
+
+        files = open_archive_files(archive_source, stop_event=stop_event)
+        return material_files_for_textures(files, texture_paths, limit=limit, stop_event=stop_event)
+
     def resolve_material_references(
         self,
         entries: Sequence[ArchiveEntry],
@@ -84,15 +95,31 @@ class ResearchReferenceService:
         limit: int = 240,
         on_progress: Optional[ProgressCallback] = None,
         stop_event: Optional[object] = None,
+        archive_source: Optional[object] = None,
+        source_paths: Optional[Sequence[str]] = None,
     ) -> Tuple[List[MaterialTextureReferenceRow], Dict[str, object]]:
-        from cdmw.core.research_references import resolve_material_texture_references
+        """``archive_source`` looks in all loaded game files instead of ``entries``."""
 
+        from cdmw.core.research_references import read_texture_reference_paths, resolve_material_texture_references
+
+        if archive_source is not None:
+            from cdmw.core.archive_resident_index import open_archive_files
+            from cdmw.core.research_archive_files import reference_files
+
+            entries = reference_files(
+                open_archive_files(archive_source, entries, stop_event=stop_event),
+                target_path,
+                source_paths or (),
+                read_texture_reference_paths,
+                stop_event=stop_event,
+            )
         return resolve_material_texture_references(
             entries,
             target_path,
             limit=limit,
             on_progress=on_progress,
             stop_event=stop_event,
+            source_paths=source_paths,
         )
 
     def discover_sidecars(
@@ -102,21 +129,39 @@ class ResearchReferenceService:
         *,
         limit: int = 120,
         stop_event: Optional[object] = None,
+        archive_source: Optional[object] = None,
     ) -> List[SidecarDiscoveryRow]:
         from cdmw.core.research_references import discover_archive_sidecars
 
+        if archive_source is not None:
+            from cdmw.core.archive_resident_index import open_archive_files
+            from cdmw.core.research_archive_files import nearby_files
+
+            entries = nearby_files(
+                open_archive_files(archive_source, entries, stop_event=stop_event), target_path, stop_event=stop_event
+            )
         return discover_archive_sidecars(entries, target_path, limit=limit, stop_event=stop_event)
 
     def build_ui_constraint_rows(
         self,
         entries: Sequence[ArchiveEntry],
         *,
-        limit: int = 2000,
+        limit: int = 25_000,
         stop_event: Optional[object] = None,
         on_progress: Optional[ProgressCallback] = None,
+        archive_source: Optional[object] = None,
     ) -> List[MaterialTextureReferenceRow]:
-        from cdmw.core.research_references import build_ui_constraint_reference_rows
+        from cdmw.core.research_references import build_ui_constraint_reference_rows, read_texture_reference_paths
 
+        if archive_source is not None:
+            from cdmw.core.archive_resident_index import open_archive_files
+            from cdmw.core.research_archive_files import ui_constraint_scan_files
+
+            entries = ui_constraint_scan_files(
+                open_archive_files(archive_source, entries, stop_event=stop_event),
+                read_texture_reference_paths,
+                stop_event=stop_event,
+            )
         return build_ui_constraint_reference_rows(
             entries,
             limit=limit,
@@ -130,9 +175,17 @@ class ResearchReferenceService:
         target_path: str,
         *,
         stop_event: Optional[object] = None,
+        archive_source: Optional[object] = None,
     ) -> Dict[str, object]:
         from cdmw.core.research_references import summarize_ui_reference_constraints
 
+        if archive_source is not None:
+            from cdmw.core.archive_resident_index import open_archive_files
+            from cdmw.core.research_archive_files import ui_constraint_files
+
+            entries = ui_constraint_files(
+                open_archive_files(archive_source, entries, stop_event=stop_event), (target_path,), stop_event=stop_event
+            )
         return summarize_ui_reference_constraints(entries, target_path, stop_event=stop_event)
 
 

@@ -1182,7 +1182,7 @@ def test_prefab_inspector_and_json_actions_resolve_dmm_overlay_when_unprepared(
 
     unprepared = ArchiveEntry(prefab_rel, game / "0012" / "0.pamt", game / "0012" / "0.paz", 0, 1, 1, 0, 0)
     shown: list[tuple[ArchiveEntry, bytes]] = []
-    exported_loose: list[tuple[ArchiveEntry, bytes]] = []
+    offered: list[tuple[ArchiveEntry, bytes]] = []
 
     class _FakeOwner(QWidget, ArchivePrefabInspectorActionsMixin, ArchivePrefabJsonActionsMixin):
         archive_preview_showing_loose = False
@@ -1207,12 +1207,12 @@ def test_prefab_inspector_and_json_actions_resolve_dmm_overlay_when_unprepared(
         def _show_prefab_inspector(self, entry, data, _known, *, document=None, determined=None):
             shown.append((entry, data))
 
-        def _export_inspected_prefab(self, entry, patched, _summary):
-            exported_loose.append((entry, patched))
+        def _offer_prefab_export(self, entry, data, _patched, _summary):
+            offered.append((entry, data))
 
     monkeypatch.setattr(
         "cdmw.ui.archive_browser.prefab_inspector_actions.collect_asset_paths",
-        lambda _root, _wanted: {},
+        lambda _root, _wanted, **_kwargs: {},
     )
     owner = _FakeOwner()
     try:
@@ -1230,9 +1230,13 @@ def test_prefab_inspector_and_json_actions_resolve_dmm_overlay_when_unprepared(
         assert parsed["source"]["sha256"] == hashlib.sha256(dmm_bytes).hexdigest()
 
         monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_kw: (str(json_out), ""))
+        monkeypatch.setattr(
+            "cdmw.ui.archive_browser.prefab_json_actions.apply_prefab_edit_json",
+            lambda data, _text, virtual_path: data + b"edited",
+        )
         owner._import_current_archive_prefab_edit_json()
-        assert len(exported_loose) == 1
-        assert exported_loose[0][0].prepared_path is not None
-        assert exported_loose[0][1] == dmm_bytes
+        assert len(offered) == 1
+        assert offered[0][0].prepared_path is not None
+        assert offered[0][1] == dmm_bytes
     finally:
         owner.deleteLater()

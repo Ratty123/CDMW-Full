@@ -22,7 +22,6 @@ class PbrStudioCanvas(QWidget):
         self.setMouseTracking(True)
         self.setMinimumSize(280, 280)
         self._image = QImage()
-        self._rgba_buffer: Optional[np.ndarray] = None
         self._zoom: float = 1.0
         self._pan = QPointF(0.0, 0.0)
         self._painting = False
@@ -33,9 +32,20 @@ class PbrStudioCanvas(QWidget):
 
     def set_image_rgba8(self, rgba: np.ndarray) -> None:
         arr = np.ascontiguousarray(rgba, dtype=np.uint8)
-        self._rgba_buffer = arr
         h, w = int(arr.shape[0]), int(arr.shape[1])
         self._image = QImage(arr.data, w, h, w * 4, QImage.Format_RGBA8888).copy()
+        self.update()
+
+    def set_image_region(self, x: int, y: int, rgba: np.ndarray) -> None:
+        """Replace one part of the shown picture, which is all a brush dab changes."""
+        arr = np.ascontiguousarray(rgba, dtype=np.uint8)
+        height, width = arr.shape[:2]
+        painter = QPainter(self._image)
+        try:
+            painter.setCompositionMode(QPainter.CompositionMode_Source)
+            painter.drawImage(x, y, QImage(arr.data, width, height, width * 4, QImage.Format_RGBA8888))
+        finally:
+            painter.end()
         self.update()
 
     def set_brush_radius(self, radius_px: float) -> None:

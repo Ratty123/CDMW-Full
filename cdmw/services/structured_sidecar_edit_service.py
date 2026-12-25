@@ -14,7 +14,7 @@ from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.core.structured_binary_editor import (
     PabghTable,
     StructuredStringField,
-    parse_length_prefixed_string_fields,
+    editable_string_fields,
     parse_pabgh_table,
     patch_length_prefixed_string,
     rebuild_pabgh_table,
@@ -58,8 +58,7 @@ def load_structured_sidecar_document(
     extension = str(entry.extension or "").lower()
     if extension == ".pabgh":
         return StructuredSidecarDocument(entry, bytes(data), extension, table=parse_pabgh_table(data))
-    fields = parse_length_prefixed_string_fields(data)
-    return StructuredSidecarDocument(entry, bytes(data), extension, fields=tuple(fields))
+    return StructuredSidecarDocument(entry, bytes(data), extension, fields=editable_string_fields(data))
 
 
 def write_structured_sidecar_edit(

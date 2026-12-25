@@ -129,7 +129,8 @@ class ArchiveRemoteWindowBridge(QObject):
             self._model,
             parent=self,
         )
-        self._preview_dependencies = ArchiveRemotePreviewDependencyProvider(window.archive.archive_catalogue_service, parent=self)
+        self._preview_dependencies = ArchiveRemotePreviewDependencyProvider(
+            window.archive.archive_catalogue_service, parent=self, allow_unreadable_textures=True)
         if self._preview_dependencies is not None:
             self._preview_dependencies.ready.connect(self.previewDependenciesReady.emit)
             self._preview_dependencies.failed.connect(self.previewDependenciesFailed.emit)
@@ -263,14 +264,14 @@ class ArchiveRemoteWindowBridge(QObject):
             message = "Archive catalogue loading cancelled."
             window.shell._set_archive_cache_health(
                 "unknown",
-                "Cache Status: Unknown. Standalone archive catalogue loading was cancelled.",
+                "Cache Status: Unknown. Loading the archive list was cancelled.",
                 package_root=self._last_open_root,
             )
         else:
             message = "Archive refresh cancelled. The previous catalogue remains available."
             window.shell._set_archive_cache_health(
                 "healthy",
-                "Cache Status: Healthy. The previous standalone archive catalogue remains active.",
+                "Cache Status: Healthy. The previous archive list is still in use.",
                 package_root=self.current_session.package_root,
             )
         window.archive._set_archive_load_progress(message, phase="Ready", percent=100)
@@ -806,7 +807,7 @@ class ArchiveRemoteWindowBridge(QObject):
         window.archive._set_archive_warmup_overlay(
             True,
             "Preparing Archive Browser",
-            "The standalone archive worker is validating the cache and preparing the first bounded page.",
+            "Checking the saved archive list and showing the first files.",
         )
         window.shell.set_status_message(text)
         window.shell.append_archive_log(text)
@@ -897,9 +898,9 @@ class ArchiveRemoteWindowBridge(QObject):
         completion = f"Archive catalogue ready. Showing {handle.total_matches:,} entries."
         if current_session is not None:
             cache_detail = (
-                "Cache Status: Healthy. Loaded the reusable standalone archive catalogue."
+                "Cache Status: Healthy. The saved archive list was loaded."
                 if current_session.cache_hit
-                else "Cache Status: Healthy. Built the standalone archive catalogue."
+                else "Cache Status: Healthy. The archive list was built."
             )
             window.shell._set_archive_cache_health(
                 "healthy",
@@ -1074,19 +1075,19 @@ class ArchiveRemoteWindowBridge(QObject):
         window.archive._update_archive_filter_button_state()
         window.archive._set_archive_warmup_overlay(False)
         self._set_remote_operation_busy(False)
-        message = f"Archive backend v2 failed during {kind}: {detail}"
+        message = f"Browse Archives could not finish ({kind}): {detail}"
         if kind in _SESSION_RECOVERY_FAILURES:
             current_session = self.current_session
             if current_session is not None:
                 window.shell._set_archive_cache_health(
                     "healthy",
-                    "Cache Status: Healthy. The previous standalone archive catalogue remains active.",
+                    "Cache Status: Healthy. The previous archive list is still in use.",
                     package_root=current_session.package_root,
                 )
             else:
                 window.shell._set_archive_cache_health(
                     "unhealthy",
-                    f"Cache Status: Unhealthy. Standalone archive catalogue failed: {detail}",
+                    f"Cache Status: Unhealthy. The archive list could not be loaded: {detail}",
                     package_root=self._last_open_root,
                 )
         window.shell.set_status_message(message)

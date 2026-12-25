@@ -154,12 +154,21 @@ def reference_resolve_complete_state(reference_payload: Mapping[str, object]) ->
     reference_rows = reference_payload.get("reference_rows", [])
     sidecar_count = len(sidecar_rows) if isinstance(sidecar_rows, list) else 0
     reference_count = len(reference_rows) if isinstance(reference_rows, list) else 0
-    mode_label = "material -> textures" if mode == "outbound" else "textures <- materials"
+    if not reference_count and not sidecar_count:
+        status_text = (
+            "Nothing found. Enter a full game path, or choose a file in Archive Files and click Use Selected File."
+        )
+    elif mode == "outbound":
+        status_text = f"This file names {reference_count:,} file(s). Related files: {sidecar_count:,}."
+    else:
+        status_text = (
+            f"Used by {reference_count:,} file(s). Related files: {sidecar_count:,}. "
+            f"Read {searched_count:,} text file(s)."
+        )
+    if unreadable_count:
+        status_text += f" Could not read {unreadable_count:,}."
     return ReferenceResolveCompleteState(
-        status_text=(
-            f"Resolved {reference_count:,} reference row(s), {sidecar_count:,} sidecar candidate(s), "
-            f"searched {searched_count:,} text file(s), skipped {unreadable_count:,}. Mode: {mode_label}."
-        ),
+        status_text=status_text,
         user_status_text="Reference resolver ready.",
     )
 

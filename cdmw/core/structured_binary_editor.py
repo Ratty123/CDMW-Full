@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Sequence, Tuple
 
 
@@ -134,6 +135,43 @@ def parse_length_prefixed_string_fields(
             )
         )
     return tuple(fields)
+
+
+_MEMBER_NAME = re.compile(r"_[A-Za-z]\w*")
+_TYPE_NAME = re.compile(r"[A-Za-z][\w:<>, ]*")
+
+
+def editable_string_fields(data: bytes) -> Tuple[StructuredStringField, ...]:
+    """The texts of a script file that are values, without the file's own description of its format.
+
+    Sequencer files begin with the names and types of every class member (``_isEnabled``, ``bool``).
+    The game finds its data by those, so changing one breaks the file.
+    """
+
+    fields = parse_length_prefixed_string_fields(data)
+
+    def gap(left: StructuredStringField, right: StructuredStringField) -> int:
+        return right.offset - (left.offset + 4 + left.length)
+
+    description: set[int] = set()
+    pairs = list(zip(fields, fields[1:]))
+    for name, kind in pairs:
+        if _MEMBER_NAME.fullmatch(name.text) and _TYPE_NAME.fullmatch(kind.text) and gap(name, kind) == 0:
+            description.update((name.index, kind.index))
+    for owner, member in pairs:
+        # The class name stands in front of its first member, with the member count between them.
+        if (owner.index not in description and member.index in description
+                and _TYPE_NAME.fullmatch(owner.text) and 0 <= gap(owner, member) <= 4):
+            description.add(owner.index)
+    described = {fields[index].text for index in description}
+    values = [
+        field
+        for field in fields
+        # Later lists repeat member and type names to say what they apply to.
+        if field.index not in description and field.text not in described
+        and not _MEMBER_NAME.fullmatch(field.text) and len(field.text.strip()) > 1
+    ]
+    return tuple(replace(field, index=index) for index, field in enumerate(values))
 
 
 def patch_length_prefixed_string(

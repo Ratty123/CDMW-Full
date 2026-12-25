@@ -46,7 +46,8 @@ def collect_asset_paths(
     """Every archive path for each requested extension, sorted.
 
     Results are cached per ``(package_root, extension)`` because the underlying
-    catalogue scan is the expensive part and callers ask repeatedly.
+    catalogue scan is the expensive part and callers ask repeatedly. ``scan``
+    takes the package root and returns archive entries or plain paths.
     """
     root = str(package_root or "").strip()
     wanted = {str(item or "").strip().lower() for item in extensions if str(item or "").strip()}
@@ -65,7 +66,7 @@ def collect_asset_paths(
     entries = scan(Path(root))
     found: dict[str, list[str]] = {ext: [] for ext in missing}
     for entry in entries:
-        path = _normalise(getattr(entry, "path", ""))
+        path = _normalise(entry if isinstance(entry, str) else getattr(entry, "path", ""))
         if not path:
             continue
         extension = _extension_of(path)

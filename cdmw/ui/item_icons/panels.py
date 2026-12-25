@@ -129,6 +129,7 @@ def build_library_panel(tab: object) -> QWidget:
     tab.records_tree.setUniformRowHeights(True)
     tab.records_tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     tab.records_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+    tab.records_tree.header().setSortIndicator(0, Qt.SortOrder.AscendingOrder)
     tab.records_tree.setSortingEnabled(True)
     tab.records_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     tab.records_tree.setTextElideMode(Qt.TextElideMode.ElideNone)

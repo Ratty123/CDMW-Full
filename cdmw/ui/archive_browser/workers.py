@@ -620,6 +620,10 @@ class ArchivePreviewWorkerMixin:
             total_candidates=payload.total_candidates,
             secondary_index_pending=bool(payload.secondary_index_pending),
         )
+        for unreadable in payload.unreadable:
+            self.shell.append_archive_log(
+                f"The preview is shown without {unreadable.path}, which could not be read: {unreadable.message}"
+            )
         update_controls = getattr(self, "_update_archive_model_action_controls", None)
         controls_target = getattr(self, "_archive_model_preview_controls_target", None)
         if callable(update_controls) and callable(controls_target):

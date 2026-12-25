@@ -5,7 +5,8 @@ controls, and loose-mod icon patch orchestration.
 
 Library scans/index writes and source/final preview preparation run in owned,
 cancellable workers. Preview requests are latest-wins; metadata saves update the
-loaded record and index without triggering a library rescan.
+loaded record and index without triggering a library rescan. Edited tags and notes are
+saved when another icon is selected.
 Immutable records/specifications and background/source-selection policy live in
 `cdmw/domain/library/item_icons.py`; I/O is coordinated by `ItemIconService`.
 Source imports, generated-icon registration, and deletes share the serialized

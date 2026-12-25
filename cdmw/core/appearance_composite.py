@@ -48,6 +48,9 @@ _PREFAB_EXTENSIONS = {".prefab", ".pappt"}
 _MATERIAL_SIDECAR_EXTENSIONS = {".pac_xml", ".pam_xml", ".pamlod_xml", ".pami"}
 _CONTEXT_EXTENSIONS = {".prefabdata_xml", ".pab", ".pabc", ".pamt", ".pabv", ".pabgb", ".pabgh", ".hkx", ".hkt", ".sockets.xml"}
 _DEFAULT_SELECTED_SECTIONS = {"nude", "head", "hair"}
+# How many appearances a preview offers: every outfit that names the model is worth listing.
+_NAMED_APPEARANCE_LIMIT = 200
+_RELATED_APPEARANCE_LIMIT = 16
 
 @dataclass(frozen=True, slots=True)
 class AppearanceCompositeComponent:
@@ -434,7 +437,10 @@ def _resolve_component(
 def find_appearance_composite_candidates(
     entry: ArchiveEntry,
     archive_entries: Sequence[ArchiveEntry],
+    *,
+    stop_event: object | None = None,
 ) -> Tuple[ArchiveEntry, ...]:
+    """Appearances that name this model, or else those of the same creature or family."""
     extension = str(entry.extension or "").lower()
     if extension == ".app_xml":
         return (entry,)
@@ -443,31 +449,33 @@ def find_appearance_composite_candidates(
     source_stem = PurePosixPath(str(entry.path or "").replace("\\", "/")).stem.strip().casefold()
     if not source_stem:
         return ()
-    source_tokens = tuple(token for token in re.split(r"[^a-z0-9]+", source_stem) if len(token) > 1)
-    candidates: List[Tuple[int, int, ArchiveEntry]] = []
+    # Words like "stonecrab" say which creature a file belongs to; "cd", "phm" and numbers
+    # are in thousands of names and would offer appearances that have nothing to do with it.
+    family_tokens = tuple(token for token in re.split(r"[^a-z]+", source_stem) if len(token) >= 5)
+    named: List[Tuple[int, int, ArchiveEntry]] = []
+    related: List[Tuple[int, int, ArchiveEntry]] = []
     for order, candidate in enumerate(archive_entries):
+        raise_if_cancelled(stop_event, "Appearance context search cancelled.")
         if str(candidate.extension or "").lower() != ".app_xml":
             continue
-        score = 0
         candidate_path = _normalize_archive_path(candidate.path)
-        if source_stem in candidate_path:
-            score += 80
-        for token in source_tokens:
-            if token in candidate_path:
-                score += 6
         try:
             text = _read_entry_text(candidate).casefold()
         except Exception:
             text = ""
-        if source_stem in text:
-            score += 120
-        for token in source_tokens:
-            if token in text:
-                score += 4
-        if score > 0:
-            candidates.append((score, order, candidate))
+        score = 120 if source_stem in text else 0
+        if source_stem in candidate_path:
+            score += 80
+        if score:
+            named.append((score, order, candidate))
+            continue
+        family_score = sum(token in candidate_path for token in family_tokens)
+        if family_score:
+            related.append((family_score, order, candidate))
+    candidates = named or related
     candidates.sort(key=lambda item: (-item[0], item[1]))
-    return tuple(candidate for _score, _order, candidate in candidates[:16])
+    limit = _NAMED_APPEARANCE_LIMIT if named else _RELATED_APPEARANCE_LIMIT
+    return tuple(candidate for _score, _order, candidate in candidates[:limit])
 
 
 def build_appearance_composite_preview_plan(
@@ -477,11 +485,16 @@ def build_appearance_composite_preview_plan(
     appearance_entry: Optional[ArchiveEntry] = None,
     path_index: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
     basename_index: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
+    stop_event: object | None = None,
 ) -> AppearanceCompositePreviewPlan:
     path_index = path_index or {}
     basename_index = basename_index or {}
-    candidates = find_appearance_composite_candidates(entry, archive_entries)
     selected_appearance = appearance_entry
+    # The search reads every appearance file, so it only runs when none was chosen yet.
+    candidates = (
+        (appearance_entry,) if appearance_entry is not None
+        else find_appearance_composite_candidates(entry, archive_entries, stop_event=stop_event)
+    )
     if selected_appearance is None:
         selected_appearance = entry if str(entry.extension or "").lower() == ".app_xml" else (candidates[0] if candidates else None)
     warnings: List[str] = []
@@ -497,6 +510,7 @@ def build_appearance_composite_preview_plan(
             name = str(prefab.name or "").strip()
             if not name or section.casefold() not in _APPEARANCE_COMPONENT_SECTIONS:
                 continue
+            raise_if_cancelled(stop_event, "Appearance composite planning cancelled.")
             components.append(
                 _resolve_component(
                     selected_appearance,

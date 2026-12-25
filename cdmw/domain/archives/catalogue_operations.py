@@ -305,6 +305,8 @@ class PrepareEntriesRequest:
     session_id: str
     entry_ids: tuple[int, ...]
     content_analysis_entry_id: int | None = None
+    #: Report files that cannot be read in ``unreadable`` instead of failing the batch.
+    allow_unreadable: bool = False
 
     def __post_init__(self) -> None:
         if not self.entry_ids:
@@ -326,12 +328,25 @@ class PrepareEntriesRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class UnreadableEntry:
+    entry_id: int
+    path: str
+    message: str
+
+    @classmethod
+    def from_wire(cls, value: object) -> "UnreadableEntry":
+        payload = require_mapping(value, "unreadable entry")
+        return cls(read_int(payload, "entry_id"), read_string(payload, "path"), read_string(payload, "message"))
+
+
+@dataclass(frozen=True, slots=True)
 class PrepareEntriesResult:
     session_id: str
     items: tuple[PrepareEntryResult, ...]
     requested: int
     prepared: int
     total_bytes: int
+    unreadable: tuple[UnreadableEntry, ...] = ()
 
     @classmethod
     def from_wire(cls, value: object) -> "PrepareEntriesResult":
@@ -343,6 +358,7 @@ class PrepareEntriesResult:
             requested=read_int(payload, "requested"),
             prepared=read_int(payload, "prepared"),
             total_bytes=read_int(payload, "total_bytes"),
+            unreadable=tuple(UnreadableEntry.from_wire(item) for item in payload.get("unreadable") or ()),
         )
 
 

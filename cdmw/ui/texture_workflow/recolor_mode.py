@@ -31,7 +31,10 @@ class SharedRecolorModeMixin:
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setWidget(body)
         layout.addWidget(scroll)
-        self.summary_label = QLabel("Add a mod to recolor its textures and material colors.")
+        self.summary_label = QLabel(
+            "Add a mod to recolor its textures and material colors. To change the colors of a single texture, "
+            "use the Recolor tool in Edit."
+        )
         self.summary_label.setObjectName("HintLabel")
         self.summary_label.setWordWrap(True)
         controls.addWidget(self.summary_label)

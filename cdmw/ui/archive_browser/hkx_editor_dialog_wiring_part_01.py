@@ -514,7 +514,7 @@ def _dialog_step_0157(_state):
         preview_text = _state.QPlainTextEdit()
         preview_text.setReadOnly(True)
         preview_text.setLineWrapMode(_state.QPlainTextEdit.LineWrapMode.NoWrap)
-        preview_text.setFont(_state.build_monospace_font(_state.self.settings))
+        preview_text.setFont(_state.build_monospace_font(_state.self.shell.settings))
         preview_text.setPlainText(_state._hkx_mod_package_preview_text())
         preview_layout.addWidget(preview_text)
         close_preview_button = _state.QPushButton("Close")

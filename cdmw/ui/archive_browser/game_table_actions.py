@@ -678,6 +678,16 @@ class ArchiveGameTableActionsMixin:
             return True
         return False
 
+    def _game_table_files(self, root: str):
+        """What a worker reads tables from: takes the stop event, returns the files or None to scan ``root``."""
+
+        from cdmw.core.archive_resident_index import open_archive_files
+        from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
+
+        source = archive_files_source(self, root)
+        entries = tuple(getattr(self, "archive_entries", ()) or ())
+        return lambda stop_event: open_archive_files(source, entries, stop_event=stop_event) or None
+
     def _load_game_table(self, dialog: GameTableEditDialog, table: str, *,
                          experimental: bool | None = None) -> None:
         # Reading a table waits its turn behind another task (such as Speed & Prefabs reading
@@ -694,16 +704,17 @@ class ArchiveGameTableActionsMixin:
         generation = getattr(dialog, "_load_generation", 0) + 1
         dialog._load_generation = generation
         root = self._game_table_root()
-        entries = tuple(getattr(self, "archive_entries", ()) or ())
-        scan = (lambda _root: entries) if entries else None
+        open_files = self._game_table_files(root)
         full_editor = bool(getattr(dialog.editor, "_full_editor", False))
 
         def _load(_log, stop_event):
+            files = open_files(stop_event)
+            scan = None if files is None else (lambda _root: files)
             layers = archive_table_layers(root, table, scan=scan, stop_event=stop_event)
             if full_editor:
                 try:
                     names = load_table_display_names(
-                        root, table, layers, entries=entries or None, stop_event=stop_event
+                        root, table, layers, entries=files, stop_event=stop_event
                     )
                 except RunCancelled:
                     raise
@@ -761,9 +772,8 @@ class ArchiveGameTableActionsMixin:
                                  on_complete=_loaded, on_error=_failed, on_waiting=_waiting,
                                  on_start=lambda: dialog.editor.set_loading(True), task_accepts_cancel=True)
 
-    def _compose_mod_tables(self, dialog: GameTableEditDialog, edits, root: str, entries, log, stop_event):
+    def _compose_mod_tables(self, dialog: GameTableEditDialog, edits, root: str, scan, log, stop_event):
         layers = dict(dialog.layers)
-        scan = (lambda _root: entries) if entries else None
         need_exp = edits_require_experimental(edits)
         files = {}
         for table, table_edits in group_edits(edits).items():
@@ -798,17 +808,18 @@ class ArchiveGameTableActionsMixin:
         if self._game_table_task_refused(dialog):
             return
         root = self._game_table_root()
-        entries = tuple(getattr(self, "archive_entries", ()) or ())
+        open_files = self._game_table_files(root)
         row_names = dialog.editor.row_names() if hasattr(dialog.editor, "row_names") else {}
         reopened = getattr(dialog, "_loaded_table_mod", None)
 
         def _write(log, stop_event):
-            files, layers, need_exp = self._compose_mod_tables(dialog, edits, root, entries, log, stop_event)
+            game_files = open_files(stop_event)
+            scan = None if game_files is None else (lambda _root: game_files)
+            files, layers, need_exp = self._compose_mod_tables(dialog, edits, root, scan, log, stop_event)
             if reopened and reopened.retains_recipes(edits):
                 # Query recipes may also read tables with no pending edits.
                 for table in sorted(set().union(*(recipe.tables() for recipe in reopened.recipes)) - layers.keys()):
-                    layers[table] = archive_table_layers(root, table, scan=(lambda _root: entries) if entries else None,
-                                                         stop_event=stop_event)
+                    layers[table] = archive_table_layers(root, table, scan=scan, stop_event=stop_event)
             extra = build_cdpatch_manifest_extra(
                 edits,
                 layers,
@@ -873,10 +884,11 @@ class ArchiveGameTableActionsMixin:
         if not chosen:
             return
         root = self._game_table_root()
-        entries = tuple(getattr(self, "archive_entries", ()) or ())
-        scan = (lambda _root: entries) if entries else None
+        open_files = self._game_table_files(root)
 
         def _open(_log, stop_event):
+            files = open_files(stop_event)
+            scan = None if files is None else (lambda _root: files)
             return read_table_edit_mod(
                 Path(chosen),
                 layers_loader=lambda tables: {
@@ -923,11 +935,13 @@ class ArchiveGameTableActionsMixin:
         if self._game_table_task_refused(dialog):
             return
         root = self._game_table_root()
-        entries = tuple(getattr(self, "archive_entries", ()) or ())
+        open_files = self._game_table_files(root)
         output_dir = Path(chosen)
 
         def _export(log, stop_event):
-            files, _layers, _need_exp = self._compose_mod_tables(dialog, edits, root, entries, log, stop_event)
+            game_files = open_files(stop_event)
+            scan = None if game_files is None else (lambda _root: game_files)
+            files, _layers, _need_exp = self._compose_mod_tables(dialog, edits, root, scan, log, stop_event)
             return write_loose_table_edits(files, output_dir=output_dir, stop_event=stop_event)
 
         def _exported(result) -> None:

@@ -66,6 +66,10 @@
       "tool": "app.run_command",
       "class": "read"
     },
+    "browse.hex_inspector": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
     "browse.hkx_edit": {
       "tool": "app.run_command",
       "class": "edit"
@@ -2254,7 +2258,7 @@
     {
       "id": "textures.recolor_build",
       "area": "Textures > Recolor",
-      "what": "Build Variants",
+      "what": "Build Recolored Mod",
       "class": "output",
       "tool": "textures.recolor_build"
     },
@@ -3013,6 +3017,14 @@
       "tool": "tables.editor_edit"
     },
     {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexInspectorDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexPatchExportDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
       "key": "dialog:cdmw/ui/archive_browser/hkx_physics_editor_dialog.py|HkxPhysicsEditorDialog",
       "tool": "files.hkx_edit"
     },
@@ -3078,6 +3090,10 @@
       "key": "dialog:cdmw/ui/archive_browser/static_replacement_icon_selection.py|AlignmentIconSelectionDialog",
       "gap": "needs_pointer",
       "by_points": "new_item.model"
+    },
+    {
+      "key": "dialog:cdmw/ui/archive_browser/structured_text_dialog.py|StructuredTextDialog",
+      "command": "browse.edit_structured_data"
     },
     {
       "key": "dialog:cdmw/ui/character_finder/dialog.py|CharacterFinderDialog",
@@ -4482,6 +4498,10 @@
       "typed_by": 14
     },
     {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect / Patch Hex (Advanced)...",
+      "command": "browse.hex_inspector"
+    },
+    {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect Structured Data...",
       "command": "browse.sidecar_inspect"
     },
@@ -4807,6 +4827,14 @@
     {
       "key": "menu:cdmw/ui/new_item/panels_template.py|Open In Archive Browser",
       "tool": "view.open"
+    },
+    {
+      "key": "menu:cdmw/ui/recolor_variants_tab.py|Mod .zip File...",
+      "tool": "textures.recolor"
+    },
+    {
+      "key": "menu:cdmw/ui/recolor_variants_tab.py|Mod Folder...",
+      "tool": "textures.recolor"
     },
     {
       "key": "menu:cdmw/ui/shell/activation_controller.py|Exit",

@@ -249,6 +249,14 @@ def _resolve_plan_output_settings(
         )
     if plan.lossy_intermediate_warning:
         output_settings.notes.append(plan.lossy_intermediate_warning)
+    size = (output_settings.width, output_settings.height)
+    aligned = material_dds_size(*size, output_settings.dds_format)
+    if aligned != size:
+        output_settings.width, output_settings.height = aligned
+        output_settings.resize_to_dimensions = True
+        output_settings.notes.append(
+            f"size {size[0]}x{size[1]} rounded up to {aligned[0]}x{aligned[1]}, whole blocks of 4 pixels"
+        )
     return output_settings
 
 

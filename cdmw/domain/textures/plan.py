@@ -489,6 +489,15 @@ def describe_processing_path_kind(path_kind: str) -> str:
     return f"Unknown planner path: {path_kind}"
 
 
+def _rule_for_every_texture(rule: Optional[TextureRule]) -> bool:
+    return (
+        rule is not None
+        and str(rule.pattern or "").strip().lower() in {"*", "*.dds"}
+        and str(rule.match_mode or "glob").strip().lower() == "glob"
+        and not rule.semantic_value
+    )
+
+
 def _build_texture_processing_plan_entry(
     normalized: NormalizedConfig,
     dds_path: Path,
@@ -498,6 +507,14 @@ def _build_texture_processing_plan_entry(
     rule: Optional[TextureRule],
     backend_matrix: BackendCapabilityMatrix,
 ) -> TextureProcessingPlan:
+    if (
+        normalized.upscale_backend != UPSCALE_BACKEND_NONE
+        and not decision.should_upscale
+        and is_technical_texture_type(decision.texture_type)
+        and _rule_for_every_texture(rule)
+    ):
+        # The starter rule for "*.dds" upscales pictures. A mask or height map that no rule names is not one.
+        rule = None
     decision = _decision_with_texture_rule_overrides(
         decision,
         rule,
