@@ -11,8 +11,9 @@ use crate::cdmw_pbr_paint::{decode_png_rgba8, resize_rgba8_bilinear};
 use crate::cdmw_tattoo_bake::{
     DesignImage, LimbWrap, Placement, SheetMap, SkinMap, SkinPart, SurfaceHit, TattooKind,
     TattooLayout, find_limb, laid_over_curve, nearest_on_skin, nearest_on_triangle, parse_layout,
-    raycast_skin, sheet_from_rgba8, sheet_to_rgba8, skin_parts, smooth_normal,
+    raycast_skin, sheet_from_rgba8, sheet_to_rgba8, skin_parts, smooth_normal, stays_there,
 };
+use crate::cdmw_tattoo_surface::SkinSurface;
 use cdmw_render_wgpu::tile_upload::DirtyTilePixelRect;
 use cdmw_texture::{TextureRole, decode_dds_rgba8};
 use std::path::Path;
@@ -147,6 +148,8 @@ pub(super) struct TattooView {
     layout_checked: bool,
     /// Set while the tool is on: the body the designs lie on.
     skin: Option<Arc<Vec<SkinPart>>>,
+    /// Set while both arms are left out of the view.
+    arms: Option<arms::HiddenArms>,
     /// The pointer places and moves designs.
     active: bool,
     pub browsing_saved_active: bool,
@@ -187,6 +190,7 @@ impl Default for TattooView {
             layout: None,
             layout_checked: false,
             skin: None,
+            arms: None,
             active: false,
             browsing_saved_active: false,
             placing: false,
@@ -431,6 +435,7 @@ impl TattooView {
                 .then(|| find_limb(skin, hit.position, normal))
                 .flatten(),
             depth: 1.0,
+            stay_on_part: true,
         }
     }
 
@@ -482,9 +487,23 @@ impl TattooView {
         nearest_on_skin(self.skin.as_deref()?, point)
     }
 
+    /// How the skin hangs together, from the maps when there are any.
+    fn surface(&self) -> Arc<SkinSurface> {
+        self.fine
+            .as_ref()
+            .or(self.coarse.as_ref())
+            .map(|maps| maps.sheet.surface.clone())
+            .unwrap_or_else(|| {
+                Arc::new(SkinSurface::build(
+                    self.skin.as_deref().map_or(&[][..], Vec::as_slice),
+                ))
+            })
+    }
+
     /// The topmost placed design under a point of the skin, and whether it is its
     /// mirrored copy.
     fn tattoo_at(&self, hit: SurfaceHit) -> Option<(u64, bool)> {
+        let surface = self.surface();
         self.tattoos
             .iter()
             .rev()
@@ -497,6 +516,13 @@ impl TattooView {
                     .find(|&mirrored| {
                         let point = mirror_hit(hit, mirrored);
                         covers(&tattoo.placement, &design.image, point)
+                            && stays_there(
+                                &surface,
+                                &tattoo.placement,
+                                &design.image,
+                                mirrored,
+                                hit,
+                            )
                     })
                     .map(|mirrored| (tattoo.id, mirrored))
             })
@@ -806,6 +832,7 @@ impl LabApplication {
         }
         self.disarm_cdmw_tattoos();
         self.keep_tattoos();
+        let _ = self.show_tattoo_arms(true);
         self.cdmw_tattoo.skin = None;
         self.show_body_as_the_game_does();
         self.cdmw_tattoo.coarse = None;
@@ -848,6 +875,7 @@ impl LabApplication {
                 self.cdmw_tattoo.fine = None;
                 self.cdmw_tattoo.slots.clear();
                 self.cdmw_tattoo.preview_dirty = true;
+                self.refresh_tattoo_arms();
             }
             Err(message) => {
                 self.end_cdmw_tattoos();
@@ -1091,7 +1119,7 @@ impl LabApplication {
 
     fn skin_under(&self, rectangle: egui::Rect, point: Vec2) -> Option<SurfaceHit> {
         let (origin, direction, _) = self.camera.screen_ray(point, rectangle)?;
-        raycast_skin(self.cdmw_tattoo.skin.as_deref()?, origin, direction, false)
+        raycast_skin(self.cdmw_tattoo.skin_in_view()?, origin, direction, false)
     }
 
     fn tattoo_on_screen(&self, rectangle: egui::Rect, center: Vec3) -> Option<[f32; 2]> {
@@ -1598,6 +1626,7 @@ impl LabApplication {
     }
 }
 
+mod arms;
 mod panel;
 mod picture;
 

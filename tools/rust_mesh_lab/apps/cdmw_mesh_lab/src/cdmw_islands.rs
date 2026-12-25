@@ -206,7 +206,14 @@ impl LabApplication {
         let hidden = if editing {
             self.cdmw_hidden_islands
                 .iter()
-                .flat_map(|island| self.island_handles(island.part, &island.faces))
+                .map(|island| (island.part, &island.faces))
+                .chain(
+                    self.cdmw_tattoo
+                        .hidden_faces()
+                        .iter()
+                        .map(|(part, faces)| (*part, faces)),
+                )
+                .flat_map(|(part, faces)| self.island_handles(part, faces))
                 .collect()
         } else {
             HashSet::new()

@@ -279,7 +279,7 @@ impl CdmwIcon {
             | "Restore manual preview settings"
             | "Keep shape" => Self::Reset,
             "Start Tattoos" | "Edit Tattoos" => Self::Tattoo,
-            "Hide Tattoos" => Self::Hide,
+            "Hide Tattoos" | "Hide Arms" => Self::Hide,
             "Add Design…" => Self::AddPicture,
             "Place on Body" => Self::PlaceOnSkin,
             "Fit Once Around" => Self::WrapAround,

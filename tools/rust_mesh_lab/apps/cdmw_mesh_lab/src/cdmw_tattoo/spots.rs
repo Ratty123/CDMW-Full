@@ -95,7 +95,7 @@ impl TattooView {
 }
 
 /// The skin that wears a point of the tattoo sheet, or the skin whose UVs come nearest.
-fn skin_at_sheet_uv(parts: &[SkinPart], uv: [f32; 2]) -> Option<SurfaceHit> {
+pub(super) fn skin_at_sheet_uv(parts: &[SkinPart], uv: [f32; 2]) -> Option<SurfaceHit> {
     let flat = |uv: [f32; 2]| Vec3::new(uv[0], uv[1], 0.0);
     let mut best: Option<SurfaceHit> = None;
     for part in parts {

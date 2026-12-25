@@ -11,6 +11,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Mesh Editor**'s Tattoos tool (experimental) has **Hide Arms**, which takes both arms out of the view so you can see and click the ribs and hips behind them. The tattoos on the arms stay. AI connections (experimental) can do the same.
 - **Browse Archives** finds paths that hold several words when you type them with spaces, such as "vest 0083". The **Categories** view uses readable names and counts the files that your search and filters match.
 - **Browse Archives** shows the collision shapes of an `.hkx` file as lines on the model in the HKX editor's 3D preview, and marks the shape you select.
 - **Composite Preview** opened from a model lists the characters that wear it by name, with a box to filter them.
@@ -30,6 +31,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Fixed
 
 - **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.
+- **Mesh Editor**'s Tattoos tool (experimental) keeps a design on the part of the body it lies on. A large design on a forearm also put ink on the hip behind it, which showed when you turned the view. Untick **Stay on this body part** to cover everything within its reach, as before.
 - **Create New Item** and **Mesh Editor** no longer stop with "DDS texture upload failed: compressed DDS dimensions ... are not aligned to 4x4 blocks" for a model that was already previewed in an older version. Previews saved before the alpha.16 fix for odd-sized maps are now rebuilt, and textures of opened sets and recovered replacement materials are also resized for the preview.
 - **Table recipes** (`.cdpatch`) combine correctly. A recipe that keeps the game's own value, or limits it, now counts when another recipe changes that value, and a recipe used by two mods takes the place of the later one. Before, one of the changes could be dropped without a warning.
 - **Projects** (`.cdmwproj`) list each table whose recipes disagree under **Priority winners**, so you can choose which one wins. A winner chosen for another file no longer decides it.
