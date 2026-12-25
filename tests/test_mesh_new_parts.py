@@ -6,6 +6,7 @@ import struct
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from cdmw.domain.mesh.replacement import ReplacementFile
@@ -337,3 +338,38 @@ def test_new_parts_need_the_material_file(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="material file"):
             command(host, "replacement_apply",
                     {"targets": [_ids(host)[PLAIN]], "materials": "original", "new_parts": True})
+
+
+def test_paint_on_a_new_part_reaches_its_own_material(tmp_path, monkeypatch):
+    from cdmw.core.pac_xml_standard_material import STANDARD_SHADER, find_material_wrappers
+    from cdmw.models import ArchiveEntry
+    from cdmw.services.mesh_pbr_paint_output import BakedPbrMaterialOverride, apply_baked_pbr_xml_patch
+    from cdmw.ui.mesh_editor.tab_rust_process import MeshEditorRustProcessMixin
+
+    game = _xml(variants=1).encode()
+    monkeypatch.setattr("cdmw.services.mesh_replacement_materials.capture_replacement_dependencies",
+                        lambda *_: (ReplacementFile("owned-rust-exact.pac_xml", game),))
+    monkeypatch.setattr("cdmw.services.archive_read_service.read_archive_entry_data", lambda *_a, **_k: (game, False, ""))
+    entry, sidecar = (ArchiveEntry(f"owned-rust-exact{suffix}", tmp_path / "0.pamt", tmp_path / "0.paz", 0, 1, 1, 0, 0)
+                      for suffix in (".pac", ".pac_xml"))
+    pixels = np.full((4, 4, 4), 128, dtype=np.uint8)
+    with _session(tmp_path, monkeypatch, _source()) as (host, archive):
+        # The number at the end must not send the paint to guide1, the part of the same name.
+        _choose(host, archive, tmp_path, PLATE.replace("Leg Plate", "guide1"))
+        command(host, "replacement_apply", {"targets": [_ids(host)[CLOTH]], "materials": "original", "new_parts": True})
+        added = _output(host)
+        host.finish(_request(host, "finish_request", 62))
+        tab = SimpleNamespace(
+            standalone_controller=SimpleNamespace(mesh_service=host.authoritative_service,
+                                                  active_session_id=host.authoritative_session_id),
+            _baked_pbr_overrides={2: BakedPbrMaterialOverride(2, "guide1_02", "", 4, pixels, pixels)},
+            _archive_texture_indexes=lambda: ({sidecar.path: (sidecar,)}, {}), _archive_sidecar_indexes=lambda: ({}, {}))
+        tab._parts_in_build = lambda **kwargs: MeshEditorRustProcessMixin._parts_in_build(tab, **kwargs)
+        plan = MeshEditorRustProcessMixin._baked_pbr_plan(tab, entry)
+        assert plan.blocked == () and [row.wrapper_submesh_name for row in plan.outputs] == ["guide1_02"]
+        written = apply_baked_pbr_xml_patch(added.companion_files[0].data.decode(), plan).decode()
+        assert {row.submesh_name: row.shader for row in find_material_wrappers(written)} == {
+            "guide0": "SkinnedMeshStandard_Ver2", "guide1": "SkinnedMeshStandard_Ver2", "guide1_02": STANDARD_SHADER}
+        # Without the new part, its paint is left out and the game's own file is used again.
+        host.authoritative_service.undo(host.authoritative_session_id)
+        assert MeshEditorRustProcessMixin._baked_pbr_plan(tab, entry).outputs == ()

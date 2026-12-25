@@ -1243,9 +1243,10 @@ vertices and indices already in the file keep their bytes. The import then repla
 The session's source bytes and base mesh hold the new parts for as long as
 `MeshReplacementState.part_extension` is set, and `use_replacement_state` moves them
 together, in Undo and in a reopened draft too (replacement draft version 22).
-`archive_source` gives the game file's own bytes. New parts need a PAC outside Hair Tools,
-its `.pac_xml` and at most 64 parts in total; shipped files go up to 69. New parts are
-experimental and have not been tested in game.
+`archive_source` gives the game file's own bytes. The captured `.pac_xml` holds the new
+wrappers, so read that one, not the archive's (`material_file_reader` for 3D PBR Paint).
+New parts need a PAC outside Hair Tools, its `.pac_xml` and at most 64 parts in total;
+shipped files go up to 69. New parts are experimental and have not been tested in game.
 
 ### Adding to a part and combining parts
 
