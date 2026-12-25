@@ -213,13 +213,14 @@ def test_mesh_service_replacement_appearance_only_uses_lod_recovery_and_keeps_pa
     prev_working = SimpleNamespace(format="pac", path="char.pac", submeshes=[sub0, sub1])
     incoming = ParsedMesh(format="pac", path="char.pac", submeshes=[sub0, sub1])
 
-    fake_rep = SimpleNamespace(has_mesh_replacement=lambda: False)
+    fake_rep = SimpleNamespace(has_mesh_replacement=lambda: False, part_extension=None)
     session = SimpleNamespace(
         session_id="s1",
         closed=False,
         revision=0,
         export_lock=threading.RLock(),
         base_mesh=base_mesh,
+        source_coordinate_base_mesh=None,
         working_mesh=prev_working,
         original_data=b"abc",
         archive_refit_context=None,

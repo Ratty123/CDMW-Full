@@ -866,6 +866,8 @@ def test_remaining_mesh_and_preview_callers_enable_inactivity_watchdog(monkeypat
         export_lock=threading.RLock(),
         revision=2,
         native_editor_mesh_dirty=True,
+        native_editor_reported_revision=2,
+        mesh_format="pac",
         working_mesh=ParsedMesh(path="character/t.pac", format="pac", submeshes=[SubMesh(name="Body")]),
         output_policy="exact_game_asset",
         geometry_layers=[],
