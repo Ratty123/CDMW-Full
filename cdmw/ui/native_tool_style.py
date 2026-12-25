@@ -5,6 +5,7 @@ import zlib
 from pathlib import Path
 from typing import Dict
 
+_ACCENT_BAR_CACHE: dict[tuple[str, int], str] = {}
 _CHEVRON_CACHE: dict[tuple[str, bool], str] = {}
 _SPLITTER_LINE_CACHE: dict[tuple[str, int, int, int], str] = {}
 
@@ -84,6 +85,41 @@ def _chevron_png_url(color_hex: str, *, up: bool = False) -> str:
     except OSError:
         return ""
     _CHEVRON_CACHE[key] = str(path)
+    return path.as_posix()
+
+
+def accent_bar_png_url(color_hex: str, height: int) -> str:
+    """The short upright bar before a section's title, with a copy for scaled displays."""
+
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    color = str(color_hex or "#9ca3af").strip()
+    key = (color, int(height))
+    cached = _ACCENT_BAR_CACHE.get(key)
+    if cached and Path(cached).exists():
+        return Path(cached).as_posix()
+    tag = "".join(ch for ch in color if ch.isalnum()) or "default"
+    folder = Path(tempfile.gettempdir()) / "cdmw_qss_icons"
+    path = folder / f"bar_{height}_{tag}.png"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for scale, file in ((1, path), (2, path.with_name(f"{path.stem}@2x.png"))):
+            image = QImage(3 * scale, height * scale, QImage.Format_ARGB32_Premultiplied)
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(color))
+                painter.drawRoundedRect(QRectF(0, 0, 3 * scale, height * scale), 1.5 * scale, 1.5 * scale)
+            finally:
+                painter.end()
+            if not image.save(str(file), "PNG"):
+                return ""
+    except OSError:
+        return ""
+    _ACCENT_BAR_CACHE[key] = str(path)
     return path.as_posix()
 
 

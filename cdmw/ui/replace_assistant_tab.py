@@ -314,6 +314,8 @@ class ReplaceAssistantTab(
         self.queue_columns = ListColumns(self.queue_tree, "replace_queue", (0, 4, 1, 3, 2),
                                          least={0: 22, 1: 20, 4: 14}, spare=0)
         self.queue_tree.setTextElideMode(Qt.ElideMiddle)
+        for change in (self.queue_tree.model().rowsInserted, self.queue_tree.model().rowsRemoved):
+            change.connect(lambda *_args: self._schedule_workspace_queue_fit())
         make_tree_columns_persistent(
             self.queue_tree,
             self.settings,
@@ -872,7 +874,10 @@ class ReplaceAssistantTab(
         total_width = max(1, self.width() - 32)
         self.queue_panel.setMinimumWidth(queue_min)
         if self.workspace is not None:
-            queue_floor = self._queue_sizing_minimum(total_width, (160, settings_min))
+            # Whole names in the list, as long as the preview keeps nearly half of the page.
+            listed = list_pane_width(self.queue_tree, self.queue_tree.parentWidget())
+            spare = int(total_width * 0.55) - settings_min
+            queue_floor = max(self._queue_sizing_minimum(total_width, (160, settings_min)), min(listed, spare))
             self.main_splitter.setSizes(build_bounded_splitter_sizes(
                 total_width, [24, 46, 30], [queue_floor, 160, settings_min], [queue_max, None, settings_max],
             ))

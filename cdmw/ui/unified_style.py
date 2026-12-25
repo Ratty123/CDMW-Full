@@ -14,13 +14,16 @@ What the parts look like, on every page:
 * The accent colour fills only a page's main button. What is chosen (a mode, a tool, a row) has the
   soft accent, so "chosen" and "press this" never look alike.
 * List rows, their headers and tabs each have one height; headers start where their column starts.
-* A section is a title in bold over its content. A foldable one has an arrow before the title.
+* A section is a title in bold over its content, with a short bar of the accent colour before it. A
+  foldable one has an arrow there and one that can be switched off its check box.
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
 from typing import Dict
+
+from cdmw.ui.native_tool_style import accent_bar_png_url
 
 #: Every corner of a control, and every corner of a panel.
 RADIUS = 5
@@ -113,6 +116,9 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     # Panels are told apart by tone. Only the black and white theme draws their edges.
     lined = _contrast(theme["window"], theme["surface"]) < 1.1
     edge = f"1px solid {theme['border']}" if lined else "none"
+    bar = accent_bar_png_url(theme["accent"], mark)
+    title_bar = (f'background-image: url("{bar}"); background-repeat: no-repeat; '
+                 "background-position: left center; padding: 0px 0px 0px 9px;") if bar else "padding: 0px;"
     return f"""
     {_each(_BUTTONS)} {{
         min-height: {control}px;
@@ -480,9 +486,13 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         subcontrol-position: top left;
         left: {pad_x}px;
         top: 5px;
-        padding: 0px;
+        {title_bar}
         color: {theme["text_strong"]};
         font-weight: 600;
+    }}
+    QGroupBox[checkable="true"]::title {{
+        background-image: none;
+        padding: 0px;
     }}
     QGroupBox[section="true"] {{
         background: transparent;
@@ -545,7 +555,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         color: {theme["accent"]};
     }}
     QLabel#FlatSectionTitle {{
-        padding: 0px;
+        {title_bar}
         font-weight: 600;
     }}
     """

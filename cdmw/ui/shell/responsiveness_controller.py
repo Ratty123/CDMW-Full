@@ -150,22 +150,6 @@ class ResponsivenessControllerMixin:
             self.textures.left_scroll_area.setMaximumWidth(16777215)
         if hasattr(self.textures, "right_panel"):
             self.textures.right_panel.setMinimumWidth(workflow_content_min)
-        self._apply_responsive_label_density()
-
-    def _apply_responsive_label_density(self) -> None:
-        layout_width, _layout_height = available_layout_size_for(self)
-        preview_width = int(getattr(getattr(self.archive, "archive_preview_group", None), "width", lambda: 0)() or 0)
-        compact = layout_width <= 1600 or (0 < preview_width <= 620)
-        pairs = (
-            ("archive_model_preview_settings_button", "Preview Settings", "Preview Settings"),
-            ("archive_asset_family_button", "Asset", "Asset Family"),
-        )
-        for object_name, compact_text, normal_text in pairs:
-            widget = getattr(self.archive, object_name, None)
-            if isinstance(widget, QPushButton):
-                text = compact_text if compact else normal_text
-                if widget.text() != text:
-                    widget.setText(text)
 
     def _cache_responsive_control_widgets(self) -> None:
         control_types = (
