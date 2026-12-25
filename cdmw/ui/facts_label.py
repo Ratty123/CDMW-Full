@@ -108,18 +108,20 @@ class FactsLabel(QLabel):
             super().paintEvent(event)
             return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        metrics = self.fontMetrics()
-        for rect, text, tone in places:
-            if tone not in (PLAIN, QUIET):
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(fact_color(tone))
-                painter.drawEllipse(QPointF(rect.x() + _DOT / 2, rect.center().y() + 0.5), _DOT / 2, _DOT / 2)
-                rect = rect.adjusted(_DOT + _DOT_GAP, 0, 0, 0)
-            painter.setPen(fact_color(QUIET if tone == QUIET else PLAIN))
-            shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width() + 1)
-            painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), shown)
-        painter.end()
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            metrics = self.fontMetrics()
+            for rect, text, tone in places:
+                if tone not in (PLAIN, QUIET):
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(fact_color(tone))
+                    painter.drawEllipse(QPointF(rect.x() + _DOT / 2, rect.center().y() + 0.5), _DOT / 2, _DOT / 2)
+                    rect = rect.adjusted(_DOT + _DOT_GAP, 0, 0, 0)
+                painter.setPen(fact_color(QUIET if tone == QUIET else PLAIN))
+                shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width() + 1)
+                painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), shown)
+        finally:
+            painter.end()
 
 
 __all__ = ["BAD", "FactsLabel", "GOOD", "PARTLY", "PLAIN", "QUIET", "SEPARATOR", "fact_color"]
