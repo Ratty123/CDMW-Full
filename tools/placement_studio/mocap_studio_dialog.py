@@ -293,10 +293,10 @@ class MocapStudioDialog(QDialog):
         self._apply_button.setObjectName("EditorPrimaryButton")
         self._apply_button.setEnabled(False)
         self._apply_button.clicked.connect(self._apply_sequence)
-        actions.addWidget(self._cancel_button)
         actions.addStretch(1)
         actions.addWidget(self._track_button)
         actions.addWidget(self._apply_button)
+        actions.addWidget(self._cancel_button)
         right.addLayout(actions)
 
         root.addLayout(right, 2)

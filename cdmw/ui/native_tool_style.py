@@ -400,12 +400,14 @@ _NATIVE_TOOL_QSS = """
     }}
     /* Create New Item's effect toolbar keeps its eight icon buttons on one row. */
     QPushButton#EditorPrimaryButton,
+    QPushButton[newItemPrimary="true"],
     QPushButton[primaryAction="true"] {{
         color: {accent_text};
         background: {accent};
         border-color: {accent};
     }}
     QPushButton#EditorPrimaryButton:hover:enabled,
+    QPushButton[newItemPrimary="true"]:hover:enabled,
     QPushButton[primaryAction="true"]:hover:enabled {{
         color: {text_strong};
         background: {accent_soft};
@@ -413,6 +415,7 @@ _NATIVE_TOOL_QSS = """
     }}
     QPushButton:disabled,
     QPushButton#EditorPrimaryButton:disabled,
+    QPushButton[newItemPrimary="true"]:disabled,
     QPushButton[primaryAction="true"]:disabled {{
         color: {button_disabled_text};
         background: {button_disabled};
