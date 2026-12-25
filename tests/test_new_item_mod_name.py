@@ -51,9 +51,9 @@ def test_rust_mod_name_reaches_export_metadata_without_replanning(studio, entere
         assert _send(bridge, panel.export_button, "activate")["type"] == "ack"
 
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    modinfo = json.loads((folder / "modinfo.json").read_text(encoding="utf-8"))
-    assert manifest["name"] == manifest["title"] == modinfo["name"] == expected_name
-    assert "Frost_Internal_Sword" in modinfo["description"]
+    assert manifest["name"] == manifest["title"] == expected_name
+    assert "Frost_Internal_Sword" in manifest["description"]
+    assert not (folder / "modinfo.json").exists()
     assert manifest["manager_targets"] == ["dmm"]
     assert (folder / "0036/0.pamt").is_file()
     assert (parent / "unrelated.txt").read_text() == "keep"

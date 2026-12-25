@@ -56,6 +56,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Glow**, **Translucency** and **Surface** in **Create New Item** list every part and grey out the ones that cannot be changed, with the reason. A template without a model that can be changed says so, and so does one that cannot have an effect.
 - Saved effects in **Create New Item** ask before you replace one with **Save as...** or delete one.
 - Shops, recipes, rewards and item groups in **Create New Item** say what is wrong with an entry on the step itself, show item names instead of table names, and list the groups you chose first.
+- Mods from **Create New Item** no longer hold a `modinfo.json`. It only repeated what DMM reads from `manifest.json`. Exporting over an older mod removes it there too.
 - **Motion & Combat** is easier to read. A move's timeline is as long as the move, where a short move used to share a 33 second timeline with its open-ended windows, and an arrow marks what runs on until the move ends. **Playable sets** shows the moves of the character you chose, versions of a weapon have their own names, and more codes in clip names are spelled out.
 - **Motion & Combat** reacts faster. Every timeline edit used to redo all earlier ones, so the tenth took ten times as long as the first, and what the game's action charts play is now remembered between starts.
 - **Save mod** in **Motion & Combat** writes a README that lists the changed speeds and moves and has a test checklist that fits them. Before, a speed mod came with the checklist for weapon placement.

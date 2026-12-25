@@ -52,7 +52,7 @@ LOOSE_EXPORT_PROFILES: Mapping[str, Mapping[str, object]] = {
     "CDUMM": {"manager_targets": ("cdumm",), "structure": "files_wrapper", "create_manifest_json": True, "create_modinfo_json": True, "create_no_encrypt_file": True, "create_mod_json": False, "kind": "archive_loose_mod"},
     # DMM needs a standalone archive group so it retains newly added paths as well
     # as whole replacement tables. Its group-replacement route drops additions.
-    "DMM": {"manager_targets": ("dmm",), "structure": "archive_group", "create_manifest_json": True, "create_modinfo_json": True, "create_no_encrypt_file": False, "create_mod_json": False, "kind": "archive_override_mod"},
+    "DMM": {"manager_targets": ("dmm",), "structure": "archive_group", "create_manifest_json": True, "create_modinfo_json": False, "create_no_encrypt_file": False, "create_mod_json": False, "kind": "archive_override_mod"},
 }
 
 

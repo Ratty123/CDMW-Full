@@ -257,13 +257,16 @@ def test_loose_files_dmm_export_and_bidirectional_carry_forward(tmp_path):
         base = build_mod_base_snapshot(service, snapshot, folder, read_entry=read)
         return service.plan(NewItemSpec(template_key=template_key, internal_name=name, display_names={"eng": name}), base)
 
+    assert not (folder / "modinfo.json").exists()
+    (folder / "modinfo.json").write_text('{"name": "Old name"}', encoding="utf-8")  # as older versions wrote
+
     # 2. Extending a loose DMM mod keeps both items' exposed files and history.
     second = _plan_next("Second", first.spec.item_key)
     service.export_loose(second, folder, manager="DMM", replace_existing=True, loose_files=True)
     payloads = mod_folder_payloads(folder)
     assert all(p.lower() in payloads for p in new_prefabs)
     assert all(p.lower() in payloads for p in second.new_paths if p.endswith(".prefab"))
-    assert not (folder / "0036").exists()
+    assert not (folder / "0036").exists() and not (folder / "modinfo.json").exists()
 
     # 3. Switching an existing loose mod to packed (loose_files=False) prunes loose files into 0036/.
     third = _plan_next("Third", first.spec.item_key)

@@ -33,6 +33,15 @@ class OverlayModExport:
     mount_list_written: bool
 
 
+def _remove_modinfo(root: Path) -> None:
+    """Drop the ``modinfo.json`` an earlier version of the mod left in staging.
+
+    DMM reads the mod's name, version, author and description from ``manifest.json``.
+    Older exports repeated them in ``modinfo.json``, which would now keep old details.
+    """
+    (root / "modinfo.json").unlink(missing_ok=True)
+
+
 def export_overlay_mod(
     plan,
     package_root: Path,
@@ -97,21 +106,7 @@ def export_overlay_mod(
         "overrides": list(shared.paths),
     }
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (root / "modinfo.json").write_text(
-        json.dumps(
-            {
-                "name": manifest["name"],
-                "version": version,
-                "author": author,
-                "description": manifest["description"],
-                "title": manifest["title"],
-                "created_utc": created_utc,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    _remove_modinfo(root)
     (root / "README.txt").write_text(
         "\n".join(
             [
@@ -144,7 +139,7 @@ def export_overlay_mod(
         file_count=shared.file_count,
         payload_bytes=shared.payload_bytes,
         paths=shared.paths,
-        metadata_files=("manifest.json", "modinfo.json", "README.txt", *written),
+        metadata_files=("manifest.json", "README.txt", *written),
         mount_list_written=shared.mount_list_written,
     )
 
@@ -274,21 +269,7 @@ def export_loose_dmm_mod(
         "overrides": list(paths),
     }
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (root / "modinfo.json").write_text(
-        json.dumps(
-            {
-                "name": manifest["name"],
-                "version": version,
-                "author": author,
-                "description": manifest["description"],
-                "title": manifest["title"],
-                "created_utc": created_utc,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    _remove_modinfo(root)
     (root / "README.txt").write_text(
         "\n".join(
             [
@@ -321,6 +302,6 @@ def export_loose_dmm_mod(
         file_count=len(paths),
         payload_bytes=payload_bytes,
         paths=paths,
-        metadata_files=("manifest.json", "modinfo.json", "README.txt", *written_compat),
+        metadata_files=("manifest.json", "README.txt", *written_compat),
         mount_list_written=False,
     )

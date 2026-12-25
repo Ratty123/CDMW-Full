@@ -2421,7 +2421,10 @@ in-game appearance.
 ## Mod manager exports
 
 **Create New Item → Output → Mod folder · DMM** writes a DMM archive-group package:
-`0036/0.pamt`, `0036/0.paz`, `manifest.json`, `modinfo.json` and a README. The
+`0036/0.pamt`, `0036/0.paz`, `manifest.json` and a README, plus
+`CDMW items - shops and groups.json` when the item needs registrations. DMM reads the
+mod's name, version, author and description from `manifest.json`, so no `modinfo.json`
+is written, and building again over an older mod removes the one it had. The
 authoring record stays in CDMW's export history, not in the mod folder. There is no
 manager choice: new drafts and saved selections of other managers use DMM, and other
 manager names are refused before export. **Game overlay** stays disabled following
@@ -2610,8 +2613,7 @@ in the mod's sub-folders, so top-level files such as `manifest.json` and `README
 can change, renaming, copying or zipping keeps it, an added file does not hide it, and
 an edited payload never reuses it. Packages that carry the records inline still work.
 The exported folder
-contains the standalone archive group `0036/`, `manifest.json`, `modinfo.json` and
-`README.txt`. The archive retains the DDS textures; DMM registers them when mounting,
+contains the standalone archive group `0036/`, `manifest.json` and `README.txt`. The archive retains the DDS textures; DMM registers them when mounting,
 so DMM exports omit `meta/0.pathc`. New Item, merged and updated packages also omit
 the manager-owned `meta/0.papgt`. The texture-registry exclusion covers converted
 and authored hair DMM packages too, including a registry carried forward from an older export. It does not
