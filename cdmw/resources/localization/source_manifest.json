@@ -1216,7 +1216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1107,
+          "line": 1104,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -1421,17 +1421,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 578,
+          "line": 584,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 580,
+          "line": 586,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 581,
+          "line": 587,
           "sink": "setToolTip"
         }
       ]
@@ -1911,7 +1911,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 523,
+          "line": 530,
           "sink": "_combat_say"
         }
       ]
@@ -2481,7 +2481,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 417,
+          "line": 416,
           "sink": "python-return:_nothing_found_html"
         }
       ]
@@ -2571,7 +2571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 328,
+          "line": 349,
           "sink": "setToolTip"
         },
         {
@@ -2611,7 +2611,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 132,
+          "line": 139,
           "sink": "setText"
         }
       ]
@@ -6081,7 +6081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 812,
+          "line": 818,
           "sink": "setText"
         }
       ]
@@ -6091,7 +6091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 812,
+          "line": 818,
           "sink": "setText"
         }
       ]
@@ -6111,7 +6111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 812,
+          "line": 818,
           "sink": "setText"
         }
       ]
@@ -6176,7 +6176,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 907,
+          "line": 908,
           "sink": "QCheckBox"
         }
       ]
@@ -6961,7 +6961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 433,
+          "line": 460,
           "sink": "setToolTip"
         }
       ]
@@ -6971,7 +6971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 493,
+          "line": 514,
           "sink": "set_note"
         }
       ]
@@ -7231,7 +7231,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 458,
+          "line": 465,
           "sink": "_combat_say"
         }
       ]
@@ -7576,7 +7576,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 418,
+          "line": 422,
           "sink": "_handle_failure"
         }
       ]
@@ -7806,7 +7806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 291,
+          "line": 297,
           "sink": "setToolTip"
         }
       ]
@@ -9436,17 +9436,17 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 842,
+          "line": 843,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1503,
+          "line": 1486,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1587,
+          "line": 1570,
           "sink": "QPushButton"
         },
         {
@@ -9681,7 +9681,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 325,
+          "line": 327,
           "sink": "ActionEmptyState"
         },
         {
@@ -9821,7 +9821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1554,
+          "line": 1537,
           "sink": "QPushButton"
         }
       ]
@@ -10086,7 +10086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 404,
+          "line": 431,
           "sink": "QPushButton"
         }
       ]
@@ -10126,7 +10126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 51,
+          "line": 57,
           "sink": "QRadioButton"
         }
       ]
@@ -10156,7 +10156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 426,
+          "line": 453,
           "sink": "addRow"
         }
       ]
@@ -10196,7 +10196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 209,
+          "line": 215,
           "sink": "QCheckBox"
         }
       ]
@@ -10316,7 +10316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 432,
+          "line": 459,
           "sink": "QPushButton"
         }
       ]
@@ -10621,7 +10621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 166,
+          "line": 165,
           "sink": "QPushButton"
         }
       ]
@@ -10661,7 +10661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 325,
+          "line": 327,
           "sink": "ActionEmptyState"
         }
       ]
@@ -11096,7 +11096,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 893,
+          "line": 900,
           "sink": "_combat_say"
         }
       ]
@@ -11156,7 +11156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 827,
+          "line": 854,
           "sink": "setText"
         }
       ]
@@ -11456,7 +11456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1620,
+          "line": 1603,
           "sink": "QLabel"
         }
       ]
@@ -11466,7 +11466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1665,
+          "line": 1648,
           "sink": "CollapsibleSection"
         }
       ]
@@ -11531,7 +11531,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 243,
+          "line": 249,
           "sink": "setText"
         },
         {
@@ -11706,7 +11706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 334,
+          "line": 361,
           "sink": "QGroupBox"
         }
       ]
@@ -11746,7 +11746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 253,
+          "line": 259,
           "sink": "QGroupBox"
         }
       ]
@@ -11901,7 +11901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 129,
+          "line": 135,
           "sink": "QCheckBox"
         }
       ]
@@ -12546,7 +12546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1377,
+          "line": 1353,
           "sink": "QCheckBox"
         }
       ]
@@ -12616,12 +12616,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 920,
+          "line": 921,
           "sink": "QPushButton"
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 199,
+          "line": 197,
           "sink": "translate_active_ui_text"
         },
         {
@@ -12761,7 +12761,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 319,
+          "line": 318,
           "sink": "addItem"
         }
       ]
@@ -12816,12 +12816,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 505,
+          "line": 502,
           "sink": "QTreeWidgetItem"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1006,
+          "line": 1003,
           "sink": "QTreeWidgetItem"
         },
         {
@@ -12846,7 +12846,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1174,
+          "line": 1181,
           "sink": "setText"
         }
       ]
@@ -13326,7 +13326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 545,
+          "line": 547,
           "sink": "_add_combo_choice"
         },
         {
@@ -13591,7 +13591,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 979,
+          "line": 1464,
           "sink": "addItem"
         },
         {
@@ -13606,7 +13606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 922,
+          "line": 923,
           "sink": "QPushButton"
         }
       ]
@@ -13761,7 +13761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 132,
+          "line": 136,
           "sink": "setToolTip"
         }
       ]
@@ -14476,7 +14476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 604,
+          "line": 610,
           "sink": "emit"
         }
       ]
@@ -14801,7 +14801,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1453,
+          "line": 1429,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -16176,12 +16176,12 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 352,
+          "line": 351,
           "sink": "translate_active_ui_text"
         },
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 563,
+          "line": 536,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -16401,12 +16401,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 948,
-          "sink": "QPushButton"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1038,
+          "line": 1014,
           "sink": "QPushButton"
         },
         {
@@ -16531,7 +16526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 807,
+          "line": 808,
           "sink": "QPushButton"
         }
       ]
@@ -16551,7 +16546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1427,
+          "line": 1403,
           "sink": "QPushButton"
         }
       ]
@@ -17291,7 +17286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 392,
+          "line": 419,
           "sink": "QPushButton"
         },
         {
@@ -18556,12 +18551,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1092,
+          "line": 1096,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1093,
+          "line": 1097,
           "sink": "append_archive_log"
         }
       ]
@@ -18696,22 +18691,22 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 909,
+          "line": 913,
           "sink": "_set_archive_list_status"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 911,
+          "line": 915,
           "sink": "_set_archive_load_progress"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 912,
+          "line": 916,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 913,
+          "line": 917,
           "sink": "append_archive_log"
         }
       ]
@@ -20202,16 +20197,6 @@
       ]
     },
     {
-      "key": "Asset",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/responsiveness_controller.py",
-          "line": 168,
-          "sink": "setText"
-        }
-      ]
-    },
-    {
       "key": "Asset Authoring",
       "origins": [
         {
@@ -20308,11 +20293,6 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
           "sink": "python-return:_build_archive_mesh_sections"
-        },
-        {
-          "path": "cdmw/ui/shell/responsiveness_controller.py",
-          "line": 168,
-          "sink": "setText"
         }
       ]
     },
@@ -20776,7 +20756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1145,
+          "line": 1121,
           "sink": "CollapsibleSection"
         }
       ]
@@ -20806,7 +20786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 673,
+          "line": 700,
           "sink": "tr"
         }
       ]
@@ -20816,7 +20796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 657,
+          "line": 684,
           "sink": "QPushButton"
         },
         {
@@ -20861,7 +20841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 647,
+          "line": 674,
           "sink": "intro_label"
         }
       ]
@@ -21326,7 +21306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 101,
+          "line": 105,
           "sink": "setToolTip"
         }
       ]
@@ -21356,7 +21336,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 858,
+          "line": 865,
           "sink": "addMenu"
         }
       ]
@@ -21641,7 +21621,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 457,
+          "line": 459,
           "sink": "QLabel"
         },
         {
@@ -22401,7 +22381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 125,
+          "line": 129,
           "sink": "QLabel"
         }
       ]
@@ -22421,7 +22401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 390,
+          "line": 396,
           "sink": "QGroupBox"
         }
       ]
@@ -22606,7 +22586,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 906,
+          "line": 907,
           "sink": "QCheckBox"
         }
       ]
@@ -22761,7 +22741,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 302,
+          "line": 309,
           "sink": "QPushButton"
         }
       ]
@@ -22791,7 +22771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 327,
+          "line": 333,
           "sink": "setToolTip"
         }
       ]
@@ -23466,7 +23446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 542,
+          "line": 544,
           "sink": "_add_combo_choice"
         },
         {
@@ -23546,7 +23526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 55,
+          "line": 57,
           "sink": "QLabel"
         }
       ]
@@ -23791,7 +23771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 787,
+          "line": 814,
           "sink": "add"
         }
       ]
@@ -24156,7 +24136,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 582,
+          "line": 555,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -24591,7 +24571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1632,
+          "line": 1615,
           "sink": "addItem"
         }
       ]
@@ -24646,12 +24626,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1458,
+          "line": 1434,
           "sink": "_add_tool_setting_row"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1544,
+          "line": 1527,
           "sink": "QLabel"
         }
       ]
@@ -25331,7 +25311,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 978,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -25401,7 +25381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1626,
+          "line": 1609,
           "sink": "addItem"
         }
       ]
@@ -25421,7 +25401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -26501,7 +26481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1326,
+          "line": 1302,
           "sink": "addItem"
         }
       ]
@@ -26691,7 +26671,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1375,
+          "line": 1382,
           "sink": "addAction"
         }
       ]
@@ -26991,7 +26971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1580,
+          "line": 1563,
           "sink": "addItem"
         }
       ]
@@ -27021,7 +27001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 346,
+          "line": 352,
           "sink": "addRow"
         }
       ]
@@ -27166,17 +27146,17 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 363,
+          "line": 365,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 556,
+          "line": 558,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 564,
+          "line": 566,
           "sink": "QPushButton"
         },
         {
@@ -27921,7 +27901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1449,
+          "line": 1425,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -27966,7 +27946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1443,
+          "line": 1419,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -28341,7 +28321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 375,
+          "line": 377,
           "sink": "QPushButton"
         }
       ]
@@ -28461,7 +28441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 349,
+          "line": 351,
           "sink": "FlatSectionPanel"
         }
       ]
@@ -28751,7 +28731,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 382,
+          "line": 384,
           "sink": "QLabel"
         }
       ]
@@ -28761,7 +28741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 270,
+          "line": 276,
           "sink": "QPushButton"
         }
       ]
@@ -29836,7 +29816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1399,
+          "line": 1375,
           "sink": "addItem"
         }
       ]
@@ -29846,7 +29826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1398,
+          "line": 1374,
           "sink": "addItem"
         }
       ]
@@ -29856,7 +29836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1400,
+          "line": 1376,
           "sink": "addItem"
         }
       ]
@@ -31086,7 +31066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 470,
+          "line": 472,
           "sink": "make_help_button"
         },
         {
@@ -31236,7 +31216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 904,
+          "line": 908,
           "sink": "_set_archive_cache_health"
         },
         {
@@ -31276,7 +31256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 904,
+          "line": 908,
           "sink": "_set_archive_cache_health"
         },
         {
@@ -31321,7 +31301,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1081,
+          "line": 1085,
           "sink": "_set_archive_cache_health"
         }
       ]
@@ -31391,7 +31371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1087,
+          "line": 1091,
           "sink": "_set_archive_cache_health"
         }
       ]
@@ -32191,7 +32171,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 435,
+          "line": 436,
           "sink": "QPushButton"
         },
         {
@@ -32201,7 +32181,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 845,
+          "line": 849,
           "sink": "setText"
         },
         {
@@ -32366,7 +32346,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1044,
+          "line": 1020,
           "sink": "QPushButton"
         },
         {
@@ -32556,7 +32536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 846,
+          "line": 850,
           "sink": "setToolTip"
         }
       ]
@@ -33106,7 +33086,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1301,
+          "line": 1308,
           "sink": "_combat_say"
         }
       ]
@@ -33181,7 +33161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1075,
+          "line": 1051,
           "sink": "QPushButton"
         }
       ]
@@ -33721,7 +33701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 801,
+          "line": 798,
           "sink": "setText"
         }
       ]
@@ -33731,7 +33711,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 791,
+          "line": 788,
           "sink": "show_failure"
         }
       ]
@@ -33741,7 +33721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 722,
+          "line": 719,
           "sink": "setText"
         }
       ]
@@ -33886,7 +33866,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 961,
+          "line": 958,
           "sink": "setText"
         }
       ]
@@ -34346,7 +34326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -34921,7 +34901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1016,
+          "line": 992,
           "sink": "CollapsibleSection"
         }
       ]
@@ -36521,7 +36501,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 943,
+          "line": 949,
           "sink": "set_note"
         }
       ]
@@ -38501,7 +38481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 140,
+          "line": 145,
           "sink": "setText"
         }
       ]
@@ -38511,7 +38491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 63,
+          "line": 65,
           "sink": "QLabel"
         }
       ]
@@ -38666,7 +38646,7 @@
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 261,
+          "line": 259,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -38906,7 +38886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 958,
+          "line": 963,
           "sink": "getExistingDirectory"
         }
       ]
@@ -39186,7 +39166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 571,
+          "line": 577,
           "sink": "setToolTip"
         }
       ]
@@ -39511,12 +39491,12 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 63,
+          "line": 58,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 180,
+          "line": 171,
           "sink": "setText"
         }
       ]
@@ -39566,7 +39546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 748,
+          "line": 754,
           "sink": "emit"
         }
       ]
@@ -39606,7 +39586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 943,
+          "line": 949,
           "sink": "set_note"
         }
       ]
@@ -39946,7 +39926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 838,
+          "line": 844,
           "sink": "addItem"
         }
       ]
@@ -39956,7 +39936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 744,
+          "line": 750,
           "sink": "emit"
         }
       ]
@@ -39966,7 +39946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 912,
+          "line": 918,
           "sink": "set_note"
         }
       ]
@@ -41001,12 +40981,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 70,
+          "line": 76,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 411,
+          "line": 432,
           "sink": "setText"
         }
       ]
@@ -41026,7 +41006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 44,
+          "line": 50,
           "sink": "setToolTip"
         }
       ]
@@ -41036,7 +41016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 411,
+          "line": 432,
           "sink": "setText"
         }
       ]
@@ -41426,7 +41406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 126,
+          "line": 132,
           "sink": "QCheckBox"
         }
       ]
@@ -41911,7 +41891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 898,
+          "line": 899,
           "sink": "QLabel"
         }
       ]
@@ -42536,7 +42516,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1314,
+          "line": 1290,
           "sink": "QPushButton"
         },
         {
@@ -42611,7 +42591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 808,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -42621,7 +42601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1678,
+          "line": 1661,
           "sink": "QPushButton"
         }
       ]
@@ -42646,7 +42626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1654,
+          "line": 1637,
           "sink": "QPushButton"
         }
       ]
@@ -42766,7 +42746,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 864,
+          "line": 865,
           "sink": "QPushButton"
         },
         {
@@ -42791,7 +42771,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1379,
+          "line": 1355,
           "sink": "QPushButton"
         }
       ]
@@ -43811,7 +43791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -43941,7 +43921,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1000,
+          "line": 1007,
           "sink": "setText"
         }
       ]
@@ -44076,7 +44056,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -44086,7 +44066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1475,
+          "line": 1451,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -45161,7 +45141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 75,
+          "line": 77,
           "sink": "QPushButton"
         }
       ]
@@ -45491,7 +45471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1447,
+          "line": 1423,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -45521,7 +45501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 544,
+          "line": 546,
           "sink": "_add_combo_choice"
         },
         {
@@ -45541,7 +45521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 543,
+          "line": 545,
           "sink": "_add_combo_choice"
         },
         {
@@ -45571,7 +45551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1583,
+          "line": 1566,
           "sink": "addItem"
         }
       ]
@@ -45741,7 +45721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 331,
+          "line": 337,
           "sink": "addRow"
         }
       ]
@@ -45756,7 +45736,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 733,
+          "line": 739,
           "sink": "setText"
         }
       ]
@@ -45766,17 +45746,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 322,
+          "line": 328,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 698,
+          "line": 704,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 729,
+          "line": 735,
           "sink": "setText"
         }
       ]
@@ -45786,7 +45766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 824,
+          "line": 851,
           "sink": "setToolTip"
         }
       ]
@@ -45811,7 +45791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 310,
+          "line": 337,
           "sink": "setText"
         }
       ]
@@ -45836,7 +45816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/list_columns.py",
-          "line": 222,
+          "line": 237,
           "sink": "tr"
         },
         {
@@ -45876,7 +45856,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 858,
+          "line": 865,
           "sink": "addMenu"
         }
       ]
@@ -45906,7 +45886,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 873,
+          "line": 880,
           "sink": "_combat_say"
         }
       ]
@@ -46176,7 +46156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1043,
+          "line": 1019,
           "sink": "QPushButton"
         }
       ]
@@ -46851,7 +46831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 232,
+          "line": 238,
           "sink": "setToolTip"
         }
       ]
@@ -47576,7 +47556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 468,
+          "line": 470,
           "sink": "QLabel"
         },
         {
@@ -48196,7 +48176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1357,
+          "line": 1333,
           "sink": "QCheckBox"
         }
       ]
@@ -49076,7 +49056,7 @@
         },
         {
           "path": "cdmw/ui/new_item/rust_ui_document.py",
-          "line": 260,
+          "line": 283,
           "sink": "translate_active_ui_text"
         },
         {
@@ -49091,7 +49071,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 966,
+          "line": 951,
           "sink": "QPushButton"
         },
         {
@@ -49105,26 +49085,6 @@
       "key": "Copy + Assign To Target",
       "origins": [],
       "manual": true
-    },
-    {
-      "key": "Copy Alpha",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 965,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Copy Blue",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 964,
-          "sink": "addItem"
-        }
-      ]
     },
     {
       "key": "Copy DMM Steps",
@@ -49192,16 +49152,6 @@
       ]
     },
     {
-      "key": "Copy Green",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 963,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
       "key": "Copy Latest Problem Summary",
       "origins": [
         {
@@ -49253,16 +49203,6 @@
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
           "line": 491,
           "sink": "tr"
-        }
-      ]
-    },
-    {
-      "key": "Copy Red",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 962,
-          "sink": "addItem"
         }
       ]
     },
@@ -49321,7 +49261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 862,
+          "line": 863,
           "sink": "QPushButton"
         }
       ]
@@ -49406,7 +49346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 378,
+          "line": 380,
           "sink": "QPushButton"
         }
       ]
@@ -49416,7 +49356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -50911,7 +50851,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 312,
+          "line": 311,
           "sink": "setText"
         }
       ]
@@ -51351,7 +51291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -52506,7 +52446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1072,
+          "line": 1048,
           "sink": "QPushButton"
         },
         {
@@ -52521,7 +52461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1066,
+          "line": 1042,
           "sink": "QLabel"
         }
       ]
@@ -52626,7 +52566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1308,
+          "line": 1284,
           "sink": "addItem"
         }
       ]
@@ -52731,7 +52671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1389,
+          "line": 1365,
           "sink": "QLabel"
         }
       ]
@@ -52821,7 +52761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1030,
+          "line": 1057,
           "sink": "note"
         }
       ]
@@ -53281,7 +53221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1586,
+          "line": 1569,
           "sink": "addItem"
         }
       ]
@@ -53456,7 +53396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 437,
+          "line": 439,
           "sink": "addItem"
         },
         {
@@ -53821,7 +53761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1627,
+          "line": 1610,
           "sink": "addItem"
         }
       ]
@@ -54806,7 +54746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 438,
+          "line": 440,
           "sink": "addItem"
         },
         {
@@ -56056,7 +55996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1556,
+          "line": 1539,
           "sink": "QPushButton"
         }
       ]
@@ -56861,7 +56801,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 459,
+          "line": 461,
           "sink": "QLabel"
         },
         {
@@ -57336,7 +57276,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 555,
+          "line": 556,
           "sink": "addTab"
         },
         {
@@ -57346,7 +57286,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 83,
+          "line": 85,
           "sink": "setHeaderLabels"
         },
         {
@@ -57746,7 +57686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1301,
+          "line": 1277,
           "sink": "addItem"
         }
       ]
@@ -57916,7 +57856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 511,
+          "line": 513,
           "sink": "FlatSectionPanel"
         }
       ]
@@ -58636,7 +58576,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 205,
+          "line": 212,
           "sink": "QPushButton"
         }
       ]
@@ -58886,7 +58826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 782,
+          "line": 783,
           "sink": "CollapsibleSection"
         }
       ]
@@ -58986,7 +58926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1396,
+          "line": 1372,
           "sink": "addItem"
         }
       ]
@@ -58996,7 +58936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1395,
+          "line": 1371,
           "sink": "addItem"
         }
       ]
@@ -59006,7 +58946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1397,
+          "line": 1373,
           "sink": "addItem"
         }
       ]
@@ -59471,12 +59411,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1508,
+          "line": 1491,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1592,
+          "line": 1575,
           "sink": "QPushButton"
         },
         {
@@ -59981,7 +59921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -60011,7 +59951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -60246,7 +60186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -60276,7 +60216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -60431,7 +60371,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 403,
+          "line": 401,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -60451,7 +60391,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 391,
+          "line": 389,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -60476,7 +60416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -60821,7 +60761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 326,
+          "line": 332,
           "sink": "QPushButton"
         }
       ]
@@ -60841,7 +60781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 438,
+          "line": 465,
           "sink": "setToolTip"
         }
       ]
@@ -60851,7 +60791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 409,
+          "line": 436,
           "sink": "setToolTip"
         }
       ]
@@ -60916,12 +60856,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1504,
+          "line": 1487,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1588,
+          "line": 1571,
           "sink": "QPushButton"
         },
         {
@@ -62081,7 +62021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1474,
+          "line": 1450,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -62996,7 +62936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 173,
+          "line": 180,
           "sink": "QPushButton"
         }
       ]
@@ -63151,7 +63091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1533,
+          "line": 1516,
           "sink": "QCheckBox"
         }
       ]
@@ -64186,7 +64126,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 587,
+          "line": 560,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -64396,7 +64336,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 722,
+          "line": 728,
           "sink": "getColor"
         }
       ]
@@ -64436,7 +64376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 269,
+          "line": 275,
           "sink": "addRow"
         }
       ]
@@ -64701,7 +64641,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 373,
+          "line": 379,
           "sink": "addTab"
         },
         {
@@ -65301,7 +65241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1532,
+          "line": 1515,
           "sink": "QCheckBox"
         }
       ]
@@ -65346,7 +65286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 604,
+          "line": 610,
           "sink": "emit"
         }
       ]
@@ -65441,7 +65381,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1615,
+          "line": 1598,
           "sink": "QCheckBox"
         },
         {
@@ -65801,7 +65741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 278,
+          "line": 305,
           "sink": "QGroupBox"
         }
       ]
@@ -65811,7 +65751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 413,
+          "line": 440,
           "sink": "addRow"
         }
       ]
@@ -65831,7 +65771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 779,
+          "line": 806,
           "sink": "add"
         }
       ]
@@ -66021,7 +65961,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1218,
+          "line": 1245,
           "sink": "setToolTip"
         }
       ]
@@ -66141,7 +66081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 81,
+          "line": 87,
           "sink": "QLabel"
         }
       ]
@@ -66181,7 +66121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 970,
+          "line": 967,
           "sink": "setText"
         }
       ]
@@ -66381,7 +66321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -66681,7 +66621,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 285,
+          "line": 292,
           "sink": "QLabel"
         }
       ]
@@ -66871,7 +66811,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 222,
+          "line": 220,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -66881,7 +66821,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 200,
+          "line": 198,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -66956,7 +66896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 425,
+          "line": 452,
           "sink": "setToolTip"
         }
       ]
@@ -67401,7 +67341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 376,
+          "line": 403,
           "sink": "addRow"
         }
       ]
@@ -67851,7 +67791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 394,
+          "line": 396,
           "sink": "make_help_button"
         }
       ]
@@ -67931,7 +67871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 73,
+          "line": 75,
           "sink": "QPushButton"
         }
       ]
@@ -68056,7 +67996,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 100,
+          "line": 104,
           "sink": "NoteLabel"
         },
         {
@@ -68081,7 +68021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 374,
+          "line": 380,
           "sink": "addTab"
         }
       ]
@@ -68276,7 +68216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 195,
+          "line": 201,
           "sink": "QCheckBox"
         }
       ]
@@ -68336,7 +68276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 174,
+          "line": 178,
           "sink": "NoteLabel"
         }
       ]
@@ -68411,7 +68351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 547,
+          "line": 549,
           "sink": "QCheckBox"
         },
         {
@@ -69331,7 +69271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1138,
+          "line": 1114,
           "sink": "QPushButton"
         }
       ]
@@ -69976,7 +69916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1137,
+          "line": 1113,
           "sink": "QPushButton"
         }
       ]
@@ -72001,12 +71941,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1464,
+          "line": 1440,
           "sink": "_add_tool_setting_row"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1581,
+          "line": 1564,
           "sink": "addItem"
         },
         {
@@ -72232,26 +72172,6 @@
       ]
     },
     {
-      "key": "Extract Alpha",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 941,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Extract Blue",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 940,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
       "key": "Extract File",
       "origins": [
         {
@@ -72293,26 +72213,6 @@
           "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 232,
           "sink": "FileMenuItem"
-        }
-      ]
-    },
-    {
-      "key": "Extract Green",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 939,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Extract Red",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 938,
-          "sink": "addItem"
         }
       ]
     },
@@ -72366,7 +72266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 942,
+          "line": 940,
           "sink": "QPushButton"
         }
       ]
@@ -72711,7 +72611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 337,
+          "line": 364,
           "sink": "set_note"
         }
       ]
@@ -73766,7 +73666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 849,
+          "line": 850,
           "sink": "addRow"
         }
       ]
@@ -74096,7 +73996,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 352,
+          "line": 351,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -74411,7 +74311,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -74546,7 +74446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1459,
+          "line": 1435,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -74876,7 +74776,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 291,
+          "line": 298,
           "sink": "setPlaceholderText"
         }
       ]
@@ -74991,7 +74891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 135,
+          "line": 141,
           "sink": "setPlaceholderText"
         }
       ]
@@ -75361,7 +75261,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 800,
+          "line": 804,
           "sink": "_set_archive_load_progress"
         }
       ]
@@ -76341,7 +76241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1332,
+          "line": 1308,
           "sink": "addItem"
         }
       ]
@@ -77041,7 +76941,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 740,
+          "line": 742,
           "sink": "QPushButton"
         },
         {
@@ -77066,7 +76966,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 175,
+          "line": 182,
           "sink": "setText"
         },
         {
@@ -77686,7 +77586,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1302,
+          "line": 1278,
           "sink": "addItem"
         }
       ]
@@ -77796,12 +77696,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1039,
+          "line": 1015,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1076,
+          "line": 1052,
           "sink": "QPushButton"
         }
       ]
@@ -77896,12 +77796,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1040,
+          "line": 1016,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1077,
+          "line": 1053,
           "sink": "QPushButton"
         },
         {
@@ -77971,7 +77871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1037,
+          "line": 1013,
           "sink": "QPushButton"
         }
       ]
@@ -77986,7 +77886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1025,
+          "line": 1001,
           "sink": "QLabel"
         }
       ]
@@ -78036,7 +77936,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1456,
+          "line": 1432,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -80237,16 +80137,6 @@
       ]
     },
     {
-      "key": "From Channel",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 954,
-          "sink": "QPushButton"
-        }
-      ]
-    },
-    {
       "key": "From Game Archives...",
       "origins": [
         {
@@ -80258,6 +80148,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs",
           "line": 1836,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "From Selection",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_editor_tab.py",
+          "line": 948,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -80736,7 +80636,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 905,
+          "line": 906,
           "sink": "QCheckBox"
         }
       ]
@@ -80961,7 +80861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 195,
+          "line": 199,
           "sink": "add_advanced_tab"
         },
         {
@@ -81421,7 +81321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 131,
+          "line": 135,
           "sink": "QPushButton"
         }
       ]
@@ -81581,7 +81481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 435,
+          "line": 437,
           "sink": "addItem"
         },
         {
@@ -81746,7 +81646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1372,
+          "line": 1348,
           "sink": "addItem"
         }
       ]
@@ -83136,12 +83036,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1466,
+          "line": 1442,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -83166,7 +83066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1309,
+          "line": 1285,
           "sink": "addItem"
         }
       ]
@@ -83241,7 +83141,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 977,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -83276,7 +83176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1625,
+          "line": 1608,
           "sink": "addItem"
         }
       ]
@@ -83576,7 +83476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 865,
+          "line": 866,
           "sink": "QPushButton"
         }
       ]
@@ -85716,7 +85616,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 198,
+          "line": 196,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -85801,7 +85701,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1451,
+          "line": 1427,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -85876,7 +85776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1307,
+          "line": 1283,
           "sink": "addItem"
         }
       ]
@@ -86256,7 +86156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -86836,17 +86736,17 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 178,
+          "line": 185,
           "sink": "tool"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 178,
+          "line": 185,
           "sink": "tool"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 267,
+          "line": 274,
           "sink": "translate_active_ui_text"
         },
         {
@@ -87246,7 +87146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1370,
+          "line": 1346,
           "sink": "addItem"
         }
       ]
@@ -87786,7 +87686,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1683,
+          "line": 1666,
           "sink": "CollapsibleSection"
         },
         {
@@ -88016,7 +87916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 802,
+          "line": 803,
           "sink": "QLabel"
         }
       ]
@@ -88026,7 +87926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1324,
+          "line": 1300,
           "sink": "addItem"
         }
       ]
@@ -88391,7 +88291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 484,
+          "line": 511,
           "sink": "setToolTip"
         }
       ]
@@ -88586,7 +88486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 352,
+          "line": 358,
           "sink": "DetailsToggle"
         }
       ]
@@ -88646,7 +88546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1579,
+          "line": 1562,
           "sink": "addItem"
         }
       ]
@@ -89396,7 +89296,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 846,
+          "line": 850,
           "sink": "setToolTip"
         }
       ]
@@ -89446,7 +89346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1107,
+          "line": 1083,
           "sink": "CollapsibleSection"
         }
       ]
@@ -89466,7 +89366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1074,
+          "line": 1050,
           "sink": "QPushButton"
         }
       ]
@@ -89476,7 +89376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1303,
+          "line": 1279,
           "sink": "addItem"
         }
       ]
@@ -92566,7 +92466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 465,
+          "line": 492,
           "sink": "QCheckBox"
         }
       ]
@@ -92866,7 +92766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 130,
+          "line": 136,
           "sink": "setToolTip"
         }
       ]
@@ -93711,12 +93611,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 390,
+          "line": 396,
           "sink": "QGroupBox"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 785,
+          "line": 812,
           "sink": "add"
         }
       ]
@@ -93981,7 +93881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 430,
+          "line": 457,
           "sink": "addRow"
         }
       ]
@@ -94051,7 +93951,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 134,
+          "line": 141,
           "sink": "setToolTip"
         }
       ]
@@ -94946,7 +94846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 844,
+          "line": 845,
           "sink": "addItem"
         }
       ]
@@ -96331,7 +96231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1555,
+          "line": 1538,
           "sink": "QPushButton"
         }
       ]
@@ -96341,7 +96241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 855,
+          "line": 856,
           "sink": "QCheckBox"
         }
       ]
@@ -97326,7 +97226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 179,
+          "line": 183,
           "sink": "add_advanced_tab"
         },
         {
@@ -97411,12 +97311,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 121,
+          "line": 127,
           "sink": "QGroupBox"
         },
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 171,
+          "line": 178,
           "sink": "addTab"
         }
       ]
@@ -97426,7 +97326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 576,
+          "line": 597,
           "sink": "emit"
         }
       ]
@@ -98336,7 +98236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 953,
+          "line": 950,
           "sink": "setText"
         }
       ]
@@ -99586,7 +99486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 180,
+          "line": 186,
           "sink": "QPushButton"
         }
       ]
@@ -99766,7 +99666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 88,
+          "line": 94,
           "sink": "QCheckBox"
         }
       ]
@@ -100066,7 +99966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 497,
+          "line": 518,
           "sink": "set_note"
         }
       ]
@@ -100126,7 +100026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 81,
+          "line": 82,
           "sink": "addItem"
         }
       ]
@@ -100796,7 +100696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 401,
+          "line": 428,
           "sink": "addRow"
         }
       ]
@@ -101071,7 +100971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -101341,7 +101241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1542,
+          "line": 1525,
           "sink": "QLabel"
         },
         {
@@ -101366,7 +101266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1561,
+          "line": 1544,
           "sink": "QLabel"
         }
       ]
@@ -101496,7 +101396,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1563,
+          "line": 1546,
           "sink": "CollapsibleSection"
         },
         {
@@ -102201,7 +102101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 836,
+          "line": 863,
           "sink": "setVerticalHeaderLabels"
         }
       ]
@@ -102211,7 +102111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 836,
+          "line": 863,
           "sink": "setVerticalHeaderLabels"
         }
       ]
@@ -102221,7 +102121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1017,
+          "line": 1044,
           "sink": "note"
         }
       ]
@@ -102256,7 +102156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1585,
+          "line": 1568,
           "sink": "addItem"
         }
       ]
@@ -102371,7 +102271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 346,
+          "line": 352,
           "sink": "addRow"
         }
       ]
@@ -102481,7 +102381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -102791,7 +102691,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1408,
+          "line": 1384,
           "sink": "addItem"
         },
         {
@@ -102856,7 +102756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 394,
+          "line": 421,
           "sink": "setToolTip"
         }
       ]
@@ -103617,16 +103517,6 @@
       ]
     },
     {
-      "key": "Load Alpha As Selection",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 953,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
       "key": "Load Archive Socket XML To Compare",
       "origins": [
         {
@@ -103657,16 +103547,6 @@
       ]
     },
     {
-      "key": "Load Blue As Selection",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 952,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
       "key": "Load Body",
       "origins": [
         {
@@ -103693,16 +103573,6 @@
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
           "line": 130,
           "sink": "QPushButton"
-        }
-      ]
-    },
-    {
-      "key": "Load Green As Selection",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 951,
-          "sink": "addItem"
         }
       ]
     },
@@ -103778,16 +103648,6 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_workflow.rs",
           "line": 540,
           "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
-      "key": "Load Red As Selection",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 950,
-          "sink": "addItem"
         }
       ]
     },
@@ -103916,7 +103776,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 840,
+          "line": 847,
           "sink": "addAction"
         }
       ]
@@ -103926,7 +103786,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1293,
+          "line": 1300,
           "sink": "_combat_say"
         }
       ]
@@ -104787,6 +104647,16 @@
       ]
     },
     {
+      "key": "Load this channel as the selection.",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_editor_tab.py",
+          "line": 946,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Load this clip and start editing it here.",
       "origins": [
         {
@@ -104811,7 +104681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1313,
+          "line": 1289,
           "sink": "QPushButton"
         }
       ]
@@ -105256,7 +105126,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 702,
+          "line": 699,
           "sink": "setText"
         }
       ]
@@ -105791,7 +105661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1369,
+          "line": 1345,
           "sink": "addItem"
         }
       ]
@@ -106086,7 +105956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1531,
+          "line": 1514,
           "sink": "QCheckBox"
         }
       ]
@@ -106161,7 +106031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1530,
+          "line": 1513,
           "sink": "QCheckBox"
         }
       ]
@@ -106201,7 +106071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 591,
+          "line": 593,
           "sink": "FlatSectionPanel"
         }
       ]
@@ -106906,7 +106776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 169,
+          "line": 176,
           "sink": "addTab"
         }
       ]
@@ -107311,7 +107181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1628,
+          "line": 1611,
           "sink": "addItem"
         }
       ]
@@ -107481,7 +107351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -107956,7 +107826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1653,
+          "line": 1636,
           "sink": "QPushButton"
         }
       ]
@@ -108026,7 +107896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 868,
+          "line": 869,
           "sink": "QPushButton"
         }
       ]
@@ -108196,7 +108066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 533,
+          "line": 535,
           "sink": "_add_combo_choice"
         },
         {
@@ -108221,7 +108091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 532,
+          "line": 534,
           "sink": "_add_combo_choice"
         },
         {
@@ -108246,7 +108116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 531,
+          "line": 533,
           "sink": "_add_combo_choice"
         },
         {
@@ -108361,7 +108231,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 361,
+          "line": 363,
           "sink": "addItem"
         }
       ]
@@ -109203,6 +109073,11 @@
           "path": "cdmw/ui/new_item/item_behavior_editor.py",
           "line": 19,
           "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/new_item/socket_editor.py",
+          "line": 34,
+          "sink": "setHorizontalHeaderLabels"
         }
       ]
     },
@@ -109801,7 +109676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 509,
+          "line": 536,
           "sink": "addRow"
         }
       ]
@@ -109831,7 +109706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 494,
+          "line": 521,
           "sink": "addRow"
         }
       ]
@@ -110096,7 +109971,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 302,
+          "line": 300,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -110116,7 +109991,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 297,
+          "line": 295,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -110126,7 +110001,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 292,
+          "line": 290,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -110141,7 +110016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 205,
+          "line": 196,
           "sink": "setToolTip"
         }
       ]
@@ -110151,7 +110026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1373,
+          "line": 1349,
           "sink": "addItem"
         }
       ]
@@ -110241,7 +110116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 328,
+          "line": 349,
           "sink": "setToolTip"
         },
         {
@@ -110271,7 +110146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1506,
+          "line": 1489,
           "sink": "QPushButton"
         }
       ]
@@ -115816,7 +115691,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 461,
+          "line": 463,
           "sink": "QLabel"
         }
       ]
@@ -116091,7 +115966,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 845,
+          "line": 846,
           "sink": "addRow"
         },
         {
@@ -116191,7 +116066,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 568,
+          "line": 570,
           "sink": "QLabel"
         },
         {
@@ -116656,7 +116531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 560,
+          "line": 562,
           "sink": "QLabel"
         },
         {
@@ -117436,7 +117311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 461,
+          "line": 488,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -118451,7 +118326,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -118571,7 +118446,7 @@
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 221,
+          "line": 219,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -118661,7 +118536,7 @@
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 218,
+          "line": 216,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -118946,7 +118821,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 415,
+          "line": 413,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -119166,7 +119041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 301,
+          "line": 307,
           "sink": "setToolTip"
         }
       ]
@@ -119376,7 +119251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 344,
+          "line": 350,
           "sink": "setToolTip"
         }
       ]
@@ -119386,7 +119261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 344,
+          "line": 350,
           "sink": "setToolTip"
         }
       ]
@@ -119396,7 +119271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 344,
+          "line": 350,
           "sink": "setToolTip"
         }
       ]
@@ -119406,7 +119281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 344,
+          "line": 350,
           "sink": "setToolTip"
         }
       ]
@@ -119431,12 +119306,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1364,
+          "line": 1340,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1536,
+          "line": 1519,
           "sink": "addItem"
         }
       ]
@@ -119456,7 +119331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 355,
+          "line": 382,
           "sink": "setToolTip"
         }
       ]
@@ -119596,7 +119471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 552,
+          "line": 554,
           "sink": "QLabel"
         },
         {
@@ -119611,7 +119486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 579,
+          "line": 581,
           "sink": "QLabel"
         },
         {
@@ -119886,7 +119761,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 83,
+          "line": 85,
           "sink": "setHeaderLabels"
         },
         {
@@ -121211,12 +121086,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 815,
+          "line": 816,
           "sink": "CollapsibleSection"
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_widgets.py",
-          "line": 142,
+          "line": 146,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -121226,7 +121101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 815,
+          "line": 816,
           "sink": "CollapsibleSection"
         }
       ]
@@ -121356,7 +121231,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 197,
+          "line": 195,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -121571,7 +121446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1630,
+          "line": 1613,
           "sink": "addItem"
         }
       ]
@@ -122391,7 +122266,7 @@
         },
         {
           "path": "cdmw/ui/new_item/rust_ui_document.py",
-          "line": 262,
+          "line": 285,
           "sink": "translate_active_ui_text"
         },
         {
@@ -122981,7 +122856,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1201,
+          "line": 1208,
           "sink": "setText"
         },
         {
@@ -123421,7 +123296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 852,
+          "line": 849,
           "sink": "setText"
         }
       ]
@@ -123621,7 +123496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 709,
+          "line": 736,
           "sink": "setText"
         }
       ]
@@ -123786,7 +123661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 490,
+          "line": 511,
           "sink": "set_note"
         }
       ]
@@ -123986,7 +123861,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 315,
+          "line": 313,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -124026,7 +123901,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1361,
+          "line": 1368,
           "sink": "_combat_say"
         }
       ]
@@ -124146,7 +124021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 970,
+          "line": 967,
           "sink": "setText"
         }
       ]
@@ -124701,7 +124576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1312,
+          "line": 1288,
           "sink": "setPlaceholderText"
         }
       ]
@@ -125316,7 +125191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 555,
+          "line": 576,
           "sink": "setText"
         }
       ]
@@ -125616,12 +125491,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 128,
+          "line": 132,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 247,
+          "line": 251,
           "sink": "setText"
         }
       ]
@@ -126046,7 +125921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_widgets.py",
-          "line": 156,
+          "line": 160,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -126801,7 +126676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1121,
+          "line": 1148,
           "sink": "setToolTip"
         }
       ]
@@ -126811,7 +126686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 196,
+          "line": 202,
           "sink": "setToolTip"
         }
       ]
@@ -126821,7 +126696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1120,
+          "line": 1147,
           "sink": "set_note"
         }
       ]
@@ -126831,7 +126706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 312,
+          "line": 333,
           "sink": "setText"
         }
       ]
@@ -126841,12 +126716,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 530,
+          "line": 551,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 896,
+          "line": 923,
           "sink": "set_note"
         }
       ]
@@ -126921,7 +126796,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1242,
+          "line": 1249,
           "sink": "setToolTip"
         }
       ]
@@ -127806,7 +127681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 909,
+          "line": 915,
           "sink": "set_note"
         }
       ]
@@ -127951,7 +127826,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1329,
+          "line": 1336,
           "sink": "python-return:_node_display"
         }
       ]
@@ -128051,7 +127926,17 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 948,
+          "line": 945,
+          "sink": "setText"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 968,
+          "sink": "setText"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 969,
           "sink": "setText"
         },
         {
@@ -128062,16 +127947,6 @@
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
           "line": 972,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 974,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 975,
           "sink": "setText"
         },
         {
@@ -128261,7 +128136,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 449,
+          "line": 451,
           "sink": "addItem"
         },
         {
@@ -128271,17 +128146,17 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1331,
+          "line": 1307,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1363,
+          "line": 1339,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1535,
+          "line": 1518,
           "sink": "addItem"
         },
         {
@@ -128666,27 +128541,27 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 883,
+          "line": 890,
           "sink": "_combat_say"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 888,
+          "line": 895,
           "sink": "_combat_say"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 931,
+          "line": 938,
           "sink": "_combat_say"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 955,
+          "line": 962,
           "sink": "_combat_say"
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 960,
+          "line": 967,
           "sink": "_combat_say"
         }
       ]
@@ -128696,7 +128571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 686,
+          "line": 713,
           "sink": "setText"
         }
       ]
@@ -129101,7 +128976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 48,
+          "line": 54,
           "sink": "QRadioButton"
         }
       ]
@@ -129576,7 +129451,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 405,
+          "line": 404,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -130326,7 +130201,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 530,
+          "line": 532,
           "sink": "_add_combo_choice"
         },
         {
@@ -130336,7 +130211,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1323,
+          "line": 1299,
           "sink": "addItem"
         },
         {
@@ -130466,7 +130341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 417,
+          "line": 444,
           "sink": "setToolTip"
         }
       ]
@@ -130476,7 +130351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 93,
+          "line": 99,
           "sink": "setToolTip"
         }
       ]
@@ -130611,7 +130486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 303,
+          "line": 309,
           "sink": "addRow"
         }
       ]
@@ -130966,7 +130841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 405,
+          "line": 432,
           "sink": "setToolTip"
         }
       ]
@@ -131486,7 +131361,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1455,
+          "line": 1431,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -132341,7 +132216,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 377,
+          "line": 379,
           "sink": "QPushButton"
         }
       ]
@@ -134241,7 +134116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 239,
+          "line": 245,
           "sink": "setToolTip"
         }
       ]
@@ -135766,7 +135641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 471,
+          "line": 473,
           "sink": "make_help_button"
         },
         {
@@ -135861,7 +135736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 276,
+          "line": 282,
           "sink": "addRow"
         }
       ]
@@ -135981,7 +135856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 452,
+          "line": 454,
           "sink": "setPlaceholderText"
         },
         {
@@ -136976,7 +136851,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 858,
+          "line": 865,
           "sink": "addMenu"
         }
       ]
@@ -137181,7 +137056,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 466,
+          "line": 468,
           "sink": "QLabel"
         },
         {
@@ -137281,7 +137156,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 386,
+          "line": 388,
           "sink": "QLabel"
         },
         {
@@ -137606,12 +137481,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1366,
+          "line": 1342,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1538,
+          "line": 1521,
           "sink": "addItem"
         }
       ]
@@ -138006,7 +137881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 450,
+          "line": 452,
           "sink": "addItem"
         },
         {
@@ -138702,42 +138577,12 @@
       ]
     },
     {
-      "key": "Pack Luma To Alpha",
+      "key": "Pack Luma",
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 947,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Pack Luma To Blue",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 946,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Pack Luma To Green",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 945,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Pack Luma To Red",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 944,
-          "sink": "addItem"
+          "line": 942,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -138916,7 +138761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 407,
+          "line": 409,
           "sink": "FlatSectionPanel"
         }
       ]
@@ -139356,7 +139201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1127,
+          "line": 1103,
           "sink": "addRow"
         }
       ]
@@ -139481,7 +139326,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -139881,7 +139726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -140136,7 +139981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1635,
+          "line": 1618,
           "sink": "QLabel"
         }
       ]
@@ -140146,7 +139991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1638,
+          "line": 1621,
           "sink": "QLabel"
         }
       ]
@@ -140156,7 +140001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1641,
+          "line": 1624,
           "sink": "QLabel"
         }
       ]
@@ -140951,7 +140796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 346,
+          "line": 352,
           "sink": "addRow"
         }
       ]
@@ -141261,7 +141106,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 972,
+          "line": 953,
           "sink": "QPushButton"
         }
       ]
@@ -141273,46 +141118,6 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 5322,
           "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
-      "key": "Paste To Alpha",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 971,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Paste To Blue",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 970,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Paste To Green",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 969,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Paste To Red",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 968,
-          "sink": "addItem"
         }
       ]
     },
@@ -141426,7 +141231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -141471,7 +141276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1465,
+          "line": 1441,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -142016,7 +141821,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1445,
+          "line": 1421,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -142421,7 +142226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 502,
+          "line": 508,
           "sink": "emit"
         }
       ]
@@ -142441,7 +142246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 162,
+          "line": 166,
           "sink": "addTab"
         }
       ]
@@ -142451,7 +142256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 152,
+          "line": 156,
           "sink": "QLabel"
         }
       ]
@@ -142926,22 +142731,22 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1264,
+          "line": 1240,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1274,
+          "line": 1250,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1414,
+          "line": 1390,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1417,
+          "line": 1393,
           "sink": "QPushButton"
         }
       ]
@@ -143661,7 +143466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 238,
+          "line": 244,
           "sink": "QPushButton"
         }
       ]
@@ -144921,7 +144726,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 300,
+          "line": 307,
           "sink": "QPushButton"
         }
       ]
@@ -145146,7 +144951,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 349,
+          "line": 347,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -145646,7 +145451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 581,
+          "line": 583,
           "sink": "QLabel"
         },
         {
@@ -146276,7 +146081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 783,
+          "line": 810,
           "sink": "add"
         }
       ]
@@ -146721,7 +146526,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 800,
+          "line": 804,
           "sink": "_set_archive_load_progress"
         },
         {
@@ -146761,7 +146566,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 806,
+          "line": 810,
           "sink": "_set_archive_warmup_overlay"
         }
       ]
@@ -148086,7 +147891,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1425,
+          "line": 1401,
           "sink": "QCheckBox"
         }
       ]
@@ -148221,7 +148026,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1442,
+          "line": 1418,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -148476,12 +148281,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 494,
+          "line": 495,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 554,
+          "line": 555,
           "sink": "addTab"
         },
         {
@@ -148556,7 +148361,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 733,
+          "line": 735,
           "sink": "FlatSectionPanel"
         },
         {
@@ -149128,16 +148933,6 @@
           "path": "cdmw/ui/model_preview_settings_dialog.py",
           "line": 155,
           "sink": "setWindowTitle"
-        },
-        {
-          "path": "cdmw/ui/shell/responsiveness_controller.py",
-          "line": 168,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/shell/responsiveness_controller.py",
-          "line": 168,
-          "sink": "setText"
         }
       ]
     },
@@ -151936,7 +151731,7 @@
         },
         {
           "path": "cdmw/ui/new_item/rust_ui_document.py",
-          "line": 261,
+          "line": 284,
           "sink": "translate_active_ui_text"
         },
         {
@@ -152061,12 +151856,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 83,
+          "line": 89,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 461,
+          "line": 488,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -152076,7 +151871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 831,
+          "line": 858,
           "sink": "replace"
         }
       ]
@@ -153906,7 +153701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 446,
+          "line": 467,
           "sink": "setItemData"
         }
       ]
@@ -154001,7 +153796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 856,
+          "line": 857,
           "sink": "QCheckBox"
         }
       ]
@@ -154086,7 +153881,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 904,
+          "line": 905,
           "sink": "QCheckBox"
         }
       ]
@@ -154191,7 +153986,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 921,
+          "line": 922,
           "sink": "QPushButton"
         },
         {
@@ -154256,7 +154051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1409,
+          "line": 1385,
           "sink": "addItem"
         }
       ]
@@ -154466,7 +154261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 506,
+          "line": 533,
           "sink": "setToolTip"
         }
       ]
@@ -154496,7 +154291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 279,
+          "line": 306,
           "sink": "setToolTip"
         }
       ]
@@ -154746,7 +154541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 271,
+          "line": 277,
           "sink": "setToolTip"
         }
       ]
@@ -154866,7 +154661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 230,
+          "line": 234,
           "sink": "show_error"
         }
       ]
@@ -155546,7 +155341,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1177,
+          "line": 1184,
           "sink": "setText"
         }
       ]
@@ -155961,7 +155756,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 396,
+          "line": 403,
           "sink": "_combat_say"
         }
       ]
@@ -156311,7 +156106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 56,
+          "line": 59,
           "sink": "setText"
         }
       ]
@@ -156541,7 +156336,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 175,
+          "line": 180,
           "sink": "setText"
         },
         {
@@ -156586,7 +156381,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1475,
+          "line": 1482,
           "sink": "setText"
         }
       ]
@@ -156661,7 +156456,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 911,
+          "line": 915,
           "sink": "_set_archive_load_progress"
         },
         {
@@ -157346,7 +157141,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 357,
+          "line": 359,
           "sink": "addItem"
         }
       ]
@@ -157956,7 +157751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 195,
+          "line": 216,
           "sink": "insertTab"
         }
       ]
@@ -157986,7 +157781,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
@@ -158056,7 +157851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1476,
+          "line": 1452,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -158121,7 +157916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1477,
+          "line": 1453,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -158131,7 +157926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1480,
+          "line": 1456,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -158141,7 +157936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1478,
+          "line": 1454,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -158226,7 +158021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1479,
+          "line": 1455,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -158316,7 +158111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 323,
+          "line": 329,
           "sink": "setToolTip"
         }
       ]
@@ -158326,7 +158121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 256,
+          "line": 262,
           "sink": "set_note"
         }
       ]
@@ -158731,7 +158526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 936,
+          "line": 933,
           "sink": "setText"
         }
       ]
@@ -158751,7 +158546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 960,
+          "line": 957,
           "sink": "setText"
         }
       ]
@@ -158931,7 +158726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -158966,7 +158761,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 976,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -159031,7 +158826,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 964,
+          "line": 971,
           "sink": "_combat_say"
         }
       ]
@@ -159196,7 +158991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1624,
+          "line": 1607,
           "sink": "addItem"
         }
       ]
@@ -159226,7 +159021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 146,
+          "line": 149,
           "sink": "setText"
         }
       ]
@@ -160001,7 +159796,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 845,
+          "line": 849,
           "sink": "setText"
         },
         {
@@ -160146,7 +159941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 520,
+          "line": 522,
           "sink": "QPushButton"
         },
         {
@@ -160871,7 +160666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 361,
+          "line": 388,
           "sink": "addRow"
         }
       ]
@@ -161191,12 +160986,12 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 177,
+          "line": 183,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 660,
+          "line": 687,
           "sink": "QPushButton"
         },
         {
@@ -161221,12 +161016,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1505,
+          "line": 1488,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1589,
+          "line": 1572,
           "sink": "QPushButton"
         },
         {
@@ -161491,12 +161286,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 437,
+          "line": 464,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1064,
+          "line": 1091,
           "sink": "setText"
         }
       ]
@@ -161781,7 +161576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 408,
+          "line": 435,
           "sink": "QPushButton"
         }
       ]
@@ -161841,7 +161636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1061,
+          "line": 1088,
           "sink": "setText"
         }
       ]
@@ -162526,7 +162321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -162566,7 +162361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 169,
+          "line": 173,
           "sink": "add_advanced_tab"
         }
       ]
@@ -162576,7 +162371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 62,
+          "line": 66,
           "sink": "setToolTip"
         }
       ]
@@ -162621,7 +162416,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 841,
+          "line": 842,
           "sink": "addItem"
         },
         {
@@ -162656,7 +162451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 83,
+          "line": 74,
           "sink": "QPushButton"
         }
       ]
@@ -162801,7 +162596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 364,
+          "line": 366,
           "sink": "QCheckBox"
         }
       ]
@@ -163036,7 +162831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 50,
+          "line": 56,
           "sink": "QRadioButton"
         }
       ]
@@ -163116,7 +162911,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1412,
+          "line": 1388,
           "sink": "addItem"
         }
       ]
@@ -163326,7 +163121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 205,
+          "line": 196,
           "sink": "setToolTip"
         }
       ]
@@ -164741,7 +164536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 777,
+          "line": 804,
           "sink": "add"
         }
       ]
@@ -164756,7 +164551,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 509,
+          "line": 536,
           "sink": "addRow"
         }
       ]
@@ -165071,7 +164866,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1590,
+          "line": 1573,
           "sink": "QPushButton"
         },
         {
@@ -165173,16 +164968,6 @@
           "path": "cdmw/ui/model_preview_settings_visibility.py",
           "line": 339,
           "sink": "setText"
-        }
-      ]
-    },
-    {
-      "key": "Reset Columns",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_browser/header.py",
-          "line": 214,
-          "sink": "addAction"
         }
       ]
     },
@@ -165791,7 +165576,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 176,
+          "line": 183,
           "sink": "setToolTip"
         }
       ]
@@ -167061,7 +166846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1085,
+          "line": 1082,
           "sink": "setText"
         }
       ]
@@ -167481,7 +167266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1677,
+          "line": 1660,
           "sink": "QPushButton"
         }
       ]
@@ -167611,7 +167396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 349,
+          "line": 355,
           "sink": "QPushButton"
         }
       ]
@@ -168221,7 +168006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 303,
+          "line": 330,
           "sink": "QPushButton"
         }
       ]
@@ -168686,7 +168471,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1346,
+          "line": 1353,
           "sink": "_combat_say"
         }
       ]
@@ -168836,7 +168621,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 439,
+          "line": 440,
           "sink": "QPushButton"
         },
         {
@@ -168936,7 +168721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 550,
+          "line": 552,
           "sink": "QCheckBox"
         },
         {
@@ -168986,7 +168771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 611,
+          "line": 608,
           "sink": "setText"
         }
       ]
@@ -169031,7 +168816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 304,
+          "line": 331,
           "sink": "setToolTip"
         }
       ]
@@ -170816,12 +170601,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1042,
+          "line": 1018,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1079,
+          "line": 1055,
           "sink": "QPushButton"
         }
       ]
@@ -170831,12 +170616,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1041,
+          "line": 1017,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1078,
+          "line": 1054,
           "sink": "QPushButton"
         }
       ]
@@ -170956,7 +170741,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1047,
+          "line": 1023,
           "sink": "QLabel"
         },
         {
@@ -171041,7 +170826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 315,
+          "line": 321,
           "sink": "addRow"
         }
       ]
@@ -171236,7 +171021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1299,
+          "line": 1275,
           "sink": "addItem"
         }
       ]
@@ -171301,7 +171086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1452,
+          "line": 1428,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -171466,7 +171251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1240,
+          "line": 1216,
           "sink": "setToolTip"
         }
       ]
@@ -172231,22 +172016,22 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1265,
+          "line": 1241,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1275,
+          "line": 1251,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1415,
+          "line": 1391,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1418,
+          "line": 1394,
           "sink": "QPushButton"
         }
       ]
@@ -172266,7 +172051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1375,
+          "line": 1351,
           "sink": "QCheckBox"
         }
       ]
@@ -172366,7 +172151,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1290,
+          "line": 1266,
           "sink": "QPushButton"
         }
       ]
@@ -173481,7 +173266,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 214,
+          "line": 212,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -173771,7 +173556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 491,
+          "line": 512,
           "sink": "setToolTip"
         }
       ]
@@ -174241,7 +174026,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 575,
+          "line": 577,
           "sink": "QLabel"
         },
         {
@@ -174281,7 +174066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1045,
+          "line": 1021,
           "sink": "QLabel"
         }
       ]
@@ -174441,7 +174226,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 200,
+          "line": 207,
           "sink": "QPushButton"
         }
       ]
@@ -174491,7 +174276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 311,
+          "line": 338,
           "sink": "setToolTip"
         }
       ]
@@ -174521,7 +174306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 354,
+          "line": 381,
           "sink": "QPushButton"
         }
       ]
@@ -174531,7 +174316,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 201,
+          "line": 208,
           "sink": "setToolTip"
         }
       ]
@@ -175386,7 +175171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1114,
+          "line": 1111,
           "sink": "setText"
         }
       ]
@@ -175406,12 +175191,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1365,
+          "line": 1341,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1537,
+          "line": 1520,
           "sink": "addItem"
         }
       ]
@@ -175976,7 +175761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 52,
+          "line": 54,
           "sink": "setPlaceholderText"
         }
       ]
@@ -176121,7 +175906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 264,
+          "line": 270,
           "sink": "setPlaceholderText"
         }
       ]
@@ -176141,7 +175926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 71,
+          "line": 77,
           "sink": "setToolTip"
         }
       ]
@@ -176316,7 +176101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 128,
+          "line": 131,
           "sink": "setPlaceholderText"
         }
       ]
@@ -176531,7 +176316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 72,
+          "line": 74,
           "sink": "setPlaceholderText"
         }
       ]
@@ -176626,7 +176411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 266,
+          "line": 272,
           "sink": "addRow"
         }
       ]
@@ -176691,7 +176476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 702,
+          "line": 699,
           "sink": "setText"
         }
       ]
@@ -176796,7 +176581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1448,
+          "line": 1424,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -177051,7 +176836,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 863,
+          "line": 864,
           "sink": "QPushButton"
         },
         {
@@ -178021,7 +177806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1007,
+          "line": 1034,
           "sink": "set_note"
         }
       ]
@@ -178276,7 +178061,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 752,
+          "line": 754,
           "sink": "QLabel"
         }
       ]
@@ -178796,7 +178581,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 785,
+          "line": 787,
           "sink": "QLabel"
         }
       ]
@@ -178976,12 +178761,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1290,
+          "line": 1317,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1310,
+          "line": 1337,
           "sink": "emit"
         }
       ]
@@ -179611,7 +179396,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 502,
+          "line": 506,
           "sink": "python-return:scene_add_reason"
         },
         {
@@ -179636,7 +179421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
-          "line": 498,
+          "line": 499,
           "sink": "MediaPreviewWidget"
         },
         {
@@ -179871,7 +179656,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 737,
+          "line": 739,
           "sink": "QLabel"
         }
       ]
@@ -179941,7 +179726,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 935,
+          "line": 932,
           "sink": "setText"
         },
         {
@@ -179976,7 +179761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 939,
+          "line": 936,
           "sink": "setText"
         }
       ]
@@ -180081,7 +179866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1062,
+          "line": 1059,
           "sink": "information"
         }
       ]
@@ -181516,7 +181301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/preview_d3d11_parts.py",
-          "line": 191,
+          "line": 200,
           "sink": "set_status_message"
         }
       ]
@@ -182076,7 +181861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 773,
+          "line": 775,
           "sink": "setPlaceholderText"
         }
       ]
@@ -182296,7 +182081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 126,
+          "line": 172,
           "sink": "QLabel"
         }
       ]
@@ -182436,7 +182221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 922,
+          "line": 928,
           "sink": "set_note"
         }
       ]
@@ -182446,7 +182231,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1287,
+          "line": 1294,
           "sink": "_combat_say"
         }
       ]
@@ -182581,7 +182366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 489,
+          "line": 495,
           "sink": "setText"
         }
       ]
@@ -182626,7 +182411,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 890,
+          "line": 891,
           "sink": "CollapsibleSection"
         },
         {
@@ -182676,7 +182461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 867,
+          "line": 868,
           "sink": "QPushButton"
         }
       ]
@@ -182901,7 +182686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 831,
+          "line": 832,
           "sink": "QLabel"
         }
       ]
@@ -182911,7 +182696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1584,
+          "line": 1567,
           "sink": "addItem"
         }
       ]
@@ -183621,7 +183406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 416,
+          "line": 443,
           "sink": "QCheckBox"
         }
       ]
@@ -184041,7 +183826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 298,
+          "line": 325,
           "sink": "setToolTip"
         }
       ]
@@ -184146,7 +183931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 370,
+          "line": 397,
           "sink": "setToolTip"
         }
       ]
@@ -184166,17 +183951,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 112,
+          "line": 118,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 297,
+          "line": 324,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 473,
+          "line": 500,
           "sink": "QPushButton"
         }
       ]
@@ -184226,12 +184011,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 369,
+          "line": 396,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1057,
+          "line": 1084,
           "sink": "setText"
         }
       ]
@@ -184441,7 +184226,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 196,
+          "line": 203,
           "sink": "setToolTip"
         }
       ]
@@ -184521,7 +184306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1054,
+          "line": 1081,
           "sink": "setText"
         }
       ]
@@ -184681,7 +184466,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 768,
+          "line": 769,
           "sink": "QLabel"
         },
         {
@@ -185461,7 +185246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -185486,7 +185271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1467,
+          "line": 1443,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -185681,7 +185466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1128,
+          "line": 1155,
           "sink": "setToolTip"
         }
       ]
@@ -185691,7 +185476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1034,
+          "line": 1061,
           "sink": "note"
         }
       ]
@@ -185701,7 +185486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1040,
+          "line": 1067,
           "sink": "note"
         }
       ]
@@ -185711,7 +185496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1038,
+          "line": 1065,
           "sink": "note"
         }
       ]
@@ -185721,7 +185506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1124,
+          "line": 1151,
           "sink": "set_note"
         }
       ]
@@ -185746,7 +185531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 46,
+          "line": 52,
           "sink": "QGroupBox"
         }
       ]
@@ -185766,7 +185551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 452,
+          "line": 479,
           "sink": "QGroupBox"
         }
       ]
@@ -185781,7 +185566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 64,
+          "line": 70,
           "sink": "QLabel"
         }
       ]
@@ -185816,7 +185601,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 166,
+          "line": 173,
           "sink": "addTab"
         },
         {
@@ -185876,7 +185661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1194,
+          "line": 1170,
           "sink": "QAction"
         }
       ]
@@ -185951,7 +185736,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 267,
+          "line": 274,
           "sink": "translate_active_ui_text"
         },
         {
@@ -186021,7 +185806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/header.py",
-          "line": 212,
+          "line": 216,
           "sink": "addAction"
         }
       ]
@@ -186636,7 +186421,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 143,
+          "line": 150,
           "sink": "QCheckBox"
         }
       ]
@@ -186866,7 +186651,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 416,
+          "line": 415,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -186896,7 +186681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 794,
+          "line": 795,
           "sink": "QCheckBox"
         }
       ]
@@ -186996,7 +186781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 86,
+          "line": 77,
           "sink": "QPushButton"
         }
       ]
@@ -187411,7 +187196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 792,
+          "line": 793,
           "sink": "QCheckBox"
         }
       ]
@@ -187796,7 +187581,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 145,
+          "line": 152,
           "sink": "setToolTip"
         }
       ]
@@ -188216,7 +188001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 854,
+          "line": 851,
           "sink": "setText"
         }
       ]
@@ -188476,7 +188261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 866,
+          "line": 867,
           "sink": "QPushButton"
         }
       ]
@@ -189281,12 +189066,12 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 384,
+          "line": 386,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1450,
+          "line": 1426,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -189686,7 +189471,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1523,
+          "line": 1530,
           "sink": "setText"
         }
       ]
@@ -190006,7 +189791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1130,
+          "line": 1106,
           "sink": "QCheckBox"
         }
       ]
@@ -190541,7 +190326,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1454,
+          "line": 1430,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -190586,12 +190371,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1462,
+          "line": 1438,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -190686,7 +190471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1381,
+          "line": 1357,
           "sink": "QCheckBox"
         }
       ]
@@ -190696,7 +190481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1473,
+          "line": 1449,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -191236,7 +191021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 781,
+          "line": 808,
           "sink": "add"
         }
       ]
@@ -191296,7 +191081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1231,
+          "line": 1207,
           "sink": "setText"
         }
       ]
@@ -191321,7 +191106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1468,
+          "line": 1444,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -191366,7 +191151,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1305,
+          "line": 1281,
           "sink": "addItem"
         },
         {
@@ -191471,7 +191256,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1593,
+          "line": 1576,
           "sink": "QPushButton"
         }
       ]
@@ -191651,7 +191436,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 306,
+          "line": 304,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -191826,7 +191611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 206,
+          "line": 211,
           "sink": "QTreeWidgetItem"
         }
       ]
@@ -192001,7 +191786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 534,
+          "line": 536,
           "sink": "_add_combo_choice"
         },
         {
@@ -192021,7 +191806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 540,
+          "line": 542,
           "sink": "_add_combo_choice"
         },
         {
@@ -192046,7 +191831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 539,
+          "line": 541,
           "sink": "_add_combo_choice"
         },
         {
@@ -192861,7 +192646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1457,
+          "line": 1433,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -193011,7 +192796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 346,
+          "line": 352,
           "sink": "addRow"
         }
       ]
@@ -193071,7 +192856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1306,
+          "line": 1282,
           "sink": "addItem"
         },
         {
@@ -193636,7 +193421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1300,
+          "line": 1276,
           "sink": "addItem"
         }
       ]
@@ -193831,7 +193616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1444,
+          "line": 1420,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -194876,7 +194661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 287,
+          "line": 314,
           "sink": "setToolTip"
         }
       ]
@@ -195161,7 +194946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 141,
+          "line": 145,
           "sink": "addTab"
         }
       ]
@@ -195711,7 +195496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 101,
+          "line": 107,
           "sink": "setToolTip"
         }
       ]
@@ -196016,7 +195801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 69,
+          "line": 64,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -196206,7 +195991,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1461,
+          "line": 1437,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -196726,7 +196511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 843,
+          "line": 844,
           "sink": "addItem"
         },
         {
@@ -196981,7 +196766,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 578,
+          "line": 551,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -197011,7 +196796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1374,
+          "line": 1350,
           "sink": "addItem"
         }
       ]
@@ -197191,7 +196976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 981,
+          "line": 957,
           "sink": "QPushButton"
         }
       ]
@@ -197541,7 +197326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1446,
+          "line": 1422,
           "sink": "_add_tool_setting_row"
         },
         {
@@ -198076,7 +197861,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1622,
+          "line": 1605,
           "sink": "QLabel"
         },
         {
@@ -198376,7 +198161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 469,
+          "line": 471,
           "sink": "QLabel"
         },
         {
@@ -198446,7 +198231,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1307,
+          "line": 1314,
           "sink": "_combat_say"
         }
       ]
@@ -199416,7 +199201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 827,
+          "line": 854,
           "sink": "setText"
         }
       ]
@@ -199501,7 +199286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1019,
+          "line": 1046,
           "sink": "note"
         }
       ]
@@ -199511,7 +199296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 924,
+          "line": 951,
           "sink": "setToolTip"
         },
         {
@@ -199531,7 +199316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1028,
+          "line": 1055,
           "sink": "note"
         }
       ]
@@ -199541,7 +199326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1026,
+          "line": 1053,
           "sink": "note"
         }
       ]
@@ -199551,7 +199336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1021,
+          "line": 1048,
           "sink": "note"
         }
       ]
@@ -200571,7 +200356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 583,
+          "line": 585,
           "sink": "QLabel"
         }
       ]
@@ -202276,7 +202061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 2317,
+          "line": 2300,
           "sink": "setToolTip"
         },
         {
@@ -203031,7 +202816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 685,
+          "line": 682,
           "sink": "_show_error"
         }
       ]
@@ -203291,7 +203076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 68,
+          "line": 71,
           "sink": "setText"
         }
       ]
@@ -203921,7 +203706,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 379,
+          "line": 377,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -203931,7 +203716,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 424,
+          "line": 431,
           "sink": "_combat_say"
         }
       ]
@@ -203941,7 +203726,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1199,
+          "line": 1206,
           "sink": "setText"
         }
       ]
@@ -204051,7 +203836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 123,
+          "line": 129,
           "sink": "QLabel"
         }
       ]
@@ -204126,7 +203911,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 392,
+          "line": 399,
           "sink": "_combat_say"
         }
       ]
@@ -204216,7 +204001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 50,
+          "line": 53,
           "sink": "QLabel"
         }
       ]
@@ -204881,7 +204666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 210,
+          "line": 216,
           "sink": "setToolTip"
         }
       ]
@@ -204911,7 +204696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 352,
+          "line": 358,
           "sink": "DetailsToggle"
         }
       ]
@@ -205566,7 +205351,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 424,
+          "line": 431,
           "sink": "_combat_say"
         }
       ]
@@ -205611,7 +205396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 85,
+          "line": 76,
           "sink": "setToolTip"
         }
       ]
@@ -205766,7 +205551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 27,
+          "line": 28,
           "sink": "QLabel"
         }
       ]
@@ -206301,12 +206086,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 462,
+          "line": 489,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 474,
+          "line": 501,
           "sink": "setToolTip"
         }
       ]
@@ -206401,7 +206186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 79,
+          "line": 85,
           "sink": "setToolTip"
         }
       ]
@@ -207551,7 +207336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 792,
+          "line": 798,
           "sink": "setText"
         }
       ]
@@ -208496,7 +208281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 89,
+          "line": 95,
           "sink": "setToolTip"
         }
       ]
@@ -209016,7 +208801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1100,
+          "line": 1097,
           "sink": "setText"
         }
       ]
@@ -209136,7 +208921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1100,
+          "line": 1097,
           "sink": "setText"
         }
       ]
@@ -209686,7 +209471,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1485,
+          "line": 1492,
           "sink": "setText"
         }
       ]
@@ -210096,7 +209881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 806,
+          "line": 810,
           "sink": "_set_archive_warmup_overlay"
         }
       ]
@@ -210231,7 +210016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 434,
+          "line": 440,
           "sink": "setText"
         }
       ]
@@ -210241,7 +210026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 432,
+          "line": 438,
           "sink": "setText"
         }
       ]
@@ -210316,7 +210101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 922,
+          "line": 949,
           "sink": "setToolTip"
         }
       ]
@@ -211106,7 +210891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 341,
+          "line": 368,
           "sink": "setToolTip"
         }
       ]
@@ -211981,12 +211766,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 991,
+          "line": 1018,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1015,
+          "line": 1042,
           "sink": "set_note"
         }
       ]
@@ -211996,7 +211781,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 845,
+          "line": 852,
           "sink": "addAction"
         }
       ]
@@ -212426,7 +212211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/preview_d3d11_parts.py",
-          "line": 205,
+          "line": 214,
           "sink": "set_status_message"
         }
       ]
@@ -212861,7 +212646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 499,
+          "line": 520,
           "sink": "set_note"
         }
       ]
@@ -213776,7 +213561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 495,
+          "line": 516,
           "sink": "set_note"
         }
       ]
@@ -213941,12 +213726,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 530,
+          "line": 551,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 896,
+          "line": 923,
           "sink": "set_note"
         }
       ]
@@ -214416,7 +214201,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 775,
+          "line": 802,
           "sink": "add"
         }
       ]
@@ -214441,7 +214226,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 509,
+          "line": 536,
           "sink": "addRow"
         }
       ]
@@ -214471,7 +214256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 577,
+          "line": 579,
           "sink": "QLabel"
         },
         {
@@ -214766,7 +214551,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1411,
+          "line": 1387,
           "sink": "addItem"
         }
       ]
@@ -214886,23 +214671,13 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 453,
+          "line": 455,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/texture_workflow/upscale_backend_panel.py",
           "line": 391,
           "sink": "addRow"
-        }
-      ]
-    },
-    {
-      "key": "To Channel",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 960,
-          "sink": "QPushButton"
         }
       ]
     },
@@ -214922,6 +214697,16 @@
         {
           "path": "cdmw/ui/texture_editor_tab.py",
           "line": 426,
+          "sink": "QPushButton"
+        }
+      ]
+    },
+    {
+      "key": "To Selection",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_editor_tab.py",
+          "line": 945,
           "sink": "QPushButton"
         }
       ]
@@ -215421,7 +215206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1463,
+          "line": 1439,
           "sink": "_add_tool_setting_row"
         }
       ]
@@ -215526,7 +215311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1258,
+          "line": 1234,
           "sink": "CollapsibleSection"
         }
       ]
@@ -216291,7 +216076,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1058,
+          "line": 1034,
           "sink": "CollapsibleSection"
         }
       ]
@@ -216826,7 +216611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1073,
+          "line": 1049,
           "sink": "QPushButton"
         },
         {
@@ -216841,7 +216626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1129,
+          "line": 1105,
           "sink": "QCheckBox"
         }
       ]
@@ -217171,7 +216956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 466,
+          "line": 493,
           "sink": "setToolTip"
         }
       ]
@@ -217441,7 +217226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 313,
+          "line": 319,
           "sink": "setToolTip"
         }
       ]
@@ -217596,7 +217381,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 83,
+          "line": 85,
           "sink": "setHeaderLabels"
         },
         {
@@ -218726,7 +218511,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 935,
+          "line": 942,
           "sink": "_combat_say"
         }
       ]
@@ -219581,7 +219366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 92,
+          "line": 98,
           "sink": "QCheckBox"
         }
       ]
@@ -219593,16 +219378,6 @@
           "path": "cdmw/ui/archive_browser/hex_inspector_dialog.py",
           "line": 363,
           "sink": "setToolTip"
-        }
-      ]
-    },
-    {
-      "key": "Unlock material / currency key",
-      "origins": [
-        {
-          "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 34,
-          "sink": "setHorizontalHeaderLabels"
         }
       ]
     },
@@ -219866,7 +219641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1368,
+          "line": 1344,
           "sink": "addItem"
         }
       ]
@@ -220686,12 +220461,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1507,
+          "line": 1490,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1591,
+          "line": 1574,
           "sink": "QPushButton"
         },
         {
@@ -220866,7 +220641,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 195,
+          "line": 202,
           "sink": "QPushButton"
         }
       ]
@@ -221701,7 +221476,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 358,
+          "line": 360,
           "sink": "addItem"
         }
       ]
@@ -222581,7 +222356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 546,
+          "line": 548,
           "sink": "QCheckBox"
         },
         {
@@ -222736,7 +222511,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 360,
+          "line": 362,
           "sink": "addItem"
         }
       ]
@@ -223286,7 +223061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1115,
+          "line": 1091,
           "sink": "QLabel"
         }
       ]
@@ -223441,7 +223216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 380,
+          "line": 382,
           "sink": "setToolTip"
         }
       ]
@@ -223826,7 +223601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 77,
+          "line": 78,
           "sink": "setItemData"
         }
       ]
@@ -223836,7 +223611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 390,
+          "line": 417,
           "sink": "setToolTip"
         }
       ]
@@ -224736,7 +224511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 186,
+          "line": 190,
           "sink": "setToolTip"
         }
       ]
@@ -225006,7 +224781,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 69,
+          "line": 64,
           "sink": "setHorizontalHeaderLabels"
         },
         {
@@ -225016,7 +224791,7 @@
         },
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 455,
+          "line": 457,
           "sink": "QLabel"
         },
         {
@@ -225266,7 +225041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 798,
+          "line": 799,
           "sink": "QLabel"
         }
       ]
@@ -225276,7 +225051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1325,
+          "line": 1301,
           "sink": "addItem"
         }
       ]
@@ -225416,7 +225191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1582,
+          "line": 1565,
           "sink": "addItem"
         },
         {
@@ -225856,7 +225631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1528,
+          "line": 1511,
           "sink": "QCheckBox"
         },
         {
@@ -225991,7 +225766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 203,
+          "line": 209,
           "sink": "QGroupBox"
         }
       ]
@@ -226041,7 +225816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 205,
+          "line": 211,
           "sink": "intro_label"
         }
       ]
@@ -226051,7 +225826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 293,
+          "line": 299,
           "sink": "addRow"
         }
       ]
@@ -226061,7 +225836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 234,
+          "line": 240,
           "sink": "addRow"
         }
       ]
@@ -226791,7 +226566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 504,
+          "line": 508,
           "sink": "python-return:scene_add_reason"
         }
       ]
@@ -227176,7 +226951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1064,
+          "line": 1068,
           "sink": "append_archive_log"
         }
       ]
@@ -227226,7 +227001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 947,
+          "line": 951,
           "sink": "append_archive_log"
         }
       ]
@@ -227251,7 +227026,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 882,
+          "line": 886,
           "sink": "append_archive_log"
         },
         {
@@ -228611,7 +228386,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 597,
+          "line": 570,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -228891,7 +228666,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 596,
+          "line": 569,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -228933,6 +228708,16 @@
           "path": "tools/translation_studio/ai_panel.py",
           "line": 391,
           "sink": "QGroupBox"
+        }
+      ]
+    },
+    {
+      "key": "What unlocking each socket costs: a material or currency and its amount.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/socket_editor.py",
+          "line": 35,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -229501,7 +229286,7 @@
         },
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 594,
+          "line": 567,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -229751,7 +229536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1631,
+          "line": 1614,
           "sink": "addItem"
         }
       ]
@@ -230336,7 +230121,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1283,
+          "line": 1290,
           "sink": "_combat_say"
         }
       ]
@@ -231337,46 +231122,6 @@
       ]
     },
     {
-      "key": "Write Selection To Alpha",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 959,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Write Selection To Blue",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 958,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Write Selection To Green",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 957,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
-      "key": "Write Selection To Red",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 956,
-          "sink": "addItem"
-        }
-      ]
-    },
-    {
       "key": "Write Source Mix Loose Package",
       "origins": [
         {
@@ -231622,6 +231367,16 @@
       ]
     },
     {
+      "key": "Write the active layer's brightness into this channel.",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_editor_tab.py",
+          "line": 943,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Write the animation file on its own.",
       "origins": [
         {
@@ -231778,6 +231533,16 @@
           "path": "cdmw/ui/tools/dmm_packages_page.py",
           "line": 51,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Write the selection into this channel.",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_editor_tab.py",
+          "line": 949,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -233356,7 +233121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1629,
+          "line": 1612,
           "sink": "addItem"
         }
       ]
@@ -233951,7 +233716,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 170,
+          "line": 177,
           "sink": "setToolTip"
         }
       ]
@@ -233961,7 +233726,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 162,
+          "line": 169,
           "sink": "setToolTip"
         }
       ]
@@ -235141,7 +234906,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 842,
+          "line": 843,
           "sink": "addItem"
         }
       ]
@@ -235381,37 +235146,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 941,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 947,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 953,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 959,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 965,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 971,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 979,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -236891,7 +236626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1632,
+          "line": 1615,
           "sink": "addItem"
         }
       ]
@@ -237026,37 +236761,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 940,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 946,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 952,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 958,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 964,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 970,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 978,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -237066,7 +236771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1626,
+          "line": 1609,
           "sink": "addItem"
         }
       ]
@@ -237286,7 +236991,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 380,
+          "line": 386,
           "sink": "bind_retry_button"
         }
       ]
@@ -237296,7 +237001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1326,
+          "line": 1302,
           "sink": "addItem"
         }
       ]
@@ -239201,7 +238906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 674,
+          "line": 701,
           "sink": "tr"
         }
       ]
@@ -240781,7 +240486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1308,
+          "line": 1284,
           "sink": "addItem"
         }
       ]
@@ -240811,7 +240516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1586,
+          "line": 1569,
           "sink": "addItem"
         }
       ]
@@ -240866,7 +240571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1627,
+          "line": 1610,
           "sink": "addItem"
         }
       ]
@@ -241281,7 +240986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1301,
+          "line": 1277,
           "sink": "addItem"
         }
       ]
@@ -241691,7 +241396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 800,
+          "line": 801,
           "sink": "setPlaceholderText"
         }
       ]
@@ -241701,7 +241406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 804,
+          "line": 805,
           "sink": "setPlaceholderText"
         }
       ]
@@ -243106,7 +242811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1581,
+          "line": 1564,
           "sink": "addItem"
         }
       ]
@@ -243826,7 +243531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 436,
+          "line": 438,
           "sink": "addItem"
         },
         {
@@ -243891,7 +243596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1332,
+          "line": 1308,
           "sink": "addItem"
         }
       ]
@@ -243996,7 +243701,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1302,
+          "line": 1278,
           "sink": "addItem"
         }
       ]
@@ -244411,7 +244116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 229,
+          "line": 233,
           "sink": "start_authoring_index"
         }
       ]
@@ -244456,7 +244161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1372,
+          "line": 1348,
           "sink": "addItem"
         }
       ]
@@ -244716,7 +244421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1309,
+          "line": 1285,
           "sink": "addItem"
         }
       ]
@@ -244761,37 +244466,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 939,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 945,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 951,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 957,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 963,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 969,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 977,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -244801,7 +244476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1625,
+          "line": 1608,
           "sink": "addItem"
         }
       ]
@@ -245001,7 +244676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1307,
+          "line": 1283,
           "sink": "addItem"
         }
       ]
@@ -245131,12 +244806,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 904,
+          "line": 908,
           "sink": "_set_archive_cache_health"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1081,
+          "line": 1085,
           "sink": "_set_archive_cache_health"
         },
         {
@@ -245461,7 +245136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1324,
+          "line": 1300,
           "sink": "addItem"
         }
       ]
@@ -246201,7 +245876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 844,
+          "line": 845,
           "sink": "addItem"
         }
       ]
@@ -246526,7 +246201,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 224,
+          "line": 228,
           "sink": "bind_retry_button"
         }
       ]
@@ -247031,7 +246706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1585,
+          "line": 1568,
           "sink": "addItem"
         }
       ]
@@ -247061,7 +246736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1408,
+          "line": 1384,
           "sink": "addItem"
         },
         {
@@ -247316,7 +246991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 142,
+          "line": 133,
           "sink": "QTableWidgetItem"
         }
       ]
@@ -247451,7 +247126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1628,
+          "line": 1611,
           "sink": "addItem"
         }
       ]
@@ -248456,7 +248131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1373,
+          "line": 1349,
           "sink": "addItem"
         }
       ]
@@ -249886,12 +249561,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1364,
+          "line": 1340,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1536,
+          "line": 1519,
           "sink": "addItem"
         }
       ]
@@ -250601,7 +250276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1630,
+          "line": 1613,
           "sink": "addItem"
         }
       ]
@@ -251091,17 +250766,17 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1331,
+          "line": 1307,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1363,
+          "line": 1339,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1535,
+          "line": 1518,
           "sink": "addItem"
         },
         {
@@ -251516,7 +251191,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1323,
+          "line": 1299,
           "sink": "addItem"
         },
         {
@@ -252286,12 +251961,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1366,
+          "line": 1342,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1538,
+          "line": 1521,
           "sink": "addItem"
         }
       ]
@@ -252301,7 +251976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/replace_assistant_tab.py",
-          "line": 450,
+          "line": 452,
           "sink": "addItem"
         },
         {
@@ -252401,12 +252076,12 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1692,
+          "line": 1675,
           "sink": "_set_active_tool"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1718,
+          "line": 1701,
           "sink": "_set_active_tool"
         },
         {
@@ -254571,7 +254246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1409,
+          "line": 1385,
           "sink": "addItem"
         }
       ]
@@ -255451,37 +255126,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 938,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 944,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 950,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 956,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 962,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 968,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 976,
+          "line": 1464,
           "sink": "addItem"
         }
       ]
@@ -255511,7 +255156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1624,
+          "line": 1607,
           "sink": "addItem"
         }
       ]
@@ -255851,7 +255496,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 841,
+          "line": 842,
           "sink": "addItem"
         },
         {
@@ -256806,7 +256451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1299,
+          "line": 1275,
           "sink": "addItem"
         }
       ]
@@ -257206,12 +256851,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1365,
+          "line": 1341,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1537,
+          "line": 1520,
           "sink": "addItem"
         }
       ]
@@ -258866,7 +258511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1305,
+          "line": 1281,
           "sink": "addItem"
         }
       ]
@@ -259076,7 +258721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1306,
+          "line": 1282,
           "sink": "addItem"
         }
       ]
@@ -259186,7 +258831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1300,
+          "line": 1276,
           "sink": "addItem"
         }
       ]
@@ -259666,7 +259311,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 843,
+          "line": 844,
           "sink": "addItem"
         }
       ]
@@ -259696,7 +259341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1374,
+          "line": 1350,
           "sink": "addItem"
         }
       ]
@@ -260831,7 +260476,7 @@
         },
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1411,
+          "line": 1387,
           "sink": "addItem"
         }
       ]
@@ -261916,7 +261561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
-          "line": 1087,
+          "line": 1091,
           "sink": "_set_archive_cache_health"
         },
         {
@@ -262741,7 +262386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1325,
+          "line": 1301,
           "sink": "addItem"
         }
       ]
@@ -262766,7 +262411,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1582,
+          "line": 1565,
           "sink": "addItem"
         }
       ]
@@ -263371,7 +263016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1631,
+          "line": 1614,
           "sink": "addItem"
         }
       ]
@@ -263686,7 +263331,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 351,
+          "line": 378,
           "sink": "setPrefix"
         }
       ]
@@ -263826,7 +263471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_editor_tab.py",
-          "line": 1629,
+          "line": 1612,
           "sink": "addItem"
         }
       ]
@@ -263946,7 +263591,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 565,
+          "line": 538,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -264346,7 +263991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 812,
+          "line": 818,
           "sink": "setText"
         }
       ]
@@ -264456,7 +264101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 210,
+          "line": 201,
           "sink": "setText"
         }
       ]
@@ -264536,7 +264181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 215,
+          "line": 220,
           "sink": "setText"
         }
       ]
@@ -264576,7 +264221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 145,
+          "line": 136,
           "sink": "setToolTip"
         }
       ]
@@ -264601,7 +264246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 130,
+          "line": 133,
           "sink": "setToolTip"
         }
       ]
@@ -264641,7 +264286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 829,
+          "line": 826,
           "sink": "QListWidgetItem"
         }
       ]
@@ -264886,7 +264531,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1211,
+          "line": 1218,
           "sink": "QListWidgetItem"
         }
       ]
@@ -264896,7 +264541,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 345,
+          "line": 343,
           "sink": "QTableWidgetItem"
         }
       ]
@@ -265016,7 +264661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 954,
+          "line": 951,
           "sink": "setText"
         }
       ]
@@ -265026,7 +264671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 832,
+          "line": 829,
           "sink": "setToolTip"
         }
       ]
@@ -265331,7 +264976,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 189,
+          "line": 194,
           "sink": "setText"
         },
         {
@@ -265506,7 +265151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 443,
+          "line": 464,
           "sink": "addItem"
         }
       ]
@@ -265856,12 +265501,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 955,
+          "line": 952,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1024,
+          "line": 1021,
           "sink": "setToolTip"
         },
         {
@@ -266116,7 +265761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 490,
+          "line": 496,
           "sink": "setToolTip"
         }
       ]
@@ -266161,7 +265806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 956,
+          "line": 953,
           "sink": "setText"
         }
       ]
@@ -267061,7 +266706,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1216,
+          "line": 1223,
           "sink": "setText"
         }
       ]
@@ -267181,7 +266826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 709,
+          "line": 736,
           "sink": "setText"
         }
       ]
@@ -267241,7 +266886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 68,
+          "line": 71,
           "sink": "setText"
         }
       ]
@@ -267351,7 +266996,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 322,
+          "line": 320,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -267361,7 +267006,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1495,
+          "line": 1502,
           "sink": "setText"
         }
       ]
@@ -267501,7 +267146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 781,
+          "line": 787,
           "sink": "setText"
         }
       ]
@@ -267561,7 +267206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 189,
+          "line": 194,
           "sink": "setText"
         }
       ]
@@ -267806,7 +267451,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 338,
+          "line": 337,
           "sink": "setText"
         }
       ]
@@ -267886,7 +267531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 553,
+          "line": 574,
           "sink": "setText"
         }
       ]
@@ -267906,7 +267551,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 318,
+          "line": 316,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -268676,7 +268321,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1405,
+          "line": 1412,
           "sink": "setText"
         }
       ]
@@ -269336,7 +268981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/hirc_page.py",
-          "line": 134,
+          "line": 139,
           "sink": "setText"
         }
       ]
@@ -269416,7 +269061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 204,
+          "line": 195,
           "sink": "QTableWidgetItem"
         }
       ]
@@ -269561,7 +269206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 159,
+          "line": 150,
           "sink": "setText"
         }
       ]
@@ -269656,7 +269301,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 530,
+          "line": 537,
           "sink": "setToolTip"
         }
       ]
@@ -269696,7 +269341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 247,
+          "line": 251,
           "sink": "setText"
         }
       ]
@@ -270316,7 +269961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 142,
+          "line": 133,
           "sink": "QTableWidgetItem"
         },
         {
@@ -270331,12 +269976,12 @@
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 345,
+          "line": 343,
           "sink": "QTableWidgetItem"
         },
         {
           "path": "tools/placement_studio/window_timing.py",
-          "line": 345,
+          "line": 343,
           "sink": "QTableWidgetItem"
         }
       ]
@@ -270431,7 +270076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 188,
+          "line": 191,
           "sink": "setText"
         }
       ]
@@ -270601,7 +270246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 159,
+          "line": 150,
           "sink": "setText"
         }
       ]
@@ -271981,7 +271626,7 @@
         },
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 358,
+          "line": 357,
           "sink": "QTableWidgetItem"
         },
         {
@@ -272051,7 +271696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 708,
+          "line": 735,
           "sink": "addItem"
         }
       ]
@@ -272176,7 +271821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1101,
+          "line": 1128,
           "sink": "addItem"
         }
       ]
@@ -272186,7 +271831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 830,
+          "line": 857,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -272371,7 +272016,7 @@
         },
         {
           "path": "tools/placement_studio/combo_graph.py",
-          "line": 1162,
+          "line": 1166,
           "sink": "setText"
         },
         {
@@ -272511,7 +272156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/audio_studio/sounds_page.py",
-          "line": 204,
+          "line": 195,
           "sink": "QTableWidgetItem"
         }
       ]
@@ -272641,7 +272286,7 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 750,
+          "line": 747,
           "sink": "setText"
         },
         {
@@ -273181,7 +272826,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 530,
+          "line": 537,
           "sink": "setToolTip"
         }
       ]
@@ -273561,7 +273206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_perks.py",
-          "line": 943,
+          "line": 949,
           "sink": "set_note"
         }
       ]
@@ -274011,7 +273656,7 @@
         },
         {
           "path": "cdmw/ui/audio_studio/config_page.py",
-          "line": 81,
+          "line": 84,
           "sink": "addItem"
         },
         {
@@ -274091,12 +273736,12 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 521,
+          "line": 542,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 594,
+          "line": 615,
           "sink": "setToolTip"
         },
         {
@@ -274291,7 +273936,7 @@
         },
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 1254,
+          "line": 1261,
           "sink": "addItem"
         },
         {
@@ -274346,7 +273991,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 523,
+          "line": 530,
           "sink": "_combat_say"
         }
       ]
@@ -274416,7 +274061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 750,
+          "line": 747,
           "sink": "setText"
         },
         {
@@ -274556,7 +274201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/socket_editor.py",
-          "line": 190,
+          "line": 193,
           "sink": "setText"
         }
       ]
@@ -274686,7 +274331,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 590,
+          "line": 563,
           "sink": "setHtml"
         }
       ]
@@ -275326,7 +274971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_placement.py",
-          "line": 327,
+          "line": 348,
           "sink": "setText"
         }
       ]
@@ -275521,7 +275166,7 @@
       "origins": [
         {
           "path": "tools/placement_studio/window_combat.py",
-          "line": 811,
+          "line": 818,
           "sink": "setText"
         }
       ]
@@ -275571,7 +275216,7 @@
       "origins": [
         {
           "path": "tools/format_explorer/tab.py",
-          "line": 590,
+          "line": 563,
           "sink": "setHtml"
         }
       ]
