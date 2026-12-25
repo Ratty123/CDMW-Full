@@ -1900,3 +1900,24 @@ def test_russian_is_not_built_in_a_saved_choice_opens_in_english_and_a_file_stil
     assert (code, name, imported.language_code) == ("ru", "Русский", "ru")
     assert imported.translate("Mesh Editor") == "Редактор сетки"
     assert ("ru", "Русский") in imported.available_languages()
+
+
+def test_a_localizer_deleted_without_a_shutdown_is_no_longer_the_applications(tmp_path: Path) -> None:
+    from shiboken6 import delete
+
+    from cdmw.services.active_ui_translation import active_ui_localizer
+
+    app = QApplication.instance() or QApplication([])
+    root = QWidget()
+    gone, kept = (UiLocalizer(language_dir=tmp_path / name, language_code="en") for name in ("a", "b"))
+    gone.activate_runtime_tracking(root, application=app)
+    assert active_ui_localizer() is gone
+    delete(gone)
+    assert app.property("_cdmw_ui_localizer") is None and active_ui_localizer() is None
+
+    earlier = UiLocalizer(language_dir=tmp_path / "c", language_code="en")
+    earlier.activate_runtime_tracking(root, application=app)
+    kept.activate_runtime_tracking(root, application=app)
+    delete(earlier)
+    assert active_ui_localizer() is kept
+    kept.shutdown()

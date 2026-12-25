@@ -525,13 +525,13 @@ class CombatTimeline(QWidget):
                 self.setCursor(Qt.ArrowCursor)
             if bar is not None:
                 if self._time_unit == "frames":
-                    end = "instant" if bar.end is None else f"{int(round(bar.end * FPS))}f ({bar.end:.3f}s)"
+                    end = "" if bar.end is None else f" → {int(round(bar.end * FPS))}f ({bar.end:.3f}s)"
                     begin_str = f"{int(round(bar.begin * FPS))}f ({bar.begin:.3f}s)"
                 else:
-                    end = "instant" if bar.end is None else f"{bar.end:.3f}s ({int(round(bar.end * FPS))}f)"
+                    end = "" if bar.end is None else f" → {bar.end:.3f}s ({int(round(bar.end * FPS))}f)"
                     begin_str = f"{bar.begin:.3f}s ({int(round(bar.begin * FPS))}f)"
                 QToolTip.showText(event.globalPosition().toPoint(),
-                                  f"{bar.kind_name or bar.source}: {bar.label}\n{begin_str} → {end}", self)
+                                  f"{bar.kind_name or bar.source}: {bar.label}\n{begin_str}{end}", self)
             return
         bar, part, press_x, orig_begin = self._drag
         if part in ("begin", "end"):

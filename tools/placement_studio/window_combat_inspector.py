@@ -523,17 +523,17 @@ class CombatInspectorMixin:
             self._combat_end_spin.setEnabled(False)
             self._combat_apply_timing_button.setEnabled(False)
         else:
-            end = "instant" if bar.end is None else f"{bar.end:.3f} s"
+            end = "" if bar.end is None else f" → {bar.end:.3f} s"
             kind = bar.kind_name or bar.source
             headline = (
                 bar.label
                 if kind and bar.label and bar.label.lower() == kind.lower()
                 else (f"{kind}: {bar.label}" if kind else bar.label)
             )
-            self._combat_title.setText(f"{headline}\n{bar.begin:.3f} s → {end}")
+            self._combat_title.setText(f"{headline}\n{bar.begin:.3f} s{end}")
             users = len(bar.shared_by)
             self._combat_shared.setText(
-                f"Shared by {users} moves — 'Only this move' copies it first." if users > 1 else ""
+                f"Shared by {users} moves. 'Only this move' copies it first." if users > 1 else ""
             )
             self._combat_apply_all.setText(f"Apply to all ({users})" if users > 1 else "Apply to all")
             self._combat_start_spin.setMinimum(-1.0 if bar.source == "event" else 0.0)

@@ -389,7 +389,8 @@ class HircEventsPage(QWidget):
         node = item.data(0, _NODE_ROLE) if item is not None else None
         media = self.media_of(node)
         if media is None or self.view is None:
-            self.audition.show_error("Nothing under this row has playable media.")
+            self.audition.show_error(
+                "Choose a row to play first." if node is None else "Nothing under this row has playable media.")
             return
         self.studio.audition_media(self, self.view.path, media, self.view.embedded_media)
 

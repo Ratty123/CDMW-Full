@@ -428,8 +428,8 @@ class TranslateDialog(QDialog):
         outer.addWidget(self.skip_mismatch)
 
         slot = QLabel(
-            f"The mod replaces the <b>{game_language_name(self._working_language)}</b> table, so set the game to "
-            f"that language to see the result — whatever you translate into."
+            f"The mod replaces the {game_language_name(self._working_language)} table. Set the game to that "
+            "language to see the result, whatever language you translate into."
         )
         slot.setObjectName("HintLabel")
         slot.setWordWrap(True)
