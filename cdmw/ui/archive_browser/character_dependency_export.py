@@ -479,7 +479,6 @@ class ArchiveCharacterDependencyExportMixin:
                     archive_entries_by_normalized_path=path_index,
                     archive_entries_by_basename=basename_index,
                     allow_missing_skeleton=False,
-                    build_preview_context=False,
                     texture_max_dimension=texture_limit,
                     on_log=on_log,
                     stop_event=stop_event,

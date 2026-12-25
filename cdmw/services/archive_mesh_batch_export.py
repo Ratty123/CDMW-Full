@@ -78,7 +78,6 @@ def export_batch_mesh_item(request: BatchMeshExportRequest, *, stop_event: objec
             related_entries=tuple(related.values()),
             model_texture_references=references,
             asset_family_graph=preview.asset_family_graph,
-            build_preview_context=False,
             allow_missing_skeleton=request.allow_missing_skeleton,
             texture_max_dimension=request.texture_max_dimension,
             stop_event=stop_event,
