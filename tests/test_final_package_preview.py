@@ -1996,7 +1996,7 @@ class FinalPackagePreviewTests(unittest.TestCase):
             self.assertEqual("bgra", output["conversion_policy"]["channel_order"])
             self.assertEqual("visible_color", visualization["kind"])
             self.assertEqual(
-                [("B", "red"), ("G", "green"), ("R", "blue"), ("A", "alpha")],
+                [("B", "blue"), ("G", "green"), ("R", "red"), ("A", "alpha")],
                 [(row["channel"], row["semantic"]) for row in visualization["channels"]],
             )
 
