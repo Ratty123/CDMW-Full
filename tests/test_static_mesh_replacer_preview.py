@@ -1834,6 +1834,7 @@ def _minimal_pac_original() -> tuple[bytes, ParsedMesh]:
 
     sec0 = bytearray(5 + n_lods * 8)
     sec0[4] = n_lods
+    sec0.extend(struct.pack("<H", 1))
     sec0.extend(bytes([6]) + b"target")
     sec0.extend(bytes([6]) + b"target")
     desc_start = len(sec0)
@@ -2759,6 +2760,12 @@ class StaticMeshReplacementPreviewTests(unittest.TestCase):
         self.assertEqual(2, len(parsed.submeshes))
         self.assertTrue(all(len(submesh.vertices) <= 65_535 for submesh in parsed.submeshes))
         self.assertEqual(88_000, sum(len(submesh.vertices) for submesh in parsed.submeshes))
+        # The game draws as many parts as the count in front of the list says.
+        self.assertEqual(2, struct.unpack_from("<H", rebuilt, 0x50 + 5 + 4 * 8)[0])
+        extended = bytearray(original_data)
+        struct.pack_into("<H", extended, 0x50 + 5 + 4 * 8, 7)
+        with self.assertRaisesRegex(ValueError, "cannot get more parts"):
+            build_static_mesh_replacement(bytes(extended), original, replacement, options)
 
     def test_complete_source_owned_blocks_more_source_materials_than_runtime_slots(self) -> None:
         original_data, original = _minimal_pac_original()
