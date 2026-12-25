@@ -1894,7 +1894,7 @@ Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets
 Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
 
 **Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and, for add-on
-3.3.0, with 4.5.3 LTS, 5.2.3 LTS and 5.3.1 on Linux (61 tests in seven suites, `981ebd6`), most of them in a real
+3.3.0, with 4.5.3 LTS, 5.2.3 LTS and 5.3.1 on Linux (61 tests in seven suites, `e752345`), most of them in a real
 Blender, with owned fixtures. 5.1.1, 5.2.3 and 5.3.1 also ran one test in a visible window. The panel of
 add-on 3.2.0 and later has not been run on Windows. Other versions show an "untested version" note. Live checks above used
 separate Mesh Editor outputs.
