@@ -44359,7 +44359,7 @@ MESSAGE_REFERENCE = [
     "message": "Baked PBR plan has no target .pac_xml sidecar.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 563
+      "cdmw/services/mesh_pbr_paint_output.py": 580
     }
   },
   {
@@ -46014,7 +46014,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot restore baked material draft: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 738
+      "cdmw/services/mesh_pbr_paint_output.py": 755
     }
   },
   {
@@ -49260,7 +49260,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed encoding baked PBR DDS map {dds_path.name} ({dds_format}).",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 544
+      "cdmw/services/mesh_pbr_paint_output.py": 561
     }
   },
   {
@@ -51779,7 +51779,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material draft manifest.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 740
+      "cdmw/services/mesh_pbr_paint_output.py": 757
     }
   },
   {
@@ -51787,7 +51787,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material generation.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 748
+      "cdmw/services/mesh_pbr_paint_output.py": 765
     }
   },
   {
@@ -51795,7 +51795,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid baked material image path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_pbr_paint_output.py": 751
+      "cdmw/services/mesh_pbr_paint_output.py": 768
     }
   },
   {
@@ -53956,7 +53956,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor Finish was cancelled before commit; authoritative geometry is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2163
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2164
     }
   },
   {
@@ -54020,7 +54020,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor became ready before hello.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1603
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1604
     }
   },
   {
@@ -54028,7 +54028,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor cancelled; CDMW mesh unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2072,
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2073,
       "cdmw/ui/mesh_editor/tab_session_runtime.py": 1049
     }
   },
@@ -54120,7 +54120,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor could not restart after its 3D view stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2747
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2748
     }
   },
   {
@@ -54136,7 +54136,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2515
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2516
     }
   },
   {
@@ -54144,7 +54144,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not finish preparing its renderer and textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2489
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2490
     }
   },
   {
@@ -54291,7 +54291,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor process failed.{suffix}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2543
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2544
     }
   },
   {
@@ -54331,7 +54331,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor rejected the operation: {message}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2173
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2174
     }
   },
   {
@@ -54356,7 +54356,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor request failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2261
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2262
     }
   },
   {
@@ -58445,7 +58445,7 @@ MESSAGE_REFERENCE = [
     "message": "Operation cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1986
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1987
     }
   },
   {
@@ -65760,7 +65760,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view of {name} stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2787
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2788
     }
   },
   {
@@ -65768,7 +65768,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2787
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2788
     }
   },
   {

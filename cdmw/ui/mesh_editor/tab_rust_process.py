@@ -1474,7 +1474,7 @@ class MeshEditorRustProcessMixin:
         target = entry if entry is not None else self._current_target_entry()
         if target is None:
             return None
-        from cdmw.services.mesh_pbr_paint_output import plan_baked_pbr_material_outputs
+        from cdmw.services.mesh_pbr_paint_output import material_file_reader, plan_baked_pbr_material_outputs
 
         combined = dict(self._archive_texture_indexes()[0])
         sidecars = self._archive_sidecar_indexes()[0]
@@ -1490,6 +1490,7 @@ class MeshEditorRustProcessMixin:
             target,
             overrides,
             combined,
+            read_entry=material_file_reader(getattr(self, "standalone_controller", None)),
             parts_in_build=self._parts_in_build(include_body=include_body),
         )
 

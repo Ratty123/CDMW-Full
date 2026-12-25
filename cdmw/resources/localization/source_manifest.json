@@ -14276,7 +14276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1690,
+          "line": 1691,
           "sink": "tr"
         }
       ]
@@ -17116,7 +17116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2026,
+          "line": 2027,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -23411,7 +23411,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 583,
+          "line": 600,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -23421,7 +23421,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 563,
+          "line": 580,
           "sink": "ValueError"
         }
       ]
@@ -23431,12 +23431,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 528,
+          "line": 545,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 542,
+          "line": 559,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -32781,12 +32781,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2973,
+          "line": 2974,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2993,
+          "line": 2994,
           "sink": "_set_rust_status"
         }
       ]
@@ -32796,7 +32796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2020,
+          "line": 2021,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -33141,12 +33141,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 738,
+          "line": 755,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 777,
+          "line": 794,
           "sink": "ValueError"
         }
       ]
@@ -58241,7 +58241,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2811,
+          "line": 2812,
           "sink": "addButton"
         },
         {
@@ -72821,7 +72821,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 544,
+          "line": 561,
           "sink": "RuntimeError"
         }
       ]
@@ -75671,7 +75671,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2810,
+          "line": 2811,
           "sink": "addButton"
         },
         {
@@ -94371,7 +94371,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 740,
+          "line": 757,
           "sink": "ValueError"
         }
       ]
@@ -94381,7 +94381,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 748,
+          "line": 765,
           "sink": "ValueError"
         }
       ]
@@ -94391,7 +94391,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 751,
+          "line": 768,
           "sink": "ValueError"
         }
       ]
@@ -109936,12 +109936,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2973,
+          "line": 2974,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2993,
+          "line": 2994,
           "sink": "_set_rust_status"
         }
       ]
@@ -109951,7 +109951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2163,
+          "line": 2164,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -110011,7 +110011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2805,
+          "line": 2806,
           "sink": "setWindowTitle"
         }
       ]
@@ -110341,7 +110341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1603,
+          "line": 1604,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -110351,7 +110351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2072,
+          "line": 2073,
           "sink": "_publish_rust_protocol_status"
         },
         {
@@ -110466,7 +110466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2632,
+          "line": 2633,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -110476,7 +110476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2638,
+          "line": 2639,
           "sink": "show_error"
         }
       ]
@@ -110486,7 +110486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2612,
+          "line": 2613,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -110496,7 +110496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2119,
+          "line": 2120,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -110576,7 +110576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2747,
+          "line": 2748,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -110596,12 +110596,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2512,
+          "line": 2513,
           "sink": "_leave_bound_viewport"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2515,
+          "line": 2516,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -110611,7 +110611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2489,
+          "line": 2490,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -110681,17 +110681,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2392,
+          "line": 2393,
           "sink": "_publish_rust_protocol_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2524,
+          "line": 2525,
           "sink": "_stop_rust_editor_process"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2606,
+          "line": 2607,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -110906,7 +110906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1669,
+          "line": 1670,
           "sink": "_set_rust_status"
         }
       ]
@@ -110916,7 +110916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1657,
+          "line": 1658,
           "sink": "_set_rust_status"
         }
       ]
@@ -110926,7 +110926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1663,
+          "line": 1664,
           "sink": "_set_rust_status"
         }
       ]
@@ -111166,7 +111166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2543,
+          "line": 2544,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -111216,7 +111216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2173,
+          "line": 2174,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -111591,7 +111591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1648,
+          "line": 1649,
           "sink": "_set_rust_status"
         }
       ]
@@ -134061,12 +134061,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2908,
+          "line": 2909,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2912,
+          "line": 2913,
           "sink": "_set_rust_status"
         }
       ]
@@ -134306,7 +134306,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1986,
+          "line": 1987,
           "sink": "_set_rust_status"
         },
         {
@@ -155596,7 +155596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2091,
+          "line": 2092,
           "sink": "setText"
         }
       ]
@@ -157191,7 +157191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2018,
+          "line": 2019,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -199991,7 +199991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2806,
+          "line": 2807,
           "sink": "setText"
         }
       ]
@@ -200001,22 +200001,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2700,
+          "line": 2701,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2701,
+          "line": 2702,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2708,
+          "line": 2709,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2709,
+          "line": 2710,
           "sink": "_set_rust_status"
         }
       ]
@@ -200026,22 +200026,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2700,
+          "line": 2701,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2701,
+          "line": 2702,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2708,
+          "line": 2709,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2709,
+          "line": 2710,
           "sink": "_set_rust_status"
         }
       ]
@@ -200051,7 +200051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2806,
+          "line": 2807,
           "sink": "setText"
         }
       ]
@@ -210141,7 +210141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2598,
+          "line": 2599,
           "sink": "_set_rust_status"
         }
       ]
@@ -222231,7 +222231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2016,
+          "line": 2017,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -231236,7 +231236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2808,
+          "line": 2809,
           "sink": "setInformativeText"
         }
       ]
@@ -231266,12 +231266,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2389,
+          "line": 2390,
           "sink": "show_result"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2603,
+          "line": 2604,
           "sink": "show_result"
         }
       ]
@@ -269356,7 +269356,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2730,
+          "line": 2731,
           "sink": "emit"
         },
         {

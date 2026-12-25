@@ -167,6 +167,23 @@ def baked_part_binding(controller, part_index: int, *, authoring=None):
     return "", ""
 
 
+def material_file_reader(controller):
+    """Reads the open model's material file with its new parts in it, or None when it has none.
+
+    The game's own file has no material for a part that was added to the model.
+    """
+    from cdmw.services.mesh_replacement_materials import captured_sidecar
+
+    try:
+        state = controller.mesh_service._session(controller.active_session_id).replacement_state
+    except (AttributeError, KeyError, RuntimeError):
+        return None
+    if state is None or state.part_extension is None:
+        return None
+    sidecar = captured_sidecar(state)
+    return None if sidecar is None else lambda _entry: sidecar.data
+
+
 def plan_baked_set(controller, overrides, entries, *, include_body):
     from dataclasses import replace
     from cdmw.services.mesh_archive_refit import archive_refit_body_assets
@@ -794,6 +811,7 @@ __all__ = [
     "PBR_OVERRIDES_DIRNAME",
     "clear_baked_pbr_overrides",
     "encode_baked_pbr_material_outputs",
+    "material_file_reader",
     "plan_baked_pbr_material_outputs",
     "restore_baked_pbr_overrides",
     "save_baked_pbr_overrides",
