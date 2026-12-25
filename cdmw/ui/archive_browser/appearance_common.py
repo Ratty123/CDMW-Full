@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Mapping, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -76,6 +77,8 @@ class ArchiveAppearanceCommonMixin:
         self,
         source_entry: ArchiveEntry,
         candidates: Sequence[ArchiveEntry],
+        *,
+        wearing: Optional[Mapping[str, Sequence[str]]] = None,
     ) -> Optional[ArchiveEntry]:
         if str(source_entry.extension or "").lower() == ".app_xml":
             return source_entry
@@ -97,11 +100,18 @@ class ArchiveAppearanceCommonMixin:
         )
         label.setWordWrap(True)
         layout.addWidget(label)
+        filter_edit = QLineEdit()
+        filter_edit.setPlaceholderText("Filter by character or file name")
+        filter_edit.setClearButtonEnabled(True)
+        layout.addWidget(filter_edit)
+        names_by_path = {path.casefold(): names for path, names in (wearing or {}).items()}
         candidate_list = QListWidget()
         candidate_list.setSelectionMode(QAbstractItemView.SingleSelection)
         for index, candidate in enumerate(candidate_entries):
-            item = QListWidgetItem(candidate.path)
-            item.setToolTip(candidate.path)
+            names = names_by_path.get(candidate.path.replace("\\", "/").casefold(), ())
+            shown_names = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
+            item = QListWidgetItem(f"{shown_names} ({candidate.basename})" if shown_names else candidate.path)
+            item.setToolTip("\n".join((candidate.path, *names)))
             item.setData(Qt.UserRole, index)
             candidate_list.addItem(item)
         candidate_list.setCurrentRow(0)
@@ -118,6 +128,19 @@ class ArchiveAppearanceCommonMixin:
         cancel_button.clicked.connect(dialog.reject)
         choose_button.clicked.connect(dialog.accept)
         candidate_list.itemDoubleClicked.connect(lambda _item: dialog.accept())
+
+        def _filter(text: str) -> None:
+            wanted = text.strip().casefold()
+            rows = [candidate_list.item(row) for row in range(candidate_list.count())]
+            for row in rows:
+                row.setHidden(wanted not in f"{row.text()}\n{row.toolTip()}".casefold())
+            current = candidate_list.currentItem()
+            if current is None or current.isHidden():
+                current = next((row for row in rows if not row.isHidden()), None)
+                candidate_list.setCurrentItem(current)
+            choose_button.setEnabled(current is not None)
+
+        filter_edit.textChanged.connect(_filter)
         dialog.resize(760, 420)
         if dialog.exec() != QDialog.Accepted:
             return None
