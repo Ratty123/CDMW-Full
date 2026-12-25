@@ -731,8 +731,13 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
                 pass
         # The editor draws at this scale: its child window keeps the scale of the
         # monitor it was created on. Use the screen the editor is on, not the primary.
+        # Before there is a frame, the main screen decides: this component is no widget.
         host_frame = getattr(self, "standalone_native_host_frame", None)
-        scale = float((host_frame if host_frame is not None else self).devicePixelRatioF())
+        if host_frame is not None:
+            scale = float(host_frame.devicePixelRatioF())
+        else:
+            screen = QApplication.primaryScreen()
+            scale = float(screen.devicePixelRatio()) if screen is not None else 1.0
         payload = {
             "schema": "cdmw_ui_theme_v1",
             "language": language,
