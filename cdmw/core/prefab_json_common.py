@@ -88,9 +88,9 @@ def _validate_resource_replacement_path(original: str, value: str, role: str, ex
         raise PrefabEditJsonError('Prefab replacement path must stay relative to game data.')
     expected_extension = str(extension or '').strip().lower()
     if _resource_path_extension(normalized) != expected_extension:
-        raise PrefabEditJsonError('Prefab replacement path must keep the same extension in V1.')
+        raise PrefabEditJsonError('Prefab replacement path must keep the same extension.')
     if str(original or '').casefold().endswith('.sockets.xml') and (not normalized.casefold().endswith('.sockets.xml')):
-        raise PrefabEditJsonError('Prefab socket descriptor replacement must keep the .sockets.xml suffix in V1.')
+        raise PrefabEditJsonError('Prefab socket descriptor replacement must keep the .sockets.xml suffix.')
     if role == 'model' and expected_extension not in {'.pac', '.pam', '.pamlod'}:
         raise PrefabEditJsonError('Prefab model replacement path has an unsupported extension.')
     if role == 'texture' and expected_extension != '.dds':

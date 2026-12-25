@@ -6,10 +6,7 @@ def _dialog_step_0017(_state):
     def _set_hkx_preview_panel_visible(visible: bool, *, refresh: bool = False) -> None:
         visible = bool(visible)
         _state.hkx_preview_panel.setVisible(visible)
-        try:
-            has_existing_preview = isinstance(_state._current_hkx_link_preview_model(), _state.ModelPreviewData)
-        except (AttributeError, RuntimeError, TypeError, ValueError):
-            has_existing_preview = False
+        has_existing_preview = _state._current_hkx_link_model_entry() is not None
         _state.hkx_preview_refresh_button.setVisible(bool(visible and has_existing_preview and not _state.hkx_link_preview_state.get("loaded")))
         _state.preview_toggle_button.setText("Hide 3D" if visible else "Show 3D")
         _state.preview_toggle_button.setToolTip(
@@ -65,7 +62,7 @@ def _dialog_step_0021(_state):
         if index < 0 or index >= _state.tab_widget.count():
             return
         if index == _state.placement_tab_index:
-            _state.self.set_status_message("Placement view is disabled - WIP.", error=True)
+            _state.self.shell.set_status_message("Placement view is disabled - WIP.", error=True)
             index = 0
         _state.tab_widget.setCurrentIndex(index)
         _state.section_current_label.setText(_state.tab_widget.tabText(index))
@@ -191,7 +188,7 @@ def _dialog_step_0026(_state):
         guidance_columns: Sequence[int] = (),
         patchable_value_column: int = -1,
     ) -> None:
-        mono_font = _state.build_monospace_font(_state.self.settings)
+        mono_font = _state.build_monospace_font(_state.self.shell.settings)
         for item in _state._iter_tree_items(tree):
             patchable = _state._hkx_item_is_patchable(item, guidance_columns)
             for column in offset_columns:
@@ -672,21 +669,13 @@ def _dialog_step_0048(_state):
     _state._enable_hkx_preview_overlay = _enable_hkx_preview_overlay
 
 def _dialog_step_0049(_state):
-    def _current_hkx_link_preview_model() -> Optional[ModelPreviewData]:
-        active_archive_preview = _state.self._active_archive_model_preview_widget() or _state.self.archive_model_preview
-        try:
-            widget_model = active_archive_preview.current_model_preview()
-        except (AttributeError, RuntimeError, TypeError, ValueError):
-            widget_model = None
-        if isinstance(widget_model, _state.ModelPreviewData) and getattr(widget_model, "meshes", None):
-            return widget_model
-        result = getattr(_state.self, "current_archive_preview_result", None)
-        preview_model = getattr(result, "preview_model", None)
-        if isinstance(preview_model, _state.ModelPreviewData) and getattr(preview_model, "meshes", None):
-            cloned = _state.self._clone_archive_preview_model(preview_model, strip_images=False)
-            return cloned if isinstance(cloned, _state.ModelPreviewData) else preview_model
-        return None
-    _state._current_hkx_link_preview_model = _current_hkx_link_preview_model
+    def _current_hkx_link_model_entry() -> Optional[ArchiveEntry]:
+        """The model Browse Archives shows, when this editor was opened from its related files."""
+
+        current = _state.self._current_archive_entry()
+        extension = str(getattr(current, "extension", "") or "").lower()
+        return current if extension in _state.ARCHIVE_MESH_EXTENSIONS else None
+    _state._current_hkx_link_model_entry = _current_hkx_link_model_entry
 
 def _dialog_step_0050(_state):
     def _current_embedded_hkx_preview_model() -> Optional[ModelPreviewData]:

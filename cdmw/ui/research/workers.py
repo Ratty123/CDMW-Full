@@ -54,11 +54,13 @@ class ResearchRefreshWorker(QObject):
         app_config: Optional[AppConfig] = None,
         archive_snapshot_payload: Optional[Dict[str, object]] = None,
         ui_constraint_related_paths: Sequence[str] = (),
+        archive_source: Optional[object] = None,
     ) -> None:
         super().__init__()
         self.archive_entries = archive_entries
         self.filtered_archive_entries = filtered_archive_entries
         self.sidecar_source_entries = sidecar_source_entries
+        self.archive_source = archive_source
         self.original_root = original_root
         self.output_root = output_root
         self.app_config = app_config
@@ -87,6 +89,16 @@ class ResearchRefreshWorker(QObject):
             if self.archive_snapshot_payload:
                 payload.update(self.archive_snapshot_payload)
             else:
+                if self.archive_source is not None:
+                    # The loaded game files say more about these textures than the current list does.
+                    self.sidecar_source_entries = (
+                        *self.sidecar_source_entries,
+                        *research_service.references.material_files(
+                            self.archive_source,
+                            [entry.path for entry in working_entries if isinstance(entry, ArchiveEntry)],
+                            stop_event=self.stop_event,
+                        ),
+                    )
                 payload.update(
                     research_service.archive.build_snapshot(
                         working_entries,
@@ -212,10 +224,18 @@ class ReferenceResolveWorker(QObject):
         *,
         archive_entries: Sequence[object],
         target_path: str,
+        archive_source: Optional[object] = None,
+        source_paths: Optional[Sequence[str]] = None,
+        searched_count: int = 0,
     ) -> None:
+        """``source_paths`` are the files a finished search over the whole game found."""
+
         super().__init__()
         self.archive_entries = list(archive_entries)
         self.target_path = target_path
+        self.archive_source = archive_source
+        self.source_paths = source_paths
+        self.searched_count = searched_count
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -229,7 +249,11 @@ class ReferenceResolveWorker(QObject):
                 self.target_path,
                 on_progress=_throttled_progress_callback(self.progress_changed.emit),
                 stop_event=self.stop_event,
+                archive_source=self.archive_source,
+                source_paths=self.source_paths,
             )
+            if self.source_paths is not None:
+                stats = {**stats, "searched_count": max(self.searched_count, int(stats.get("searched_count", 0)))}
             if self.stop_event.is_set():
                 raise RuntimeError("Reference resolve cancelled.")
             self.progress_changed.emit(1, 1, "Discovering archive sidecars...")
@@ -237,6 +261,7 @@ class ReferenceResolveWorker(QObject):
                 self.archive_entries,
                 self.target_path,
                 stop_event=self.stop_event,
+                archive_source=self.archive_source,
             )
             extract_paths = {self.target_path.strip().replace("\\", "/").strip("/")}
             for row in rows:
@@ -272,9 +297,11 @@ class UIConstraintRefreshWorker(QObject):
         self,
         *,
         archive_entries: Sequence[object],
+        archive_source: Optional[object] = None,
     ) -> None:
         super().__init__()
         self.archive_entries = archive_entries
+        self.archive_source = archive_source
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -288,6 +315,7 @@ class UIConstraintRefreshWorker(QObject):
                 archive_entries,
                 stop_event=self.stop_event,
                 on_progress=_throttled_progress_callback(self.progress_changed.emit),
+                archive_source=self.archive_source,
             )
             if self.stop_event.is_set():
                 raise RuntimeError("UI rect scan cancelled.")

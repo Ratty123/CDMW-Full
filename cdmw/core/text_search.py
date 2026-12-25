@@ -20,7 +20,13 @@ from cdmw.core.archive_model_preview import parse_archive_note_flags
 from cdmw.core.common import raise_if_cancelled
 from cdmw.models import ArchiveEntry, RunCancelled
 
-DEFAULT_TEXT_SEARCH_EXTENSIONS = ".xml;.txt;.json;.cfg;.ini;.lua;.material;.shader;.yaml;.yml"
+#: The game's own text files first, then the kinds that loose folders hold.
+DEFAULT_TEXT_SEARCH_EXTENSIONS = (
+    ".xml;.pac_xml;.pami;.app_xml;.prefabdata_xml;.paccd_xml;.material;.technique;.mi;.html;.thtml;.css;"
+    ".txt;.json;.cfg;.ini;.lua;.shader;.yaml;.yml"
+)
+#: The default before it covered the game's own kinds. Settings saved with it follow the new one.
+_EARLIER_DEFAULT_EXTENSIONS = ".xml;.txt;.json;.cfg;.ini;.lua;.material;.shader;.yaml;.yml"
 TEXT_SEARCH_PREVIEW_LIMIT = max(ARCHIVE_TEXT_PREVIEW_LIMIT, 12_000_000)
 TEXT_SEARCH_HIGHLIGHT_LIMIT = 2_000
 
@@ -75,6 +81,15 @@ class TextSearchRunStats:
     searched_count: int
     decrypted_count: int = 0
     skipped_read_error_count: int = 0
+    #: The number of matches at which the search stopped early; 0 when it looked everywhere.
+    match_limit: int = 0
+
+
+def saved_text_search_extensions(value: object) -> str:
+    """The extension list to show for a saved setting."""
+
+    text = str(value or "").strip()
+    return DEFAULT_TEXT_SEARCH_EXTENSIONS if text in ("", _EARLIER_DEFAULT_EXTENSIONS) else text
 
 
 def normalize_text_search_extensions(raw_value: str) -> Tuple[str, ...]:

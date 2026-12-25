@@ -110,7 +110,7 @@ class RecolorVariantTests(unittest.TestCase):
             by_path = {target.game_path: target for target in analysis.targets if target.target_kind == "texture_slot"}
             self.assertTrue(by_path["character/texture/blade_basecolor.dds"].editable)
             self.assertFalse(by_path["character/texture/blade_n.dds"].editable)
-            self.assertIn("not a visible color slot", by_path["character/texture/blade_n.dds"].locked_reason)
+            self.assertIn("This is a normal texture", by_path["character/texture/blade_n.dds"].locked_reason)
             self.assertFalse(by_path["character/texture/blade_ma.dds"].editable)
             self.assertEqual("BC1_UNORM", by_path["character/texture/blade_basecolor.dds"].dds_format)
             self.assertTrue(any(target.target_kind == "material_color" and target.parameter_name == "_tintColorR" for target in analysis.targets))
@@ -521,7 +521,7 @@ class RecolorVariantTests(unittest.TestCase):
         self.assertNotIn('controls_layout.addStretch(1)', tab_source)
         self.assertIn("preview_recolor_variant_target_image", tab_source)
         self.assertIn("open_recolor_target_in_editor_requested", tab_source)
-        self.assertIn("Source Mod will not be modified in place", tab_source)
+        self.assertIn("The mod you started from is not changed", tab_source)
         self.assertIn('QPushButton("Import")', tab_source)
         self.assertIn('QPushButton("Export")', tab_source)
         self.assertIn('self.overwrite_checkbox.setObjectName("RecolorVariantNoInPlaceOverwrite")', tab_source)

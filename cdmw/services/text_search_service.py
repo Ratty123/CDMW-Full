@@ -15,6 +15,7 @@ _EXPORTS = {
         "export_text_search_results",
         "load_text_search_preview",
         "normalize_text_search_extensions",
+        "saved_text_search_extensions",
         "search_archive_text_entries",
         "search_loose_text_files",
     )

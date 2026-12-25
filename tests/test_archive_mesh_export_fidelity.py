@@ -240,13 +240,17 @@ def test_character_dependency_worker_writes_reusable_virtual_path_bundle(tmp_pat
         fbx.write_bytes(b"fbx test output")
         return MeshExportResult(output_paths=[fbx], summary_lines=[])
 
-    shell = SimpleNamespace(_suggest_archive_extract_root=lambda: output, _run_utility_task=run_task)
+    shell = SimpleNamespace(
+        _suggest_archive_extract_root=lambda: output,
+        _run_utility_task=run_task,
+        _run_utility_task_when_idle=run_task,
+    )
     host = SimpleNamespace(shell=shell, _prompt_archive_extract_options=prompt)
     monkeypatch.setattr("cdmw.ui.archive_browser.character_dependency_export.export_archive_mesh", export_fbx)
     ArchiveCharacterDependencyExportMixin._run_character_dependency_package_export(
         host, model, CharacterDependencyPlan(body_path=model.path, entries=(model, skeleton)),
     )
-    assert prompts == [{"include_package_directory": False}]
+    assert prompts == [{"allow_rename": False}]
     assert results[0]["stats"]["extracted"] == 2
     assert results[0]["stats"]["failed"] == 0
     assert not results[0]["manifest_error"]

@@ -24,6 +24,16 @@ from cdmw.ui.archive_browser.model import ARCHIVE_BROWSER_COLUMNS, ArchiveBrowse
 from cdmw.domain.archives.item_names import compact_item_name
 
 
+#: The archive helper's category names, as the extension chooser shows them.
+CATEGORY_LABELS = {
+    "ModelMeshPhysics": "Model / Mesh / Physics",
+    "TextureImage": "Texture / Image",
+    "MaterialMetadata": "Material / Metadata",
+    "AnimationScene": "Animation / Scene",
+    "AudioVideo": "Audio / Video",
+    "UserInterfaceText": "UI / Text",
+}
+
 REMOTE_ENTRY_DTO_ROLE = int(Qt.UserRole) + 10
 REMOTE_ENTRY_ID_ROLE = int(Qt.UserRole) + 11
 REMOTE_IDENTITY_ROLE = int(Qt.UserRole) + 12
@@ -278,7 +288,7 @@ class RemoteArchiveBrowserModel(QAbstractItemModel):
             node = RemoteArchiveBrowserNode(
                 "category",
                 key,
-                label=facet.label,
+                label=CATEGORY_LABELS.get(facet.key, facet.label),
                 parent=self._root,
                 match_count=facet.count,
                 category=facet.key,

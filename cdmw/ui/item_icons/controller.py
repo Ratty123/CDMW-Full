@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -138,7 +139,26 @@ class ItemIconRecordListMixin:
             return
         self._flush_record_population_batch()
 
+    def _save_edited_metadata(self) -> None:
+        """Choosing another icon keeps the tags and notes typed for the last one."""
+        path = self._metadata_path
+        record = self._record_for_path(path)
+        if record is None:
+            return
+        shown = (self._metadata_tags(), self.notes_edit.toPlainText(), self.favorite_checkbox.isChecked())
+        if shown == self._metadata_shown:
+            return
+        # The list may be about to show this same icon again, before the save has finished.
+        key = str(path).casefold()
+        updated = replace(record, tags=shown[0], notes=shown[1], favorite=shown[2])
+        self._records_by_key[key] = updated
+        position = self._record_positions_by_key.get(key)
+        if position is not None and 0 <= position < len(self.records):
+            self.records[position] = updated
+        self._queue_metadata_save(path, *shown)
+
     def _handle_record_selection(self, item: Optional[QTreeWidgetItem]) -> None:
+        self._save_edited_metadata()
         path = self.current_source_path(item)
         record = self._record_for_path(path) if path is not None else None
         self._loading_record = True
@@ -148,6 +168,10 @@ class ItemIconRecordListMixin:
             self.notes_edit.setPlainText(record.notes if record else "")
         finally:
             self._loading_record = False
+        self._metadata_path = path if record is not None else None
+        self._metadata_shown = (
+            self._metadata_tags(), self.notes_edit.toPlainText(), self.favorite_checkbox.isChecked()
+        )
         if hasattr(self, "delete_source_button"):
             self.delete_source_button.setEnabled(bool(path is not None and path.is_file()))
         self._schedule_selected_record_previews()

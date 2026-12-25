@@ -65,7 +65,7 @@ class ArchiveRemoteRelatedExportMixin:
             self.shell.set_status_message(f"Related archive paths could not be resolved: {exc}", error=True)
             return
         self.shell.set_busy(True, build_mode=True)
-        self.shell.set_status_message("Resolving related archive paths with the standalone worker...")
+        self.shell.set_status_message("Looking for the related files...")
         self._set_archive_load_progress(
             "Resolving related archive paths...",
             phase="Resolving",

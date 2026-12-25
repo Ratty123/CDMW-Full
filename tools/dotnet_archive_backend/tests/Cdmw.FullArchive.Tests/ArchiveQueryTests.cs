@@ -39,6 +39,12 @@ internal static class ArchiveQueryTests
         Require(first.Progress.Any(update => update.Phase == "query_extension_index"),
             "the first extension query did not prepare the compact index");
 
+        var words = await SearchAsync(queries, query with { IncludeText = "body10 nude" });
+        Require(words.Page.Rows is [{ Path: "character/model/nude_body10.pac" }],
+            "several words did not find the path that holds them all");
+        var excludedWords = await SearchAsync(queries, query with { ExcludeText = "body10 nude" });
+        Require(excludedWords.Page.TotalMatches == 3, "an excluded phrase was split into words");
+
         var filtered = await SearchAsync(queries, query with
         {
             ExcludeText = "body10", Folder = "0009/character/model", MinimumSize = 2,
@@ -90,6 +96,22 @@ internal static class ArchiveQueryTests
         var otherSession = await sessions.OpenAsync(new OpenArchiveRequest(otherFixture.Root), CancellationToken.None);
         var other = await SearchAsync(queries, new ArchiveQuery(otherSession.SessionId, Extensions: [".pac"]));
         Require(other.Page.TotalMatches == 0, "extension candidates leaked between catalogues");
+    }
+
+    public static async Task CategoryCountsAsync()
+    {
+        await using var fixture = await SyntheticArchiveFixture.CreateExtensionSearchAsync();
+        using var sessions = new ArchiveSessionManager(new NativeArchiveCore(), new ArchiveCacheStore(fixture.OutputRoot));
+        var session = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None);
+        var queries = new ArchiveQueryService(sessions);
+        var body = await queries.CreateAsync(new ArchiveQuery(session.SessionId, IncludeText: "body"), 1, CancellationToken.None);
+        var counts = queries.CountCategories(session.SessionId, body.QueryId)!;
+        Require(counts.Select(facet => (facet.Key, facet.Count)).SequenceEqual(
+            [("ModelMeshPhysics", 5L), ("MaterialMetadata", 1L)]),
+            "category counts did not follow the query: " + string.Join(", ", counts));
+        var all = await queries.CreateAsync(new ArchiveQuery(session.SessionId), 2, CancellationToken.None);
+        Require(queries.CountCategories(session.SessionId, all.QueryId) is null,
+            "an unfiltered query did not leave the catalogue's own counts in place");
     }
 
     public static async Task CancellationAsync()

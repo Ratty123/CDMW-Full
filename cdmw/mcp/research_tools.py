@@ -46,7 +46,7 @@ def _formats(call):
 
 
 def _status(tab) -> dict[str, object]:
-    return {"busy": {"refresh": tab.refresh_thread is not None, "references": tab.resolve_thread is not None,
+    return {"busy": {"refresh": tab.refresh_thread is not None, "references": tab.references_busy,
                      "ui_constraints": tab.ui_constraint_thread is not None},
             "references_status": tab.reference_status_label.text(),
             "ui_constraints_status": tab.ui_constraint_status_label.text()}
@@ -91,7 +91,7 @@ def _change(call):
         elif action == "scan_ui_constraints":
             press(tab.ui_constraint_refresh_button)
         elif action == "resolve":
-            if tab.resolve_thread is not None:
+            if tab.references_busy:
                 raise ToolError(UNAVAILABLE, "References are still being resolved; wait for research_read status.")
             tab.reference_target_edit.setText(required(args, "path"))
             press(tab.reference_resolve_button)

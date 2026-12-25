@@ -875,29 +875,25 @@ def build_replace_assistant_package(
                             correction_plan=correction_plan,
                         )
 
-                output_width, output_height = read_png_dimensions(processed_png)
-                if options.size_mode == "match_original":
-                    resize_width = dds_info.width
-                    resize_height = dds_info.height
-                    output_width = dds_info.width
-                    output_height = dds_info.height
-                else:
-                    resize_width = None
-                    resize_height = None
-                spec = original_texture_output(dds_info, width=output_width, height=output_height)
+                edited_size = read_png_dimensions(processed_png)
+                output_size = (dds_info.width, dds_info.height) if options.size_mode == "match_original" else edited_size
+                spec = original_texture_output(dds_info, width=output_size[0], height=output_size[1])
+                resized = (spec.width, spec.height) != edited_size
                 mip_count = spec.mip_count
                 if on_log:
                     mode = "UPSCALE+REBUILD" if options.build_mode == "upscale_then_rebuild" else "REBUILD"
                     on_log(
                         f"[{index}/{total_items}] {mode} {original_rel.as_posix()} -> format={dds_info.dds_format} "
-                        f"mips={mip_count} output={output_width}x{output_height}"
+                        f"mips={mip_count} output={spec.width}x{spec.height}"
                     )
+                    for note in spec.notes:
+                        on_log(f"[{index}/{total_items}] NOTE {note}")
                 native_report = encode_dds_with_directxtex(
                     processed_png,
                     built_output_path,
                     dds_format=spec.dds_format,
-                    width=resize_width or 0,
-                    height=resize_height or 0,
+                    width=spec.width if resized else 0,
+                    height=spec.height if resized else 0,
                     mip_count=mip_count,
                     source_color_policy=default_png_source_color_policy(spec.dds_format),
                     mip_alpha_policy="default" if spec.srgb else "separate",

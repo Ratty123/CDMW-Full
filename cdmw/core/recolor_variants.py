@@ -317,7 +317,7 @@ def analyze_recolor_variant_package(
                     dds_format = dds_info.dds_format
                 except Exception as exc:
                     editable = False
-                    locked_reason = f"DDS metadata could not be read: {exc}"
+                    locked_reason = f"This texture could not be read: {exc}"
             target = RecolorVariantTarget(
                 target_id=_target_id("texture_slot", target_path or binding.texture_path, binding.slot_kind),
                 target_kind="texture_slot",
@@ -372,7 +372,7 @@ def analyze_recolor_variant_package(
             dds_format = dds_info.dds_format
         except Exception as exc:
             editable = False
-            locked_reason = f"DDS metadata could not be read: {exc}"
+            locked_reason = f"This texture could not be read: {exc}"
         texture_state[state_key] = RecolorVariantTarget(
             target_id=_target_id("texture_slot", member.payload_path, slot_kind),
             target_kind="texture_slot",
@@ -396,7 +396,7 @@ def analyze_recolor_variant_package(
     targets.extend(_material_color_targets(resolved, recipe_analysis.sidecar_paths, stop_event=stop_event))
 
     if not any(target.editable for target in targets):
-        warnings.append("No safe editable recolor targets were detected.")
+        warnings.append("This mod holds no color textures or material colors that can be recolored.")
 
     return RecolorVariantAnalysis(
         package_path=str(resolved),
@@ -466,7 +466,7 @@ def preview_recolor_variant_target_image(
     if target.target_kind != "texture_slot":
         raise ValueError("Only DDS texture targets can be opened in the visual recolor preview.")
     if not target.editable:
-        raise ValueError(target.locked_reason or "Selected target is locked for safe recolor variants.")
+        raise ValueError(target.locked_reason or "This texture or color cannot be recolored.")
     rule = _matching_rule(target, template.rules)
     if rule is None:
         raise ValueError("Current recolor template does not match the selected texture target.")
@@ -663,7 +663,10 @@ def build_recolor_variant_outputs(
                 errors.append(f"Output path exists and is not a folder: {final_root}")
                 continue
             if not overwrite_existing and final_root.exists() and any(final_root.iterdir()):
-                errors.append(f"Output already exists and is not empty: {final_root}")
+                errors.append(
+                    f'There is already a mod in {final_root}. Tick "Replace the mod if it is already there", '
+                    "or choose another output folder."
+                )
                 continue
             export_options = profile.export_options or recolor_export_options_for_manager(profile.profile_id)
             profile_plans.append((profile, package_info, final_root, export_options))
@@ -899,6 +902,12 @@ def _metadata_text(metadata: Mapping[str, object], key: str) -> str:
     return str(value or "").strip() if value is not None else ""
 
 
+def _not_a_color_texture(texture_type: str) -> str:
+    if texture_type in _VISIBLE_TEXTURE_TYPES or texture_type == "unknown":
+        return "CDMW cannot tell that this is a color texture."
+    return f"This is a {texture_type} texture. It shapes the surface and holds no colors."
+
+
 def _classify_texture_target(
     path_value: str,
     slot_kind: str,
@@ -907,18 +916,18 @@ def _classify_texture_target(
     included: bool = True,
 ) -> tuple[str, str, bool, str]:
     if not included:
-        return "unknown", "unknown", False, "Referenced texture is not included in this mod package."
+        return "unknown", "unknown", False, "The mod uses this texture but does not contain it."
     semantic = infer_texture_semantics(path_value, sidecar_texts=(sidecar_text,))
     texture_type = semantic.texture_type
     semantic_subtype = semantic.semantic_subtype
     lowered = str(path_value or "").lower()
     normalized_slot = str(slot_kind or "").strip().lower()
     if normalized_slot not in _SAFE_TEXTURE_SLOT_KINDS:
-        return texture_type, semantic_subtype, False, f"{slot_kind or 'unknown'} slot is not a visible color slot."
+        return texture_type, semantic_subtype, False, _not_a_color_texture(texture_type)
     if lowered.endswith(_TECHNICAL_TEXTURE_SUFFIXES):
-        return texture_type, semantic_subtype, False, "Technical-map suffix is locked for safe recolor variants."
+        return texture_type, semantic_subtype, False, _not_a_color_texture(texture_type)
     if is_technical_texture_type(texture_type) or texture_type not in _VISIBLE_TEXTURE_TYPES:
-        return texture_type, semantic_subtype, False, f"{texture_type}/{semantic_subtype} is not a safe visible texture."
+        return texture_type, semantic_subtype, False, _not_a_color_texture(texture_type)
     return texture_type, semantic_subtype, True, ""
 
 
@@ -967,7 +976,7 @@ def _material_color_targets(
                     parameter_name=parameter_name,
                     current_value=raw_value,
                     editable=editable,
-                    locked_reason="" if editable else "Only hex MaterialParameterColor values are supported in v1.",
+                    locked_reason="" if editable else "Only colors written as a hex code such as #C85A30 can be changed.",
                 )
             )
     return targets

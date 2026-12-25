@@ -1,7 +1,8 @@
 """Constrained PASEQ decal edits; preserve the sequence's original wire bytes.
 
-The supplied metadata-3 / serialization-13,14 sequences have a 16-byte prefix,
-an indexed shared-string table and an empty trailing reflection container.
+The game's metadata-3 / serialization-13,14 and metadata-4 / serialization-14,15
+sequences have a 16-byte prefix, an indexed shared-string table and an empty
+trailing reflection container.
 Only present decal values are editable. Strings get their own pool reference;
 editing one reference never changes other users of the same pooled string.
 
@@ -27,6 +28,12 @@ class SkinnedDecalError(ValueError):
     """The sequence or requested edit is outside the proven writer contract."""
 
 
+NO_SKINNED_DECAL = (
+    "This sequence has no skinned decal settings to edit. Most of the game's skinned decals are the "
+    "cdfx_...decal... files in sequencer/baseseq/gamesystemfx/effect."
+)
+#: The metadata version and serialization revision of the sequences this editor can write.
+_SUPPORTED = frozenset({(3, 13), (3, 14), (4, 14), (4, 15)})
 _OWNERS = frozenset({"GameSkinnedDecalEventData", "SkinnedDecalProperty", "SkinnedDecalDynamicProperty"})
 _TEXTURES = frozenset({"_decalDiffuseTexture", "_decalNormalTexture", "_decalMaterialTexture", "_decalMaskTexture"})
 _FORMATS = {"float": "f", "float2": "2f", "float3": "3f", "float4": "4f", "Transform": "10f",
@@ -58,7 +65,8 @@ class SkinnedDecalDocument:
 
 class _SequenceWalker(_Walker):
     def __init__(self, data, types, offset, length, pool, revision):
-        super().__init__(data, 16, types, offset, length, container_flags=False)
+        # Revision 15 writes a byte before each collection that says whether it is empty.
+        super().__init__(data, 16, types, offset, length, container_flags=revision >= 15)
         self.pool = pool
         self.revision = revision
         self.pointer_sites: list[int] = []
@@ -147,16 +155,22 @@ def _parse(source):
     if len(source) > 8 * 1024 * 1024 or len(source) < 44:
         raise SkinnedDecalError("Sequence size is outside the supported range.")
     reader = _Reader(source, 16)
-    magic, version, flags, revision = reader.u16(), reader.u16(), reader.u16(), reader.u32()
-    if (magic, version, flags) != (0xFFFF, 3, 0) or revision not in (13, 14):
-        raise SkinnedDecalError("Only metadata 3, serialization 13/14 PASEQ decals are supported.")
+    magic, version, flags = reader.u16(), reader.u16(), reader.u16()
+    # Version 4 has two more numbers here, as in prefabs; every shipped sequence leaves them 0.
+    extra = (reader.u32() | reader.u32()) if version == 4 else 0
+    revision = reader.u32()
+    if magic != 0xFFFF or flags or extra or (version, revision) not in _SUPPORTED:
+        raise SkinnedDecalError(
+            f"CDMW cannot edit this sequence format yet (metadata {version}, serialization {revision}).")
     count = reader.u16()
     if not 0 < count <= 4096:
         raise SkinnedDecalError("Invalid sequence type count.")
     types = _read_types(reader, count)
     if types[0].type_name != "Sequencer":
         raise SkinnedDecalError("The selected file is not a supported sequence.")
-    if revision == 14 and reader.u32() != 0:
+    if not any(kind.type_name in _OWNERS for kind in types):
+        raise SkinnedDecalError(NO_SKINNED_DECAL)
+    if revision >= 14 and reader.u32() != 0:
         raise SkinnedDecalError("Named-object tables are not supported for decal editing.")
     pool_count_site = reader.pos
     count = reader.u32()
@@ -174,8 +188,9 @@ def _parse(source):
     roots, end, root_type, owner, offset, length = struct.unpack_from("<IIIQII", source, header_site)
     if (roots, root_type, owner) != (1, 0, 0xFFFFFFFFFFFFFFFF) or offset != header_site + 28 - 16 or end != offset + length:
         raise SkinnedDecalError("Unsupported sequence object directory.")
-    trailer = struct.pack("<HHHIH", 0xFFFF, 3, 0, revision, 0)
-    trailer += bytes(12 if revision == 14 else 8) + struct.pack("<I", 28 if revision == 14 else 24)
+    trailer = struct.pack("<HHH", 0xFFFF, version, 0) + bytes(8 if version == 4 else 0) + struct.pack("<IH", revision, 0)
+    trailer += bytes(12 if revision >= 14 else 8)
+    trailer += struct.pack("<I", len(trailer) + 4)
     if source[16 + end:] != trailer:
         raise SkinnedDecalError("The sequence has an unsupported trailing container.")
     walker = _SequenceWalker(source, types, offset, length, pool, revision)
@@ -199,7 +214,7 @@ def _parse(source):
                                      value.type_name, value.kind, value.offset,
                                      walker.string_spans.get(value.offset, len(value.raw)), value.raw, decoded))
     if not fields:
-        raise SkinnedDecalError("No editable skinned decal settings were found in this sequence.")
+        raise SkinnedDecalError(NO_SKINNED_DECAL)
     return SkinnedDecalDocument(source, revision, tuple(fields)), root, walker, pool, pool_count_site, header_site
 
 

@@ -197,6 +197,7 @@ class TextureEditorTab(
         get_png_root,
         get_original_dds_root=None,
         get_archive_entries=None,
+        get_archive_source=None,
         get_current_config=None,
         workspace_job: TextureJob | None = None,
         parent: Optional[QWidget] = None,
@@ -222,6 +223,7 @@ class TextureEditorTab(
             get_png_root=get_png_root,
             get_original_dds_root=get_original_dds_root,
             get_archive_entries=get_archive_entries,
+            get_archive_source=get_archive_source,
             get_current_config=get_current_config,
             workspace_job=workspace_job,
         )
@@ -265,6 +267,7 @@ class TextureEditorTab(
         get_png_root,
         get_original_dds_root,
         get_archive_entries,
+        get_archive_source,
         get_current_config,
         workspace_job: TextureJob | None,
     ) -> Iterator[None]:
@@ -273,6 +276,7 @@ class TextureEditorTab(
         self.get_png_root = get_png_root
         self.get_original_dds_root = get_original_dds_root or (lambda: "")
         self.get_archive_entries = get_archive_entries or (lambda: [])
+        self.get_archive_source = get_archive_source or (lambda: None)
         self.get_current_config = get_current_config or (lambda: None)
         self._translate_ui_text: Callable[[str], str] = lambda text: str(text or "")
         self.workspace_root = texture_editor_default_workspace_root(base_dir)

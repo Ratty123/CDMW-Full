@@ -12,6 +12,7 @@ from cdmw.ui.texture_workflow.editor_session import (
     texture_editor_document_key,
     texture_editor_open_document_ids,
     texture_editor_session_close_state,
+    texture_editor_session_has_unsaved_edits,
     texture_editor_session_tab_state,
 )
 from cdmw.ui.texture_workflow.editor_source_binding import (
@@ -47,6 +48,14 @@ class TextureEditorSessionUiMixin:
         if document_key:
             self.workspace.document_view_state[document_key] = self._capture_view_state()
         self._sync_document_tab_label(self._active_session_index)
+
+    def _mark_active_session_saved(self) -> None:
+        if 0 <= self._active_session_index < len(self._sessions) and 0 <= self.history_index < len(self.history_snapshots):
+            self._sessions[self._active_session_index].saved_record = self.history_snapshots[self.history_index]
+
+    def unsaved_sessions(self) -> list[object]:
+        self._store_active_session()
+        return [session for session in self._sessions if texture_editor_session_has_unsaved_edits(session)]
 
     def _sync_document_tab_label(self, index: int) -> None:
         if not (0 <= index < len(self._sessions)):

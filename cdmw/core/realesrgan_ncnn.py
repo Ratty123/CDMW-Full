@@ -43,14 +43,14 @@ _NCNN_RUNTIME_FAILURE_MARKERS = (
 
 
 def resolve_ncnn_model_dir(ncnn_exe_path: Optional[Path], explicit_model_dir: Optional[Path]) -> Optional[Path]:
-    if explicit_model_dir is not None:
+    """The chosen model folder, or the program's own when none is chosen or the chosen one is not there."""
+
+    default_dir = ncnn_exe_path.parent / "models" if ncnn_exe_path is not None else None
+    if explicit_model_dir is not None and (explicit_model_dir.is_dir() or default_dir is None):
         return explicit_model_dir
-    if ncnn_exe_path is None:
-        return None
-    default_dir = ncnn_exe_path.parent / "models"
-    if default_dir.exists() and default_dir.is_dir():
+    if default_dir is not None and default_dir.is_dir():
         return default_dir
-    return None
+    return explicit_model_dir
 
 
 def discover_realesrgan_ncnn_models(

@@ -32,13 +32,13 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.textures.texture_set import SUPPORTED_BLEND_MODES
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
+from cdmw.ui.texture_workflow.pbr_studio.export import export_packed_pbr_set, planned_export_files
+from cdmw.ui.texture_workflow.pbr_studio.history import clone_document
+from cdmw.ui.texture_workflow.pbr_studio.image_files import companion_maps, load_image_rgba8
 from cdmw.ui.texture_workflow.pbr_studio.state import (
     PBR_STUDIO_CHANNELS,
     PbrStudioState,
-    _clone_document,
     compute_layout_overlap,
-    export_packed_pbr_set,
-    load_image_rgba8,
     load_mesh_uvs,
     overlap_warning_text,
 )
@@ -72,6 +72,11 @@ class PbrStudioWidget(QWidget):
         self._io_timer = QTimer(self)
         self._io_timer.setInterval(OVERLAP_POLL_MS)
         self._io_timer.timeout.connect(self._collect_io_result)
+        # A dragged slider asks for the picture more often than it can be made.
+        self._canvas_timer = QTimer(self)
+        self._canvas_timer.setSingleShot(True)
+        self._canvas_timer.setInterval(0)
+        self._canvas_timer.timeout.connect(self._refresh_canvas)
         self.setObjectName("PbrStudioWidget")
 
         root = QVBoxLayout(self)
@@ -99,7 +104,7 @@ class PbrStudioWidget(QWidget):
         self.demo_button.clicked.connect(self._handle_load_demo)
         self.open_albedo_button = QPushButton("Open Base Color")
         self.open_albedo_button.clicked.connect(lambda: self._open_map_dialog("albedo"))
-        self.open_material_button = QPushButton("Open Material (_m)")
+        self.open_material_button = QPushButton("Open Material (_sp)")
         self.open_material_button.clicked.connect(lambda: self._open_map_dialog("material"))
         self.open_normal_button = QPushButton("Open Normal (_n)")
         self.open_normal_button.clicked.connect(lambda: self._open_map_dialog("normal"))
@@ -197,7 +202,7 @@ class PbrStudioWidget(QWidget):
         self.color_button.clicked.connect(self._pick_brush_color)
         brush_form.addRow("Color", self.color_button)
 
-        self.radius_slider = self._make_slider(2, 64, int(self.state.brush.radius_px), self._on_brush_changed)
+        self.radius_slider = self._make_slider(2, 256, int(self.state.brush.radius_px), self._on_brush_changed)
         brush_form.addRow("Size (px)", self.radius_slider)
         self.hardness_slider = self._make_slider(5, 99, int(self.state.brush.hardness * 100), self._on_brush_changed)
         brush_form.addRow("Hardness", self.hardness_slider)
@@ -299,7 +304,20 @@ class PbrStudioWidget(QWidget):
         self._refresh_layer_props()
         self._refresh_canvas()
         self._refresh_brush_button()
+        self._refresh_paint_checks()
         self._refresh_status("Ready")
+
+    def _refresh_paint_checks(self) -> None:
+        """Opening a map can change what the brush paints on."""
+        brush = self.state.brush
+        for box, value in (
+            (self.paint_color_check, brush.paint_base_color),
+            (self.paint_roughness_check, brush.paint_roughness),
+            (self.paint_metalness_check, brush.paint_metalness),
+        ):
+            box.blockSignals(True)
+            box.setChecked(value)
+            box.blockSignals(False)
 
     def _refresh_brush_button(self) -> None:
         r, g, b = self.state.brush.color_rgb
@@ -307,8 +325,14 @@ class PbrStudioWidget(QWidget):
         self.canvas.set_brush_radius(self.state.brush.radius_px)
 
     def _refresh_canvas(self) -> None:
-        rgba = self.state.render_channel_rgba8()
-        self.canvas.set_image_rgba8(rgba)
+        self._canvas_timer.stop()
+        self.state.take_painted_region()
+        self.canvas.set_image_rgba8(self.state.render_channel_rgba8())
+
+    def _refresh_painted_region(self) -> None:
+        region = self.state.take_painted_region()
+        if region is not None:
+            self.canvas.set_image_region(region[0], region[1], self.state.render_channel_rgba8(region=region))
 
     def _refresh_layer_list(self) -> None:
         self._syncing_ui = True
@@ -339,8 +363,8 @@ class PbrStudioWidget(QWidget):
             self.layer_opacity_slider.setEnabled(has_layer)
             is_fill = has_layer and layer.kind == "fill"
             self.fill_color_button.setEnabled(is_fill)
-            self.fill_roughness_slider.setEnabled(is_fill)
-            self.fill_metalness_slider.setEnabled(is_fill)
+            self.fill_roughness_slider.setEnabled(is_fill and "roughness" in layer.enabled_channels)
+            self.fill_metalness_slider.setEnabled(is_fill and "metalness" in layer.enabled_channels)
             if layer is None:
                 return
             self.layer_visible_check.setChecked(layer.visible)
@@ -361,28 +385,46 @@ class PbrStudioWidget(QWidget):
 
     def _refresh_status(self, message: str) -> None:
         doc = self.state.document
-        ra_note = "material R/A preserved" if "material" in doc.source_maps else "synthetic material"
-        mesh_note = self.state.mesh_path.name if self.state.mesh_path is not None else "Demo UV grid"
+        ra_note = "material R/A preserved" if "material" in doc.source_maps else "no material map"
+        if self.state.faces:
+            mesh_name = self.state.mesh_path.name if self.state.mesh_path is not None else "Demo UV grid"
+            mesh_note = f"{mesh_name} ({len(self.state.faces)} tris)"
+        else:
+            mesh_note = "no UV mesh"
         self.status_label.setText(
-            f"{message} · {doc.width}x{doc.height} · {len(doc.layers)} layer(s) · {mesh_note} ({len(self.state.faces)} tris) · {ra_note}"
+            f"{message} · {doc.width}x{doc.height} · {len(doc.layers)} layer(s) · {mesh_note} · {ra_note}"
         )
 
     def _on_stroke_started(self, u: float, v: float) -> None:
-        self.state.push_undo()
+        layer = self.state.active_layer()
+        if layer is not None and layer.kind == "paint" and not layer.visible:
+            self._refresh_status(f"{layer.name} is hidden. Tick Visible to paint on it")
+            return
+        brush = self.state.brush
+        if not (brush.paint_base_color or brush.paint_roughness or brush.paint_metalness):
+            self._refresh_status("Tick what the brush paints: base color, roughness or metalness")
+            return
+        self.state.begin_stroke()
         self._last_uv = (u, v)
         self.state.paint_dab_uv(u, v)
-        self._refresh_layer_list()
-        self._refresh_canvas()
+        if self.state.active_layer() is not layer:
+            self._refresh_layer_list()
+            self._refresh_layer_props()
+        self._refresh_painted_region()
 
     def _on_stroke_moved(self, u: float, v: float) -> None:
-        pts = [self._last_uv, (u, v)] if self._last_uv is not None else [(u, v)]
-        skip_first = self._last_uv is not None
+        if self._last_uv is None:
+            return
+        points = [self._last_uv, (u, v)]
         self._last_uv = (u, v)
-        if self.state.paint_stroke_uv(pts, skip_first=skip_first):
-            self._refresh_canvas()
+        if self.state.paint_stroke_uv(points, skip_first=True):
+            self._refresh_painted_region()
 
     def _on_stroke_finished(self) -> None:
+        if self._last_uv is None:
+            return
         self._last_uv = None
+        self.state.end_stroke()
         self._refresh_status("Stroke committed")
 
     def _on_channel_changed(self) -> None:
@@ -541,7 +583,7 @@ class PbrStudioWidget(QWidget):
         layer.visible = self.layer_visible_check.isChecked()
         layer.opacity = float(self.layer_opacity_slider.value()) / 100.0
         self._refresh_layer_list()
-        self._refresh_canvas()
+        self._canvas_timer.start()
 
     def _on_blend_mode_changed(self) -> None:
         if self._syncing_ui:
@@ -571,7 +613,7 @@ class PbrStudioWidget(QWidget):
             self.state.push_undo()
         layer.fill_values["roughness"] = (float(self.fill_roughness_slider.value()) / 100.0,)
         layer.fill_values["metalness"] = (float(self.fill_metalness_slider.value()) / 100.0,)
-        self._refresh_canvas()
+        self._canvas_timer.start()
 
     def _add_paint_layer(self) -> None:
         self.state.add_paint_layer()
@@ -600,6 +642,14 @@ class PbrStudioWidget(QWidget):
             self._refresh_status("Redid change")
 
     def _handle_load_demo(self) -> None:
+        if not self.state.is_demo and self.state.undo_stack and QMessageBox.question(
+            self,
+            "PBR Studio",
+            "Load the demo? Your layers on the current textures are lost.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
         self.state.load_demo()
         self._sync_all_views()
         self._request_uv_overlap()
@@ -663,11 +713,10 @@ class PbrStudioWidget(QWidget):
             self._refresh_status(f"Failed: {exc}")
             return
         if kind == "map":
-            role, map_path, rgba = result
-            self.state.apply_loaded_maps({role: (map_path, rgba)})
+            self.state.apply_loaded_maps(result)
             self._sync_all_views()
             self._request_uv_overlap()
-            self._refresh_status(f"Loaded {meta[1]}: {meta[2]}")
+            self._refresh_status(f"Loaded {', '.join(path.name for path, _rgba in result.values())}")
         elif kind == "mesh":
             mesh_path, uvs, faces = result
             tri_count = self.state.apply_loaded_mesh_uvs(mesh_path, uvs, faces)
@@ -675,13 +724,14 @@ class PbrStudioWidget(QWidget):
             self._request_uv_overlap()
             self._refresh_status(f"Loaded UV layout ({tri_count} tris)")
         elif kind == "export":
-            status = f"Exported {len(result)} packed file(s) to {meta[1]}"
-            if "material_dds" in result or "material_png" in result:
-                status += " · Note: Standard shaders read _materialTexture; Ver2 shaders use _detailMaterialMask parameters."
+            self.state.mark_saved()
+            status = f"Exported {len(result)} file(s) to {meta[1]}"
+            if any(path.suffix.lower() == ".dds" for path in self.state.source_paths.values()):
+                status += ". Maps opened from a game texture keep its name and format; add them in Replace to build a mod"
             self._refresh_status(status)
 
     def _open_map_dialog(self, role: str) -> None:
-        # The role is a load_packed_maps keyword, never shown: the user sees its label.
+        # The role names the map in the document and is never shown: the user sees its label.
         label = "Base Color" if role == "albedo" else "Material" if role == "material" else "Normal"
         title = ("Open Base Color Texture" if role == "albedo"
                  else "Open Material Texture" if role == "material" else "Open Normal Texture")
@@ -694,8 +744,12 @@ class PbrStudioWidget(QWidget):
         if not selected:
             return
         path = Path(selected)
+        paths = {role: path}
+        if role == "albedo":
+            opened = () if self.state.is_demo else self.state.document.source_maps
+            paths.update((other, file) for other, file in companion_maps(path).items() if other not in opened)
         self._submit_io(
-            lambda: (role, path, load_image_rgba8(path)),
+            lambda: {name: (file, load_image_rgba8(file)) for name, file in paths.items()},
             ("map", label, path.name),
             f"Loading {label}: {path.name}...",
         )
@@ -721,7 +775,18 @@ class PbrStudioWidget(QWidget):
         if not folder:
             return
         out_path = Path(folder)
-        doc_snapshot = _clone_document(self.state.document)
+        self.state.end_stroke()
+        existing = [path for path in planned_export_files(self.state.document, out_path, "pbr_studio_export") if path.exists()]
+        if existing and QMessageBox.question(
+            self,
+            "PBR Studio",
+            f"{len(existing)} of these files already exist in this folder and are replaced, "
+            f"for example {existing[0].name}. Go on?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        doc_snapshot = clone_document(self.state.document)
         uvs_snapshot = tuple(self.state.uvs)
         faces_snapshot = tuple(self.state.faces)
         dilation_px = int(self.state.seam_dilation_px)

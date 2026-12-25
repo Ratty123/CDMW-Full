@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import List, Tuple
 
@@ -11,7 +12,10 @@ from cdmw.services.mesh_workflow_service import _semantic_tokens
 from cdmw.ui.archive_browser.hkx_editor_dialog_helpers import filter_terms
 
 
-_RELATED_MODEL_STOP_TOKENS = {
+#: More candidates than this are cut to the likely ones before the slower scoring.
+_FULL_SCORING_LIMIT = 900
+
+_RELATED_MODEL_STOP_TOKENS = frozenset({
     "bin",
     "bin_",
     "havok",
@@ -31,9 +35,9 @@ _RELATED_MODEL_STOP_TOKENS = {
     "pac",
     "pam",
     "pamlod",
-}
+})
 
-_RELATED_MODEL_FAST_STOP_TOKENS = {
+_RELATED_MODEL_FAST_STOP_TOKENS = frozenset({
     "bin",
     "havok",
     "havokphysics",
@@ -43,15 +47,48 @@ _RELATED_MODEL_FAST_STOP_TOKENS = {
     "model",
     "pc",
     "hkx",
-}
+})
 
 
-def _related_model_tokens(path_text: str, stop_tokens: set[str], *, min_length: int = 2) -> set[str]:
-    return {
+@lru_cache(maxsize=4_096)
+def _related_model_tokens(path_text: str, stop_tokens: frozenset[str], *, min_length: int = 2) -> frozenset[str]:
+    return frozenset(
         token
         for token in _semantic_tokens(path_text)
         if token not in stop_tokens and len(token) >= min_length and not token.isdigit()
-    }
+    )
+
+
+def _path_text(entry: object) -> str:
+    return str(getattr(entry, "path", "") or "").replace("\\", "/").strip().casefold()
+
+
+def _matches_filter(candidate: object, terms: Sequence[str]) -> bool:
+    haystack = f"{_path_text(candidate)} {getattr(candidate, 'package_label', '')}".casefold()
+    return all(term in haystack for term in terms)
+
+
+def _likely_candidates(source_entry: object, candidates: tuple[object, ...], limit: int) -> tuple[object, ...]:
+    """Cut a long list to files of the same package or with a shared name part, the best of them first."""
+
+    source_path_text = _path_text(source_entry)
+    source_stem = PurePosixPath(source_path_text).stem
+    source_package = getattr(source_entry, "pamt_path", None)
+    tokens = _related_model_tokens(
+        source_path_text.replace("/", " "), _RELATED_MODEL_FAST_STOP_TOKENS, min_length=3
+    )
+    ranked: list[tuple[int, int, object]] = []
+    for order, candidate in enumerate(candidates):
+        path = _path_text(candidate)
+        rank = 4 if source_stem and source_stem in path else 0
+        rank += sum(1 for token in tokens if token in path)
+        rank += 1 if getattr(candidate, "pamt_path", None) == source_package else 0
+        if rank:
+            ranked.append((-rank, order, candidate))
+    if not ranked:
+        return candidates[:limit]
+    ranked.sort(key=lambda row: row[:2])
+    return tuple(row[2] for row in ranked[:limit])
 
 
 def score_hkx_related_model_entry(source_entry: object, candidate: object, filter_text: str = "") -> Tuple[int, str]:
@@ -127,25 +164,11 @@ def hkx_related_model_candidate_rows(
     limit: int = 200,
 ) -> List[Tuple[int, str, object]]:
     candidates = tuple(candidate_pool or ())
-    if not str(filter_text or "").strip() and len(candidates) > 900:
-        source_path_text = str(getattr(source_entry, "path", "") or "").replace("\\", "/").strip().casefold()
-        source_stem = PurePosixPath(source_path_text).stem
-        fast_tokens = _related_model_tokens(
-            source_path_text.replace("/", " "),
-            _RELATED_MODEL_FAST_STOP_TOKENS,
-            min_length=3,
-        )
-        narrowed_pool = tuple(
-            candidate
-            for candidate in candidates
-            if (
-                getattr(candidate, "pamt_path", None) == getattr(source_entry, "pamt_path", None)
-                or (source_stem and source_stem in str(getattr(candidate, "path", "") or "").replace("\\", "/").casefold())
-                or any(token in str(getattr(candidate, "path", "") or "").replace("\\", "/").casefold() for token in fast_tokens)
-            )
-        )
-        if narrowed_pool:
-            candidates = narrowed_pool
+    terms = filter_terms(filter_text)
+    if terms:
+        candidates = tuple(candidate for candidate in candidates if _matches_filter(candidate, terms))
+    if len(candidates) > _FULL_SCORING_LIMIT:
+        candidates = _likely_candidates(source_entry, candidates, max(_FULL_SCORING_LIMIT, int(limit) * 4))
     rows: List[Tuple[int, str, object]] = []
     for candidate in candidates:
         score, reason = score_hkx_related_model_entry(source_entry, candidate, filter_text)

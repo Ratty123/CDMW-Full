@@ -170,6 +170,9 @@ public sealed record ArchiveChildrenResult(
 
 public sealed record ArchiveFacet(string Key, string Label, long Count);
 
+/// <summary>With a query, <see cref="ArchiveFacetsResult.Categories"/> counts only the files it matched.</summary>
+public sealed record ArchiveFacetsRequest(string? QueryId = null);
+
 public sealed record ArchiveFacetsResult(
     string SessionId,
     IReadOnlyList<ArchiveFacet> Extensions,

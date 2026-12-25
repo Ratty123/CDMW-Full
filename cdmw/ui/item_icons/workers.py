@@ -253,15 +253,24 @@ class ItemIconWorkerMixin:
         path = self.current_source_path()
         if path is None:
             return
-        tags = tuple(part.strip() for part in self.tags_edit.text().split(",") if part.strip())
+        shown = (self._metadata_tags(), self.notes_edit.toPlainText(), self.favorite_checkbox.isChecked())
+        self._metadata_shown = shown
+        self._queue_metadata_save(path, *shown)
+
+    def _metadata_tags(self) -> tuple[str, ...]:
+        return tuple(part.strip() for part in self.tags_edit.text().split(",") if part.strip())
+
+    def _queue_metadata_save(self, path: Path, tags: tuple[str, ...], notes: str, favorite: bool) -> None:
+        if self._item_icon_shutdown_requested:
+            return
         self._metadata_request_id += 1
         request = ItemIconMetadataSaveRequest(
             request_id=self._metadata_request_id,
             index_path=self.index_path,
             record_path=path,
             tags=tags,
-            notes=self.notes_edit.toPlainText(),
-            favorite=self.favorite_checkbox.isChecked(),
+            notes=notes,
+            favorite=favorite,
         )
         key = self._path_key(path)
         self._latest_metadata_request_ids[key] = request.request_id

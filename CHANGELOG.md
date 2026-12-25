@@ -11,6 +11,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Browse Archives** finds paths that hold several words when you type them with spaces, such as "vest 0083". The **Categories** view uses readable names and counts the files that your search and filters match.
+- **Browse Archives** shows the collision shapes of an `.hkx` file as lines on the model in the HKX editor's 3D preview, and marks the shape you select.
+- **Composite Preview** opened from a model lists the characters that wear it by name, with a box to filter them.
+- **Textures** exports an edited texture in the format of its original, with matching mipmaps, by default. You can still choose another format.
+- **Inspect File Formats** can open the files of the selected format in **Browse Archives**.
 - **Settings > General** can turn off loading the game archives at the start (**Auto-load**). The box was there before, but CDMW loaded them anyway.
 - **Edit Translations** keeps your changed lines between starts, for each language. Load the language and they are back, and CDMW tells you which of them the game has changed since. Before, closing CDMW without building a mod lost them.
 - **AI connections** (experimental) can export a Motion Pack, bring in an animation made for another skeleton, and see whether CDMW is busy with another task.
@@ -19,6 +24,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
+- **Browse Archives** asks one question when the folder you extract to already holds files: replace files with the same name, keep both, or empty the folder first. The editor for a script file's texts lists only the texts you can change, and you can search them.
+- **Search File Text** also looks in the game's own text files by default, such as `.pac_xml`, `.app_xml` and `.html`. It searches several files at a time, and says when it stopped early because there were too many matches.
+- **Asset Research** reads textures first, so its pages cover far more of them, and finds references and interface size limits in all loaded game files.
+- **Textures** asks before you close CDMW or remove a texture with changes that are not saved or exported.
+- **Upscale** works on the ticked textures without converting them to PNG first. The mod holds only textures that changed, and the log says which textures from earlier runs stay in the same mod folder.
 - **Motion & Combat** is easier to read. A move's timeline is as long as the move, where a short move used to share a 33 second timeline with its open-ended windows, and an arrow marks what runs on until the move ends. **Playable sets** shows the moves of the character you chose, versions of a weapon have their own names, and more codes in clip names are spelled out.
 - **Motion & Combat** reacts faster. Every timeline edit used to redo all earlier ones, so the tenth took ten times as long as the first, and what the game's action charts play is now remembered between starts.
 - **Save mod** in **Motion & Combat** writes a README that lists the changed speeds and moves and has a test checklist that fits them. Before, a speed mod came with the checklist for weapon placement.
@@ -39,6 +49,16 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Patch Health** shows a project with table recipes as Verified Healthy after a build, instead of always Auto-Rebasable, and one project or mod that cannot be checked no longer stops the whole audit.
 - **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
 - Damaged item packages, ship part drafts and projects are refused with a clear message.
+- **Browse Archives** no longer needs a restart after a search or preview is cancelled at the wrong moment. Before, every later request to the archives could fail.
+- **Browse Archives** previews a model when one of its textures is damaged, and names the file that could not be read. **Edit Skinned Decal** opens the game's newer decal sequences.
+- **Browse Archives** includes the textures when you export several models at once, or a character package for Blender. A game table is offered together with its second file when you put it in a mod.
+- **Browse Archives** no longer writes a mod when you import a Prefab Edit JSON that changes nothing, and gives each prefab mod its own title.
+- **Composite Preview**, the HKX editor, the socket and placement tools and the search for original textures find their files again. They looked in a list that stayed empty.
+- **Recolor** recognises the game's color textures, which it used to lock, and says in plain words why a texture cannot be recolored.
+- **Upscale** starts from the texture on every run, not from the picture the last run enlarged. Masks and height maps keep their size unless a rule names them, and a missing model folder falls back to the program's own.
+- **PBR Studio** paints large textures without delay. It finds the normal and material maps of a game texture by the game's own names, and writes maps under those names in the original's format and size.
+- **Model Library** clears the preview when the shown model is no longer selected or was removed, says why a file cannot be previewed, and shows the downloads folder under **Local**.
+- **Item Icons** removes the background of large pictures in a moment, keeps the tags and notes you typed when you choose another icon, and no longer cuts mod names with a dot in them.
 - **Replace Audio** in **Browse Archives** works again for numbered sounds; it always ended with "No archive payloads were provided". **Replace Embedded Sound** changes every bank that holds the sound, and **Edit Sound Bank** knows which ids other banks use.
 - **Speed & Prefabs** keeps the factors you typed for one set while you look at another, and its move list fits a narrow panel. Loading it, and jobs that wait for another task, no longer give up when that task takes long.
 - **Motion & Combat** keeps the right bar selected when an edit moves an event past another one, and an end that lies past the timeline can be pulled back in.
@@ -55,7 +75,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
 - A profile, problem report or diagnostic bundle saved under a name with a dot in it, such as "My PC 1.0", gets its file ending.
-- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again. They reach **Replace** and **Recolor** in Textures again, and read the game's speed tables once instead of for about 40 seconds on every call.
+- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again. They reach **Replace** and **Recolor** in Textures again, and read the game's speed tables once instead of for about 40 seconds on every call. The tools find the original game texture for **Replace** in all loaded archives, and name the choices when a setting is not one of them.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

@@ -41,17 +41,18 @@ from cdmw.services.texture_workflow_service import (
     normalize_texture_reference_for_sidecar_lookup,
     parse_texture_sidecar_bindings,
 )
+from cdmw.domain.archives.catalogue import ArchiveLookupKind
 from cdmw.models import ArchiveEntry
+from cdmw.ui.archive_browser.remote_entry_lookup import (
+    RemoteLookupOutcome,
+    compatibility_entries,
+    lookup_requests,
+    start_live_catalogue_lookup,
+)
 from cdmw.ui.archive_browser.source_mix_task_controller import (
     source_mix_task_controller_for_guard,
 )
-from cdmw.workers.source_mix_workers import (
-    SourceMixIndexSnapshot,
-    SourceMixScanRequest,
-    SourceMixScanResult,
-    resolve_source_mix_candidate_targets,
-    run_source_mix_scan,
-)
+from cdmw.workers.source_mix_workers import SourceMixScanRequest, SourceMixScanResult, run_source_mix_scan
 
 
 class ArchiveSourceMixActionsMixin:
@@ -67,87 +68,6 @@ class ArchiveSourceMixActionsMixin:
             if normalized and normalized not in targets:
                 targets[normalized] = target_entry
         return targets
-
-    def _source_mix_candidate_target_from_indexes(
-        self,
-        candidate: SourceMixCandidate,
-    ) -> Tuple[Optional[ArchiveEntry], str, str]:
-        normalized = candidate.normalized_virtual_path
-        if normalized:
-            for target_entry in tuple(self.archive_entries_by_normalized_path.get(normalized, ()) or ()):
-                if isinstance(target_entry, ArchiveEntry):
-                    return target_entry, "exact", "Exact virtual path"
-
-        candidate_name = PurePosixPath(str(candidate.display_path or "").replace("\\", "/")).name.lower()
-        if not candidate_name:
-            return None, "extra", "Extra source file"
-        basename_entries = tuple(self.archive_entries_by_basename.get(candidate_name, ()) or ())
-        if normalized:
-            for target_entry in basename_entries:
-                if (
-                    isinstance(target_entry, ArchiveEntry)
-                    and normalize_source_mix_virtual_path(target_entry.path) == normalized
-                ):
-                    return target_entry, "exact", "Exact virtual path"
-        candidate_extension = str(candidate.extension or PurePosixPath(candidate_name).suffix or "").lower()
-        basename_matches: List[ArchiveEntry] = []
-        for target_entry in basename_entries:
-            if not isinstance(target_entry, ArchiveEntry):
-                continue
-            target_extension = str(getattr(target_entry, "extension", "") or "").lower()
-            if candidate_extension and target_extension != candidate_extension:
-                continue
-            basename_matches.append(target_entry)
-            if len(basename_matches) > 1:
-                break
-        if len(basename_matches) == 1:
-            return (
-                basename_matches[0],
-                "basename",
-                "Matched archive target by filename; common for compact or CrimsonForge-style loose packages.",
-            )
-        if len(basename_matches) > 1:
-            return (
-                None,
-                "extra",
-                "Extra source file; filename matched multiple archive targets, so no target was chosen automatically.",
-            )
-        return None, "extra", "Extra source file"
-
-    def _resolve_source_mix_candidate_targets(
-        self,
-        candidates: Sequence[SourceMixCandidate],
-    ) -> Tuple[SourceMixCandidate, ...]:
-        return resolve_source_mix_candidate_targets(
-            candidates,
-            SourceMixIndexSnapshot.capture(
-                self.archive_entries_by_normalized_path,
-                self.archive_entries_by_basename,
-            ),
-        )
-
-    def _source_mix_counterpart_entry(self, entry: ArchiveEntry) -> Optional[ArchiveEntry]:
-        counterpart = paired_counterpart_virtual_path(entry.path)
-        if not counterpart:
-            return None
-        for candidate in tuple(self.archive_entries_by_normalized_path.get(counterpart, ()) or ()):
-            if isinstance(candidate, ArchiveEntry):
-                return candidate
-        raw_counterpart_path = PurePosixPath(entry.path.replace("\\", "/")).with_suffix(PurePosixPath(counterpart).suffix).as_posix()
-        for candidate in tuple(self.archive_entries_by_normalized_path.get(raw_counterpart_path.lower(), ()) or ()):
-            if isinstance(candidate, ArchiveEntry):
-                return candidate
-        for candidate in tuple(getattr(self, "archive_entries", ()) or ()):
-            if isinstance(candidate, ArchiveEntry) and normalize_source_mix_virtual_path(candidate.path) == counterpart:
-                return candidate
-        return None
-
-    def _source_mix_default_target_entries(self, entry: ArchiveEntry) -> Tuple[ArchiveEntry, ...]:
-        targets: List[ArchiveEntry] = [entry]
-        counterpart_entry = self._source_mix_counterpart_entry(entry)
-        if counterpart_entry is not None and not self._same_archive_entry(counterpart_entry, entry):
-            targets.append(counterpart_entry)
-        return tuple(targets)
 
     def _source_mix_lookup_keys_for_texture_path(self, path_value: str) -> Tuple[str, ...]:
         normalized = normalize_texture_reference_for_sidecar_lookup(path_value)
@@ -269,10 +189,33 @@ class ArchiveSourceMixActionsMixin:
         return tuple(specs)
 
     def _open_archive_source_mix_package_dialog(self, entry: ArchiveEntry) -> None:
-        target_entries = self._source_mix_default_target_entries(entry)
-        if not target_entries:
-            self.shell.set_status_message("No archive target files are available for source mixing.", error=True)
+        """Offer ``entry`` and, for a game table, the file it is always replaced together with."""
+
+        counterpart = paired_counterpart_virtual_path(entry.path)
+        session = getattr(getattr(self, "archive_remote_bridge", None), "current_session", None)
+        if not counterpart or session is None:
+            self._show_archive_source_mix_package_dialog((entry,))
             return
+
+        def found(outcome: RemoteLookupOutcome) -> None:
+            matches = compatibility_entries(self, outcome.entries)
+            other = next((item for item in matches if item.pamt_path == entry.pamt_path), None)
+            other = other or next(iter(matches), None)
+            self._show_archive_source_mix_package_dialog((entry,) if other is None else (entry, other))
+
+        def failed(message: str) -> None:
+            self.shell.append_archive_log(f"Could not look up {counterpart}: {message}")
+            self._show_archive_source_mix_package_dialog((entry,))
+
+        start_live_catalogue_lookup(
+            self,
+            "_source_mix_counterpart_lookup",
+            lookup_requests(session.session_id, ArchiveLookupKind.EXACT_PATHS, (counterpart,)),
+            on_done=found,
+            on_error=failed,
+        )
+
+    def _show_archive_source_mix_package_dialog(self, target_entries: Tuple[ArchiveEntry, ...]) -> None:
         target_entries_by_virtual_path = self._source_mix_target_entries_by_virtual_path(target_entries)
         dialog = QDialog(self)
         dialog.setObjectName("layout_cdmw_ui_archive_browser_source_mix_actions__open_archive_source_mix_package_dialog_dialog")
@@ -576,7 +519,7 @@ class ArchiveSourceMixActionsMixin:
                 self.shell.set_status_message(f"Wrote source-mix loose package: {result.package_root}")
 
             self.shell._run_utility_task_when_idle(
-                status_message=f"Writing source-mix loose package for {entry.basename}...",
+                status_message=f"Writing source-mix loose package for {target_entries[0].basename}...",
                 task=_commit_task,
                 on_complete=_handle_complete,
                 show_archive_progress=True,

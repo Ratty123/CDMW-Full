@@ -89,7 +89,7 @@ class ReplaceAssistantBuildMixin:
             QMessageBox.warning(
                 self,
                 APP_TITLE,
-                "Some items are still unresolved. Choose the original DDS for each of them before building.",
+                "Some items are still unresolved. Choose the original DDS for each of them, or untick them, before building.",
             )
             return
         options = self._current_build_options()

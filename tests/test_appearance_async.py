@@ -196,5 +196,6 @@ def test_appearance_ui_only_dispatches_worker_plans() -> None:
     assert "build_appearance_single_pac_swap_plan(" not in swap_source
     assert "run_appearance_composite_plan" in swap_source
     assert "run_appearance_swap_plan" in swap_source
-    assert 'extension_index.get(".app_xml"' in swap_source
-    assert "stop_event=stop_event" in common_source
+    # The planners open the archive index themselves; the window only names it.
+    assert "archive_source=source" in swap_source
+    assert "archive_files_source(self)" in common_source

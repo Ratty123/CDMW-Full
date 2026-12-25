@@ -127,6 +127,25 @@ class ItemIconLooseModPatchTests(unittest.TestCase):
             self.assertNotIn("ZippedMod.zip", names)
             self.assertNotIn("stale.txt", names)
 
+    def test_folder_names_with_dots_keep_their_whole_name_in_the_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "My Mod 1.0"
+            texture = root / "character" / "texture" / "sample.dds"
+            texture.parent.mkdir(parents=True)
+            texture.write_bytes(b"texture")
+            (root / "My Mod 1.0.zip").write_bytes(b"old")
+
+            for expected in ("My Mod 1.0_with_icon", "My Mod 1.0_with_icon_2"):
+                result = patch_existing_loose_mod_with_item_icon(
+                    root,
+                    target_path="ui/texture/icon/itemicon_test.dds",
+                    payload_data=b"DDS icon",
+                    target_entry=self._target_entry(),
+                )
+                self.assertEqual(root.parent / expected, result.output_root)
+                self.assertEqual(root.parent / f"{expected}.zip", result.zip_path)
+                self.assertTrue(result.zip_path.is_file())
+
     def test_manifest_files_wrapper_writes_under_files_root(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir) / "WrappedMod"

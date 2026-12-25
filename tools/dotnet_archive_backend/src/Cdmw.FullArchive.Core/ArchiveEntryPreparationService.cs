@@ -198,10 +198,11 @@ public sealed class ArchiveEntryPreparationService(
         // no cross-entry state; identical destinations share their preparation
         // gate while distinct entries run with bounded parallelism.
         // Results keep request order because the shell
-        // asserts it, and the first failure fails the whole batch with its own
-        // exception, exactly as the sequential loop did.
+        // asserts it, and the first failure fails the whole batch, naming the file,
+        // unless the caller goes on without files that cannot be read.
         var entryIds = request.EntryIds;
-        var results = new PrepareEntryResult[entryIds.Count];
+        var results = new PrepareEntryResult?[entryIds.Count];
+        var unreadable = new UnreadableEntry?[entryIds.Count];
         Exception? firstFailure = null;
         using var failureCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
@@ -230,9 +231,14 @@ public sealed class ArchiveEntryPreparationService(
                     {
                         throw;
                     }
+                    catch (Exception exception) when (request.AllowUnreadable && IsUnreadable(exception))
+                    {
+                        var path = sessions.GetRequired(request.SessionId).Index.ReadEntryPath(entryId);
+                        unreadable[index] = new UnreadableEntry(entryId, path, exception.Message);
+                    }
                     catch (Exception exception)
                     {
-                        Interlocked.CompareExchange(ref firstFailure, exception, null);
+                        Interlocked.CompareExchange(ref firstFailure, NamingFile(request.SessionId, entryId, exception), null);
                         failureCancellation.Cancel();
                         throw;
                     }
@@ -244,17 +250,36 @@ public sealed class ArchiveEntryPreparationService(
             throw;
         }
         cancellationToken.ThrowIfCancellationRequested();
+        var prepared = results.OfType<PrepareEntryResult>().ToArray();
         long totalBytes = 0;
-        foreach (var item in results)
+        foreach (var item in prepared)
         {
             totalBytes = checked(totalBytes + item.Size);
         }
         return new PrepareEntriesResult(
             request.SessionId,
-            results,
+            prepared,
             entryIds.Count,
-            results.Length,
-            totalBytes);
+            prepared.Length,
+            totalBytes,
+            request.AllowUnreadable ? unreadable.OfType<UnreadableEntry>().ToArray() : null);
+    }
+
+    /// <summary>The file's own bytes are at fault: damaged, cut short, or in a form the game does not use.</summary>
+    private static bool IsUnreadable(Exception exception) =>
+        exception is InvalidDataException or NativeArchiveException or EndOfStreamException;
+
+    /// <summary>The same failure, saying which file of the batch it is about.</summary>
+    private Exception NamingFile(string sessionId, long entryId, Exception exception)
+    {
+        if (!IsUnreadable(exception))
+        {
+            return exception;
+        }
+        var path = sessions.GetRequired(sessionId).Index.ReadEntryPath(entryId);
+        return exception is NativeArchiveException native
+            ? new NativeArchiveException(native.Status, $"{path}: {native.Message}", native.SourcePath)
+            : new InvalidDataException($"{path}: {exception.Message}", exception);
     }
 
     private static PrepareEntryResult Result(

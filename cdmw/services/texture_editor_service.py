@@ -23,7 +23,8 @@ from cdmw.core.texture_editor_raster_ops import (
     export_texture_editor_grid_slices as _export_grid_slices,
     export_texture_editor_region_png as _export_region_png,
 )
-from cdmw.domain.textures.editor_presets import resolve_texture_editor_dds_preset
+from cdmw.domain.textures.editor_presets import MATCH_ORIGINAL_DDS_FORMAT, resolve_texture_editor_dds_preset
+from cdmw.domain.textures.output import material_dds_size
 from cdmw.models import TextureEditorDocument
 
 
@@ -54,6 +55,8 @@ class TextureEditorNativeDdsOptions:
     preview_output_path: Optional[Path] = None
     temp_root: Optional[Path] = None
     timeout_seconds: float = 60.0
+    #: The DDS whose format, color space and mips ``dds_format="match_original"`` repeats.
+    original_dds_path: Optional[Path] = None
 
 
 @dataclass(slots=True)
@@ -160,6 +163,8 @@ class TextureEditorNativeDdsService:
     ) -> TextureEditorNativeDdsResult:
         if texture_native.find_directxtex_texture_binary() is None:
             raise NativeTextureEditorExportError("Native DirectXTex texture backend cd-texture-dx is missing.")
+        if options.dds_format == MATCH_ORIGINAL_DDS_FORMAT:
+            return self._export_like_original(document, layer_pixels, options)
         resolved = resolve_texture_editor_dds_preset(
             options.preset_key,
             width=document.width,
@@ -167,6 +172,7 @@ class TextureEditorNativeDdsService:
             dds_format=options.dds_format,
             mip_mode=options.mip_mode,
         )
+        width, height = material_dds_size(document.width, document.height, resolved.dds_format)
         dds_path = Path(options.output_path).expanduser().resolve()
         temp_parent = Path(options.temp_root).expanduser().resolve() if options.temp_root is not None else None
         if temp_parent is not None:
@@ -178,8 +184,8 @@ class TextureEditorNativeDdsService:
                 png_path,
                 dds_path,
                 dds_format=resolved.dds_format,
-                width=document.width,
-                height=document.height,
+                width=width,
+                height=height,
                 mip_count=resolved.mip_count,
                 overwrite=options.overwrite,
                 source_color_policy="assume_srgb" if resolved.srgb else "ignore_srgb_metadata",
@@ -199,6 +205,20 @@ class TextureEditorNativeDdsService:
             normalized["warning"] = resolved.warning
         return TextureEditorNativeDdsResult(dds_path=dds_path, report=normalized)
 
+    def _export_like_original(self, document, layer_pixels, options) -> TextureEditorNativeDdsResult:
+        from cdmw.core.texture_pipeline.inspection import parse_dds
+        from cdmw.domain.textures.original_output import original_texture_output
+
+        if options.original_dds_path is None:
+            raise NativeTextureEditorExportError("This texture did not come from a DDS file. Choose a format instead.")
+        original = original_texture_output(
+            parse_dds(Path(options.original_dds_path)), width=document.width, height=document.height
+        )
+        return self.export_matching_original(
+            document, layer_pixels, original, options.output_path,
+            overwrite=options.overwrite, temp_root=options.temp_root, timeout_seconds=options.timeout_seconds,
+        )
+
     def export_matching_original(
         self,
         document: TextureEditorDocument,
@@ -217,7 +237,7 @@ class TextureEditorNativeDdsService:
         document's. The written header is checked against the request, so a helper that
         writes something else is an error rather than a silent conversion.
         """
-        if (int(document.width), int(document.height)) != (original.width, original.height):
+        if material_dds_size(document.width, document.height, original.dds_format) != (original.width, original.height):
             raise ValueError("The output settings were made for another size; make them again for this document.")
         return self._encode_matching_original(
             lambda png_path: _export_flattened_png(document, layer_pixels, png_path),
@@ -238,7 +258,7 @@ class TextureEditorNativeDdsService:
         pixels = np.ascontiguousarray(np.asarray(rgba, dtype=np.uint8))
         if pixels.ndim != 3 or pixels.shape[2] != 4:
             raise ValueError("The edited texture is not an RGBA image.")
-        if (int(pixels.shape[1]), int(pixels.shape[0])) != (original.width, original.height):
+        if material_dds_size(pixels.shape[1], pixels.shape[0], original.dds_format) != (original.width, original.height):
             raise ValueError("The output settings were made for another size; make them again for this document.")
         return self._encode_matching_original(
             lambda png_path: Image.fromarray(pixels, "RGBA").save(png_path),

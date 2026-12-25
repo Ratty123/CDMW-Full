@@ -7,6 +7,7 @@ from typing import Callable, Sequence
 
 from PySide6.QtCore import QTimer
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.catalogue import (
     ArchiveEntryDto,
     ArchiveLookupKind,
@@ -31,6 +32,7 @@ from cdmw.domain.research.contracts import (
 )
 from cdmw.models import ArchiveEntry
 from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
+from cdmw.ui.research.reference_search import ResearchReferenceSearchMixin
 
 
 REMOTE_RESEARCH_VIEW_LIMIT = 4096
@@ -39,6 +41,8 @@ REMOTE_RESEARCH_TEXT_LOOKUP_LIMIT = 1024
 REMOTE_RESEARCH_TEXT_PREPARE_LIMIT = 512
 REMOTE_RESEARCH_TEXT_FILE_LIMIT = 16 * 1024 * 1024
 REMOTE_RESEARCH_TEXT_BYTE_LIMIT = 256 * 1024 * 1024
+ARCHIVE_LIST_NOT_READY = "Browse Archives is still loading. Try again when its list has appeared."
+ARCHIVE_LIST_CHANGED = "The list in Browse Archives changed while Research was reading it. Try again."
 REMOTE_RESEARCH_COMPATIBILITY_ENTRY_LIMIT = (
     REMOTE_RESEARCH_VIEW_LIMIT + REMOTE_RESEARCH_ANALYSIS_LIMIT + REMOTE_RESEARCH_TEXT_PREPARE_LIMIT
 )
@@ -51,7 +55,7 @@ RESEARCH_ANALYSIS_EXTENSIONS = tuple(
 )
 
 
-class ResearchArchiveCatalogueMixin:
+class ResearchArchiveCatalogueMixin(ResearchReferenceSearchMixin):
     """Feed existing Research workers bounded v2 candidates and prepared files."""
 
     def _initialize_research_archive_catalogue(
@@ -134,6 +138,7 @@ class ResearchArchiveCatalogueMixin:
         if new_key == current_key:
             return
         self._cancel_research_catalogue_requests(clear=True)
+        self._cancel_reference_search()
         self._remote_research_ready_key = None
         self._remote_research_effective_session_id = session.session_id if session is not None else ""
         self._remote_research_effective_query_id = query_handle.query_id if query_handle is not None else ""
@@ -193,6 +198,14 @@ class ResearchArchiveCatalogueMixin:
         key = self._research_catalogue_context_key()
         return key is not None and key == self._remote_research_ready_key
 
+    def _research_archive_source(self) -> ResidentArchiveSource | None:
+        """All loaded game files for a worker, or None when only the catalogue service can read them."""
+
+        session = self.archive_catalogue_session
+        if session is None:
+            return None
+        return ResidentArchiveSource.capture(self.archive_catalogue_service, session.package_root)
+
     def _research_archive_entries(self) -> Sequence[object]:
         if self.archive_catalogue_session is not None:
             return self._remote_research_entries
@@ -229,7 +242,7 @@ class ResearchArchiveCatalogueMixin:
         return True
 
     def _set_research_catalogue_action_pending(self, action: str) -> None:
-        message = "Requesting bounded Research candidates from the archive worker..."
+        message = "Reading the list from Browse Archives..."
         if action == "refresh":
             self.refresh_button.setEnabled(False)
             self.refresh_progress.setRange(0, 0)
@@ -249,7 +262,7 @@ class ResearchArchiveCatalogueMixin:
         session = self.archive_catalogue_session
         query_id = self._remote_research_effective_query_id
         if service is None or session is None or not query_id:
-            self._fail_research_catalogue_refresh("The standalone archive query is not ready for Research.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_NOT_READY)
             return
         remaining = REMOTE_RESEARCH_VIEW_LIMIT - len(self._remote_research_view_dtos)
         if remaining <= 0:
@@ -273,7 +286,7 @@ class ResearchArchiveCatalogueMixin:
 
     def _complete_research_view_page(self, result: ArchivePage) -> None:
         if result.page_start != self._remote_research_view_page_start:
-            self._fail_research_catalogue_refresh("The archive worker returned stale Research page data.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_CHANGED)
             return
         self._remote_research_effective_session_id = result.session_id
         self._remote_research_effective_query_id = result.query_id
@@ -285,16 +298,23 @@ class ResearchArchiveCatalogueMixin:
         self._remote_research_request_kind = ""
         if next_start < bounded_total:
             if not result.rows:
-                self._fail_research_catalogue_refresh("The archive worker returned an incomplete Research page sequence.")
+                self._fail_research_catalogue_refresh(ARCHIVE_LIST_CHANGED)
                 return
             self._start_research_catalogue_view_page(next_start)
             return
         if result.total_matches > len(self._remote_research_view_dtos):
             self._remote_research_notices.append(
-                f"current-view Research candidates were capped at {len(self._remote_research_view_dtos):,} "
-                f"of {result.total_matches:,} matches"
+                f"Archive Files lists the first {len(self._remote_research_view_dtos):,} "
+                f"of {result.total_matches:,} files."
             )
         self._start_research_analysis_lookup()
+
+    def _research_analysis_extensions(self) -> tuple[str, ...]:
+        """Text files only count when the workers cannot find the ones they need themselves."""
+
+        if self._research_archive_source() is None:
+            return RESEARCH_ANALYSIS_EXTENSIONS
+        return tuple(sorted(RESEARCH_TEXTURE_IMAGE_EXTENSIONS))
 
     def _start_research_analysis_lookup(self) -> None:
         service = self.archive_catalogue_service
@@ -302,14 +322,14 @@ class ResearchArchiveCatalogueMixin:
         session_id = self._remote_research_effective_session_id
         query_id = self._remote_research_effective_query_id
         if service is None or session is None or not session_id or not query_id:
-            self._fail_research_catalogue_refresh("The standalone archive query changed during Research preparation.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_CHANGED)
             return
         try:
             request_id = service.resolve_entries(
                 ArchiveLookupRequest(
                     session_id=session_id,
                     kind=ArchiveLookupKind.EXTENSIONS,
-                    values=RESEARCH_ANALYSIS_EXTENSIONS,
+                    values=self._research_analysis_extensions(),
                     limit=REMOTE_RESEARCH_ANALYSIS_LIMIT,
                     query_id=query_id,
                 ),
@@ -330,18 +350,22 @@ class ResearchArchiveCatalogueMixin:
         self._record_research_analysis_lookup(result)
         if result.truncated:
             self._remote_research_notices.append(
-                f"current-query Research analysis candidates were capped at "
-                f"{len(self._remote_research_analysis_dtos):,} of {result.total_matches:,} matches"
+                f"Read the first {len(self._remote_research_analysis_dtos):,} of {result.total_matches:,} "
+                "textures; filter Browse Archives to read others."
             )
         self.remote_research_request_id = None
         self._remote_research_request_kind = ""
+        if self._research_archive_source() is not None:
+            # The workers read the material files they need themselves, from all loaded archives.
+            self._publish_research_catalogue_candidates()
+            return
         self._start_research_text_lookup()
 
     def _start_research_text_lookup(self) -> None:
         service = self.archive_catalogue_service
         session_id = self._remote_research_effective_session_id
         if service is None or self.archive_catalogue_session is None or not session_id:
-            self._fail_research_catalogue_refresh("The standalone archive session is unavailable.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_NOT_READY)
             return
         try:
             request_id = service.resolve_entries(
@@ -368,8 +392,7 @@ class ResearchArchiveCatalogueMixin:
         self._record_research_text_lookup(result)
         if result.truncated:
             self._remote_research_notices.append(
-                f"Research sidecar/reference sources were capped at {len(self._remote_research_text_dtos):,} "
-                f"of {result.total_matches:,} matches"
+                f"Read the first {len(self._remote_research_text_dtos):,} of {result.total_matches:,} material files."
             )
         self.remote_research_request_id = None
         self._remote_research_request_kind = ""
@@ -379,7 +402,7 @@ class ResearchArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         session_id = self._remote_research_effective_session_id
         if service is None or self.archive_catalogue_session is None or not session_id:
-            self._fail_research_catalogue_refresh("The standalone archive session changed during Research preparation.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_CHANGED)
             return
         ordered: dict[int, ArchiveEntryDto] = dict(self._remote_research_text_dtos)
         for source in (self._remote_research_analysis_dtos, self._remote_research_view_dtos):
@@ -402,12 +425,11 @@ class ResearchArchiveCatalogueMixin:
             selected_bytes += size
         if skipped_oversized:
             self._remote_research_notices.append(
-                f"{skipped_oversized:,} oversized sidecar/reference candidate(s) were excluded"
+                f"{skipped_oversized:,} very large material file(s) were left out."
             )
         if len(selected_ids) < len(ordered):
             self._remote_research_notices.append(
-                f"prepared sidecar/reference sources were bounded to {len(selected_ids):,} file(s) "
-                f"and {selected_bytes / (1024 * 1024):.1f} MiB"
+                f"Read {len(selected_ids):,} material files ({selected_bytes / (1024 * 1024):.1f} MiB)."
             )
         if not selected_ids:
             self._publish_research_catalogue_candidates()
@@ -432,8 +454,9 @@ class ResearchArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         key = self._research_catalogue_context_key()
         if service is None or key is None:
-            self._fail_research_catalogue_refresh("The standalone archive session changed during Research preparation.")
+            self._fail_research_catalogue_refresh(ARCHIVE_LIST_CHANGED)
             return
+        reads_archives = self._research_archive_source() is not None
         entries_by_id: dict[int, ArchiveEntry] = {}
 
         def materialize(dto: ArchiveEntryDto) -> ArchiveEntry:
@@ -454,7 +477,8 @@ class ResearchArchiveCatalogueMixin:
             materialize(dto)
             for dto in self._remote_research_analysis_dtos.values()
             if (
-                dto.extension.casefold() not in RESEARCH_PREPARED_TEXT_EXTENSIONS
+                reads_archives
+                or dto.extension.casefold() not in RESEARCH_PREPARED_TEXT_EXTENSIONS
                 or dto.entry_id in self._remote_research_prepared
             )
         )
@@ -492,15 +516,7 @@ class ResearchArchiveCatalogueMixin:
                 QTimer.singleShot(0, callback)
 
     def _research_catalogue_status_suffix(self) -> str:
-        if not self._research_catalogue_ready():
-            return ""
-        summary = (
-            f"Standalone v2 supplied {len(self._remote_research_entries):,} bounded analysis candidate(s) "
-            f"and {len(self._remote_research_picker_entries):,} current-view picker row(s)."
-        )
-        if self._remote_research_notices:
-            summary = f"{summary} {'; '.join(self._remote_research_notices)}."
-        return summary
+        return " ".join(self._remote_research_notices) if self._research_catalogue_ready() else ""
 
     def _start_catalogue_research_preview(
         self,
@@ -521,7 +537,7 @@ class ResearchArchiveCatalogueMixin:
             return False
         entry_id = self._remote_research_entry_ids.get(entry.identity)
         if entry_id is None:
-            self._report_research_preview_error(channel, request_id, "The selected file is outside the bounded Research candidate set.")
+            self._report_research_preview_error(channel, request_id, "This file is no longer in the list. Refresh Research and select it again.")
             return True
         for pending_id, pending in tuple(self._remote_research_preview_requests.items()):
             if pending[0] == channel:
@@ -546,7 +562,7 @@ class ResearchArchiveCatalogueMixin:
         channel, request_id, entry, entry_id = pending
         self._remote_research_effective_session_id = result.entry.session_id
         if result.entry.entry_id != entry_id:
-            self._report_research_preview_error(channel, request_id, "The archive worker prepared a different Research entry.")
+            self._report_research_preview_error(channel, request_id, "Another file was read instead of the selected one. Select it again.")
             return
         entry.prepared_path = Path(result.prepared_path)
         entry.prepared_size = result.size
@@ -601,7 +617,7 @@ class ResearchArchiveCatalogueMixin:
     def _handle_research_catalogue_progress(self, request_id: str, update: object) -> None:
         if request_id != self.remote_research_request_id:
             return
-        phase = str(getattr(update, "phase", "Preparing Research candidates") or "Preparing Research candidates")
+        phase = str(getattr(update, "phase", "") or "Reading the archive list")
         current = int(getattr(update, "completed", 0) or 0)
         total = int(getattr(update, "total", 0) or 0)
         detail = f"{phase.replace('_', ' ').title()}: {current:,} / {total:,}" if total > 0 else phase
@@ -613,12 +629,12 @@ class ResearchArchiveCatalogueMixin:
             self._report_research_preview_error(
                 channel,
                 preview_request_id,
-                str(getattr(error, "message", "") or error or "Archive worker request failed."),
+                str(getattr(error, "message", "") or error or "The file could not be read."),
             )
             return
         if request_id == self.remote_research_request_id:
             self._fail_research_catalogue_refresh(
-                str(getattr(error, "message", "") or error or "Archive worker request failed.")
+                str(getattr(error, "message", "") or error or "The file could not be read.")
             )
 
     def _handle_research_catalogue_cancelled(self, request_id: str) -> None:

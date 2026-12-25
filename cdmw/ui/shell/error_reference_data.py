@@ -3426,8 +3426,8 @@ ERROR_REFERENCE = [
       "Browse Archives did not find the set's files in time.",
       "Browse Archives did not save the decal copy in time.",
       "Build Package did not finish in time.",
-      "Build Variants did not finish in time.",
-      "Build Variants wrote nothing; the log says why.",
+      "Build Recolored Mod did not finish in time.",
+      "Build Recolored Mod wrote nothing; the log says why.",
       "CDMW did not find the head and body in time.",
       "CDMW did not find {model.label} in time.",
       "Combine into One Mod closed before producing an output.",
@@ -3557,7 +3557,7 @@ ERROR_REFERENCE = [
       "Choose a value from {control.minimum()} to {control.maximum()}.",
       "Choose editor=tool for the rail's Textures workflow.",
       "Choose existing source mod folders.",
-      "Choose one of {', '.join(values)}.",
+      "Choose one of {', '.join(offered)}.",
       "Choose {key} from {spin.minimum()} to {spin.maximum()}.",
       "Destination parent folder does not exist: {destination.parent}",
       "Enter a nonnegative whole number.",
@@ -3616,7 +3616,6 @@ ERROR_REFERENCE = [
       "Invalid .gltf file '{path}': {exc}",
       "Invalid PNG: {exc}",
       "Malformed glTF JSON in '{path}': {exc}",
-      "More than one package contains this path. Specify package.",
       "Morph presets and fitting setups are saved as .json files.",
       "Multiple installed models matched {model_path}: {matches[:5]}",
       "Name the control: widget (its id from app_ui) or text (what it says).",
@@ -4269,7 +4268,7 @@ ERROR_REFERENCE = [
       "No 3D PBR Paint layers are kept for part {int(wanted)}.",
       "No GLB/glTF file at '{path}'.",
       "No NPC or appearance matches {key}.",
-      "No archive DDS matched {args['archive_path']}.",
+      "No archive DDS matched {archive_path}.",
       "No archive file matched '{raw}'.",
       "No archive file matched {label} '{raw_path}'.",
       "No bank {bank_text} is named in .pasound; audio_banks lists them.",
@@ -4336,7 +4335,7 @@ ERROR_REFERENCE = [
       "The list has no item {row}.",
       "The list has no row {wanted}.",
       "The list is empty.",
-      "The loaded archive index has no such texture.",
+      "The loaded archives have no such texture.",
       "The loaded archives have no tattoo {wanted}. mesh_tattoo_targets lists the game's.",
       "The loaded {index.table} table has no row {key}.",
       "The mesh has parts 0 to {len(parts) - 1}.",
@@ -9174,18 +9173,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
-    "message": "A reusable character package must preserve exact virtual paths. Run the export again and choose Overwrite Existing or Clear Root.",
-    "recovery": "conflict",
-    "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 437
-    }
-  },
-  {
-    "area": "archive",
     "message": "A set preview supports at most 32 additional model files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_window_bridge.py": 418
+      "cdmw/ui/archive_browser/remote_window_bridge.py": 419
     }
   },
   {
@@ -9377,7 +9368,7 @@ MESSAGE_REFERENCE = [
     "message": "Appearance planner returned an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 130
+      "cdmw/ui/archive_browser/appearance_swap.py": 126
     }
   },
   {
@@ -9670,14 +9661,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
-    "message": "Archive backend emitted an oversized protocol message.",
-    "recovery": "configuration",
-    "sources": {
-      "cdmw/ui/shell/archive_backend_client.py": 362
-    }
-  },
-  {
-    "area": "archive",
     "message": "Archive backend emitted invalid protocol JSON: {exc}",
     "recovery": "configuration",
     "sources": {
@@ -9793,7 +9776,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive backend returned an invalid result.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1015
+      "cdmw/services/archive_catalogue_service.py": 1016
     }
   },
   {
@@ -9801,7 +9784,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive backend returned an invalid {kind} payload.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1365
+      "cdmw/services/archive_catalogue_service.py": 1366
     }
   },
   {
@@ -9929,7 +9912,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue is shutting down.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 848
+      "cdmw/services/archive_catalogue_service.py": 849
     }
   },
   {
@@ -10097,7 +10080,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive entry has a negative source range.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 311
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 336
     }
   },
   {
@@ -10121,7 +10104,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive entry source range ended unexpectedly.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 342
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 367
     }
   },
   {
@@ -10129,7 +10112,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive entry source range is outside its PAZ file.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 322
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": 347
     }
   },
   {
@@ -10137,7 +10120,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive export cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 513
+      "cdmw/ui/archive_browser/extraction.py": 443
     }
   },
   {
@@ -10145,7 +10128,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive export could not start: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 410
+      "cdmw/ui/archive_browser/extraction.py": 340
     }
   },
   {
@@ -10153,7 +10136,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive export failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 505
+      "cdmw/ui/archive_browser/extraction.py": 435
     }
   },
   {
@@ -10161,7 +10144,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive export is unavailable until the v2 session is ready.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 340
+      "cdmw/ui/archive_browser/extraction.py": 270
     }
   },
   {
@@ -10169,7 +10152,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive export item details were truncated by the worker reporting bound.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 496
+      "cdmw/ui/archive_browser/extraction.py": 426
     }
   },
   {
@@ -10177,7 +10160,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive extraction cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 551
+      "cdmw/ui/archive_browser/extraction.py": 481
     }
   },
   {
@@ -10193,7 +10176,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive extraction summary: extracted={extracted}, decompressed={decompressed}, renamed={renamed}, failed={failed}.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 630
+      "cdmw/ui/archive_browser/extraction.py": 560
     }
   },
   {
@@ -10201,7 +10184,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive extraction summary: extracted={payload.exported}, renamed_reported={renamed}, skipped={payload.skipped}, failed={payload.failed}.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 491
+      "cdmw/ui/archive_browser/extraction.py": 421
     }
   },
   {
@@ -10313,7 +10296,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive lookup query does not belong to the requested session.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 425
+      "cdmw/services/archive_catalogue_service.py": 426
     }
   },
   {
@@ -10458,7 +10441,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive page does not match the requested query, range or session.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 995
+      "cdmw/services/archive_catalogue_service.py": 996
     }
   },
   {
@@ -10554,7 +10537,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive preview dependency set has no selected entry.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 60
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 63
     }
   },
   {
@@ -10563,7 +10546,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/archive_browser/preview_result.py": 459,
-      "cdmw/ui/archive_browser/workers.py": 975
+      "cdmw/ui/archive_browser/workers.py": 979
     }
   },
   {
@@ -10571,7 +10554,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive preview failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/workers.py": 700
+      "cdmw/ui/archive_browser/workers.py": 704
     }
   },
   {
@@ -10579,7 +10562,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive preview lookup failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 744
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 760
     }
   },
   {
@@ -10587,7 +10570,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive queries may contain at most {MaximumBoundedEntryIds} bounded entry ids.",
     "recovery": "internal",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveQueryService.cs": 310
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveQueryService.cs": 338
     }
   },
   {
@@ -10595,7 +10578,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive query could not be retried after worker restart.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1243
+      "cdmw/services/archive_catalogue_service.py": 1244
     }
   },
   {
@@ -10603,7 +10586,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive query handle is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 784
+      "cdmw/ui/archive_browser/remote_controller.py": 786
     }
   },
   {
@@ -10619,7 +10602,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive query operation cannot be safely reconstructed.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1232
+      "cdmw/services/archive_catalogue_service.py": 1233
     }
   },
   {
@@ -10627,7 +10610,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive query token is not available or has expired.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1384
+      "cdmw/services/archive_catalogue_service.py": 1385
     }
   },
   {
@@ -10707,7 +10690,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive session could not be reopened after worker restart.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1108
+      "cdmw/services/archive_catalogue_service.py": 1109
     }
   },
   {
@@ -10715,7 +10698,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive session fingerprint changed before the request was issued.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1377
+      "cdmw/services/archive_catalogue_service.py": 1378
     }
   },
   {
@@ -10723,7 +10706,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive session is not available in the catalogue service.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1375
+      "cdmw/services/archive_catalogue_service.py": 1376
     }
   },
   {
@@ -10739,7 +10722,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive session reopen could not be dispatched.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1143
+      "cdmw/services/archive_catalogue_service.py": 1144
     }
   },
   {
@@ -10771,7 +10754,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive sources changed while the worker was restarting; stale queries were not retried.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1159
+      "cdmw/services/archive_catalogue_service.py": 1160
     }
   },
   {
@@ -10787,7 +10770,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive structure request state is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 579
+      "cdmw/ui/archive_browser/remote_controller.py": 581
     }
   },
   {
@@ -10843,7 +10826,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive worker returned an invalid export result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 450
+      "cdmw/ui/archive_browser/extraction.py": 380
     }
   },
   {
@@ -10971,7 +10954,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender FBX was skipped because one or more required companion files failed to extract.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 482
+      "cdmw/ui/archive_browser/character_dependency_export.py": 472
     }
   },
   {
@@ -10987,7 +10970,7 @@ MESSAGE_REFERENCE = [
     "message": "Body & Face Finder requires an updated archive helper. Rebuild the archive worker or install a current CDMW build, then reopen the archives.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 538
+      "cdmw/services/archive_catalogue_service.py": 539
     }
   },
   {
@@ -11052,7 +11035,7 @@ MESSAGE_REFERENCE = [
     "message": "Byte search does not take a regular expression.{detail}",
     "recovery": "internal",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 37
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 47
     }
   },
   {
@@ -11308,7 +11291,7 @@ MESSAGE_REFERENCE = [
     "message": "Character dependency export finished with {failed} failed file(s).",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 534
+      "cdmw/ui/archive_browser/character_dependency_export.py": 523
     }
   },
   {
@@ -11316,7 +11299,7 @@ MESSAGE_REFERENCE = [
     "message": "Character dependency lookup failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 183
+      "cdmw/ui/archive_browser/character_dependency_export.py": 182
     }
   },
   {
@@ -11324,7 +11307,7 @@ MESSAGE_REFERENCE = [
     "message": "Character dependency package export cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 430
+      "cdmw/ui/archive_browser/character_dependency_export.py": 428
     }
   },
   {
@@ -11389,7 +11372,7 @@ MESSAGE_REFERENCE = [
     "message": "Character preview preparation was cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 752
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 768
     }
   },
   {
@@ -11640,7 +11623,7 @@ MESSAGE_REFERENCE = [
     "message": "Composite Context",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 550
+      "cdmw/ui/archive_browser/appearance_composite.py": 625
     }
   },
   {
@@ -11648,7 +11631,7 @@ MESSAGE_REFERENCE = [
     "message": "Composite preview finished with an unexpected result payload.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 498
+      "cdmw/ui/archive_browser/appearance_composite.py": 573
     }
   },
   {
@@ -11656,7 +11639,7 @@ MESSAGE_REFERENCE = [
     "message": "Composite preview supports .app_xml, .pac/.pam/.pamlod, .prefabdata_xml, .prefab, and .pappt selections.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 354
+      "cdmw/ui/archive_browser/appearance_composite.py": 362
     }
   },
   {
@@ -11736,7 +11719,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not build dependency plan: unexpected worker result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 355
+      "cdmw/ui/archive_browser/character_dependency_export.py": 354
     }
   },
   {
@@ -11744,7 +11727,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not build dependency plan: {result.get('error')}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 348
+      "cdmw/ui/archive_browser/character_dependency_export.py": 347
     }
   },
   {
@@ -11758,10 +11741,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
-    "message": "Could not build the composite preview plan: {exc}",
+    "message": "Could not build the composite preview plan: {result}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 413
+      "cdmw/ui/archive_browser/appearance_composite.py": 450
     }
   },
   {
@@ -11785,7 +11768,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not decode {entry.Path}: {exception.Message}",
     "recovery": "format",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 93
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 223
     }
   },
   {
@@ -11826,6 +11809,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_mesh_appearance.py": 195
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Could not look up {counterpart}: {message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/source_mix_actions.py": 207
     }
   },
   {
@@ -11905,7 +11896,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the character catalogue: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 122
+      "cdmw/ui/archive_browser/character_dependency_export.py": 121
     }
   },
   {
@@ -11937,7 +11928,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not refresh appearance swap plan: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 361
+      "cdmw/ui/archive_browser/appearance_swap.py": 359
     }
   },
   {
@@ -11961,7 +11952,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not resolve the character's archive files: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 182
+      "cdmw/ui/archive_browser/character_dependency_export.py": 181
     }
   },
   {
@@ -12185,7 +12176,7 @@ MESSAGE_REFERENCE = [
     "message": "Display-only preview: no archive or game files are modified.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 257
+      "cdmw/ui/archive_browser/appearance_composite.py": 265
     }
   },
   {
@@ -12447,6 +12438,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Exported read-only sidecar decode JSON: {exported_path} The file shows what CDMW could read. It is for looking only and cannot be imported again.",
+    "recovery": "unsupported",
+    "sources": {
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 149
+    }
+  },
+  {
+    "area": "archive",
     "message": "Extracted {index} / {total} with {failed} failure(s): {entry.path}",
     "recovery": "internal",
     "sources": {
@@ -12634,7 +12633,7 @@ MESSAGE_REFERENCE = [
     "message": "Full preview failed after {label} preview: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/workers.py": 1032
+      "cdmw/ui/archive_browser/workers.py": 1036
     }
   },
   {
@@ -12722,7 +12721,7 @@ MESSAGE_REFERENCE = [
     "message": "Hard decoder corpus proof: {hard_proof.get('status') or 'unknown'} | missing: {', '.join(missing_hard_targets[:6])}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 544
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 526
     }
   },
   {
@@ -13058,7 +13057,7 @@ MESSAGE_REFERENCE = [
     "message": "Item-name indexing did not produce an available catalogue.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1000,
+      "cdmw/services/archive_catalogue_service.py": 1001,
       "cdmw/ui/archive_browser/remote_finder_warmup.py": 531
     }
   },
@@ -13631,7 +13630,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing donor textures:",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 281
+      "cdmw/ui/archive_browser/appearance_swap.py": 279
     }
   },
   {
@@ -13703,7 +13702,7 @@ MESSAGE_REFERENCE = [
     "message": "NPC Finder requires an updated archive helper. Rebuild the archive worker or install a current CDMW build, then reopen the archives.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 571
+      "cdmw/services/archive_catalogue_service.py": 572
     }
   },
   {
@@ -13743,7 +13742,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/game_table_actions.py": 782
+      "cdmw/ui/archive_browser/game_table_actions.py": 792
     }
   },
   {
@@ -13896,7 +13895,7 @@ MESSAGE_REFERENCE = [
     "message": "No dependency entries were resolved for {entry.path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 395
+      "cdmw/ui/archive_browser/character_dependency_export.py": 394
     }
   },
   {
@@ -13936,7 +13935,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching appearance descriptor was found for body/model {path}. Export Character and Related Game Files is for bodies, faces and other models that a character appearance uses. The character catalogue has no entry for this file; equipment such as armor is exported with Export This Model or Asset Family instead.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 49
+      "cdmw/ui/archive_browser/character_dependency_export.py": 48
     }
   },
   {
@@ -13944,7 +13943,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching archive entries were found for the related-set extraction.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 65,
+      "cdmw/ui/archive_browser/extraction.py": 64,
       "cdmw/ui/archive_browser/remote_related_export.py": 159
     }
   },
@@ -13993,7 +13992,7 @@ MESSAGE_REFERENCE = [
     "message": "No selected appearance component produced renderable model geometry.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 503
+      "cdmw/ui/archive_browser/appearance_composite.py": 578
     }
   },
   {
@@ -14097,7 +14096,7 @@ MESSAGE_REFERENCE = [
     "message": "No usable skeleton was found. Mesh-only export was not enabled.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 87
+      "cdmw/services/archive_mesh_batch_export.py": 86
     }
   },
   {
@@ -14113,7 +14112,7 @@ MESSAGE_REFERENCE = [
     "message": "No valid replacement payloads were selected.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/source_mix_actions.py": 551
+      "cdmw/ui/archive_browser/source_mix_actions.py": 494
     }
   },
   {
@@ -14121,7 +14120,7 @@ MESSAGE_REFERENCE = [
     "message": "No valid target component was selected for preview.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 371
+      "cdmw/ui/archive_browser/appearance_swap.py": 369
     }
   },
   {
@@ -15022,7 +15021,7 @@ MESSAGE_REFERENCE = [
     "message": "PTCH/fixup proof: {ptch_proof.get('status') or 'unknown'} | missing: {', '.join(missing_observations[:6])}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 528
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 510
     }
   },
   {
@@ -15334,7 +15333,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared preview source is missing for entry id {dto.entry_id}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 86
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 89
     }
   },
   {
@@ -15359,14 +15358,6 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/ui/archive_browser/preview_loading.py": 274
-    }
-  },
-  {
-    "area": "archive",
-    "message": "Preview composite preparation failed: {exc}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 473
     }
   },
   {
@@ -15536,7 +15527,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered archive page did not match the current query.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 559
+      "cdmw/ui/archive_browser/remote_controller.py": 561
     }
   },
   {
@@ -15544,7 +15535,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered archive session is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 509
+      "cdmw/ui/archive_browser/remote_controller.py": 511
     }
   },
   {
@@ -15576,7 +15567,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered page request has no query definition.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1253
+      "cdmw/services/archive_catalogue_service.py": 1254
     }
   },
   {
@@ -15584,7 +15575,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered query could not be dispatched.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1308
+      "cdmw/services/archive_catalogue_service.py": 1309
     }
   },
   {
@@ -15592,7 +15583,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered query target has an unsupported payload.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 1297
+      "cdmw/services/archive_catalogue_service.py": 1298
     }
   },
   {
@@ -15600,7 +15591,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovered structure did not match the current source fingerprint.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 591
+      "cdmw/ui/archive_browser/remote_controller.py": 593
     }
   },
   {
@@ -15616,7 +15607,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovery open did not return an archive session.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 972
+      "cdmw/services/archive_catalogue_service.py": 973
     }
   },
   {
@@ -15624,7 +15615,7 @@ MESSAGE_REFERENCE = [
     "message": "Recovery query did not return a query handle.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 977
+      "cdmw/services/archive_catalogue_service.py": 978
     }
   },
   {
@@ -15712,7 +15703,7 @@ MESSAGE_REFERENCE = [
     "message": "Regular expression timed out for {entry.Path}.",
     "recovery": "timeout",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 144
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 442
     }
   },
   {
@@ -15752,7 +15743,7 @@ MESSAGE_REFERENCE = [
     "message": "Related-set extraction is unavailable until the v2 archive session is ready.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/extraction.py": 47
+      "cdmw/ui/archive_browser/extraction.py": 46
     }
   },
   {
@@ -15864,7 +15855,7 @@ MESSAGE_REFERENCE = [
     "message": "Representative real HKX corpus: {real_plan.get('status') or 'unknown'} | missing: {', '.join(missing_roles[:6])}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 516
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 498
     }
   },
   {
@@ -15976,7 +15967,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an .app_xml, .pac/.pam/.pamlod, or prefab file first.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 332
+      "cdmw/ui/archive_browser/appearance_composite.py": 340
     }
   },
   {
@@ -15992,7 +15983,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an archive file first.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 347
+      "cdmw/ui/archive_browser/appearance_composite.py": 355
     }
   },
   {
@@ -16008,7 +15999,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one renderable component to preview.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 308
+      "cdmw/ui/archive_browser/appearance_composite.py": 316
     }
   },
   {
@@ -16024,7 +16015,7 @@ MESSAGE_REFERENCE = [
     "message": "Select one target body .app_xml and one donor model.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 113
+      "cdmw/ui/archive_browser/appearance_swap.py": 110
     }
   },
   {
@@ -16065,6 +16056,14 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/ui/archive_browser/attachment_plan.py": 432
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Skipped oversized text candidate: {entry.Path}",
+    "recovery": "internal",
+    "sources": {
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 391
     }
   },
   {
@@ -16152,7 +16151,7 @@ MESSAGE_REFERENCE = [
     "message": "Socket-only weapons/helmets use raw-origin fallback here unless a body/socket placement context is selected.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 258
+      "cdmw/ui/archive_browser/appearance_composite.py": 266
     }
   },
   {
@@ -16328,7 +16327,7 @@ MESSAGE_REFERENCE = [
     "message": "Source scan returned an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/source_mix_actions.py": 406
+      "cdmw/ui/archive_browser/source_mix_actions.py": 349
     }
   },
   {
@@ -16504,7 +16503,7 @@ MESSAGE_REFERENCE = [
     "message": "Structured sidecar editor is unavailable: {exc}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 268
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 269
     }
   },
   {
@@ -16512,7 +16511,7 @@ MESSAGE_REFERENCE = [
     "message": "Structured sidecar worker returned invalid data.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 290
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 291
     }
   },
   {
@@ -16520,7 +16519,7 @@ MESSAGE_REFERENCE = [
     "message": "Structured sidecar writer returned invalid data.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 401
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 383
     }
   },
   {
@@ -16536,7 +16535,7 @@ MESSAGE_REFERENCE = [
     "message": "Swap planner returned an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 154
+      "cdmw/ui/archive_browser/appearance_swap.py": 150
     }
   },
   {
@@ -16592,7 +16591,7 @@ MESSAGE_REFERENCE = [
     "message": "Target material sidecar path: {plan.target_sidecar_path or 'derived path unavailable'}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_swap.py": 255
+      "cdmw/ui/archive_browser/appearance_swap.py": 253
     }
   },
   {
@@ -16624,7 +16623,7 @@ MESSAGE_REFERENCE = [
     "message": "Text search query must not be empty.{detail}",
     "recovery": "empty",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 24
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": 34
     }
   },
   {
@@ -16816,7 +16815,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive catalogue changed while preparing the item set.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 554
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 570
     }
   },
   {
@@ -16960,7 +16959,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive lookup failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_entry_lookup.py": 236
+      "cdmw/ui/archive_browser/remote_entry_lookup.py": 254
     }
   },
   {
@@ -16976,7 +16975,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive lookup was cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/remote_entry_lookup.py": 242
+      "cdmw/ui/archive_browser/remote_entry_lookup.py": 260
     }
   },
   {
@@ -17016,7 +17015,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive session changed during the lookup; retry the action.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_entry_lookup.py": 204
+      "cdmw/ui/archive_browser/remote_entry_lookup.py": 222
     }
   },
   {
@@ -17032,7 +17031,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker could not start the lookup: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_entry_lookup.py": 198
+      "cdmw/ui/archive_browser/remote_entry_lookup.py": 216
     }
   },
   {
@@ -17048,7 +17047,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker did not prepare every bounded preview dependency.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 536
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 550
     }
   },
   {
@@ -17056,7 +17055,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker exited before this operation could start.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 871
+      "cdmw/services/archive_catalogue_service.py": 872
     }
   },
   {
@@ -17072,7 +17071,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker returned an invalid character catalogue result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 93
+      "cdmw/ui/archive_browser/character_dependency_export.py": 92
     }
   },
   {
@@ -17080,7 +17079,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker returned an invalid lookup result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/remote_entry_lookup.py": 226
+      "cdmw/ui/archive_browser/remote_entry_lookup.py": 244
     }
   },
   {
@@ -17096,7 +17095,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker returned invalid prepared preview dependencies.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 494
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 500
     }
   },
   {
@@ -17104,7 +17103,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive worker returned preview candidates for the wrong entry.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 491
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 497
     }
   },
   {
@@ -17326,6 +17325,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "The composite could not be prepared for the 3D view: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/appearance_composite.py": 548
+    }
+  },
+  {
+    "area": "archive",
     "message": "The container does not list the added sound; nothing was written.",
     "recovery": "internal",
     "sources": {
@@ -17369,7 +17376,7 @@ MESSAGE_REFERENCE = [
     "message": "The dependency graph for {entry.path} grew past {MAX_PLANNING_ENTRIES} archive files; the export was stopped instead of writing a partial set.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 164
+      "cdmw/ui/archive_browser/character_dependency_export.py": 163
     }
   },
   {
@@ -17514,7 +17521,7 @@ MESSAGE_REFERENCE = [
     "message": "The exporter did not produce any files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 89
+      "cdmw/services/archive_mesh_batch_export.py": 88
     }
   },
   {
@@ -17562,7 +17569,7 @@ MESSAGE_REFERENCE = [
     "message": "The first archive page was stale.",
     "recovery": "stale",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 359
+      "cdmw/ui/archive_browser/remote_controller.py": 361
     }
   },
   {
@@ -17570,7 +17577,7 @@ MESSAGE_REFERENCE = [
     "message": "The first child page was stale.",
     "recovery": "stale",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 363
+      "cdmw/ui/archive_browser/remote_controller.py": 365
     }
   },
   {
@@ -17634,7 +17641,7 @@ MESSAGE_REFERENCE = [
     "message": "The item registrations could not be retained. No mod was written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/game_table_actions.py": 824
+      "cdmw/ui/archive_browser/game_table_actions.py": 835
     }
   },
   {
@@ -17863,6 +17870,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "The preview is shown without {unreadable.path}, which could not be read: {unreadable.message}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/workers.py": 610
+    }
+  },
+  {
+    "area": "archive",
     "message": "The preview renderer refused the display change ({reason}); the viewport still shows the previous view.",
     "recovery": "input",
     "sources": {
@@ -18036,7 +18051,7 @@ MESSAGE_REFERENCE = [
     "message": "The sidecar table could not be parsed.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 299
+      "cdmw/ui/archive_browser/binary_sidecar_actions.py": 300
     }
   },
   {
@@ -18151,7 +18166,7 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/ui/archive_browser/item_set_preview.py": 137,
-      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 316,
+      "cdmw/ui/archive_browser/remote_preview_dependencies.py": 322,
       "cdmw/ui/archive_browser/workers.py": 593
     }
   },
@@ -18176,7 +18191,7 @@ MESSAGE_REFERENCE = [
     "message": "This export needs the character catalogue, which the installed archive helper does not provide. Install a current CDMW build, then reopen the archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 75
+      "cdmw/ui/archive_browser/character_dependency_export.py": 74
     }
   },
   {
@@ -18312,7 +18327,7 @@ MESSAGE_REFERENCE = [
     "message": "Unexpected archive result for {tracked.kind}.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/remote_controller.py": 615
+      "cdmw/ui/archive_browser/remote_controller.py": 617
     }
   },
   {
@@ -18408,7 +18423,7 @@ MESSAGE_REFERENCE = [
     "message": "Unresponsive archive worker is being stopped.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/archive_backend_client.py": 719
+      "cdmw/ui/shell/archive_backend_client.py": 725
     }
   },
   {
@@ -18576,7 +18591,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported worker operation '{request.Operation}'.",
     "recovery": "unsupported",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 344
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 352
     }
   },
   {
@@ -18744,7 +18759,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: archive folder filters could not be loaded from the worker: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_window_bridge.py": 1064
+      "cdmw/ui/archive_browser/remote_window_bridge.py": 1065
     }
   },
   {
@@ -18848,7 +18863,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker envelope and payload session ids do not match.",
     "recovery": "format",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 431
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 439
     }
   },
   {
@@ -18856,7 +18871,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker operation '{request.Operation}' requires a session id.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 427
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 435
     }
   },
   {
@@ -18864,7 +18879,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker protocol message exceeds the one MiB limit.",
     "recovery": "configuration",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 314
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 323
     }
   },
   {
@@ -18872,7 +18887,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker protocol message is not valid UTF-8.{detail}",
     "recovery": "configuration",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 357
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 366
     }
   },
   {
@@ -18880,7 +18895,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker request '{request.Operation}' has no valid payload.",
     "recovery": "empty",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 438
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs": 446
     }
   },
   {
@@ -18888,7 +18903,7 @@ MESSAGE_REFERENCE = [
     "message": "Worker response exceeds the one MiB limit.",
     "recovery": "limits",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 257
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs": 264
     }
   },
   {
@@ -19193,7 +19208,7 @@ MESSAGE_REFERENCE = [
     "message": "children",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_model.py": 415
+      "cdmw/ui/archive_browser/remote_model.py": 425
     }
   },
   {
@@ -19225,7 +19240,7 @@ MESSAGE_REFERENCE = [
     "message": "compatibility_entry requires one bounded ArchiveEntryDto.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_catalogue_service.py": 684
+      "cdmw/services/archive_catalogue_service.py": 685
     }
   },
   {
@@ -19249,7 +19264,7 @@ MESSAGE_REFERENCE = [
     "message": "content_analysis_entry_id must be included in entry_ids.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/archives/catalogue_operations.py": 325
+      "cdmw/domain/archives/catalogue_operations.py": 327
     }
   },
   {
@@ -19548,7 +19563,7 @@ MESSAGE_REFERENCE = [
     "message": "entry_ids must contain at least one entry id.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/archives/catalogue_operations.py": 311
+      "cdmw/domain/archives/catalogue_operations.py": 313
     }
   },
   {
@@ -19572,7 +19587,7 @@ MESSAGE_REFERENCE = [
     "message": "entry_ids must contain only non-negative integers.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/archives/catalogue_operations.py": 321
+      "cdmw/domain/archives/catalogue_operations.py": 323
     }
   },
   {
@@ -19580,7 +19595,7 @@ MESSAGE_REFERENCE = [
     "message": "entry_ids must not contain duplicates.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/domain/archives/catalogue_operations.py": 323
+      "cdmw/domain/archives/catalogue_operations.py": 325
     }
   },
   {
@@ -19588,7 +19603,7 @@ MESSAGE_REFERENCE = [
     "message": "entry_ids must not contain more than {ARCHIVE_BACKEND_MAXIMUM_PREPARE_ENTRIES} values.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/archives/catalogue_operations.py": 313
+      "cdmw/domain/archives/catalogue_operations.py": 315
     }
   },
   {
@@ -19605,7 +19620,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/archive_browser/preview_dotnet_lifecycle.py": 315,
-      "cdmw/ui/archive_browser/workers.py": 1034,
+      "cdmw/ui/archive_browser/workers.py": 1038,
       "cdmw/ui/shell/archive_backend_client.py": 75
     }
   },
@@ -20264,7 +20279,7 @@ MESSAGE_REFERENCE = [
     "message": "page",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_model.py": 316
+      "cdmw/ui/archive_browser/remote_model.py": 326
     }
   },
   {
@@ -20449,7 +20464,7 @@ MESSAGE_REFERENCE = [
       "cdmw/core/archive_wwise_stream.py": 95,
       "cdmw/domain/archives/format.py": 86,
       "cdmw/ui/archive_browser/mesh_swap_scope_preflight.py": 79,
-      "cdmw/ui/archive_browser/source_mix_actions.py": 212
+      "cdmw/ui/archive_browser/source_mix_actions.py": 132
     }
   },
   {
@@ -21021,7 +21036,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} relates to more than {len(payload.entry_ids)} archive files, more than this export plans at once. Export its appearance from Body & Face Finder instead.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 96
+      "cdmw/ui/archive_browser/character_dependency_export.py": 95
     }
   },
   {
@@ -21085,7 +21100,7 @@ MESSAGE_REFERENCE = [
     "message": "{getattr(component, 'section', 'Context')} / {getattr(component, 'prefab_name', '')}: context-only entries: {self._appearance_composite_entry_summary(context_entries, limit=4)}",
     "recovery": "limits",
     "sources": {
-      "cdmw/ui/archive_browser/appearance_composite.py": 253
+      "cdmw/ui/archive_browser/appearance_composite.py": 261
     }
   },
   {
@@ -21685,7 +21700,7 @@ MESSAGE_REFERENCE = [
     "message": "Referenced by UI XML with GetRect {first.rect_width}x{first.rect_height}. Upscaling the DDS alone may not change rendered size if the UI layout still uses the same rect.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/research_references.py": 572
+      "cdmw/core/research_references.py": 621
     }
   },
   {
@@ -21693,7 +21708,7 @@ MESSAGE_REFERENCE = [
     "message": "Referenced by UI XML with GetRect {rect_width}x{rect_height}. Upscaling the DDS alone may not change rendered size if the UI layout still uses the same rect.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/research_references.py": 188
+      "cdmw/core/research_references.py": 191
     }
   },
   {
@@ -21789,7 +21804,7 @@ MESSAGE_REFERENCE = [
     "message": "replace",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/research_references.py": 44,
+      "cdmw/core/research_references.py": 47,
       "cdmw/services/error_capture_service.py": 638
     }
   },
@@ -22053,14 +22068,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Could not display the embedded 3D preview: {exc}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 312
-    }
-  },
-  {
-    "area": "formats",
     "message": "Could not export edited HKX XML: {message}",
     "recovery": "internal",
     "sources": {
@@ -22117,14 +22124,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Could not load the embedded HKX 3D preview: {exc}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 383
-    }
-  },
-  {
-    "area": "formats",
     "message": "Could not locate HKX mesh primitive record {record.index}.",
     "recovery": "missing",
     "sources": {
@@ -22152,7 +22151,15 @@ MESSAGE_REFERENCE = [
     "message": "Could not parse current XML: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_01.py": 549
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_01.py": 546
+    }
+  },
+  {
+    "area": "formats",
+    "message": "Could not prepare the 3D view for {result_path}: {result.package_error}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 279
     }
   },
   {
@@ -22160,7 +22167,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the capability manifest: {error}",
     "recovery": "format",
     "sources": {
-      "tools/format_explorer/tab.py": 328
+      "tools/format_explorer/tab.py": 332
     }
   },
   {
@@ -22168,7 +22175,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {entry.path}: {result}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_actions.py": 118
+      "cdmw/ui/archive_browser/prefab_inspector_actions.py": 129
     }
   },
   {
@@ -22184,7 +22191,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {resolved_entry.path}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_actions.py": 95
+      "cdmw/ui/archive_browser/prefab_inspector_actions.py": 102
     }
   },
   {
@@ -23181,7 +23188,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON array resizing is not supported in V1.",
+    "message": "Prefab edit JSON array resizing is not supported.",
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 89
@@ -23269,7 +23276,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON length-changing rebuild is not supported in V1.",
+    "message": "Prefab edit JSON length-changing rebuild is not supported.",
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 85
@@ -23281,14 +23288,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 187
-    }
-  },
-  {
-    "area": "formats",
-    "message": "Prefab edit JSON must use {PREFAB_EDIT_JSON_FORMAT}.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/core/prefab_json_apply.py": 34
     }
   },
   {
@@ -23317,7 +23316,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON placement row does not match the selected prefab.",
+    "message": "Prefab edit JSON placement row does not match the selected prefab. Change only \"value\" in a row.",
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 125
@@ -23365,7 +23364,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON resizing is not supported in V1.",
+    "message": "Prefab edit JSON resizing is not supported.",
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 83
@@ -23373,7 +23372,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON row does not match the selected prefab.",
+    "message": "Prefab edit JSON row does not match the selected prefab. Change only \"value\" in a row.",
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_apply.py": 66
@@ -23413,7 +23412,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab edit JSON transform value editing is not supported in V1.",
+    "message": "Prefab edit JSON transform value editing is not supported.",
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 87
@@ -23493,7 +23492,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab placement replacement must be ASCII in V1.",
+    "message": "Prefab placement replacement must be ASCII.",
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_validation.py": 136
@@ -23525,7 +23524,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab replacement path must keep the same extension in V1.",
+    "message": "Prefab replacement path must keep the same extension.",
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_common.py": 91
@@ -23565,7 +23564,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
-    "message": "Prefab socket descriptor replacement must keep the .sockets.xml suffix in V1.",
+    "message": "Prefab socket descriptor replacement must keep the .sockets.xml suffix.",
     "recovery": "input",
     "sources": {
       "cdmw/core/prefab_json_common.py": 93
@@ -24080,6 +24079,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "formats",
+    "message": "The 3D view could not open this model.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/hkx_preview_panel.py": 48
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The 3D view could not open {result_path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 287
+    }
+  },
+  {
+    "area": "formats",
     "message": "The HKX Physics Editor did not open in time.",
     "recovery": "internal",
     "sources": {
@@ -24124,6 +24139,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/archive_hkx_editing.py": 389
+    }
+  },
+  {
+    "area": "formats",
+    "message": "The HKX editor's 3D preview package could not be built.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/hkx_embedded_preview_service.py": 140
     }
   },
   {
@@ -24751,6 +24774,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 399
+    }
+  },
+  {
+    "area": "formats",
+    "message": "This is not a Prefab Edit JSON file exported by CDMW ({PREFAB_EDIT_JSON_FORMAT}).",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/prefab_json_apply.py": 34
     }
   },
   {
@@ -45380,6 +45411,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "CDMW cannot preview or import {suffix or 'these'} files. Convert the model to {_IMPORTABLE_FORMATS}.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/model_library/preview.py": 92
+    }
+  },
+  {
+    "area": "mesh",
     "message": "CDMW cannot read {profile.name}'s barber list ({profile.mesh_param_path}): {choices} A game update or another mod may have changed it. Loading again will not change this; choose another character, or turn off mods that change this file.",
     "recovery": "input",
     "sources": {
@@ -47890,7 +47929,7 @@ MESSAGE_REFERENCE = [
     "message": "Delete cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/model_library/commands.py": 319
+      "cdmw/ui/model_library/commands.py": 323
     }
   },
   {
@@ -47898,7 +47937,7 @@ MESSAGE_REFERENCE = [
     "message": "Delete failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/commands.py": 359
+      "cdmw/ui/model_library/commands.py": 363
     }
   },
   {
@@ -47939,14 +47978,6 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_rust_hair.py": 987
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "Deleted {len(deleted)} {item_label}(s); {len(result.errors)} failed. First error: {result.errors[0]}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/model_library/commands.py": 388
     }
   },
   {
@@ -48058,7 +48089,7 @@ MESSAGE_REFERENCE = [
     "message": "Downloaded archive does not contain an importable OBJ, FBX, DAE, glTF, GLB, or local mesh source.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 433
+      "cdmw/core/model_catalogue.py": 434
     }
   },
   {
@@ -48067,14 +48098,6 @@ MESSAGE_REFERENCE = [
     "recovery": "integrity",
     "sources": {
       "cdmw/services/mocap_models.py": 225
-    }
-  },
-  {
-    "area": "mesh",
-    "message": "Downloaded {len(successes)} file(s) for {success_model_count} model(s); {len(errors)} failed. First error: {errors[0]}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/model_library/commands.py": 254
     }
   },
   {
@@ -48122,7 +48145,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate path in model archive: {member.filename}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/model_catalogue.py": 532
+      "cdmw/core/model_catalogue.py": 538
     }
   },
   {
@@ -48442,7 +48465,7 @@ MESSAGE_REFERENCE = [
     "message": "Encrypted model archive member is not supported: {member.filename}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/model_catalogue.py": 538
+      "cdmw/core/model_catalogue.py": 544
     }
   },
   {
@@ -51468,7 +51491,7 @@ MESSAGE_REFERENCE = [
     "message": "Icon capture failed: Preview rejected the capture request.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 470
+      "cdmw/ui/model_library/preview.py": 513
     }
   },
   {
@@ -51476,7 +51499,7 @@ MESSAGE_REFERENCE = [
     "message": "Icon capture failed: {message or 'Preview framebuffer is empty.'}",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 488
+      "cdmw/ui/model_library/preview.py": 531
     }
   },
   {
@@ -56070,18 +56093,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Mirror download failed: {errors[0]}",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/model_library/commands.py": 250
-    }
-  },
-  {
-    "area": "mesh",
     "message": "Mirror download file name {filename} is not a plain file name.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/model_catalogue.py": 450
+      "cdmw/core/model_catalogue.py": 451
     }
   },
   {
@@ -56089,7 +56104,7 @@ MESSAGE_REFERENCE = [
     "message": "Mirror model id {uid} is not a plain file name.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/model_catalogue.py": 447
+      "cdmw/core/model_catalogue.py": 448
     }
   },
   {
@@ -56265,7 +56280,7 @@ MESSAGE_REFERENCE = [
     "message": "Model archive expanded size exceeds the extraction limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/model_catalogue.py": 544
+      "cdmw/core/model_catalogue.py": 550
     }
   },
   {
@@ -56273,7 +56288,7 @@ MESSAGE_REFERENCE = [
     "message": "Model archive has too many members ({len(members)}).",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/model_catalogue.py": 520
+      "cdmw/core/model_catalogue.py": 526
     }
   },
   {
@@ -56281,7 +56296,7 @@ MESSAGE_REFERENCE = [
     "message": "Model archive member compression ratio is unsafe: {member.filename}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 547
+      "cdmw/core/model_catalogue.py": 553
     }
   },
   {
@@ -56289,7 +56304,7 @@ MESSAGE_REFERENCE = [
     "message": "Model archive member is too large: {member.filename}",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/model_catalogue.py": 541
+      "cdmw/core/model_catalogue.py": 547
     }
   },
   {
@@ -56297,7 +56312,7 @@ MESSAGE_REFERENCE = [
     "message": "Model archive needs more free disk space than is available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 560
+      "cdmw/core/model_catalogue.py": 566
     }
   },
   {
@@ -56313,7 +56328,7 @@ MESSAGE_REFERENCE = [
     "message": "Model download did not create a temporary output file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 1221
+      "cdmw/core/model_catalogue.py": 1227
     }
   },
   {
@@ -56321,7 +56336,7 @@ MESSAGE_REFERENCE = [
     "message": "Model download exceeded the total time limit.",
     "recovery": "timeout",
     "sources": {
-      "cdmw/core/model_catalogue.py": 1206
+      "cdmw/core/model_catalogue.py": 1212
     }
   },
   {
@@ -56329,7 +56344,7 @@ MESSAGE_REFERENCE = [
     "message": "Model download exceeds the size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/model_catalogue.py": 1190
+      "cdmw/core/model_catalogue.py": 1196
     }
   },
   {
@@ -56337,7 +56352,7 @@ MESSAGE_REFERENCE = [
     "message": "Model download needs more free disk space than is available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 1193
+      "cdmw/core/model_catalogue.py": 1199
     }
   },
   {
@@ -57810,7 +57825,7 @@ MESSAGE_REFERENCE = [
     "message": "No visible downloaded local models have explicit missing texture status.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/model_library/commands.py": 316
+      "cdmw/ui/model_library/commands.py": 320
     }
   },
   {
@@ -58632,7 +58647,7 @@ MESSAGE_REFERENCE = [
     "message": "PAB contains no parsed bones: {entry.path}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 1063
+      "cdmw/core/skeleton_resolver.py": 1066
     }
   },
   {
@@ -61492,7 +61507,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview failed to load.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 318
+      "cdmw/ui/model_library/preview.py": 359
     }
   },
   {
@@ -61500,7 +61515,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 146,
+      "cdmw/ui/model_library/preview.py": 187,
       "cdmw/ui/text_search/preview_panel.py": 141
     }
   },
@@ -61509,7 +61524,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 380
+      "cdmw/ui/model_library/preview.py": 422
     }
   },
   {
@@ -61656,7 +61671,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview rejected the prepared package.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/model_library/preview.py": 119
+      "cdmw/ui/model_library/preview.py": 160
     }
   },
   {
@@ -64196,7 +64211,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected mirror model does not expose a downloadable archive URL.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/model_catalogue.py": 418
+      "cdmw/core/model_catalogue.py": 419
     }
   },
   {
@@ -64204,7 +64219,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected mirror model does not expose an importable model archive.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/model_catalogue.py": 422
+      "cdmw/core/model_catalogue.py": 423
     }
   },
   {
@@ -65351,7 +65366,7 @@ MESSAGE_REFERENCE = [
     "message": "Symlink is not allowed in model archive: {member.filename}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 536
+      "cdmw/core/model_catalogue.py": 542
     }
   },
   {
@@ -69440,7 +69455,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsafe path in model archive: {member.filename}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/model_catalogue.py": 529
+      "cdmw/core/model_catalogue.py": 535
     }
   },
   {
@@ -79631,7 +79646,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/core/final_package_preview_model.py": 258,
       "cdmw/core/mesh_native.py": 62,
-      "cdmw/core/model_catalogue.py": 1167,
+      "cdmw/core/model_catalogue.py": 1173,
       "cdmw/modding/mesh_native_client.py": 572,
       "cdmw/modding/static_mesh_scene_frame.py": 486,
       "cdmw/rendering/model_preview_prepare.py": 83,
@@ -82326,7 +82341,7 @@ MESSAGE_REFERENCE = [
     "message": "{descriptor_entry.path}: linked skeleton does not resolve the PAC bone palette",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 792
+      "cdmw/core/skeleton_resolver.py": 795
     }
   },
   {
@@ -82334,7 +82349,7 @@ MESSAGE_REFERENCE = [
     "message": "{descriptor_entry.path}: unresolved {attr} reference {raw_value}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skeleton_resolver.py": 776
+      "cdmw/core/skeleton_resolver.py": 779
     }
   },
   {
@@ -82847,6 +82862,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/mesh_editor/tattoo_flow.py": 175
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "{model_name} could not be previewed.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/model_library/preview.py": 423
     }
   },
   {
@@ -83961,7 +83984,7 @@ MESSAGE_REFERENCE = [
     "message": "A dry run takes at most {DRY_RUN_RECIPES} recipes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 626
+      "cdmw/mcp/game_table_tools.py": 648
     }
   },
   {
@@ -84002,7 +84025,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and the game table editor did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/game_table_edits.py": 438
+      "cdmw/services/game_table_edits.py": 439
     }
   },
   {
@@ -84770,7 +84793,7 @@ MESSAGE_REFERENCE = [
     "message": "An edited setting is absent or not editable in the original sequence.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/skinned_decal.py": 255
+      "cdmw/core/skinned_decal.py": 270
     }
   },
   {
@@ -84890,7 +84913,7 @@ MESSAGE_REFERENCE = [
     "message": "An unrelated sequence property changed during saving.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skinned_decal.py": 315
+      "cdmw/core/skinned_decal.py": 330
     }
   },
   {
@@ -84898,7 +84921,7 @@ MESSAGE_REFERENCE = [
     "message": "Analysis returned an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 768
+      "cdmw/ui/recolor_variants_tab.py": 777
     }
   },
   {
@@ -84923,6 +84946,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/transport.py": 276
+    }
+  },
+  {
+    "area": "other",
+    "message": "Another file was read instead of the original texture. Try again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 409
     }
   },
   {
@@ -84954,7 +84985,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive auto-match failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 308
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 317
     }
   },
   {
@@ -85018,7 +85049,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive search result is missing its archive entry reference.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/text_search.py": 420
+      "cdmw/core/text_search.py": 435
     }
   },
   {
@@ -85026,7 +85057,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive worker request failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 457
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 466
     }
   },
   {
@@ -85114,7 +85145,7 @@ MESSAGE_REFERENCE = [
     "message": "Auto transparent background removal could not isolate a foreground; preserved source background.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 337
+      "cdmw/core/item_icon.py": 315
     }
   },
   {
@@ -85695,7 +85726,7 @@ MESSAGE_REFERENCE = [
     "message": "Build failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 1226
+      "cdmw/ui/recolor_variants_tab.py": 1240
     }
   },
   {
@@ -85724,10 +85755,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "CDMW cannot edit this sequence format yet (metadata {version}, serialization {revision}).",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/core/skinned_decal.py": 163
+    }
+  },
+  {
+    "area": "other",
     "message": "CDMW cannot reproduce this layout byte for byte, so it will not edit it",
     "recovery": "input",
     "sources": {
       "cdmw/services/ui_hud_layout.py": 61
+    }
+  },
+  {
+    "area": "other",
+    "message": "CDMW cannot tell that this is a color texture.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/recolor_variants.py": 907
     }
   },
   {
@@ -85791,7 +85838,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW does not decode {table}.",
     "recovery": "format",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 489
+      "cdmw/mcp/game_table_tools.py": 494
     }
   },
   {
@@ -85970,12 +86017,12 @@ MESSAGE_REFERENCE = [
     "message": "CSV log is enabled, but the CSV log path is empty.",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/pipeline.py": 197
+      "cdmw/core/pipeline.py": 198
     }
   },
   {
     "area": "other",
-    "message": "Cache Status: Healthy. Built the standalone archive catalogue.",
+    "message": "Cache Status: Healthy. The archive list was built.",
     "recovery": "internal",
     "sources": {
       "cdmw/ui/shell/dashboard_controller.py": 142
@@ -85983,7 +86030,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Cache Status: Healthy. Loaded the reusable standalone archive catalogue.",
+    "message": "Cache Status: Healthy. The saved archive list was loaded.",
     "recovery": "internal",
     "sources": {
       "cdmw/ui/shell/dashboard_controller.py": 142
@@ -85999,7 +86046,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Cache Status: Unknown. The standalone archive worker will validate the cache when Archive Browser opens.",
+    "message": "Cache Status: Unknown. It is checked when Archive Browser opens.",
     "recovery": "internal",
     "sources": {
       "cdmw/ui/shell/dashboard_controller.py": 142
@@ -86049,7 +86096,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot edit this sequence: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 210
+      "cdmw/core/skinned_decal.py": 225
     }
   },
   {
@@ -86305,7 +86352,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose Archive DDS.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 266
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 275
     }
   },
   {
@@ -86427,7 +86474,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/item_icon_tools.py": 95,
-      "cdmw/ui/item_icons/tab.py": 216
+      "cdmw/ui/item_icons/tab.py": 218
     }
   },
   {
@@ -86459,7 +86506,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 189
+      "cdmw/ui/item_icons/tab.py": 191
     }
   },
   {
@@ -86467,7 +86514,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing loose mod folder: {source_root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 972
+      "cdmw/core/item_icon.py": 955
     }
   },
   {
@@ -87139,7 +87186,7 @@ MESSAGE_REFERENCE = [
     "message": "Color must contain eight hexadecimal digits: #RRGGBBAA.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 224
+      "cdmw/core/skinned_decal.py": 239
     }
   },
   {
@@ -87587,7 +87634,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not build {model_entry.path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 1064
+      "cdmw/core/appearance_composite.py": 1078
     }
   },
   {
@@ -87595,7 +87642,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not choose a free patched output folder beside {source_root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 851
+      "cdmw/core/item_icon.py": 834
     }
   },
   {
@@ -87603,7 +87650,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not compile the mod's recipes: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 903
+      "cdmw/services/game_table_edits.py": 905
     }
   },
   {
@@ -87715,7 +87762,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not parse appearance XML: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/appearance_composite.py": 494
+      "cdmw/core/appearance_composite.py": 507
     }
   },
   {
@@ -87723,7 +87770,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not parse loose mod manifest.json: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/item_icon.py": 921
+      "cdmw/core/item_icon.py": 904
     }
   },
   {
@@ -87747,7 +87794,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not prove target/donor body-family compatibility from archive paths.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 828
+      "cdmw/core/appearance_composite.py": 842
     }
   },
   {
@@ -87787,7 +87834,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {manifest_path.name}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/game_table_edits.py": 837
+      "cdmw/services/game_table_edits.py": 839
     }
   },
   {
@@ -87844,7 +87891,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not stage {copy_result.failed_files} recolor output file(s).",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/recolor_variants.py": 698
+      "cdmw/core/recolor_variants.py": 701
     }
   },
   {
@@ -87860,7 +87907,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not write the list: {error}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/npc_finder/dialog.py": 800
+      "cdmw/ui/npc_finder/dialog.py": 795
     }
   },
   {
@@ -87892,7 +87939,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom icon source was not found: {source_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_icon.py": 1075
+      "cdmw/core/item_icon.py": 1058
     }
   },
   {
@@ -87924,7 +87971,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS encoder did not produce {produced.name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 1213
+      "cdmw/core/item_icon.py": 1196
     }
   },
   {
@@ -87932,7 +87979,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS metadata is only available for loose files or zip members.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/recolor_variants.py": 872
+      "cdmw/core/recolor_variants.py": 875
     }
   },
   {
@@ -87956,7 +88003,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS staging completed with {len(staging_failures)} failed file(s); failed files will be reported in the rebuild summary.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 606
+      "cdmw/core/pipeline.py": 641
     }
   },
   {
@@ -87964,7 +88011,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS staging skipped because no files require PNG/upscale processing under the current policy.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pipeline.py": 610
+      "cdmw/core/pipeline.py": 645
     }
   },
   {
@@ -88449,14 +88496,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Decoded DDS custom icon source with DirectXTex/native path before fitting: {source_path.name}",
-    "recovery": "format",
-    "sources": {
-      "cdmw/core/item_icon.py": 1134
-    }
-  },
-  {
-    "area": "other",
     "message": "Degenerate average collider axis has no supported finite motion result.",
     "recovery": "empty",
     "sources": {
@@ -88556,7 +88595,7 @@ MESSAGE_REFERENCE = [
     "message": "Directory row {target.index} points outside the payload.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 617
+      "cdmw/core/structured_binary_editor.py": 655
     }
   },
   {
@@ -88564,7 +88603,7 @@ MESSAGE_REFERENCE = [
     "message": "Donor material sidecar was not resolved; the package will only replace the model bytes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 797
+      "cdmw/core/appearance_composite.py": 811
     }
   },
   {
@@ -88676,7 +88715,7 @@ MESSAGE_REFERENCE = [
     "message": "ERROR: Archive auto-match failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 307
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 316
     }
   },
   {
@@ -88703,7 +88742,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/replace_assistant/build.py": 211,
       "cdmw/ui/replace_assistant/queue.py": 226,
       "cdmw/ui/shell/utility_controller.py": 238,
-      "cdmw/ui/text_search/controller.py": 616,
+      "cdmw/ui/text_search/controller.py": 624,
       "cdmw/ui/text_search/export_actions.py": 141
     }
   },
@@ -88760,7 +88799,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited PABGH table would exceed the original payload size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 664
+      "cdmw/core/structured_binary_editor.py": 702
     }
   },
   {
@@ -88808,8 +88847,8 @@ MESSAGE_REFERENCE = [
     "message": "Edited item icon export was not found: {source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_icon.py": 682,
-      "cdmw/ui/item_icons/tab.py": 335
+      "cdmw/core/item_icon.py": 660,
+      "cdmw/ui/item_icons/tab.py": 337
     }
   },
   {
@@ -89002,7 +89041,7 @@ MESSAGE_REFERENCE = [
     "message": "Enter a search string or regular expression.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/text_search.py": 108
+      "cdmw/core/text_search.py": 123
     }
   },
   {
@@ -89098,7 +89137,7 @@ MESSAGE_REFERENCE = [
     "message": "Error: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 1212
+      "cdmw/ui/recolor_variants_tab.py": 1224
     }
   },
   {
@@ -89202,7 +89241,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected an integer.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 241
+      "cdmw/core/skinned_decal.py": 256
     }
   },
   {
@@ -89226,7 +89265,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected true or false.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 230
+      "cdmw/core/skinned_decal.py": 245
     }
   },
   {
@@ -89234,7 +89273,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected {len(rows)} string_keys for appended indexed rows, got {len(names)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 537
+      "cdmw/core/structured_binary_editor.py": 575
     }
   },
   {
@@ -89338,7 +89377,7 @@ MESSAGE_REFERENCE = [
     "message": "FAIL {item.source_path}: {item.message or 'export failed'}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/text_search/remote_catalogue.py": 311
+      "cdmw/ui/text_search/remote_catalogue.py": 308
     }
   },
   {
@@ -89434,7 +89473,7 @@ MESSAGE_REFERENCE = [
     "message": "Found {total} DDS files to process. {len(dds_files_requiring_png)} file(s) require PNG/upscale processing under the current policy.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pipeline.py": 690
+      "cdmw/core/pipeline.py": 725
     }
   },
   {
@@ -89498,7 +89537,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated Mesh Editor icon was not found: {source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 375
+      "cdmw/ui/item_icons/tab.py": 377
     }
   },
   {
@@ -89514,7 +89553,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated icon dimensions {produced_info.width}x{produced_info.height} did not match target {target_width}x{target_height}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 1216
+      "cdmw/core/item_icon.py": 1199
     }
   },
   {
@@ -89522,7 +89561,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated icon format {produced_info.dds_format} did not match target {target_format}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 1220
+      "cdmw/core/item_icon.py": 1203
     }
   },
   {
@@ -89530,7 +89569,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated icon mip count {produced_info.mip_count} did not match target {target_mip_count}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 1224
+      "cdmw/core/item_icon.py": 1207
     }
   },
   {
@@ -89538,7 +89577,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated item icon payload is empty.",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/item_icon.py": 976
+      "cdmw/core/item_icon.py": 959
     }
   },
   {
@@ -89732,7 +89771,7 @@ MESSAGE_REFERENCE = [
     "message": "Give one of recipe, recipes, recipe_path or mod_folders.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 603
+      "cdmw/mcp/game_table_tools.py": 625
     }
   },
   {
@@ -90244,7 +90283,7 @@ MESSAGE_REFERENCE = [
     "message": "Icon dimensions are invalid: {width}x{height}.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/item_icon.py": 306
+      "cdmw/core/item_icon.py": 279
     }
   },
   {
@@ -90492,7 +90531,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid compact table row name boundary.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 194
+      "cdmw/core/structured_binary_editor.py": 232
     }
   },
   {
@@ -90556,7 +90595,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field target {raw_target} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 878
+      "cdmw/services/game_table_edits.py": 880
     }
   },
   {
@@ -90564,7 +90603,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field value {value} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 881
+      "cdmw/services/game_table_edits.py": 883
     }
   },
   {
@@ -90670,7 +90709,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid loose mod manifest {key}: {value}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/item_icon.py": 799
+      "cdmw/core/item_icon.py": 777
     }
   },
   {
@@ -90678,7 +90717,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid loose mod payload path: {path_value}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/item_icon.py": 779
+      "cdmw/core/item_icon.py": 757
     }
   },
   {
@@ -90782,7 +90821,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid or duplicate shared-string identifier.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/skinned_decal.py": 169
+      "cdmw/core/skinned_decal.py": 183
     }
   },
   {
@@ -90886,7 +90925,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid row key {key} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 871
+      "cdmw/services/game_table_edits.py": 873
     }
   },
   {
@@ -90894,7 +90933,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid search pattern: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/text_search.py": 116
+      "cdmw/core/text_search.py": 131
     }
   },
   {
@@ -90990,7 +91029,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid sequence string count.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 164
+      "cdmw/core/skinned_decal.py": 178
     }
   },
   {
@@ -90998,7 +91037,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid sequence type count.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 155
+      "cdmw/core/skinned_decal.py": 167
     }
   },
   {
@@ -91038,7 +91077,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid value for {field.name}: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 247
+      "cdmw/core/skinned_decal.py": 262
     }
   },
   {
@@ -91118,7 +91157,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 226
+      "cdmw/ui/item_icons/tab.py": 228
     }
   },
   {
@@ -91134,7 +91173,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon library scan failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/workers.py": 388
+      "cdmw/ui/item_icons/workers.py": 397
     }
   },
   {
@@ -91142,7 +91181,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon metadata save failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/item_icons/workers.py": 451
+      "cdmw/ui/item_icons/workers.py": 460
     }
   },
   {
@@ -91158,7 +91197,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon {request.action} failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/workers.py": 426
+      "cdmw/ui/item_icons/workers.py": 435
     }
   },
   {
@@ -91607,7 +91646,7 @@ MESSAGE_REFERENCE = [
     "message": "Key is {len(key_bytes)} byte(s); this table's keys are {key_width}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 606
+      "cdmw/core/structured_binary_editor.py": 644
     }
   },
   {
@@ -91615,7 +91654,7 @@ MESSAGE_REFERENCE = [
     "message": "Key {key_bytes.hex()} matches {len(matches)} directory row(s); expected exactly one.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 612
+      "cdmw/core/structured_binary_editor.py": 650
     }
   },
   {
@@ -91796,7 +91835,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose file has an invalid path: {relative_path}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/text_search.py": 475
+      "cdmw/core/text_search.py": 490
     }
   },
   {
@@ -91804,7 +91843,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose mod manifest.json must contain a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/item_icon.py": 923
+      "cdmw/core/item_icon.py": 906
     }
   },
   {
@@ -91812,7 +91851,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose search result is missing its file path reference.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/text_search.py": 435
+      "cdmw/core/text_search.py": 450
     }
   },
   {
@@ -91996,7 +92035,7 @@ MESSAGE_REFERENCE = [
     "message": "Material sidecar scan failed for {model_entry.path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 959
+      "cdmw/core/appearance_composite.py": 973
     }
   },
   {
@@ -92140,7 +92179,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing archive entry for export.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/text_search.py": 526
+      "cdmw/core/text_search.py": 541
     }
   },
   {
@@ -92180,7 +92219,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing loose file path for export.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/text_search.py": 530
+      "cdmw/core/text_search.py": 545
     }
   },
   {
@@ -92228,7 +92267,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing planner entry for DDS rebuild: {rel_display}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pipeline.py": 827
+      "cdmw/core/pipeline.py": 862
     }
   },
   {
@@ -92630,7 +92669,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 494,
+      "cdmw/services/game_table_edits.py": 495,
       "cdmw/services/game_table_speed.py": 144
     }
   },
@@ -92663,7 +92702,7 @@ MESSAGE_REFERENCE = [
     "message": "Named-object tables are not supported for decal editing.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/skinned_decal.py": 160
+      "cdmw/core/skinned_decal.py": 174
     }
   },
   {
@@ -92671,7 +92710,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS batch encode failed ({exc}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 800
+      "cdmw/core/pipeline.py": 835
     }
   },
   {
@@ -92679,7 +92718,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS batch encode is unavailable ({exc}).",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pipeline.py": 722
+      "cdmw/core/pipeline.py": 757
     }
   },
   {
@@ -92687,7 +92726,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS batch encode is unavailable because cd-texture-dx.exe is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pipeline.py": 725
+      "cdmw/core/pipeline.py": 760
     }
   },
   {
@@ -92695,7 +92734,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS encode failed while generating the custom item icon.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 1211
+      "cdmw/core/item_icon.py": 1194
     }
   },
   {
@@ -92703,8 +92742,8 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS encode failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/recolor_variants.py": 1154,
-      "cdmw/core/replace_assistant.py": 911
+      "cdmw/core/recolor_variants.py": 1163,
+      "cdmw/core/replace_assistant.py": 907
     }
   },
   {
@@ -92808,7 +92847,7 @@ MESSAGE_REFERENCE = [
     "message": "No DDS files were found under the original root with the current filter.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 231
+      "cdmw/core/pipeline.py": 232
     }
   },
   {
@@ -92880,7 +92919,7 @@ MESSAGE_REFERENCE = [
     "message": "No appearance components were recovered.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 519
+      "cdmw/core/appearance_composite.py": 533
     }
   },
   {
@@ -92981,14 +93020,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "No editable skinned decal settings were found in this sequence.",
-    "recovery": "configuration",
-    "sources": {
-      "cdmw/core/skinned_decal.py": 202
-    }
-  },
-  {
-    "area": "other",
     "message": "No edits were requested.",
     "recovery": "internal",
     "sources": {
@@ -93024,7 +93055,7 @@ MESSAGE_REFERENCE = [
     "message": "No files require direct PNG/upscale processing under the current preset and automatic rules. The selected backend will be skipped.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pipeline.py": 652
+      "cdmw/core/pipeline.py": 687
     }
   },
   {
@@ -93161,7 +93192,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching file was found for the current query.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/text_search/controller.py": 529
+      "cdmw/ui/text_search/controller.py": 537
     }
   },
   {
@@ -93177,7 +93208,7 @@ MESSAGE_REFERENCE = [
     "message": "No policy-selected files require PNG matching. DDS rebuild will use preserve-original copy-through actions only.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pipeline.py": 688
+      "cdmw/core/pipeline.py": 723
     }
   },
   {
@@ -93217,7 +93248,7 @@ MESSAGE_REFERENCE = [
     "message": "No related appearance XML was selected; preview uses the selected file's own model evidence only.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/appearance_composite.py": 517
+      "cdmw/core/appearance_composite.py": 531
     }
   },
   {
@@ -93225,7 +93256,7 @@ MESSAGE_REFERENCE = [
     "message": "No renderable model PAC/PAM/PAMLOD was resolved for the selected file.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/appearance_composite.py": 545
+      "cdmw/core/appearance_composite.py": 559
     }
   },
   {
@@ -93233,7 +93264,7 @@ MESSAGE_REFERENCE = [
     "message": "No renderable model PAC/PAM/PAMLOD was resolved for this appearance component.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 418
+      "cdmw/core/appearance_composite.py": 421
     }
   },
   {
@@ -93266,14 +93297,6 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 323
-    }
-  },
-  {
-    "area": "other",
-    "message": "No safe editable recolor targets were detected.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/core/recolor_variants.py": 399
     }
   },
   {
@@ -93361,7 +93384,7 @@ MESSAGE_REFERENCE = [
     "message": "No {'folder' if folder else 'file'} exists at {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 635
+      "cdmw/mcp/game_table_tools.py": 657
     }
   },
   {
@@ -93409,7 +93432,7 @@ MESSAGE_REFERENCE = [
     "message": "None of these mods carries recipes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 622,
+      "cdmw/mcp/game_table_tools.py": 644,
       "cdmw/services/cdpatch_integration.py": 418
     }
   },
@@ -93615,14 +93638,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Only metadata 3, serialization 13/14 PASEQ decals are supported.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/core/skinned_decal.py": 152
-    }
-  },
-  {
-    "area": "other",
     "message": "Only support maps are bound; normal/height/material maps do not add visible color.",
     "recovery": "internal",
     "sources": {
@@ -93663,10 +93678,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Open Browse Archives and let the game files load first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 160
+    }
+  },
+  {
+    "area": "other",
     "message": "Open DDS preview unavailable",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 905
+      "cdmw/ui/recolor_variants_tab.py": 913
     }
   },
   {
@@ -93816,14 +93839,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Output already exists and is not empty: {final_root}",
-    "recovery": "conflict",
-    "sources": {
-      "cdmw/core/recolor_variants.py": 666
-    }
-  },
-  {
-    "area": "other",
     "message": "Output palette differs from the exact approved existing-bone extension.",
     "recovery": "internal",
     "sources": {
@@ -93899,7 +93914,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH 5-byte row id must fit in u8: {row_id}.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 674
+      "cdmw/core/structured_binary_editor.py": 712
     }
   },
   {
@@ -93907,7 +93922,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH header is {len(header_bytes)} bytes, not the {count_width + len(table.rows) * directory_row_size} its {len(table.rows)} directory row(s) imply.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 562
+      "cdmw/core/structured_binary_editor.py": 600
     }
   },
   {
@@ -93915,7 +93930,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH replacement offset is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/structured_sidecar_edit_service.py": 77
+      "cdmw/services/structured_sidecar_edit_service.py": 76
     }
   },
   {
@@ -93923,7 +93938,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH row size must be 5 or 8 bytes.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 660
+      "cdmw/core/structured_binary_editor.py": 698
     }
   },
   {
@@ -93931,7 +93946,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH row table count {count} does not fit the payload.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 493
+      "cdmw/core/structured_binary_editor.py": 531
     }
   },
   {
@@ -93939,7 +93954,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH row {row.index} points outside the payload.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 671
+      "cdmw/core/structured_binary_editor.py": 709
     }
   },
   {
@@ -93947,7 +93962,7 @@ MESSAGE_REFERENCE = [
     "message": "PABGH table is too short to contain a row count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 436
+      "cdmw/core/structured_binary_editor.py": 474
     }
   },
   {
@@ -94572,7 +94587,7 @@ MESSAGE_REFERENCE = [
     "message": "Part-hide helper is context-only; exact body clipping is not simulated.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 416
+      "cdmw/core/appearance_composite.py": 419
     }
   },
   {
@@ -94732,7 +94747,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview returned an unexpected result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 1027
+      "cdmw/ui/recolor_variants_tab.py": 1035
     }
   },
   {
@@ -94748,7 +94763,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview truncated to the first {format(len(preview_text), ',')} character(s) to keep the viewer responsive.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/text_search.py": 457
+      "cdmw/core/text_search.py": 472
     }
   },
   {
@@ -94828,7 +94843,7 @@ MESSAGE_REFERENCE = [
     "message": "Ready mod package export complete: copied={total_copied}, skipped={total_skipped}, failed={total_failed}",
     "recovery": "write",
     "sources": {
-      "cdmw/core/pipeline.py": 1304
+      "cdmw/core/pipeline.py": 1351
     }
   },
   {
@@ -94844,7 +94859,7 @@ MESSAGE_REFERENCE = [
     "message": "Real-ESRGAN NCNN finished, but no PNG files were found in the configured PNG root. Verify the NCNN executable, model folder, and selected model.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/pipeline.py": 683
+      "cdmw/core/pipeline.py": 718
     }
   },
   {
@@ -94892,7 +94907,7 @@ MESSAGE_REFERENCE = [
     "message": "Recipe {position} is not valid: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 612
+      "cdmw/mcp/game_table_tools.py": 634
     }
   },
   {
@@ -94900,7 +94915,7 @@ MESSAGE_REFERENCE = [
     "message": "Recolor analysis cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 756
+      "cdmw/ui/recolor_variants_tab.py": 765
     }
   },
   {
@@ -94908,7 +94923,7 @@ MESSAGE_REFERENCE = [
     "message": "Recolor output ZIP was not staged: {staged_zip}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/recolor_variants.py": 721
+      "cdmw/core/recolor_variants.py": 724
     }
   },
   {
@@ -94916,7 +94931,7 @@ MESSAGE_REFERENCE = [
     "message": "Recolor preview images could not be decoded.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 1016
+      "cdmw/ui/recolor_variants_tab.py": 1024
     }
   },
   {
@@ -94924,7 +94939,7 @@ MESSAGE_REFERENCE = [
     "message": "Recolor preview source texture was not found in zip: {target.game_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/recolor_variants.py": 1088
+      "cdmw/core/recolor_variants.py": 1097
     }
   },
   {
@@ -94932,7 +94947,7 @@ MESSAGE_REFERENCE = [
     "message": "Recolor preview source texture was not found: {target.game_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/recolor_variants.py": 1082
+      "cdmw/core/recolor_variants.py": 1091
     }
   },
   {
@@ -94972,7 +94987,7 @@ MESSAGE_REFERENCE = [
     "message": "Refusing unsafe loose output path: {game_path}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 937
+      "cdmw/services/game_table_edits.py": 939
     }
   },
   {
@@ -95020,7 +95035,7 @@ MESSAGE_REFERENCE = [
     "message": "Replace package not written because {unresolved_items} item(s) were unresolved and {failed_items} item(s) failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/replace_assistant.py": 962
+      "cdmw/core/replace_assistant.py": 958
     }
   },
   {
@@ -95068,7 +95083,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement is {len(replacement)} byte(s), but the fixed-size field allows {original_length}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 152
+      "cdmw/core/structured_binary_editor.py": 190
     }
   },
   {
@@ -95189,7 +95204,7 @@ MESSAGE_REFERENCE = [
     "message": "Row is too short ({len(raw)} byte(s)) to hold a {key_width}-byte key and 4-byte index.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 259
+      "cdmw/core/structured_binary_editor.py": 297
     }
   },
   {
@@ -95197,7 +95212,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {index} is {len(row_bytes)} byte(s), shorter than the {key_width}-byte key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 572
+      "cdmw/core/structured_binary_editor.py": 610
     }
   },
   {
@@ -95205,7 +95220,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {index} repeats key {key.hex()} which the table already holds.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 575
+      "cdmw/core/structured_binary_editor.py": 613
     }
   },
   {
@@ -95460,14 +95475,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Select at least one recolor target in the asset list.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 1163
-    }
-  },
-  {
-    "area": "other",
     "message": "Select at least two different mod folders.",
     "recovery": "input",
     "sources": {
@@ -95495,7 +95502,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected PABGH row is no longer available.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/structured_sidecar_edit_service.py": 75
+      "cdmw/services/structured_sidecar_edit_service.py": 74
     }
   },
   {
@@ -95519,15 +95526,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected structured string field is no longer available.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/structured_sidecar_edit_service.py": 91
-    }
-  },
-  {
-    "area": "other",
-    "message": "Selected target is locked for safe recolor variants.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/core/recolor_variants.py": 469
+      "cdmw/services/structured_sidecar_edit_service.py": 90
     }
   },
   {
@@ -95735,7 +95734,7 @@ MESSAGE_REFERENCE = [
     "message": "Sequence collection exceeds its limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/skinned_decal.py": 101
+      "cdmw/core/skinned_decal.py": 109
     }
   },
   {
@@ -95743,7 +95742,7 @@ MESSAGE_REFERENCE = [
     "message": "Sequence collection lookup exceeds its limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/skinned_decal.py": 104
+      "cdmw/core/skinned_decal.py": 112
     }
   },
   {
@@ -95751,7 +95750,7 @@ MESSAGE_REFERENCE = [
     "message": "Sequence data was not completely decoded.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/skinned_decal.py": 184
+      "cdmw/core/skinned_decal.py": 199
     }
   },
   {
@@ -95759,7 +95758,7 @@ MESSAGE_REFERENCE = [
     "message": "Sequence edits overlap.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/skinned_decal.py": 298
+      "cdmw/core/skinned_decal.py": 313
     }
   },
   {
@@ -95767,7 +95766,7 @@ MESSAGE_REFERENCE = [
     "message": "Sequence size is outside the supported range.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/skinned_decal.py": 148
+      "cdmw/core/skinned_decal.py": 156
     }
   },
   {
@@ -95799,7 +95798,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before editing game tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 386
+      "cdmw/services/game_table_edits.py": 387
     }
   },
   {
@@ -95823,7 +95822,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Browse Archives before opening Game Tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_relation_service.py": 379
+      "cdmw/services/game_table_relation_service.py": 380
     }
   },
   {
@@ -95831,7 +95830,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Browse Archives before reopening .cdpatch mods.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 896
+      "cdmw/services/game_table_edits.py": 898
     }
   },
   {
@@ -96047,7 +96046,7 @@ MESSAGE_REFERENCE = [
     "message": "Skipping embedded .cdpatch recipe: {len(edit_list)} changes exceed {MAX_RULES} rules.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 760
+      "cdmw/services/game_table_edits.py": 762
     }
   },
   {
@@ -96060,7 +96059,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "Some items are still unresolved. Choose the original DDS for each of them before building.",
+    "message": "Some items are still unresolved. Choose the original DDS for each of them, or untick them, before building.",
     "recovery": "internal",
     "sources": {
       "cdmw/ui/replace_assistant/build.py": 89
@@ -96088,14 +96087,6 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/domain/output_paths.py": 121
-    }
-  },
-  {
-    "area": "other",
-    "message": "Source Mod not found: {source}",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/ui/recolor_variants_tab.py": 754
     }
   },
   {
@@ -96224,7 +96215,7 @@ MESSAGE_REFERENCE = [
     "message": "String field is outside the binary payload.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 148
+      "cdmw/core/structured_binary_editor.py": 186
     }
   },
   {
@@ -96264,7 +96255,7 @@ MESSAGE_REFERENCE = [
     "message": "Table row is shorter than its key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 199
+      "cdmw/core/structured_binary_editor.py": 237
     }
   },
   {
@@ -96272,7 +96263,7 @@ MESSAGE_REFERENCE = [
     "message": "Table {table} in the mod is not supported by this build.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/game_table_edits.py": 868
+      "cdmw/services/game_table_edits.py": 870
     }
   },
   {
@@ -96280,7 +96271,7 @@ MESSAGE_REFERENCE = [
     "message": "Target icon DDS format could not be determined: {target_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 708
+      "cdmw/core/item_icon.py": 686
     }
   },
   {
@@ -96288,7 +96279,7 @@ MESSAGE_REFERENCE = [
     "message": "Target icon template was not found: {target_template}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_icon.py": 1082
+      "cdmw/core/item_icon.py": 1065
     }
   },
   {
@@ -96312,7 +96303,7 @@ MESSAGE_REFERENCE = [
     "message": "Target material sidecar was not found; donor sidecar bytes will be written to the derived target sidecar path.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/appearance_composite.py": 799
+      "cdmw/core/appearance_composite.py": 813
     }
   },
   {
@@ -96320,7 +96311,7 @@ MESSAGE_REFERENCE = [
     "message": "Target underlay could not be loaded; using transparent canvas: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 319
+      "cdmw/core/item_icon.py": 292
     }
   },
   {
@@ -96408,7 +96399,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Replacer build cancelled by user.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/core/replace_assistant.py": 979
+      "cdmw/core/replace_assistant.py": 975
     }
   },
   {
@@ -96472,7 +96463,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture preview binding failed for {model_entry.path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 990
+      "cdmw/core/appearance_composite.py": 1004
     }
   },
   {
@@ -96480,7 +96471,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture references must be nonempty single-line UTF-8 paths of at most 4096 bytes.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/skinned_decal.py": 218
+      "cdmw/core/skinned_decal.py": 233
     }
   },
   {
@@ -97512,7 +97503,7 @@ MESSAGE_REFERENCE = [
     "message": "The current Archive Browser selection is not a loaded existing item icon target.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/item_icons/controller.py": 383
+      "cdmw/ui/item_icons/controller.py": 407
     }
   },
   {
@@ -97768,7 +97759,7 @@ MESSAGE_REFERENCE = [
     "message": "The extended table does not parse back the way it was written.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 585
+      "cdmw/core/structured_binary_editor.py": 623
     }
   },
   {
@@ -97904,7 +97895,7 @@ MESSAGE_REFERENCE = [
     "message": "The game archives have no {table} table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 404
+      "cdmw/services/game_table_edits.py": 405
     }
   },
   {
@@ -97921,6 +97912,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/patch_health_service.py": 831
+    }
+  },
+  {
+    "area": "other",
+    "message": "The game files could not be searched. Try again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 443
     }
   },
   {
@@ -98201,7 +98200,7 @@ MESSAGE_REFERENCE = [
     "message": "The item registrations do not match the table recipes. Reopen the original recipes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 849
+      "cdmw/services/game_table_edits.py": 851
     }
   },
   {
@@ -98417,7 +98416,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest already sets {', '.join(taken)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 448
+      "cdmw/services/game_table_edits.py": 449
     }
   },
   {
@@ -98434,7 +98433,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest contains an invalid table_edits entry.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 865
+      "cdmw/services/game_table_edits.py": 867
     }
   },
   {
@@ -98444,7 +98443,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/cdpatch_integration.py": 381,
       "cdmw/services/cdpatch_service.py": 371,
-      "cdmw/services/game_table_edits.py": 839
+      "cdmw/services/game_table_edits.py": 841
     }
   },
   {
@@ -98766,7 +98765,7 @@ MESSAGE_REFERENCE = [
     "message": "The path must be absolute.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 633
+      "cdmw/mcp/game_table_tools.py": 655
     }
   },
   {
@@ -99110,7 +99109,7 @@ MESSAGE_REFERENCE = [
     "message": "The replacement row must begin with the row's own key.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 609
+      "cdmw/core/structured_binary_editor.py": 647
     }
   },
   {
@@ -99198,7 +99197,7 @@ MESSAGE_REFERENCE = [
     "message": "The saved sequence did not retain the requested settings.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/skinned_decal.py": 306
+      "cdmw/core/skinned_decal.py": 321
     }
   },
   {
@@ -99214,7 +99213,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected file is not a supported sequence.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 158
+      "cdmw/core/skinned_decal.py": 170
     }
   },
   {
@@ -99326,7 +99325,7 @@ MESSAGE_REFERENCE = [
     "message": "The sequence has an unsupported trailing container.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/skinned_decal.py": 180
+      "cdmw/core/skinned_decal.py": 195
     }
   },
   {
@@ -99435,30 +99434,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "The standalone archive session is unavailable.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 151
-    }
-  },
-  {
-    "area": "other",
-    "message": "The standalone worker returned an invalid lookup result.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 434
-    }
-  },
-  {
-    "area": "other",
-    "message": "The standalone worker returned the wrong prepared archive entry.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 400
-    }
-  },
-  {
-    "area": "other",
     "message": "The supplied PBD material XML is malformed.",
     "recovery": "format",
     "sources": {
@@ -99478,7 +99453,7 @@ MESSAGE_REFERENCE = [
     "message": "The table does not parse back the way it was rewritten.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 654
+      "cdmw/core/structured_binary_editor.py": 692
     }
   },
   {
@@ -99486,7 +99461,7 @@ MESSAGE_REFERENCE = [
     "message": "The table recipes have an invalid priority order.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 855
+      "cdmw/services/game_table_edits.py": 857
     }
   },
   {
@@ -99671,7 +99646,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 518
+      "cdmw/services/game_table_edits.py": 519
     }
   },
   {
@@ -99816,7 +99791,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no table edits to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 496
+      "cdmw/services/game_table_edits.py": 497
     }
   },
   {
@@ -99825,6 +99800,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/shader_preset_store.py": 84
+    }
+  },
+  {
+    "area": "other",
+    "message": "There is already a mod in {final_root}. Tick \"Replace the mod if it is already there\", or choose another output folder.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/recolor_variants.py": 666
     }
   },
   {
@@ -99913,6 +99896,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/setup_tools.py": 114
+    }
+  },
+  {
+    "area": "other",
+    "message": "There is no mod at {source}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/recolor_variants_tab.py": 763
     }
   },
   {
@@ -100224,7 +100215,7 @@ MESSAGE_REFERENCE = [
     "message": "This folder does not contain game table edits CDMW can reopen.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 910
+      "cdmw/services/game_table_edits.py": 912
     }
   },
   {
@@ -100341,6 +100332,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This mod holds no color textures or material colors that can be recolored.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/recolor_variants.py": 399
+    }
+  },
+  {
+    "area": "other",
     "message": "This model has no cloth guides to bind painted cloth to. Choose a template with cloth.",
     "recovery": "internal",
     "sources": {
@@ -100425,6 +100424,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 276
+    }
+  },
+  {
+    "area": "other",
+    "message": "This sequence has no skinned decal settings to edit. Most of the game's skinned decals are the cdfx_...decal... files in sequencer/baseseq/gamesystemfx/effect.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/core/skinned_decal.py": 172
     }
   },
   {
@@ -100533,6 +100540,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "This texture or color cannot be recolored.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/recolor_variants.py": 469
+    }
+  },
+  {
+    "area": "other",
     "message": "This tool cannot be moved to a window of its own.",
     "recovery": "input",
     "sources": {
@@ -100593,6 +100608,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/final_package_builder.py": 721
+    }
+  },
+  {
+    "area": "other",
+    "message": "Tick at least one texture or color of this mod in the asset list.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/recolor_variants_tab.py": 1175
     }
   },
   {
@@ -100712,7 +100735,7 @@ MESSAGE_REFERENCE = [
     "message": "Truncated compact table row name.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 190
+      "cdmw/core/structured_binary_editor.py": 228
     }
   },
   {
@@ -100728,7 +100751,7 @@ MESSAGE_REFERENCE = [
     "message": "Truncated sequence object directory.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/skinned_decal.py": 173
+      "cdmw/core/skinned_decal.py": 187
     }
   },
   {
@@ -101105,7 +101128,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown shared string {key} at {at}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skinned_decal.py": 76
+      "cdmw/core/skinned_decal.py": 84
     }
   },
   {
@@ -101137,7 +101160,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown table key layout.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 197
+      "cdmw/core/structured_binary_editor.py": 235
     }
   },
   {
@@ -101394,7 +101417,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported custom icon source format: {source_path.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/item_icon.py": 1077
+      "cdmw/core/item_icon.py": 1060
     }
   },
   {
@@ -101418,7 +101441,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported directory count width: {count_width}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 209
+      "cdmw/core/structured_binary_editor.py": 247
     }
   },
   {
@@ -101426,8 +101449,8 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported edited item icon source format: {source.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/item_icon.py": 684,
-      "cdmw/ui/item_icons/tab.py": 337,
+      "cdmw/core/item_icon.py": 662,
+      "cdmw/ui/item_icons/tab.py": 339,
       "cdmw/workers/item_icon_workers.py": 314
     }
   },
@@ -101709,7 +101732,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported recolor preview source package: {source_package}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/recolor_variants.py": 1093
+      "cdmw/core/recolor_variants.py": 1102
     }
   },
   {
@@ -101741,7 +101764,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported sequence object directory.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/skinned_decal.py": 176
+      "cdmw/core/skinned_decal.py": 190
     }
   },
   {
@@ -101829,7 +101852,7 @@ MESSAGE_REFERENCE = [
     "message": "Use a relative game texture path ending in .dds, with forward slashes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/skinned_decal.py": 220
+      "cdmw/core/skinned_decal.py": 235
     }
   },
   {
@@ -101845,7 +101868,7 @@ MESSAGE_REFERENCE = [
     "message": "Value is outside the float32 range.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/skinned_decal.py": 244
+      "cdmw/core/skinned_decal.py": 259
     }
   },
   {
@@ -101853,7 +101876,7 @@ MESSAGE_REFERENCE = [
     "message": "Values must be finite numbers.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/skinned_decal.py": 234
+      "cdmw/core/skinned_decal.py": 249
     }
   },
   {
@@ -101909,7 +101932,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: could not read {entry.path}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/text_search.py": 256
+      "cdmw/core/text_search.py": 271
     }
   },
   {
@@ -101917,7 +101940,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: could not read {path}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/text_search.py": 346
+      "cdmw/core/text_search.py": 361
     }
   },
   {
@@ -101925,7 +101948,7 @@ MESSAGE_REFERENCE = [
     "message": "Warning: {record.warning}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/workers.py": 479
+      "cdmw/ui/item_icons/workers.py": 488
     }
   },
   {
@@ -102037,7 +102060,7 @@ MESSAGE_REFERENCE = [
     "message": "Writing this mod would replace different item registrations. Choose a new name.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 556
+      "cdmw/services/game_table_edits.py": 557
     }
   },
   {
@@ -102045,7 +102068,7 @@ MESSAGE_REFERENCE = [
     "message": "Written loose file {target.name} did not read back as expected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 943
+      "cdmw/services/game_table_edits.py": 945
     }
   },
   {
@@ -102117,7 +102140,7 @@ MESSAGE_REFERENCE = [
     "message": "Zip member scan failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/recolor_variants.py": 842
+      "cdmw/core/recolor_variants.py": 845
     }
   },
   {
@@ -102125,7 +102148,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{len(results)}] FAIL {result.relative_path} -> {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/text_search.py": 567
+      "cdmw/core/text_search.py": 582
     }
   },
   {
@@ -102149,7 +102172,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total_items}] FAIL {source_path} -> {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/replace_assistant.py": 929
+      "cdmw/core/replace_assistant.py": 925
     }
   },
   {
@@ -102157,7 +102180,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total}] COPY {rel_display} [{decision.texture_type}] -> high-precision PNG missing fallback kept original DDS",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pipeline.py": 1010
+      "cdmw/core/pipeline.py": 1045
     }
   },
   {
@@ -102165,7 +102188,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total}] DRYRUN COPY {rel_display} [{decision.texture_type}] -> high-precision PNG missing fallback",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/pipeline.py": 991
+      "cdmw/core/pipeline.py": 1026
     }
   },
   {
@@ -102173,7 +102196,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total}] FAIL {rel_display} -> {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 1217
+      "cdmw/core/pipeline.py": 1252
     }
   },
   {
@@ -102181,7 +102204,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total}] FAIL {rel_display} -> {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 371
+      "cdmw/core/pipeline.py": 372
     }
   },
   {
@@ -102189,7 +102212,7 @@ MESSAGE_REFERENCE = [
     "message": "[{index}/{total}] FAIL {rel_display} -> {note}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pipeline.py": 847
+      "cdmw/core/pipeline.py": 882
     }
   },
   {
@@ -102661,7 +102684,7 @@ MESSAGE_REFERENCE = [
     "message": "ambiguous archive basename fallback ({count_text} matches); Choose Archive DDS.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 266
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 275
     }
   },
   {
@@ -102669,7 +102692,7 @@ MESSAGE_REFERENCE = [
     "message": "ambiguous archive path match; Choose Archive DDS.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 266
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 275
     }
   },
   {
@@ -103029,7 +103052,7 @@ MESSAGE_REFERENCE = [
     "message": "archive session changed; run Auto-Match again",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/replace_assistant/remote_catalogue.py": 83
+      "cdmw/ui/replace_assistant/remote_catalogue.py": 84
     }
   },
   {
@@ -103182,7 +103205,7 @@ MESSAGE_REFERENCE = [
     "message": "chaiNNer finished, but no PNG files were found in the configured PNG root. The chain likely still points at old folders or writes somewhere else.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/pipeline.py": 677
+      "cdmw/core/pipeline.py": 712
     }
   },
   {
@@ -103190,7 +103213,7 @@ MESSAGE_REFERENCE = [
     "message": "chaiNNer finished, but no PNG files were found in the configured PNG root. The chain likely still points at old folders or writes somewhere else. {detail}",
     "recovery": "write",
     "sources": {
-      "cdmw/core/pipeline.py": 677
+      "cdmw/core/pipeline.py": 712
     }
   },
   {
@@ -103198,7 +103221,7 @@ MESSAGE_REFERENCE = [
     "message": "chaiNNer finished, but no PNG files were found in the configured PNG root. The chain likely still points at old folders or writes somewhere else.Native DDS encode did not produce this output.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/pipeline.py": 677
+      "cdmw/core/pipeline.py": 712
     }
   },
   {
@@ -104431,7 +104454,7 @@ MESSAGE_REFERENCE = [
       "cdmw/domain/xml_text.py": 70,
       "cdmw/modding/scene_gltf_embedded_images.py": 63,
       "cdmw/ui/replace_assistant/workers.py": 315,
-      "cdmw/workers/appearance_workers.py": 85,
+      "cdmw/workers/appearance_workers.py": 105,
       "cdmw/workers/attachment_loose_workers.py": 252
     }
   },
@@ -105530,13 +105553,13 @@ MESSAGE_REFERENCE = [
     "message": "replace",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 158,
+      "cdmw/core/appearance_composite.py": 161,
       "cdmw/core/common.py": 459,
       "cdmw/core/item_index.py": 966,
       "cdmw/core/pat_decoder.py": 115,
-      "cdmw/core/recolor_variants.py": 1260,
-      "cdmw/core/structured_binary_editor.py": 122,
-      "cdmw/core/text_search.py": 173,
+      "cdmw/core/recolor_variants.py": 1269,
+      "cdmw/core/structured_binary_editor.py": 123,
+      "cdmw/core/text_search.py": 188,
       "cdmw/domain/error_reporting.py": 421,
       "cdmw/domain/xml_text.py": 211,
       "cdmw/mcp/bridge.py": 68,
@@ -106934,6 +106957,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{Path(path).name} is damaged, or not a picture this tool can read.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/item_icon.py": 94
+    }
+  },
+  {
+    "area": "other",
     "message": "{Path(path).name}: its bone palette does not match the rig, so it cannot be sent with it.",
     "recovery": "input",
     "sources": {
@@ -107721,7 +107752,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} already exists. Choose a new name for the merged mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/game_table_edits.py": 500,
+      "cdmw/services/game_table_edits.py": 501,
       "cdmw/services/ship_parts_service.py": 1193
     }
   },
@@ -108556,7 +108587,7 @@ MESSAGE_REFERENCE = [
     "message": "{language} is not a language folder name such as eng or kor.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 464
+      "cdmw/mcp/game_table_tools.py": 465
     }
   },
   {
@@ -108588,7 +108619,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(donor_texture_missing_paths)} donor sidecar DDS reference(s) were not found in the archive index.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/appearance_composite.py": 801
+      "cdmw/core/appearance_composite.py": 815
     }
   },
   {
@@ -108668,7 +108699,7 @@ MESSAGE_REFERENCE = [
     "message": "{loaded.table} has no row {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 514
+      "cdmw/mcp/game_table_tools.py": 536
     }
   },
   {
@@ -108676,7 +108707,7 @@ MESSAGE_REFERENCE = [
     "message": "{loaded.table} row {key} is there, but CDMW cannot decode the copy the game reads.",
     "recovery": "format",
     "sources": {
-      "cdmw/mcp/game_table_tools.py": 512
+      "cdmw/mcp/game_table_tools.py": 534
     }
   },
   {
@@ -108692,7 +108723,7 @@ MESSAGE_REFERENCE = [
     "message": "{manifest_path.name} is too large to read.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 833
+      "cdmw/services/game_table_edits.py": 835
     }
   },
   {
@@ -108732,7 +108763,7 @@ MESSAGE_REFERENCE = [
     "message": "{message} Experimental mismatch output is enabled.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/appearance_composite.py": 812
+      "cdmw/core/appearance_composite.py": 826
     }
   },
   {
@@ -109364,7 +109395,7 @@ MESSAGE_REFERENCE = [
     "message": "{override.label}: {component.section} / {component.prefab_name} uses {override_models or 'no renderable override model'} instead of {original_models or 'the unresolved app XML model'}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/appearance_composite.py": 1044
+      "cdmw/core/appearance_composite.py": 1058
     }
   },
   {
@@ -110038,7 +110069,7 @@ MESSAGE_REFERENCE = [
     "message": "{root.name} does not contain a readable manifest.json.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 831
+      "cdmw/services/game_table_edits.py": 833
     }
   },
   {
@@ -110391,7 +110422,7 @@ MESSAGE_REFERENCE = [
     "message": "{source_root} does not look like a loose mod package or game-relative loose file tree.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_icon.py": 974
+      "cdmw/core/item_icon.py": 957
     }
   },
   {
@@ -110888,7 +110919,7 @@ MESSAGE_REFERENCE = [
     "message": "{total} rows do not fit the header's {count_width}-byte count.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/structured_binary_editor.py": 212
+      "cdmw/core/structured_binary_editor.py": 250
     }
   },
   {
@@ -110896,7 +110927,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/workbench.py": 206
+      "cdmw/ui/shell/workbench.py": 208
     }
   },
   {
@@ -120297,7 +120328,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed to copy {source_file}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/upscale_profiles.py": 2551
+      "cdmw/core/upscale_profiles.py": 2566
     }
   },
   {
@@ -120761,7 +120792,7 @@ MESSAGE_REFERENCE = [
     "message": "Source root does not exist: {resolved_source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/upscale_profiles.py": 2503
+      "cdmw/core/upscale_profiles.py": 2518
     }
   },
   {
@@ -120849,7 +120880,7 @@ MESSAGE_REFERENCE = [
     "message": "This preset broadens technical-map eligibility, but unsafe technical upscaling still depends on planner/backend rules unless the expert override is enabled. Expect more failures, darker output, or broken shading unless you verify the results carefully.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/upscale_profiles.py": 1701
+      "cdmw/core/upscale_profiles.py": 1705
     }
   },
   {
@@ -121041,7 +121072,7 @@ MESSAGE_REFERENCE = [
     "message": "ignore",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/upscale_profiles.py": 948,
+      "cdmw/core/upscale_profiles.py": 952,
       "cdmw/modding/pac_xml_profiles.py": 2676
     }
   },
@@ -121258,7 +121289,7 @@ MESSAGE_REFERENCE = [
     "message": "A texture export is already running.",
     "recovery": "locked",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 92
+      "cdmw/ui/texture_workflow/job_operations.py": 95
     }
   },
   {
@@ -121290,7 +121321,7 @@ MESSAGE_REFERENCE = [
     "message": "A texture target must end in .dds.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/texture_job_service.py": 31
+      "cdmw/services/texture_job_service.py": 36
     }
   },
   {
@@ -121298,7 +121329,7 @@ MESSAGE_REFERENCE = [
     "message": "Add Mod takes one existing folder or ZIP in paths.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_files.py": 246
+      "cdmw/mcp/texture_files.py": 244
     }
   },
   {
@@ -121306,7 +121337,7 @@ MESSAGE_REFERENCE = [
     "message": "Add Textures requires existing files in paths.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/texture_files.py": 244
+      "cdmw/mcp/texture_files.py": 242
     }
   },
   {
@@ -121359,7 +121390,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Analyze a Source Mod first.",
+    "message": "Analyze a mod first.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 138
@@ -121371,14 +121402,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/mesh_editor/texture_mesh_selection_flow.py": 78
-    }
-  },
-  {
-    "area": "textures",
-    "message": "Archive Browser is open. Could not find {normalized_path} in the loaded archive index.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 247
     }
   },
   {
@@ -121418,12 +121441,12 @@ MESSAGE_REFERENCE = [
     "message": "Build Package did not finish in time.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 215
+      "cdmw/mcp/texture_replace_tools.py": 196
     }
   },
   {
     "area": "textures",
-    "message": "Build Variants did not finish in time.",
+    "message": "Build Recolored Mod did not finish in time.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 260
@@ -121431,7 +121454,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Build Variants did not start.",
+    "message": "Build Recolored Mod did not start.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 251
@@ -121439,7 +121462,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Build Variants is unavailable: check textures_recolor_state.",
+    "message": "Build Recolored Mod is unavailable: check textures_recolor_state.",
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 245
@@ -121447,7 +121470,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Build Variants is unavailable: {detail}",
+    "message": "Build Recolored Mod is unavailable: {detail}",
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 245
@@ -121455,7 +121478,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Build Variants wrote nothing; the log says why.",
+    "message": "Build Recolored Mod wrote nothing; the log says why.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/texture_recolor_tools.py": 264
@@ -121466,7 +121489,7 @@ MESSAGE_REFERENCE = [
     "message": "Build cancelled before start.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 398
+      "cdmw/ui/texture_workflow/workers.py": 416
     }
   },
   {
@@ -121474,7 +121497,7 @@ MESSAGE_REFERENCE = [
     "message": "Build completed with {summary.failed} failed file(s). Review the log for details.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 528
+      "cdmw/ui/texture_workflow/workers.py": 547
     }
   },
   {
@@ -121482,7 +121505,7 @@ MESSAGE_REFERENCE = [
     "message": "Build could not start after the pre-run classification check.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 237
+      "cdmw/ui/texture_workflow/workers.py": 259
     }
   },
   {
@@ -121490,7 +121513,15 @@ MESSAGE_REFERENCE = [
     "message": "CDMW cannot read this texture, so it cannot edit it: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/original_output.py": 131
+      "cdmw/domain/textures/original_output.py": 135
+    }
+  },
+  {
+    "area": "textures",
+    "message": "CDMW cannot tell what kind of texture {unknown_total} of the ticked file(s) hold.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/texture_workflow/workers.py": 378
     }
   },
   {
@@ -121538,7 +121569,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an explicit game-relative texture target.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_job_service.py": 29
+      "cdmw/services/texture_job_service.py": 34
     }
   },
   {
@@ -121578,12 +121609,12 @@ MESSAGE_REFERENCE = [
     "message": "Choose editor=tool for the rail's Textures workflow.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_files.py": 240
+      "cdmw/mcp/texture_files.py": 238
     }
   },
   {
     "area": "textures",
-    "message": "Choose one of {', '.join(values)}.",
+    "message": "Choose one of {', '.join(offered)}.",
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/texture_edits.py": 43
@@ -121594,7 +121625,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose the texture output directories before exporting.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_job_service.py": 106
+      "cdmw/services/texture_job_service.py": 180
     }
   },
   {
@@ -121682,7 +121713,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not apply the imported DDS to the {slot_label.lower()} preview slot for {entry.basename}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 183
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 184
     }
   },
   {
@@ -121690,7 +121721,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not count UV overlap: {exc}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 442
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 484
     }
   },
   {
@@ -121698,7 +121729,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not create output root: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 450
+      "cdmw/ui/texture_workflow/workers.py": 469
     }
   },
   {
@@ -121714,7 +121745,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not encode edited texture: {item.relative_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_job_service.py": 83
+      "cdmw/services/texture_job_service.py": 136
     }
   },
   {
@@ -121722,7 +121753,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not find the archive text entry for {normalized_path}. Refresh archives and try again.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 274
+      "cdmw/ui/texture_workflow/workers.py": 302
     }
   },
   {
@@ -121746,7 +121777,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load UV mesh: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 660
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 710
     }
   },
   {
@@ -121754,7 +121785,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load the {meta[1]} texture: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 658
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 708
     }
   },
   {
@@ -121770,7 +121801,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open archive file in Texture Editor: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 281
+      "cdmw/ui/texture_workflow/editor_bridge.py": 227
     }
   },
   {
@@ -121794,7 +121825,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not prepare a model preview for {entry.basename}: {failure_reason}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 170
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 171
     }
   },
   {
@@ -122186,7 +122217,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS to PNG conversion completed with {summary.failed} failed file(s). Review the log for details.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 578
+      "cdmw/ui/texture_workflow/workers.py": 597
     }
   },
   {
@@ -122266,7 +122297,7 @@ MESSAGE_REFERENCE = [
     "message": "Destination parent folder does not exist: {destination.parent}",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 238
+      "cdmw/mcp/texture_replace_tools.py": 219
     }
   },
   {
@@ -122282,7 +122313,7 @@ MESSAGE_REFERENCE = [
     "message": "ERROR: Build start was blocked after the pre-run classification check did not fully release its worker state.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 238
+      "cdmw/ui/texture_workflow/workers.py": 260
     }
   },
   {
@@ -122298,7 +122329,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected (H, W, 4) uint8 array for DDS export, got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 153
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 96
     }
   },
   {
@@ -122306,7 +122337,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected ({height}, {width}, 3|4), got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 125
+      "cdmw/domain/textures/texture_set.py": 131
     }
   },
   {
@@ -122322,7 +122353,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected spatial shape ({height}, {width}), got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 155
+      "cdmw/domain/textures/texture_set.py": 161
     }
   },
   {
@@ -122330,7 +122361,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected {height}x{width}, got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 116
+      "cdmw/domain/textures/texture_set.py": 122
     }
   },
   {
@@ -122338,7 +122369,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 662
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 712
     }
   },
   {
@@ -122354,7 +122385,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed to decode DDS '{src.name}': {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 137
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 80
     }
   },
   {
@@ -122378,7 +122409,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 663
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 713
     }
   },
   {
@@ -122410,7 +122441,7 @@ MESSAGE_REFERENCE = [
     "message": "Finished DDS -> PNG. Converted/planned={summary.converted}, skipped={summary.skipped}, failed={summary.failed}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 584
+      "cdmw/ui/texture_workflow/workers.py": 603
     }
   },
   {
@@ -122418,7 +122449,7 @@ MESSAGE_REFERENCE = [
     "message": "Finished. Converted/planned={summary.converted}, skipped={summary.skipped}, failed={summary.failed}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 540
+      "cdmw/ui/texture_workflow/workers.py": 559
     }
   },
   {
@@ -122522,7 +122553,7 @@ MESSAGE_REFERENCE = [
     "message": "Import preview",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 205
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 206
     }
   },
   {
@@ -122530,7 +122561,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported DDS was not found: {resolved_source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 37
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 38
     }
   },
   {
@@ -122570,7 +122601,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid fill tuple length {len(value)} for channel {channel}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 356
+      "cdmw/domain/textures/texture_set.py": 341
     }
   },
   {
@@ -122594,7 +122625,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid overlap dimensions {w}x{h}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 319
+      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 305
     }
   },
   {
@@ -122666,7 +122697,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid wireframe dimensions {w}x{h}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 126
+      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 118
     }
   },
   {
@@ -122698,7 +122729,7 @@ MESSAGE_REFERENCE = [
     "message": "Load the game archives or pass 'game_root' first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 246
+      "cdmw/mcp/texture_replace_tools.py": 227
     }
   },
   {
@@ -122714,7 +122745,7 @@ MESSAGE_REFERENCE = [
     "message": "Mask shape mismatch: expected {height}x{width}, got {arr.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 333
+      "cdmw/domain/textures/texture_set.py": 318
     }
   },
   {
@@ -122722,7 +122753,7 @@ MESSAGE_REFERENCE = [
     "message": "Mask spatial shape mismatch: expected {height}x{width}, got {arr.shape[:2]}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 329
+      "cdmw/domain/textures/texture_set.py": 314
     }
   },
   {
@@ -122730,7 +122761,7 @@ MESSAGE_REFERENCE = [
     "message": "Match {asset.label} to its original DDS in Review & Export first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 65
+      "cdmw/ui/texture_workflow/job_operations.py": 67
     }
   },
   {
@@ -122786,7 +122817,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor shell bridge unavailable",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 743
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 808
     }
   },
   {
@@ -122794,7 +122825,7 @@ MESSAGE_REFERENCE = [
     "message": "Mismatched image shape {src.shape} and mask shape {mask.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 181
+      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 167
     }
   },
   {
@@ -122811,14 +122842,6 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/texture_pipeline/runtime_config.py": 311
-    }
-  },
-  {
-    "area": "textures",
-    "message": "More than one package contains this path. Specify package.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/mcp/texture_files.py": 118
     }
   },
   {
@@ -122863,10 +122886,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Native DirectXTex DDS encode failed for '{key}'.",
+    "message": "Native DirectXTex DDS encode failed for '{role}'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 508
+      "cdmw/ui/texture_workflow/pbr_studio/export.py": 136
     }
   },
   {
@@ -122874,7 +122897,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DirectXTex DDS export failed.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 190
+      "cdmw/services/texture_editor_service.py": 196
     }
   },
   {
@@ -122882,7 +122905,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DirectXTex compressed preview failed.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 360
+      "cdmw/services/texture_editor_service.py": 380
     }
   },
   {
@@ -122890,7 +122913,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DirectXTex texture backend cd-texture-dx is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 162
+      "cdmw/services/texture_editor_service.py": 165
     }
   },
   {
@@ -122923,14 +122946,6 @@ MESSAGE_REFERENCE = [
     "recovery": "helper",
     "sources": {
       "cdmw/core/texture_native.py": 206
-    }
-  },
-  {
-    "area": "textures",
-    "message": "No DDS files were found under the original root with the current filter.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 70
     }
   },
   {
@@ -122978,7 +122993,7 @@ MESSAGE_REFERENCE = [
     "message": "No UV faces found in OBJ '{path.name}'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 228
+      "cdmw/ui/texture_workflow/pbr_studio/state.py": 124
     }
   },
   {
@@ -122986,15 +123001,15 @@ MESSAGE_REFERENCE = [
     "message": "No UV triangles found in '{src.name}'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 199
+      "cdmw/ui/texture_workflow/pbr_studio/state.py": 94
     }
   },
   {
     "area": "textures",
-    "message": "No archive DDS matched {args['archive_path']}.",
+    "message": "No archive DDS matched {archive_path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 126
+      "cdmw/mcp/texture_replace_tools.py": 121
     }
   },
   {
@@ -123066,7 +123081,7 @@ MESSAGE_REFERENCE = [
     "message": "No renderable model preview is available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 165
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 166
     }
   },
   {
@@ -123186,7 +123201,7 @@ MESSAGE_REFERENCE = [
     "message": "Open a Mesh Editor document first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_files.py": 222
+      "cdmw/mcp/texture_files.py": 220
     }
   },
   {
@@ -123256,10 +123271,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "Original DDS is unavailable: {item.relative_path}",
+    "message": "Original DDS is unavailable: {item.relative_path}. Match it to its original in Review & Export first.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/texture_job_service.py": 52
+      "cdmw/services/texture_job_service.py": 78
     }
   },
   {
@@ -123723,7 +123738,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 352
+      "cdmw/ui/texture_workflow/editor_bridge.py": 298
     }
   },
   {
@@ -123731,7 +123746,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path must not be absolute.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 354
+      "cdmw/ui/texture_workflow/editor_bridge.py": 300
     }
   },
   {
@@ -123739,7 +123754,7 @@ MESSAGE_REFERENCE = [
     "message": "Relative game path must not contain '.' or '..' segments.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/editor_bridge.py": 357
+      "cdmw/ui/texture_workflow/editor_bridge.py": 303
     }
   },
   {
@@ -123747,7 +123762,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement DDS does not exist: {replacement_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 236
+      "cdmw/mcp/texture_replace_tools.py": 217
     }
   },
   {
@@ -123771,7 +123786,7 @@ MESSAGE_REFERENCE = [
     "message": "Runtime/config validation warning: {exc} The semantic policy preview below is still valid, but Start would fail until this is fixed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 82
+      "cdmw/ui/texture_workflow/workers.py": 91
     }
   },
   {
@@ -123803,15 +123818,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one albedo, material, or normal texture map.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 614
-    }
-  },
-  {
-    "area": "textures",
-    "message": "Select at least one texture in the asset list.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/texture_job_service.py": 96
+      "cdmw/ui/texture_workflow/pbr_studio/state.py": 331
     }
   },
   {
@@ -124091,7 +124098,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Replacer is busy; read textures_replace_state until it is not.",
     "recovery": "locked",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 134
+      "cdmw/mcp/texture_replace_tools.py": 128
     }
   },
   {
@@ -124123,7 +124130,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture job cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/texture_job_service.py": 157
+      "cdmw/services/texture_job_service.py": 245
     }
   },
   {
@@ -124139,7 +124146,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture output already exists: {dds_path}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 264
+      "cdmw/services/texture_editor_service.py": 284
     }
   },
   {
@@ -124147,7 +124154,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture output cannot replace an original DDS directory.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/texture_job_service.py": 119
+      "cdmw/services/texture_job_service.py": 193
     }
   },
   {
@@ -124155,7 +124162,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture output directories must be separate, without nesting.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/texture_job_service.py": 115
+      "cdmw/services/texture_job_service.py": 189
     }
   },
   {
@@ -124347,7 +124354,7 @@ MESSAGE_REFERENCE = [
     "message": "TextureSetDocument requires positive dimensions, got {w}x{h}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 108
+      "cdmw/domain/textures/texture_set.py": 114
     }
   },
   {
@@ -124467,7 +124474,7 @@ MESSAGE_REFERENCE = [
     "message": "The Textures workspace is busy.",
     "recovery": "locked",
     "sources": {
-      "cdmw/mcp/texture_files.py": 251
+      "cdmw/mcp/texture_files.py": 249
     }
   },
   {
@@ -124571,7 +124578,7 @@ MESSAGE_REFERENCE = [
     "message": "The destination must end in {suffix}.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/texture_files.py": 159
+      "cdmw/mcp/texture_files.py": 157
     }
   },
   {
@@ -124603,7 +124610,7 @@ MESSAGE_REFERENCE = [
     "message": "The edited texture is not an RGBA image.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 240
+      "cdmw/services/texture_editor_service.py": 260
     }
   },
   {
@@ -124619,7 +124626,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoder wrote an incomplete texture ({exc}); nothing was saved.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 310
+      "cdmw/services/texture_editor_service.py": 330
     }
   },
   {
@@ -124627,7 +124634,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoder wrote {'sRGB' if written_srgb else 'linear'} colour instead of {'sRGB' if original.srgb else 'linear'}; nothing was saved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 318
+      "cdmw/services/texture_editor_service.py": 338
     }
   },
   {
@@ -124635,7 +124642,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoder wrote {header.width}x{header.height} instead of {original.width}x{original.height}; nothing was saved.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 313
+      "cdmw/services/texture_editor_service.py": 333
     }
   },
   {
@@ -124643,7 +124650,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoder wrote {normalized.get('mip_count')} mips instead of {original.mip_count}; nothing was saved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 324
+      "cdmw/services/texture_editor_service.py": 344
     }
   },
   {
@@ -124651,7 +124658,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoder wrote {written} instead of {original.dds_format}; nothing was saved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 295
+      "cdmw/services/texture_editor_service.py": 315
     }
   },
   {
@@ -124672,10 +124679,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
-    "message": "The loaded archive index has no such texture.",
+    "message": "The loaded archives have no such texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_files.py": 120
+      "cdmw/mcp/texture_files.py": 121
     }
   },
   {
@@ -124724,7 +124731,7 @@ MESSAGE_REFERENCE = [
     "message": "The native DirectXTex encoder is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/texture_files.py": 172
+      "cdmw/mcp/texture_files.py": 170
     }
   },
   {
@@ -124732,7 +124739,7 @@ MESSAGE_REFERENCE = [
     "message": "The output settings were made for another size; make them again for this document.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 221
+      "cdmw/services/texture_editor_service.py": 241
     }
   },
   {
@@ -124861,7 +124868,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected reference row is missing its source path or highlight query.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/workers.py": 263
+      "cdmw/ui/texture_workflow/workers.py": 285
     }
   },
   {
@@ -124997,7 +125004,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no file {wanted}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_files.py": 131
+      "cdmw/mcp/texture_files.py": 129
     }
   },
   {
@@ -125021,7 +125028,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no queue row {row_idx}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 154
+      "cdmw/mcp/texture_replace_tools.py": 148
     }
   },
   {
@@ -125045,7 +125052,7 @@ MESSAGE_REFERENCE = [
     "message": "This DDS preview has not been written back to the game archives yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_dds_preview.py": 201
+      "cdmw/ui/archive_browser/mesh_dds_preview.py": 202
     }
   },
   {
@@ -125082,10 +125089,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "This texture did not come from a DDS file. Choose a format instead.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/texture_editor_service.py": 213
+    }
+  },
+  {
+    "area": "textures",
     "message": "This texture is a {kind}. The editor edits one flat image, so it stays as it is.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/original_output.py": 133
+      "cdmw/domain/textures/original_output.py": 137
     }
   },
   {
@@ -125138,6 +125153,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "Tick at least one texture in the list first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/texture_job_service.py": 92
+    }
+  },
+  {
+    "area": "textures",
     "message": "Transparency masks require 8-bit pixels, at most 8192 per side and 16 megapixels.",
     "recovery": "input",
     "sources": {
@@ -125149,7 +125172,7 @@ MESSAGE_REFERENCE = [
     "message": "Two selected textures match the same target; review the matches first.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/texture_job_service.py": 99
+      "cdmw/services/texture_job_service.py": 173
     }
   },
   {
@@ -125181,7 +125204,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown TextureSetLayer kind: {layer.kind}",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 384
+      "cdmw/domain/textures/texture_set.py": 379
     }
   },
   {
@@ -125285,7 +125308,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported blend mode: {mode}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 320
+      "cdmw/domain/textures/texture_set.py": 305
     }
   },
   {
@@ -125293,7 +125316,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported channel count {channels}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 176
+      "cdmw/domain/textures/texture_set.py": 182
     }
   },
   {
@@ -125325,7 +125348,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mask dimensions: {arr.shape}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/domain/textures/texture_set.py": 336
+      "cdmw/domain/textures/texture_set.py": 321
     }
   },
   {
@@ -125333,7 +125356,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or unreadable DDS file '{src.name}'.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 138
+      "cdmw/ui/texture_workflow/pbr_studio/image_files.py": 81
     }
   },
   {
@@ -125414,7 +125437,7 @@ MESSAGE_REFERENCE = [
     "message": "Update package does not exist: {upd_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/texture_replace_tools.py": 262
+      "cdmw/mcp/texture_replace_tools.py": 243
     }
   },
   {
@@ -125446,7 +125469,7 @@ MESSAGE_REFERENCE = [
     "message": "Wait for the current background operation before exporting.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 94
+      "cdmw/ui/texture_workflow/job_operations.py": 97
     }
   },
   {
@@ -125462,7 +125485,7 @@ MESSAGE_REFERENCE = [
     "message": "Wait for the texture operation to finish before exporting.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 44
+      "cdmw/ui/texture_workflow/job_operations.py": 45
     }
   },
   {
@@ -125710,7 +125733,7 @@ MESSAGE_REFERENCE = [
     "message": "custom mip count {config.dds_custom_mip_count} exceeds output max {max_possible_mips}, clamped to {mip_count}",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/textures/output.py": 470
+      "cdmw/domain/textures/output.py": 478
     }
   },
   {
@@ -125726,7 +125749,7 @@ MESSAGE_REFERENCE = [
     "message": "export_matching_original needs an OriginalTextureOutput.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 253
+      "cdmw/services/texture_editor_service.py": 273
     }
   },
   {
@@ -125770,9 +125793,9 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/texture_pipeline/inspection.py": 476,
-      "cdmw/core/texture_pipeline/planning.py": 88,
+      "cdmw/core/texture_pipeline/planning.py": 89,
       "cdmw/modding/scene_texture_discovery.py": 357,
-      "cdmw/ui/texture_workflow/pbr_studio/state.py": 207
+      "cdmw/ui/texture_workflow/pbr_studio/state.py": 102
     }
   },
   {
@@ -125860,7 +125883,7 @@ MESSAGE_REFERENCE = [
     "message": "materials must have one entry per triangle ({len(tris)}), got {mats.shape}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 327
+      "cdmw/domain/textures/uv_wireframe_and_dilation.py": 313
     }
   },
   {
@@ -125982,7 +126005,7 @@ MESSAGE_REFERENCE = [
     "message": "original mip count {dds_info.mip_count} exceeds output max {max_possible_mips}, clamped to {mip_count}",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/textures/output.py": 458
+      "cdmw/domain/textures/output.py": 466
     }
   },
   {
@@ -126305,7 +126328,7 @@ MESSAGE_REFERENCE = [
     "message": "semantic_decision or decision_factory is required",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/output.py": 272
+      "cdmw/domain/textures/output.py": 280
     }
   },
   {
@@ -126641,7 +126664,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(data) - offset} of {expected} payload bytes",
     "recovery": "format",
     "sources": {
-      "cdmw/services/texture_editor_service.py": 308
+      "cdmw/services/texture_editor_service.py": 328
     }
   },
   {
@@ -126754,7 +126777,7 @@ MESSAGE_REFERENCE = [
     "message": "{resolved_format} is not valid for {preset.label}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/editor_presets.py": 149
+      "cdmw/domain/textures/editor_presets.py": 151
     }
   },
   {
@@ -126762,7 +126785,7 @@ MESSAGE_REFERENCE = [
     "message": "{resolved_mip_mode} mips are not valid for {preset.label}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/editor_presets.py": 152
+      "cdmw/domain/textures/editor_presets.py": 154
     }
   },
   {
@@ -127353,6 +127376,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/mcp/hkx_tools.py",
     "cdmw/mcp/prefab_tools.py",
     "cdmw/services/hkx_edit_service.py",
+    "cdmw/services/hkx_embedded_preview_service.py",
     "cdmw/services/hkx_physics_editor_service.py",
     "cdmw/services/prefab_speed_service.py",
     "cdmw/ui/archive_browser/hkx_document_actions.py",
@@ -127632,6 +127656,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/mesh_editor/workspace_lazy_panels.py",
     "cdmw/ui/mesh_editor/workspace_reports.py",
     "cdmw/ui/model_library/commands.py",
+    "cdmw/ui/model_library/controller.py",
     "cdmw/ui/model_library/preview.py",
     "cdmw/ui/model_library/state.py",
     "cdmw/ui/model_library/tasks.py",
@@ -128906,8 +128931,8 @@ SOURCE_COVERAGE = {
   },
   "cdmw/core/item_icon.py": {
     "diagnostic_field": 10,
-    "finding": 4,
-    "raise": 25,
+    "finding": 3,
+    "raise": 26,
     "report": 1
   },
   "cdmw/core/item_icon_addition.py": {
@@ -129022,7 +129047,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/core/model_catalogue.py": {
     "diagnostic_field": 1,
-    "raise": 23
+    "raise": 24
   },
   "cdmw/core/model_catalogue_zip.py": {
     "raise": 1
@@ -129154,7 +129179,8 @@ SOURCE_COVERAGE = {
   "cdmw/core/recolor_variants.py": {
     "diagnostic_field": 19,
     "finding": 10,
-    "raise": 15
+    "raise": 15,
+    "validation": 1
   },
   "cdmw/core/reflect_xml_edit.py": {
     "raise": 17
@@ -129170,12 +129196,13 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/core/research_archive_analysis.py": {},
+  "cdmw/core/research_archive_files.py": {},
   "cdmw/core/research_classification.py": {
     "report": 1
   },
   "cdmw/core/research_compat_exports.py": {},
   "cdmw/core/research_references.py": {
-    "diagnostic_field": 7,
+    "diagnostic_field": 6,
     "report": 3
   },
   "cdmw/core/research_report.py": {},
@@ -129202,7 +129229,7 @@ SOURCE_COVERAGE = {
     "raise": 5
   },
   "cdmw/core/skinned_decal.py": {
-    "raise": 29
+    "raise": 30
   },
   "cdmw/core/source_mix.py": {
     "diagnostic_field": 1,
@@ -130207,9 +130234,9 @@ SOURCE_COVERAGE = {
     "report": 1
   },
   "cdmw/mcp/texture_files.py": {
-    "code": 11,
+    "code": 10,
     "finding": 1,
-    "raise": 17,
+    "raise": 16,
     "report": 3
   },
   "cdmw/mcp/texture_mesh_tools.py": {
@@ -130229,8 +130256,8 @@ SOURCE_COVERAGE = {
     "report": 6
   },
   "cdmw/mcp/texture_replace_tools.py": {
-    "code": 12,
-    "raise": 16,
+    "code": 11,
+    "raise": 15,
     "report": 2
   },
   "cdmw/mcp/texture_tools.py": {
@@ -131081,13 +131108,17 @@ SOURCE_COVERAGE = {
   "cdmw/services/hkx_edit_service.py": {
     "raise": 1
   },
-  "cdmw/services/hkx_embedded_preview_service.py": {},
+  "cdmw/services/hkx_embedded_preview_service.py": {
+    "log": 1,
+    "raise": 1
+  },
   "cdmw/services/hkx_physics_editor_service.py": {
     "code": 10,
     "raise": 10,
     "report": 3,
     "validation": 1
   },
+  "cdmw/services/hkx_preview_shapes.py": {},
   "cdmw/services/hkx_xml_export_service.py": {},
   "cdmw/services/independent_item_codec.py": {
     "raise": 19
@@ -131909,10 +131940,10 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/texture_editor_service.py": {
     "diagnostic_field": 1,
-    "raise": 16
+    "raise": 17
   },
   "cdmw/services/texture_job_service.py": {
-    "raise": 10
+    "raise": 11
   },
   "cdmw/services/texture_workflow_exports.py": {},
   "cdmw/services/texture_workflow_service.py": {
@@ -132014,7 +132045,8 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/appearance_composite.py": {
     "diagnostic_field": 6,
     "dialog": 8,
-    "finding": 4
+    "finding": 4,
+    "raise": 2
   },
   "cdmw/ui/archive_browser/appearance_swap.py": {
     "dialog": 12,
@@ -132101,7 +132133,7 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/ui/archive_browser/binary_sidecar_actions.py": {
-    "dialog": 1,
+    "dialog": 2,
     "display": 3,
     "report": 3
   },
@@ -132110,7 +132142,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/archive_browser/character_dependency_export.py": {
     "diagnostic_text": 1,
-    "dialog": 14,
+    "dialog": 13,
     "display": 3,
     "report": 2,
     "validation": 1
@@ -132227,6 +132259,9 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 1,
     "dialog": 1
   },
+  "cdmw/ui/archive_browser/hkx_preview_panel.py": {
+    "display": 1
+  },
   "cdmw/ui/archive_browser/hkx_related_models.py": {},
   "cdmw/ui/archive_browser/hkx_xml_export_controller.py": {
     "dialog": 1,
@@ -132319,6 +132354,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/model.py": {
     "raise": 2
   },
+  "cdmw/ui/archive_browser/model_wearers.py": {},
   "cdmw/ui/archive_browser/old_install_removal.py": {
     "dialog": 3,
     "failure": 2
@@ -132460,7 +132496,7 @@ SOURCE_COVERAGE = {
     "signal": 2
   },
   "cdmw/ui/archive_browser/remote_preview_dependencies.py": {
-    "failure": 15,
+    "failure": 16,
     "raise": 2,
     "report": 9,
     "signal": 6
@@ -132498,6 +132534,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/source_mix_actions.py": {
     "diagnostic_field": 1,
     "dialog": 3,
+    "display": 1,
     "raise": 1
   },
   "cdmw/ui/archive_browser/source_mix_overlay.py": {
@@ -132926,6 +132963,7 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/ui/archive_browser/static_replacement_virtual_texture_contract.py": {},
+  "cdmw/ui/archive_browser/structured_text_dialog.py": {},
   "cdmw/ui/archive_browser/ui_formatting.py": {},
   "cdmw/ui/archive_browser/virtual_path_lookup.py": {
     "display": 4
@@ -132933,7 +132971,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/workers.py": {
     "diagnostic_field": 1,
     "diagnostic_text": 1,
-    "display": 3,
+    "display": 4,
     "failure": 2,
     "report": 1
   },
@@ -133460,11 +133498,12 @@ SOURCE_COVERAGE = {
   "cdmw/ui/model_library/actions.py": {},
   "cdmw/ui/model_library/catalogue.py": {},
   "cdmw/ui/model_library/commands.py": {
-    "display": 8,
+    "display": 5,
     "finding": 5,
     "raise": 1
   },
   "cdmw/ui/model_library/controller.py": {
+    "diagnostic_field": 2,
     "display": 1
   },
   "cdmw/ui/model_library/icon_output.py": {
@@ -133473,8 +133512,10 @@ SOURCE_COVERAGE = {
   "cdmw/ui/model_library/local_rows.py": {},
   "cdmw/ui/model_library/panels.py": {},
   "cdmw/ui/model_library/preview.py": {
+    "diagnostic_field": 1,
     "display": 5,
-    "report": 7
+    "report": 8,
+    "validation": 1
   },
   "cdmw/ui/model_library/selection.py": {},
   "cdmw/ui/model_library/settings.py": {},
@@ -133845,7 +133886,7 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 7,
     "display": 2,
     "failure": 12,
-    "report": 9
+    "report": 7
   },
   "cdmw/ui/replace_assistant/review_dialog.py": {
     "validation": 1
@@ -133891,10 +133932,10 @@ SOURCE_COVERAGE = {
     "raise": 2
   },
   "cdmw/ui/shell/archive_backend_client.py": {
-    "code": 14,
+    "code": 16,
     "diagnostic_field": 8,
     "diagnostic_text": 1,
-    "failure": 26,
+    "failure": 24,
     "raise": 2,
     "report": 10,
     "signal": 6
@@ -134076,6 +134117,7 @@ SOURCE_COVERAGE = {
     "display": 1,
     "validation": 2
   },
+  "cdmw/ui/texture_workflow/close_prompt.py": {},
   "cdmw/ui/texture_workflow/config_collection.py": {},
   "cdmw/ui/texture_workflow/dds_output_panel.py": {},
   "cdmw/ui/texture_workflow/editor_action_state.py": {},
@@ -134086,7 +134128,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/texture_workflow/editor_bridge.py": {
     "dialog": 1,
-    "display": 3,
+    "display": 2,
     "raise": 3
   },
   "cdmw/ui/texture_workflow/editor_brush_preset_ui.py": {},
@@ -134167,9 +134209,17 @@ SOURCE_COVERAGE = {
   "cdmw/ui/texture_workflow/paths_panel.py": {},
   "cdmw/ui/texture_workflow/pbr_studio/__init__.py": {},
   "cdmw/ui/texture_workflow/pbr_studio/canvas.py": {},
+  "cdmw/ui/texture_workflow/pbr_studio/export.py": {
+    "raise": 1
+  },
+  "cdmw/ui/texture_workflow/pbr_studio/history.py": {},
+  "cdmw/ui/texture_workflow/pbr_studio/image_files.py": {
+    "raise": 3
+  },
+  "cdmw/ui/texture_workflow/pbr_studio/render.py": {},
   "cdmw/ui/texture_workflow/pbr_studio/state.py": {
     "diagnostic_field": 1,
-    "raise": 7
+    "raise": 3
   },
   "cdmw/ui/texture_workflow/pbr_studio/widget.py": {
     "dialog": 3,
@@ -134191,8 +134241,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/texture_workflow/upscale_backend_panel.py": {},
   "cdmw/ui/texture_workflow/workers.py": {
     "diagnostic_text": 1,
-    "display": 10,
-    "raise": 2
+    "display": 11
   },
   "cdmw/ui/texture_workflow/workflow_profiles_panel.py": {
     "display": 2
@@ -134991,7 +135040,7 @@ SOURCE_COVERAGE = {
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryClassifier.cs": {},
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveEntryPreparationService.cs": {
     "native_handoff": 11,
-    "native_message": 7
+    "native_message": 8
   },
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveExportService.cs": {
     "native_handoff": 19,
@@ -135068,7 +135117,7 @@ SOURCE_COVERAGE = {
   },
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs": {
     "native_handoff": 2,
-    "native_message": 5
+    "native_message": 6
   },
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ExportPathPolicy.cs": {
     "native_handoff": 12,

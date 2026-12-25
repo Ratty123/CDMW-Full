@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import QSettings, Qt, QThread, QUrl, Signal, Slot
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QImage, QPixmap
+from PySide6.QtGui import QBrush, QColor, QCursor, QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -144,6 +145,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self._operation_complete_handler: Optional[Callable[[object], None]] = None
         self._operation_error_handler: Optional[Callable[[str], None]] = None
         self._open_in_editor_after_preview_target_id = ""
+        self._preview_again_target_id = ""
 
         if self.workspace is not None:
             self._build_shared_recolor_ui()
@@ -188,7 +190,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.splitter.setStretchFactor(2, 0)
             self.splitter.setSizes(build_responsive_splitter_sizes(1680, [22, 58, 20], [340, 720, 280]))
 
-            self.summary_label = QLabel("Choose a loose or zip mod, then analyze it for safe recolor targets.")
+            self.summary_label = QLabel("Choose a mod folder or .zip, then analyze it to see what can be recolored.")
             self.summary_label.setObjectName("HintLabel")
             self.summary_label.setWordWrap(True)
             controls_layout.addWidget(self.summary_label)
@@ -198,7 +200,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self._build_output_section(controls_layout)
             self._build_results_section(results_layout)
 
-            self.preview_summary_label = QLabel("Preview a template to see the exact texture and material-color impact before building.")
+            self.preview_summary_label = QLabel("Shows how many textures and colors the template changes, before you build.")
             self.preview_summary_label.setObjectName("RecolorVariantPreviewSummary")
             self.preview_summary_label.setWordWrap(True)
             main_layout.addWidget(self.preview_summary_label)
@@ -221,7 +223,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
 
             self.empty_state = EmptyStatePanel(
                 "No analysis loaded",
-                "Analyze a Source Mod to show safe basecolor/overlay texture slots and locked technical maps.",
+                "Analyze a mod to see its color textures and material colors.",
                 compact=True,
             )
             self.empty_state.setVisible(True)
@@ -354,7 +356,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         return row
 
     def _build_template_section(self, parent_layout: QVBoxLayout) -> None:
-        section = FlatSectionPanel("Global Template", body_margins=(8, 8, 8, 8), body_spacing=6)
+        section = FlatSectionPanel("Recolor Template", body_margins=(8, 8, 8, 8), body_spacing=6)
         section.setObjectName("RecolorVariantTemplateSection")
         section.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout = QFormLayout()
@@ -453,10 +455,10 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         layout.setColumnStretch(1, 1)
         self.output_root_edit = QLineEdit(str((self.base_dir / "recolor_variant_export").resolve()))
         self.output_browse_button = QPushButton("Browse")
-        self.overwrite_checkbox = QCheckBox("Clear existing generated package folders")
+        self.overwrite_checkbox = QCheckBox("Replace the mod if it is already there")
         self.overwrite_checkbox.setObjectName("RecolorVariantNoInPlaceOverwrite")
-        self.overwrite_checkbox.setToolTip("This only clears generated output folders. The Source Mod is never modified in place.")
-        self.build_button = QPushButton("Build Variants")
+        self.overwrite_checkbox.setToolTip("Clears the folder of an earlier build first. The mod you started from is never changed.")
+        self.build_button = QPushButton("Build Recolored Mod")
         self.stop_button = QPushButton("Stop")
         self.stop_button.setEnabled(False)
         self.open_output_button = QPushButton("Open Output Folder")
@@ -470,7 +472,9 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             checkbox.setChecked(checked)
             self.profile_checkboxes[profile_id] = checkbox
             profiles_layout.addWidget(checkbox)
-        layout.addWidget(QLabel("Parent root"), 0, 0)
+        # With a single manager there is nothing to choose.
+        profiles_group.setVisible(len(self.profile_checkboxes) > 1)
+        layout.addWidget(QLabel("Output folder"), 0, 0)
         output_row = QHBoxLayout()
         output_row.setContentsMargins(0, 0, 0, 0)
         output_row.setSpacing(6)
@@ -514,13 +518,18 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
 
     def _browse_source(self) -> None:
         start = self.source_path_edit.text().strip() or str(self.base_dir)
-        directory = QFileDialog.getExistingDirectory(self, "Select loose mod folder", start)
-        if directory:
-            self.source_path_edit.setText(directory)
-            return
-        file_path, _filter = QFileDialog.getOpenFileName(self, "Select mod zip", start, "Mod packages (*.zip);;All files (*.*)")
-        if file_path:
-            self.source_path_edit.setText(file_path)
+        menu = QMenu(self)
+        folder_action = menu.addAction("Mod Folder...")
+        zip_action = menu.addAction("Mod .zip File...")
+        chosen = menu.exec(QCursor.pos())
+        source = ""
+        if chosen is folder_action:
+            source = QFileDialog.getExistingDirectory(self, "Choose the mod's folder", start)
+        elif chosen is zip_action:
+            source, _filter = QFileDialog.getOpenFileName(self, "Choose the mod's .zip file", start, "Mod packages (*.zip)")
+        if source:
+            self.source_path_edit.setText(source)
+            self.analyze_source()
 
     def _browse_output_root(self) -> None:
         selected = QFileDialog.getExistingDirectory(self, "Select recolor variant output root", self.output_root_edit.text().strip() or str(self.base_dir))
@@ -726,7 +735,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             if editor is not None and editor.workspace_preview is not None:
                 editor.set_workspace_mode(self.workspace.job.mode)
             self._sync_shared_recolor_target()
-        self.summary_label.setText("Choose a loose or zip mod, then analyze it for safe recolor targets.")
+        self.summary_label.setText("Choose a mod folder or .zip, then analyze it to see what can be recolored.")
         self._refresh_preview_summary()
         self._sync_action_state()
 
@@ -742,7 +751,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
     def analyze_source(self) -> None:
         source_text = self.source_path_edit.text().strip()
         if not source_text:
-            self.status_message_requested.emit("Choose a Source Mod folder or zip first.", True)
+            self.status_message_requested.emit("Choose a mod folder or .zip first.", True)
             return
         source = Path(source_text).expanduser()
         self._save_settings()
@@ -751,7 +760,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
 
         def task(stop_event: threading.Event) -> object:
             if not source.exists():
-                raise FileNotFoundError(f"Source Mod not found: {source}")
+                raise FileNotFoundError(f"There is no mod at {source}")
             if stop_event.is_set():
                 raise RunCancelled("Recolor analysis cancelled.")
             result = analyze_recolor_variant_package(source, stop_event=stop_event)
@@ -773,9 +782,8 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self._populate_targets_tree()
             editable_count = len(value.editable_targets)
             self.summary_label.setText(
-                f"{value.package_info.title}: {editable_count} editable target(s), "
-                f"{len(value.targets) - editable_count} locked/risky target(s), "
-                f"{len(value.payload_paths)} payload file(s)."
+                f"{value.package_info.title}: {editable_count:,} texture(s) and color(s) can be recolored. "
+                f"{len(value.targets) - editable_count:,} other(s) stay as they are."
             )
             self.outputs_tree.clear()
             self._refresh_preview_summary()
@@ -798,7 +806,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             return
         first_editable_item: Optional[QTreeWidgetItem] = None
         for target in self.analysis.targets:
-            state = "Editable" if target.editable else f"Locked: {target.locked_reason}"
+            state = "Editable" if target.editable else f"Stays as it is: {target.locked_reason}"
             dds_text = ""
             if target.width and target.height:
                 dds_text = f"{target.width}x{target.height} {target.dds_format} mips {target.mip_count}"
@@ -826,7 +834,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
 
     def _refresh_preview_summary(self) -> None:
         if self.analysis is None:
-            self.preview_summary_label.setText("Preview a template to see the exact texture and material-color impact before building.")
+            self.preview_summary_label.setText("Shows how many textures and colors the template changes, before you build.")
             if self.workspace is not None:
                 self.preview_summary_label.setVisible(False)
             return
@@ -834,16 +842,16 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         preview = preview_recolor_variant_template(self.analysis, self._template_from_controls())
         if preview.matched_target_ids:
             self.preview_summary_label.setText(
-                f"Preview impact: {len(preview.matched_texture_paths)} DDS texture(s), "
-                f"{len(preview.matched_material_paths)} material color value(s), "
-                f"{len(preview.skipped_targets)} locked/risky match(es) skipped."
+                f"This template changes {len(preview.matched_texture_paths):,} texture(s)"
+                + (f" and the colors in {len(preview.matched_material_paths):,} material file(s)."
+                   if preview.matched_material_paths else ".")
             )
         else:
-            self.preview_summary_label.setText("Preview impact: no safe editable targets match this template.")
+            self.preview_summary_label.setText("This template changes nothing in this mod. Choose another template or change its filters.")
 
     def preview_current_template(self) -> None:
         if self.analysis is None:
-            self.status_message_requested.emit("Analyze a Source Mod first.", True)
+            self.status_message_requested.emit("Analyze a mod first.", True)
             return
         template = self._template_from_controls()
         preview = preview_recolor_variant_template(self.analysis, template)
@@ -855,7 +863,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         for warning in preview.warnings:
             self._append_log(f"Warning: {warning}")
         for skipped in preview.skipped_targets[:12]:
-            self._append_log(f"Skipped locked target: {skipped}")
+            self._append_log(f"Stays as it is: {skipped}")
         self.status_message_requested.emit("Recolor template preview updated.", False)
 
     def _selected_target(self):
@@ -893,7 +901,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.material_preview_widget.setVisible(False)
             self._sync_action_state()
             return
-        state = "editable" if target.editable else f"locked: {target.locked_reason or 'not editable'}"
+        state = "editable" if target.editable else f"stays as it is: {target.locked_reason or 'cannot be recolored'}"
         self.selected_target_label.setText(f"{target.game_path} ({target.target_kind}, {state})")
         if target.target_kind == "material_color":
             rule = self._matching_rule_for_target(target)
@@ -1039,7 +1047,11 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
                 return
             if self.workspace is not None:
                 self.workspace._synchronize_texture_job()
-                if job_operation is None or not self.workspace.job.accept(job_operation):
+                if job_operation is None:
+                    return
+                if not self.workspace.job.accept(job_operation):
+                    # The texture finished opening, or was edited, meanwhile: preview what it is now.
+                    self._preview_again_target_id = target_id
                     return
                 self.workspace.show_texture_result_preview(source_image, result_image)
             else:
@@ -1127,7 +1139,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.status_message_requested.emit("A recolor operation is already running.", True)
             return
         if self.analysis is None:
-            self.status_message_requested.emit("Analyze a Source Mod first.", True)
+            self.status_message_requested.emit("Analyze a mod first.", True)
             return
         source_text = self.source_path_edit.text().strip()
         if not source_text or (
@@ -1135,22 +1147,22 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             != str(Path(self.analysis.package_path).expanduser().absolute()).casefold()
         ):
             self._handle_source_path_changed(source_text)
-            self.status_message_requested.emit("Analyze a Source Mod first.", True)
+            self.status_message_requested.emit("Analyze a mod first.", True)
             return
         profiles = self._selected_profiles()
         if not profiles:
-            self.status_message_requested.emit("Select at least one manager output.", True)
+            self.status_message_requested.emit("Choose at least one mod manager.", True)
             return
         output_root_text = self.output_root_edit.text().strip()
         if not output_root_text:
-            self.status_message_requested.emit("Choose an output root first.", True)
+            self.status_message_requested.emit("Choose an output folder first.", True)
             return
         self._save_settings()
         template = self._template_from_controls()
         self.build_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         self._refresh_preview_summary()
-        self._append_log("Starting recolor variant build. Source Mod will not be modified in place.")
+        self._append_log("Building the recolored mod. The mod you started from is not changed.")
         analysis = self.analysis
         edited_inputs = ()
         if self.workspace is not None:
@@ -1160,7 +1172,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
                                 if key in self.workspace.job.selected and asset.package_target is not None
                                 and asset.package_path == Path(analysis.package_path)}
                 if not selected_ids:
-                    raise ValueError("Select at least one recolor target in the asset list.")
+                    raise ValueError("Tick at least one texture or color of this mod in the asset list.")
                 analysis = dataclasses.replace(analysis, targets=tuple(target for target in analysis.targets if target.target_id in selected_ids))
                 self.workspace.begin_texture_operation("recolor")
             except ValueError as exc:
@@ -1205,7 +1217,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             return
         if result.succeeded:
             self.last_output_roots = result.output_roots
-            self._populate_outputs_tree(result)
+        self._populate_outputs_tree(result)
         for warning in result.warnings:
             self._append_log(f"Warning: {warning}")
         for error in result.errors:
@@ -1216,15 +1228,17 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
                 f"changed {len(result.changed_texture_paths)} texture(s) and "
                 f"{len(result.changed_material_paths)} material value(s)."
             )
-            self.status_message_requested.emit("Recolor variants built.", False)
+            self.status_message_requested.emit("Recolored mod built.", False)
         else:
-            self.status_message_requested.emit("Recolor variant build did not produce outputs.", True)
+            self.status_message_requested.emit(
+                result.errors[0] if result.errors else "No recolored mod was written. The build log says why.", True
+            )
 
     @Slot(str)
     def _handle_build_failed(self, message: str) -> None:
         self.outputs_tree.addTopLevelItem(QTreeWidgetItem(["Build", "Failed", message]))
         self._append_log(f"Build failed: {message}")
-        self.status_message_requested.emit(f"Recolor variant build failed: {message}", True)
+        self.status_message_requested.emit(f"The recolored mod could not be built: {message}", True)
 
     def _populate_outputs_tree(self, result: RecolorVariantBuildResult) -> None:
         self.outputs_tree.clear()
@@ -1234,7 +1248,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         for error in result.errors:
             self.outputs_tree.addTopLevelItem(QTreeWidgetItem(["Build", "Error", error]))
         if self.outputs_tree.topLevelItemCount() == 0:
-            self.outputs_tree.addTopLevelItem(QTreeWidgetItem(["Build", "No outputs", "No manager output folder was produced."]))
+            self.outputs_tree.addTopLevelItem(QTreeWidgetItem(["Build", "Nothing written", "The build log says why."]))
 
     @Slot(int, int, str)
     def _handle_progress(self, current: int, total: int, label: str) -> None:
@@ -1252,6 +1266,10 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self._operation_complete_handler = None
         self._operation_error_handler = None
         self._sync_action_state()
+        again, self._preview_again_target_id = self._preview_again_target_id, ""
+        target = self._selected_target() if again else None
+        if target is not None and target.target_id == again:
+            self.refresh_selected_preview()
 
     def open_output_folder(self) -> None:
         if self.last_output_roots:
@@ -1277,7 +1295,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         if target is not None and target.target_kind == "material_color":
             self.open_selected_in_editor_button.setToolTip("Material color targets show swatches here; Texture Editor opens DDS images only.")
         elif target is not None and not target.editable:
-            self.open_selected_in_editor_button.setToolTip(target.locked_reason or "Selected target is locked.")
+            self.open_selected_in_editor_button.setToolTip(target.locked_reason or "This one cannot be recolored.")
         else:
             self.open_selected_in_editor_button.setToolTip("")
         self.stop_button.setEnabled(busy)

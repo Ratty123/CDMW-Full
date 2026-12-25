@@ -32,8 +32,16 @@ from cdmw.services.texture_workflow_service import (
     build_appearance_composite_preview_plan,
     find_appearance_composite_candidates,
 )
-from cdmw.models import ArchiveEntry, ArchivePreviewResult, ModelPreviewData, PreparedModelPreviewData
+from cdmw.core.archive_resident_index import (
+    archive_file_indexes,
+    archive_files_with_extensions,
+    open_archive_files,
+)
+from cdmw.models import ArchiveEntry, ArchivePreviewResult, ModelPreviewData, RunCancelled
+from cdmw.services.mesh_rust_preview_cache import build_or_lookup_rust_preview_package_from_model
 from cdmw.services.preview_rendering_service import prepare_model_preview
+from cdmw.ui.archive_browser.model_wearers import WearingAppearances, start_model_wearers_lookup
+from cdmw.ui.archive_browser.preview_package_retirement import track_archive_preview_package
 
 
 class ArchiveAppearanceCompositeMixin:
@@ -365,26 +373,42 @@ class ArchiveAppearanceCompositeMixin:
             )
             return
 
-        archive_entries = tuple(self.archive_entries)
+        lookup = self._appearance_archive_lookup()
+        if lookup is None:
+            return
+        source, archive_entries, _path_index, _basename_index = lookup
 
-        def _task(log: Callable[[str], None]) -> object:
-            log(f"Searching appearance XML files that reference {entry.basename}...")
-            return find_appearance_composite_candidates(entry, archive_entries)
+        def _search(wearing: WearingAppearances) -> None:
+            def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
+                files = open_archive_files(source, archive_entries, stop_event=stop_event)
+                worn_in = tuple(found for path in wearing if (found := files.active_entry(path)) is not None) if wearing else ()
+                if worn_in:
+                    return worn_in
+                log(f"Searching appearance XML files that reference {entry.basename}...")
+                appearances = archive_files_with_extensions(files, (".app_xml",), stop_event=stop_event)
+                return find_appearance_composite_candidates(entry, appearances, stop_event=stop_event)
 
-        def _complete(payload: object) -> None:
-            candidates = tuple(payload) if isinstance(payload, tuple) else ()
-            self._begin_archive_appearance_composite_selection(
-                entry,
-                candidates,
-                override_model_entry=override_model_entry,
+            def _complete(payload: object) -> None:
+                candidates = tuple(payload) if isinstance(payload, tuple) else ()
+                self._begin_archive_appearance_composite_selection(
+                    entry,
+                    candidates,
+                    override_model_entry=override_model_entry,
+                    wearing=wearing,
+                )
+
+            self.shell._run_utility_task_when_idle(
+                status_message=f"Finding appearance contexts for {entry.basename}...",
+                task=_task,
+                on_complete=_complete,
+                show_archive_progress=True,
+                task_accepts_cancel=True,
             )
 
-        self.shell._run_utility_task(
-            status_message=f"Finding appearance contexts for {entry.basename}...",
-            task=_task,
-            on_complete=_complete,
-            show_archive_progress=True,
-        )
+        if extension in {".pac", ".pam", ".pamlod"} and start_model_wearers_lookup(self, entry.path, _search):
+            self.shell.set_status_message(f"Finding who wears {entry.basename}...")
+            return
+        _search({})
 
     def _begin_archive_appearance_composite_selection(
         self,
@@ -392,26 +416,55 @@ class ArchiveAppearanceCompositeMixin:
         candidates: Sequence[ArchiveEntry],
         *,
         override_model_entry: Optional[ArchiveEntry] = None,
+        wearing: Optional[WearingAppearances] = None,
     ) -> None:
-        selected_appearance = self._select_archive_appearance_candidate(entry, candidates)
+        selected_appearance = self._select_archive_appearance_candidate(entry, candidates, wearing=wearing)
         if candidates and selected_appearance is None and str(entry.extension or "").lower() != ".app_xml":
             return
-        archive_entries = tuple(self.archive_entries)
-        lookup_indexes = self._archive_lookup_indexes_snapshot()
-        if lookup_indexes is None:
+        lookup = self._appearance_archive_lookup()
+        if lookup is None:
             return
-        path_index, basename_index = lookup_indexes
-        try:
-            plan = build_appearance_composite_preview_plan(
-                entry,
-                archive_entries,
-                appearance_entry=selected_appearance,
-                path_index=path_index,
-                basename_index=basename_index,
-            )
-        except Exception as exc:
-            QMessageBox.warning(self, "Composite Plan Failed", f"Could not build the composite preview plan:\n{exc}")
-            return
+        source, _archive_entries, path_index, basename_index = lookup
+
+        def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
+            log(f"Resolving the parts of {(selected_appearance or entry).basename}...")
+            lookups = (path_index, basename_index)
+            if source is not None:
+                lookups = archive_file_indexes(open_archive_files(source, stop_event=stop_event))
+            try:
+                return build_appearance_composite_preview_plan(
+                    entry,
+                    (),
+                    appearance_entry=selected_appearance,
+                    path_index=lookups[0],
+                    basename_index=lookups[1],
+                    stop_event=stop_event,
+                )
+            except RunCancelled:
+                raise
+            except Exception as exc:
+                return exc
+
+        def _complete(result: object) -> None:
+            if not isinstance(result, AppearanceCompositePreviewPlan):
+                QMessageBox.warning(self, "Composite Plan Failed", f"Could not build the composite preview plan:\n{result}")
+                return
+            self._choose_archive_appearance_composite_parts(result, override_model_entry=override_model_entry)
+
+        self.shell._run_utility_task_when_idle(
+            status_message=f"Resolving appearance parts for {entry.basename}...",
+            task=_task,
+            on_complete=_complete,
+            show_archive_progress=True,
+            task_accepts_cancel=True,
+        )
+
+    def _choose_archive_appearance_composite_parts(
+        self,
+        plan: AppearanceCompositePreviewPlan,
+        *,
+        override_model_entry: Optional[ArchiveEntry] = None,
+    ) -> None:
         override_component_index: Optional[int] = None
         if override_model_entry is not None:
             override_component_index = self._prompt_appearance_composite_override_component(plan, override_model_entry)
@@ -442,40 +495,62 @@ class ArchiveAppearanceCompositeMixin:
         *,
         model_overrides: Sequence[AppearanceCompositeModelOverride] = (),
     ) -> None:
-        archive_entries = tuple(self.archive_entries)
-        lookup_indexes = self._archive_lookup_indexes_snapshot()
-        if lookup_indexes is None:
+        lookup = self._appearance_archive_lookup()
+        if lookup is None:
             return
-        path_index, basename_index = lookup_indexes
+        source, _archive_entries, path_index, basename_index = lookup
         preview_settings = self._current_model_preview_render_settings()
+        package_cache_root = self._native_preview_package_cache_root()
 
         def _task(log: Callable[[str], None], stop_event: threading.Event) -> object:
             log("Building read-only composite appearance preview...")
+            lookups = (path_index, basename_index)
+            if source is not None:
+                lookups = archive_file_indexes(open_archive_files(source, stop_event=stop_event))
             result = build_appearance_composite_model(
                 plan,
                 selected_component_indexes=selected_indexes,
                 model_overrides=model_overrides,
-                path_index=path_index,
-                basename_index=basename_index,
+                path_index=lookups[0],
+                basename_index=lookups[1],
                 stop_event=stop_event,
             )
-            prepared_preview_model = None
+            package_path = ""
             if isinstance(getattr(result, "preview_model", None), ModelPreviewData):
                 try:
                     log("Preparing composite appearance preview for Preview...")
-                    prepared_model, prepared_preview_model = prepare_model_preview(
+                    prepared_model, _prepared_geometry = prepare_model_preview(
                         result.preview_model,
                         render_settings=preview_settings,
                         stop_event=stop_event,
+                        # The preview package compiler does its own material work and geometry.
+                        enable_material_combiner=False,
+                        build_geometry_blob=False,
                     )
                     result = dataclasses.replace(result, preview_model=prepared_model)
+                    package = build_or_lookup_rust_preview_package_from_model(
+                        prepared_model,
+                        cache_root=package_cache_root,
+                        archive_identity=str(getattr(plan.source_entry, "path", "") or ""),
+                        # A composite is one choice of parts, so its package is not kept for later.
+                        cache_mode="off",
+                        cancelled=stop_event.is_set,
+                        metadata={
+                            "entry_path": str(getattr(plan.source_entry, "path", "") or ""),
+                            "surface": "archive_browser",
+                            "source_decoder": "appearance_composite",
+                        },
+                    )
+                    package_path = str(package.package_dir)
+                except RunCancelled:
+                    raise
                 except Exception as exc:
                     result = dataclasses.replace(
                         result,
                         warnings=tuple(result.warnings or ())
-                        + (f"Preview composite preparation failed: {exc}",),
+                        + (f"The composite could not be prepared for the 3D view: {exc}",),
                     )
-            return result, prepared_preview_model
+            return result, package_path
 
         self.shell._run_utility_task_when_idle(
             status_message="Building composite appearance preview...",
@@ -486,13 +561,13 @@ class ArchiveAppearanceCompositeMixin:
         )
 
     def _handle_archive_appearance_composite_build_result(self, payload: object) -> None:
-        prepared_preview_model = None
+        package_path = ""
         if (
             isinstance(payload, tuple)
             and len(payload) == 2
             and isinstance(payload[0], AppearanceCompositeBuildResult)
         ):
-            prepared_preview_model = payload[1]
+            package_path = str(payload[1] or "")
             payload = payload[0]
         if not isinstance(payload, AppearanceCompositeBuildResult):
             QMessageBox.warning(self, "Composite Preview Failed", "Composite preview finished with an unexpected result payload.")
@@ -556,7 +631,7 @@ class ArchiveAppearanceCompositeMixin:
             ),
             detail_text="\n".join(detail_lines),
             preview_model=preview_model,
-            prepared_preview_model=prepared_preview_model if isinstance(prepared_preview_model, PreparedModelPreviewData) else None,
+            dotnet_preview_package_path=package_path,
             model_texture_references=tuple(payload.model_texture_references or ()),
             asset_family_graph=payload.asset_family_graph,
             preferred_view="model",
@@ -565,5 +640,6 @@ class ArchiveAppearanceCompositeMixin:
         )
         preview_result = self._attach_archive_preview_result_images(preview_result)
         self.current_archive_preview_result = preview_result
+        track_archive_preview_package(self, preview_result)
         self._show_archive_preview_result(preview_result, use_loose=False)
         self.shell.set_status_message(f"Composite appearance preview ready: {title_name}")

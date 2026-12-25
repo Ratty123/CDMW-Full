@@ -15,6 +15,7 @@ internal static class FullArchiveTestRunner
     {
         var tests = new (string Name, Func<Task> Run)[]
         {
+            ("cancelled_reply_stays_one_line", CancelledReplyStaysOneLineAsync),
             ("cache_layout_compatibility", CacheLayoutMigrationAsync),
             ("legacy_generation_and_prepared_cache", LegacyGenerationAndPreparedCacheAsync),
             ("native_and_generation_cache", NativeAndGenerationCacheAsync),
@@ -56,6 +57,7 @@ internal static class FullArchiveTestRunner
             ("extension_index_query", ArchiveQueryTests.ExtensionSearchAsync),
             ("extension_index_cancellation", ArchiveQueryTests.CancellationAsync),
             ("extension_index_item_names", ArchiveQueryTests.ItemNamesAsync),
+            ("query_category_counts", ArchiveQueryTests.CategoryCountsAsync),
             ("folder_children_prefix_walk", FolderChildrenPrefixWalkAsync),
             ("exact_path_lookup_follows_index_order", ExactPathLookupFollowsIndexOrderAsync),
             ("duplicate_override_state", DuplicateOverrideStateAsync),
@@ -95,7 +97,7 @@ internal static class FullArchiveTestRunner
         }
         if (scannerRecoveryOnly)
         {
-            tests = tests.Where(static test => test.Name is "scanner_error_classification" or "stdio_worker_ping_shutdown" or "archive_failure_source").ToArray();
+            tests = tests.Where(static test => test.Name is "scanner_error_classification" or "cancelled_reply_stays_one_line" or "stdio_worker_ping_shutdown" or "archive_failure_source").ToArray();
         }
         if (archiveDiscoveryOnly)
         {
@@ -108,7 +110,8 @@ internal static class FullArchiveTestRunner
             tests = tests.Where(static test => test.Name is
                 "query_lookup_search_prepare_export" or "query_sort_parity" or "text_search_matching_rules" or
                 "item_catalogue_paging_and_bounded_scope" or
-                "extension_index_query" or "extension_index_cancellation" or "extension_index_item_names").ToArray();
+                "extension_index_query" or "extension_index_cancellation" or "extension_index_item_names" or
+                "query_category_counts").ToArray();
         }
         if (itemCatalogueOnly)
         {
@@ -176,6 +179,62 @@ internal static class FullArchiveTestRunner
                 throw new InvalidOperationException("Worker error wire fields changed.");
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>A request cancelled while its long reply is going out must not leave half a line behind.</summary>
+    private static async Task CancelledReplyStaysOneLineAsync()
+    {
+        var cacheRoot = TempDirectory("cancelled-reply");
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var output = new CancelOnFirstWriteStream(cancellation);
+            using var writer = new StreamWriter(output, new UTF8Encoding(false), 16 * 1024, leaveOpen: true)
+            {
+                AutoFlush = true,
+                NewLine = "\n",
+            };
+            var server = new WorkerServer(Stream.Null, output, cacheRoot);
+            var request = new WorkerMessage(
+                WorkerProtocol.Version, Guid.NewGuid(), 0, null, WorkerProtocol.Ping, WorkerMessageStatus.Request, null, null);
+            try
+            {
+                await server.WriteAsync(
+                    writer,
+                    WorkerProtocol.Response(request, WorkerMessageStatus.Result, new { text = new string('x', 200_000) }),
+                    cancellation.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            await server.WriteAsync(
+                writer,
+                WorkerProtocol.Response(request, WorkerMessageStatus.Cancelled, new { cancelled = true }),
+                CancellationToken.None);
+            var lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var line in lines)
+            {
+                using var _ = JsonDocument.Parse(line);
+            }
+            if (lines.Length != 2)
+                throw new InvalidOperationException($"Expected two whole messages, found {lines.Length}.");
+        }
+        finally
+        {
+            DeleteDirectory(cacheRoot);
+        }
+    }
+
+    /// <summary>Cancels while the first part of a message is written, as a user choosing another file does.</summary>
+    private sealed class CancelOnFirstWriteStream(CancellationTokenSource cancellation) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Write(buffer.Span);
+            cancellation.Cancel();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private static Task CacheLayoutMigrationAsync()
@@ -899,6 +958,19 @@ internal static class FullArchiveTestRunner
             Require(finalSearch.IsFinal && searchMatches.Length == 1, "archive text search result changed");
             Require(searchMatches[0].Path == "text/hello.txt" && searchMatches[0].Line == 1, "text match location changed");
             Require(searchMatches[0].Package == "base/0.pamt", "text match package label changed");
+            // "Hello Crimson\nline 2": the second match counts its line from the first one.
+            var everyE = await search.SearchAsync(
+                new ArchiveTextSearchRequest(sessionHandle.SessionId, "e", Extensions: [".txt"], PathFilter: "text/"),
+                null,
+                CancellationToken.None).ConfigureAwait(false);
+            Require(
+                everyE.Matches.Select(static match => (match.Line, match.Column)).SequenceEqual([(1, 2), (2, 4)]),
+                "text match positions changed: " + string.Join(", ", everyE.Matches.Select(static match => $"{match.Line}:{match.Column}")));
+            var firstE = await search.SearchAsync(
+                new ArchiveTextSearchRequest(sessionHandle.SessionId, "e", Extensions: [".txt"], PathFilter: "text/", MaximumMatches: 1),
+                null,
+                CancellationToken.None).ConfigureAwait(false);
+            Require(firstE.LimitReached && firstE.Matches.Count == 1, "text search did not stop at its match limit");
 
             // Text search skips binary files; byte search reads them as stored.
             var rawQuery = "\u0002\u0003\u0004";
@@ -998,6 +1070,35 @@ internal static class FullArchiveTestRunner
             Require(
                 preparedBatch.TotalBytes == preparedBatch.Items.Sum(static item => item.Size),
                 "bounded prepare batch byte total changed");
+            var wholePaz = await File.ReadAllBytesAsync(preparedSource.PazFile).ConfigureAwait(false);
+            try
+            {
+                // Entry 2 now ends outside its archive file.
+                await File.WriteAllBytesAsync(
+                    preparedSource.PazFile, wholePaz[..checked((int)preparedSource.Offset + 1)]).ConfigureAwait(false);
+                var tolerant = await preparation.PrepareManyAsync(
+                    new PrepareEntriesRequest(sessionHandle.SessionId, [2], AllowUnreadable: true),
+                    CancellationToken.None).ConfigureAwait(false);
+                Require(
+                    tolerant.Requested == 1 && tolerant.Prepared == 0 && tolerant.Unreadable is [{ EntryId: 2, Path: "text/hello.txt" }],
+                    "an unreadable file was not reported beside the prepared ones");
+                var named = false;
+                try
+                {
+                    await preparation.PrepareManyAsync(
+                        new PrepareEntriesRequest(sessionHandle.SessionId, [2]), CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (InvalidDataException exception)
+                {
+                    named = exception.Message.StartsWith("text/hello.txt: ", StringComparison.Ordinal);
+                }
+                Require(named, "a failed prepare batch did not name its file");
+            }
+            finally
+            {
+                await File.WriteAllBytesAsync(preparedSource.PazFile, wholePaz).ConfigureAwait(false);
+                File.SetLastWriteTimeUtc(preparedSource.PazFile, sourceTimestamp);
+            }
 
             var exports = new ArchiveExportService(sessions, queries, lookup, native);
             var exported = await exports.ExportAsync(

@@ -19,7 +19,9 @@ from cdmw.domain.archives.catalogue import (
     ArchiveQueryHandle,
     ArchiveViewMode,
 )
-from cdmw.domain.archives.catalogue_operations import PrepareEntriesRequest, PrepareEntriesResult, PrepareEntryResult
+from cdmw.domain.archives.catalogue_operations import (
+    PrepareEntriesRequest, PrepareEntriesResult, PrepareEntryResult, UnreadableEntry,
+)
 from cdmw.models import ArchiveEntry
 from cdmw.ui.archive_browser.remote_preview_dependencies import (
     ArchivePreviewDependencySet,
@@ -515,6 +517,33 @@ def test_a_failed_related_files_lookup_still_shows_a_texture_but_not_a_model() -
     assert provider.request(model, ui_request_id=75)
     service.request_failed.emit(f"association-{len(service.requests)}", "lookup failed")
     assert failures[-1] == (75, "lookup failed") and not ready
+
+
+@pytest.mark.parametrize("damaged, shown", [("texture/dress_d.dds", True), ("character/dress.pab", False)])
+def test_a_damaged_texture_does_not_hide_the_model_but_a_damaged_rig_does(damaged: str, shown: bool) -> None:
+    service = _CatalogueService()
+    provider = ArchiveRemotePreviewDependencyProvider(service, allow_unreadable_textures=True)
+    ready, failures = [], []
+    provider.ready.connect(lambda _request, payload: ready.append(payload))
+    provider.failed.connect(lambda _request, message: failures.append(message))
+    model, material, broken = _dto(7, "character/dress.pac"), _dto(8, "character/dress.pac_xml"), _dto(9, damaged)
+    assert provider.request(model, ui_request_id=80)
+    service.result_ready.emit(
+        "association-1", "find_association_candidates",
+        ArchiveAssociationResult("session-a", 7, (material, broken), 2, False),
+    )
+    assert service.requests[-1][0].allow_unreadable
+    service.result_ready.emit(
+        "prepare-2", "prepare_entry",
+        PrepareEntriesResult("session-a", (_prepared(model), _prepared(material)), 3, 2, 2,
+                             (UnreadableEntry(9, damaged, "damaged"),)),
+    )
+    if not shown:
+        assert not ready and failures == [f"{damaged}: damaged"]
+        return
+    assert not failures
+    assert [entry.path for entry in ready[0].entries] == [model.path, material.path]
+    assert [item.path for item in ready[0].unreadable] == [damaged]
 
 
 def test_remote_preview_provider_streams_one_bounded_candidate_snapshot() -> None:

@@ -379,6 +379,7 @@ def archive_table_layers(
     `source` on each layer is its `(header_entry, body_entry)` pair.
     """
 
+    from cdmw.core.archive_resident_index import archive_table_files
     from cdmw.core.item_sources import resolve_item_data_sources
 
     text = str(game_root or "").strip()
@@ -390,7 +391,7 @@ def archive_table_layers(
         from cdmw.core.archive_extraction import read_archive_entry_data
         read = lambda entry: read_archive_entry_data(entry, stop_event=stop_event)[0]  # noqa: E731
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
-    entries = [entry for entry in scan(Path(text))
+    entries = [entry for entry in archive_table_files(scan(Path(text)), stop_event=stop_event)
                if str(entry.path).replace("\\", "/").lower().startswith(STATIC_TABLE_ROOT)]
     sources = resolve_item_data_sources(entries, read_entry=read)
     layers = []
@@ -618,6 +619,7 @@ def load_table_display_names(
 ) -> dict[int, str]:
     """Localized `.paloc` display names (`{row_key: display_name}`) for `table`, or `{}` when absent."""
 
+    from cdmw.core.archive_resident_index import archive_table_files
     from cdmw.core.paloc_format import PalocFormatError, parse_paloc
     from cdmw.domain.archives.filters import archive_entry_load_priority
     from cdmw.services.game_table_relation_service import STRING_ROOT, _name_fields, name_category
@@ -640,7 +642,7 @@ def load_table_display_names(
     category = name_category(table).lower()
     prefix = f"{STRING_ROOT}/"
     candidates: dict[str, object] = {}
-    for entry in entries:
+    for entry in archive_table_files(entries, stop_event=stop_event):
         norm = str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").lower()
         if not norm.startswith(prefix) or not norm.endswith(".paloc"):
             continue

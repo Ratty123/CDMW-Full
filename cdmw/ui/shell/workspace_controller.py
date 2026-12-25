@@ -70,7 +70,7 @@ class WorkspaceControllerMixin:
             )
             return
 
-        # On the background runner, as Browse's Clear Root: clearing moves every child
+        # On the background runner, as Browse's Empty Folder First: clearing moves every child
         # aside and first checks the folders below for a game installation, which can
         # take long on a large tree. clear_directory_contents makes a missing folder
         # after that check, so nothing is created inside a game folder.

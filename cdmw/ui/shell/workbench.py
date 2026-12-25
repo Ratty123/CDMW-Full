@@ -97,6 +97,8 @@ _LAZY_BRIDGE_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "_mesh_editor_rebuilt_asset_setup",
             "_mesh_editor_preview_rebuilt_asset_requested",
             "_mesh_editor_package_rebuilt_asset_requested",
+            "_open_local_mesh_editor_file",
+            "_handle_mesh_editor_dropped_paths",
             "_mesh_editor_in_game_swap_requested",
             "_mesh_editor_replace_from_archive_requested",
             "_mesh_editor_show_archive_target_requested",

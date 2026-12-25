@@ -371,6 +371,7 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
              language: str = "eng") -> GameTableRelationService:
     """The service for an installed game; archive entries are scanned once, on first use."""
 
+    from cdmw.core.archive_resident_index import archive_table_files
     from cdmw.services.game_table_edits import STATIC_TABLE_ROOT, archive_table_layers
 
     text = str(game_root or "").strip()
@@ -379,7 +380,7 @@ def for_game(game_root: Path | str, *, entries: Optional[Sequence[object]] = Non
         raise ValueError("Set the game folder in Browse Archives before opening Game Tables.")
     root = Path(text)
     state: dict[str, object] = {
-        "entries": tuple(entries) if entries else None,
+        "entries": tuple(archive_table_files(entries)) if entries else None,
         "static_entries": None,
         "paloc_by_path": None,
     }

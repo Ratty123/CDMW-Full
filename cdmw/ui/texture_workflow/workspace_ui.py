@@ -85,6 +85,7 @@ class TextureJobUiMixin:
         self.recolor_container = recolor
         self.matcher_container = matcher
         self._pending_texture_sources = deque()
+        self._waiting_texture_key = ""
         self._syncing_texture_assets = False
         self._review_dialog = None
         self._editor_controls = None
@@ -445,7 +446,25 @@ class TextureJobUiMixin:
             self.job.selected.discard(key)
 
     def _remove_texture_asset(self) -> None:
-        self.remove_texture_assets((self.job.active_asset_key,), confirm=False)
+        self.remove_texture_assets((self.job.active_asset_key,))
+
+    def _show_texture_when_free(self, key: str) -> None:
+        """Open the chosen texture once a running save or export has finished with the current one."""
+        editor = created_tool_widget(self.editor_container)
+        if key != self._waiting_texture_key:
+            return
+        if editor is not None and editor._busy():
+            QTimer.singleShot(50, self, lambda: self._show_texture_when_free(key))
+            return
+        self._waiting_texture_key = ""
+        for index in range(self.asset_list.topLevelItemCount()):
+            item = self.asset_list.topLevelItem(index)
+            if item.data(0, Qt.UserRole) == key:
+                if self.asset_list.currentItem() is not item:
+                    self.asset_list.setCurrentItem(item)
+                else:
+                    self._select_texture_asset(item)
+                return
 
     def _select_texture_asset(self, item, _previous=None) -> None:
         if self._syncing_texture_assets or item is None:
@@ -457,6 +476,11 @@ class TextureJobUiMixin:
             self.job.active_asset_key = asset.key
             return
         editor = created_tool_widget(self.editor_container)
+        self._waiting_texture_key = ""
+        if editor is not None and hasattr(editor, "job") and editor._busy():
+            self._waiting_texture_key = asset.key
+            self._show_texture_when_free(asset.key)
+            return
         if editor is not None and hasattr(editor, "set_workspace_mode"):
             editor.set_workspace_mode(self.job.mode)
         self.job.active_asset_key = asset.key
@@ -509,6 +533,20 @@ class TextureJobUiMixin:
                 asset.package_target = target
             asset.package_path = Path(analysis.package_path)
         self._refresh_texture_assets()
+        self._select_recolorable_asset(Path(analysis.package_path))
+
+    def _select_recolorable_asset(self, package_path: Path) -> None:
+        """Show a texture of the mod that was just analyzed, so its recolor can be previewed at once."""
+
+        active = self.job.assets.get(self.job.active_asset_key)
+        if active is not None and active.package_path == package_path:
+            return
+        for index in range(self.asset_list.topLevelItemCount()):
+            item = self.asset_list.topLevelItem(index)
+            asset = self.job.assets.get(item.data(0, Qt.UserRole))
+            if asset is not None and asset.package_path == package_path and asset.package_target.editable:
+                self.asset_list.setCurrentItem(item)
+                return
 
     def show_texture_result_preview(self, source_image, result_image) -> None:
         if self.job.mode != "recolor":
@@ -571,6 +609,10 @@ class TextureJobUiMixin:
                 edit_layout.insertWidget(0, editor.native_export_controls)
                 editor.native_export_controls.show()
         self.editor_container.when_created(add_editor_export_controls)
+        build_mod = QPushButton("Build a Mod with These Textures")
+        build_mod.setToolTip("Replace matches each texture to its game file and writes the mod package.")
+        build_mod.clicked.connect(lambda: self.show_texture_review(operation="replacement"))
+        edit_layout.addWidget(build_mod)
         for label, method in (("Export PNG", "save_flattened_png_dialog"),
                               ("Save Project", "save_project_dialog")):
             button = QPushButton(label)

@@ -80,3 +80,27 @@ def test_structured_sidecar_ui_handler_only_queues_worker() -> None:
     assert owner.dispatched is not None
     assert owner.dispatched["task_accepts_cancel"] is True
     assert callable(owner.dispatched["task"])
+
+
+def test_only_values_are_offered_not_the_names_that_describe_the_format(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def text(value: str) -> bytes:
+        return struct.pack("<I", len(value)) + value.encode()
+
+    payload = b"".join(
+        (
+            text("Sequencer"), struct.pack("<H", 2),
+            text("_isAccessLock"), text("bool"), bytes(8),
+            text("_sequencerName"), text("staticstringA"), bytes(8),
+            *(
+                text(value) + b"\xff" * 4
+                for value in ("Boss_00.set_aggroPlayer()", "bool", "_isEnabled", "PLAY_0", "@")
+            ),
+        )
+    )
+    monkeypatch.setattr(service, "read_archive_entry_data", lambda *_args, **_kwargs: (payload, False, ""))
+
+    fields = service.load_structured_sidecar_document(_entry()).fields
+
+    assert [(field.index, field.text) for field in fields] == [(0, "Boss_00.set_aggroPlayer()"), (1, "PLAY_0")]

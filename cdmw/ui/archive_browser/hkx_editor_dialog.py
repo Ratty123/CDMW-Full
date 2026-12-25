@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QTextCursor
@@ -44,7 +45,6 @@ from cdmw.services.hkx_edit_service import apply_hkx_editable_geometry_xml
 from cdmw.domain.xml_text import decode_xml_text_payload
 from cdmw.models import (
     ArchiveEntry,
-    ArchivePreviewResult,
     AssetFamilyGraph,
     AttachmentPlacementEvidence,
     AttachmentSocketInfo,
@@ -52,7 +52,12 @@ from cdmw.models import (
     HkxPhysicsOverlayShape,
     ModelPreviewData,
 )
-from cdmw.services.hkx_embedded_preview_service import HkxEmbeddedPreviewRequest, build_hkx_embedded_preview
+from cdmw.services.hkx_embedded_preview_service import (
+    HkxEmbeddedPreview,
+    HkxEmbeddedPreviewRequest,
+    build_hkx_embedded_preview,
+    hkx_preview_model_files,
+)
 from cdmw.ui.archive_browser.hkx_editor_dialog_helpers import (
     browser_data_viewer_id as _browser_data_viewer_id,
     browser_viewer_id_aliases as _browser_viewer_id_aliases,
@@ -88,13 +93,15 @@ from cdmw.ui.archive_browser.hkx_editor_dialog_helpers import (
     workspace_group_sort_key as _workspace_group_sort_key,
     workspace_task_label_for_key as _workspace_task_label_for_key,
 )
+from cdmw.ui.archive_browser.hkx_preview_panel import HkxPreviewPanel
 from cdmw.ui.archive_browser.hkx_related_models import (
     hkx_related_model_candidate_rows as _rank_hkx_related_model_candidate_rows,
 )
 from cdmw.ui.archive_browser.hkx_xml_export_controller import start_hkx_editor_xml_export
 from cdmw.ui.archive_browser.hkx_xml_highlighter import HkxXmlHighlighter
+from cdmw.ui.archive_browser.preview_package_retirement import track_archive_preview_package
+from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source, live_catalogue_unavailable_message
 from cdmw.ui.shell.theme_controller import build_monospace_font
-from cdmw.ui.widgets import NativePreviewPanel
 from cdmw.ui.archive_browser.hkx_editor_dialog_owners import DIALOG_STEPS
 from cdmw.ui.archive_browser.hkx_editor_dialog_runtime import run_hkx_editor_dialog
 

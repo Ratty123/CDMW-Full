@@ -83,32 +83,24 @@ def rasterize_uv_coverage_mask(
     return mask
 
 
-def _draw_line(
-    overlay: np.ndarray,
-    x0: int,
-    y0: int,
-    x1: int,
-    y1: int,
-    rgba: Tuple[int, int, int, int],
-) -> None:
+def _draw_lines(overlay: np.ndarray, lines: np.ndarray, rgba: Tuple[int, int, int, int]) -> None:
+    """Draw (N, 4) integer x0, y0, x1, y1 lines at once, wrapping around the texture."""
     h, w = overlay.shape[:2]
-    dx = abs(x1 - x0)
-    dy = -abs(y1 - y0)
-    sx = 1 if x0 < x1 else -1
-    sy = 1 if y0 < y1 else -1
-    err = dx + dy
-    cx, cy = x0, y0
-    while True:
-        overlay[cy % h, cx % w] = rgba
-        if cx == x1 and cy == y1:
-            break
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            cx += sx
-        if e2 <= dx:
-            err += dx
-            cy += sy
+    lines = np.unique(lines, axis=0)
+    steps = np.maximum(np.abs(lines[:, 2] - lines[:, 0]), np.abs(lines[:, 3] - lines[:, 1]))
+    ends = np.cumsum(steps + 1)
+    first = 0
+    while first < len(lines):
+        # A few million texels at a time, so that a dense mesh does not need gigabytes.
+        done = ends[first - 1] if first else 0
+        last = max(first + 1, int(np.searchsorted(ends, done + 4_000_000, side="right")))
+        part, counts = lines[first:last], steps[first:last] + 1
+        index = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+        along = index / np.repeat(np.maximum(1, counts - 1), counts)
+        x = np.repeat(part[:, 0], counts) + np.repeat(part[:, 2] - part[:, 0], counts) * along
+        y = np.repeat(part[:, 1], counts) + np.repeat(part[:, 3] - part[:, 1], counts) * along
+        overlay[np.floor(y + 0.5).astype(np.int64) % h, np.floor(x + 0.5).astype(np.int64) % w] = rgba
+        first = last
 
 
 def rasterize_uv_wireframe(
@@ -127,26 +119,20 @@ def rasterize_uv_wireframe(
     uv_arr, tris = _prepare_mesh_uvs(uvs, indices)
     overlay = np.zeros((h, w, 4), dtype=np.uint8)
     rgba = tuple(max(0, min(255, int(c))) for c in color)
-    n_verts = uv_arr.shape[0]
-
-    for tri in tris:
-        i0, i1, i2 = int(tri[0]), int(tri[1]), int(tri[2])
-        if min(i0, i1, i2) < 0 or max(i0, i1, i2) >= n_verts:
-            continue
-        a, b, c = uv_arr[i0], uv_arr[i1], uv_arr[i2]
-        tile = np.floor((a + b + c) / 3.0)
-        pts = [
-            _uv_to_pixel(uv[0] - tile[0], uv[1] - tile[1], w, h, v_flip=v_flip)
-            for uv in (a, b, c)
-        ]
-        if not all(np.isfinite(val) for pt in pts for val in pt):
-            continue
-        if max(abs(val) for pt in pts for val in pt) > max(w, h) * 8:
-            continue
-        ip = [(int(round(px)), int(round(py))) for px, py in pts]
-        _draw_line(overlay, ip[0][0], ip[0][1], ip[1][0], ip[1][1], rgba)
-        _draw_line(overlay, ip[1][0], ip[1][1], ip[2][0], ip[2][1], rgba)
-        _draw_line(overlay, ip[2][0], ip[2][1], ip[0][0], ip[0][1], rgba)
+    tris = tris[np.all((tris >= 0) & (tris < uv_arr.shape[0]), axis=1)]
+    corners = uv_arr[tris]
+    corners = corners - np.floor(corners.sum(axis=1, keepdims=True) / 3.0)
+    if v_flip:
+        corners[..., 1] = 1.0 - corners[..., 1]
+    points = corners * np.array([w, h], dtype=np.float32) - 0.5
+    usable = np.all(np.isfinite(points) & (np.abs(points) <= max(w, h) * 8), axis=(1, 2))
+    points = np.rint(points[usable]).astype(np.int64)
+    if len(points):
+        lines = np.concatenate([np.concatenate([points[:, i], points[:, j]], axis=1) for i, j in ((0, 1), (1, 2), (2, 0))])
+        # An edge shared by two triangles is stored in either direction: draw it once.
+        backwards = (lines[:, 0] > lines[:, 2]) | ((lines[:, 0] == lines[:, 2]) & (lines[:, 1] > lines[:, 3]))
+        lines[backwards] = lines[backwards][:, [2, 3, 0, 1]]
+        _draw_lines(overlay, lines, rgba)
     return overlay
 
 

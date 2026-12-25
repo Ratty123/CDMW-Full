@@ -42,6 +42,34 @@ public sealed partial class ArchiveQueryService(ArchiveSessionManager sessions)
             rows);
     }
 
+    /// <summary>How many files of each category a query matched, or null when it matched every file.</summary>
+    public IReadOnlyList<ArchiveFacet>? CountCategories(
+        string sessionId, string queryId, CancellationToken cancellationToken = default)
+    {
+        var session = sessions.GetRequired(sessionId);
+        var compiled = session.GetRequiredQuery(queryId);
+        if (compiled.EntryCount == session.Index.EntryCount)
+        {
+            return null;
+        }
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        for (long row = 0; row < compiled.EntryCount; row++)
+        {
+            if ((row & 0xFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            var extension = Path.GetExtension(ReadRowPath(session, compiled, row)).ToLowerInvariant();
+            counts[extension] = counts.GetValueOrDefault(extension) + 1;
+        }
+        return counts
+            .GroupBy(static pair => ArchiveEntryClassifier.ClassifyExtensionCategory(pair.Key).ToString())
+            .Select(static group => new ArchiveFacet(group.Key, group.Key, group.Sum(static pair => pair.Value)))
+            .OrderByDescending(static facet => facet.Count)
+            .ThenBy(static facet => facet.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     public ArchiveChildrenResult FetchChildren(
         string sessionId,
         ArchiveChildrenRequest request,
