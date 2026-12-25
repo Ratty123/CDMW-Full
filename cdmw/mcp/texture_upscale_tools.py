@@ -467,6 +467,8 @@ def _start(call):
         view = _workspace(call)
         if _busy(view):
             raise ToolError(UNAVAILABLE, "Textures is busy; read textures_upscale_state until it is not.")
+        if not view.png_root_edit.text().strip():
+            raise ToolError(UNAVAILABLE, "The PNG folder is not set: give textures.upscale settings a png_root first.")
         view.output_root_edit.setText(str(folder))
         # Start never replaces DDS files that are already in the output folder.
         view.overwrite_existing_checkbox.setChecked(False)

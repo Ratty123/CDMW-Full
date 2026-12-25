@@ -79,6 +79,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
+- **Show the character** in **Create New Item** shows the game's character again. It stands upright with the item in its hand, so you can see how the handle fits, in every **View**. Before, the floor of the 3D view covered it.
+- Parts you untick in the list beside a 3D preview are no longer missing from the next model you open there.
+- The X, Y, Z and W values of an emitter in **Create New Item** stand under each other. Before, only the first of them fitted in the panel.
+- **Upscale** asks for a folder that is not set yet. Before, it stopped with an error report.
+- **Remove Design** in **Mesh Editor**'s Tattoos tool takes the design off the list at once, also when a tattoo used it. **Undo** brings both back.
 - **Edit in Blender** and other tools that look through the game files no longer hang when you use them right after CDMW starts. They could wait for good on data that **Create New Item** reads in the background.
 - **Combine into one mod** in **Drafts & Mods** accepts two new items made in one sitting, and a new item together with a mesh or texture mod. A mod that does not fit is named with the file and what to do.
 - **Drafts & Mods** says when a mod brings a model of its own, and why a mod without a model cannot be continued.

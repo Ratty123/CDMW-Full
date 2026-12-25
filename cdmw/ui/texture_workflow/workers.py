@@ -23,6 +23,7 @@ from cdmw.workers.texture_workers import BuildWorker, DdsToPngWorker, ScanWorker
 
 
 UNKNOWN_TEXTURES_TITLE = "Texture Type Not Known"
+FOLDER_NEEDED_TITLE = "Folder Needed"
 
 
 def _plan_texture_job(config: AppConfig, originals: Path):
@@ -188,6 +189,8 @@ class TextureWorkflowWorkerMixin:
         if self.shell._background_task_active():
             return
 
+        if not self._ticked_texture_job_inputs() or not self._ask_for_missing_folders():
+            return
         config = self.collect_config()
         if config.enable_dds_staging and config.upscale_backend == UPSCALE_BACKEND_NONE:
             self.start_dds_to_png()
@@ -197,6 +200,36 @@ class TextureWorkflowWorkerMixin:
             self._check_unclassified_files_before_build(config)
             return
         self._begin_build_with_config(config)
+
+    def _missing_folders(self) -> list[tuple[str, Callable[[], None]]]:
+        """The folders a run writes to that are not set: what to ask for, and its chooser."""
+
+        folders = (
+            (self.png_root_edit, "Choose a folder for the PNG files.", self.shell._browse_png_root),
+            (self.output_root_edit, "Choose a folder for the finished DDS files.", self.shell._browse_output_root),
+        )
+        return [(text, browse) for edit, text, browse in folders if not edit.text().strip()]
+
+    def _ask_for_missing_folders(self) -> bool:
+        """Let the user choose each folder that is not set. False when one stays empty."""
+
+        while missing := self._missing_folders():
+            text, browse = missing[0]
+            box = QMessageBox(self)
+            box.setWindowTitle(FOLDER_NEEDED_TITLE)
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setText(text)
+            box.setInformativeText("You can change it later under Settings > Paths.")
+            choose = box.addButton("Choose Folder...", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(choose)
+            box.exec()
+            if box.clickedButton() is not choose:
+                return False
+            browse()
+            if len(self._missing_folders()) == len(missing):
+                return False
+        return True
 
     def _begin_build_with_config(self, config: AppConfig) -> None:
         if self.shell._background_task_active():
@@ -375,7 +408,7 @@ class TextureWorkflowWorkerMixin:
             box = QMessageBox(self)
             box.setWindowTitle(UNKNOWN_TEXTURES_TITLE)
             box.setIcon(QMessageBox.Question)
-            box.setText(f"CDMW cannot tell what kind of texture {unknown_total:,} of the ticked file(s) hold.")
+            box.setText(f"CDMW does not know the texture type of {unknown_total:,} ticked file(s).")
             if processed_unknowns <= 0:
                 detail_lines = ["With the current settings they are left unchanged."]
             elif preserved_unknowns <= 0:

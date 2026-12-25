@@ -113,9 +113,17 @@ impl LabApplication {
 
     fn draw_tattoo_designs(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
-        if !self.cdmw_tattoo.designs.is_empty() {
+        let listed = self
+            .cdmw_tattoo
+            .listed_designs()
+            .map(|design| design.id)
+            .collect::<Vec<_>>();
+        if !listed.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for design in &mut self.cdmw_tattoo.designs {
+                    if !listed.contains(&design.id) {
+                        continue;
+                    }
                     let texture = design.thumbnail.get_or_insert_with(|| {
                         thumbnail(ui.ctx(), design.id, &design.png, design.paper)
                     });
@@ -180,11 +188,15 @@ impl LabApplication {
             .picked
             .and_then(|id| self.cdmw_tattoo.design(id))
             .map(|design| (design.id, design.paper))
-            && crate::look::checkbox(ui, &mut paper, crate::localization::tr("White is see-through"))
-                .on_hover_text(crate::localization::tr(
-                    "For a drawing or scan on white paper: only the dark lines become ink.",
-                ))
-                .changed()
+            && crate::look::checkbox(
+                ui,
+                &mut paper,
+                crate::localization::tr("White is see-through"),
+            )
+            .on_hover_text(crate::localization::tr(
+                "For a drawing or scan on white paper: only the dark lines become ink.",
+            ))
+            .changed()
         {
             self.cdmw_tattoo.set_paper(id, paper);
         }

@@ -700,7 +700,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.show_character = QCheckBox("Show the character")
         self.show_character.setObjectName("new_item_show_character")
         self.show_character.setToolTip(
-            "The game's own character provides a size reference for the item and effect."
+            "The game's own character, holding or wearing the item at its real size."
         )
         self.show_character.setEnabled(controller.draft.template_key is not None)
         self.show_character.toggled.connect(self._character_preview_changed)

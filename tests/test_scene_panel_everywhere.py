@@ -108,6 +108,21 @@ def test_ticks_carry_over_when_the_same_files_load_again(tmp_path) -> None:
     window.close()
 
 
+def test_parts_hidden_in_one_model_are_not_hidden_in_the_next(tmp_path) -> None:
+    """The host hides places in a package: a sword's scabbard was where the next one had the character's hands."""
+
+    window, _stack, host, _other, binding = _window()
+    host.controller.package_applied.emit(_package(tmp_path, [_batch(0, SWORD, 0), _batch(1, SHEATH, 0)]), 1)
+    binding.panel.set_hidden_indices((1,))
+    assert host.hidden == [[1]]
+    for name, batches in (("next", [_batch(0, SWORD, 0), _batch(1, SWORD, 1)]), ("single", [_batch(0, SWORD, 0)])):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "manifest.json").write_text(json.dumps({"batches": batches}), encoding="utf-8")
+        host.controller.package_applied.emit(str(tmp_path / name), 2)
+    assert host.hidden == [[1], []], "told once that nothing is hidden"
+    window.close()
+
+
 def test_a_host_outside_a_box_layout_simply_has_no_panel(caplog) -> None:
     QApplication.instance() or QApplication([])
     host = _Host()  # no parent, no layout

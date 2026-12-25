@@ -12,6 +12,9 @@ const ARMS: [(f32, [[f32; 2]; 2]); 2] = [
     (-1.0, [[0.30, 0.5], [0.20, 0.5]]),
 ];
 
+/// How far from the straight cut its edge may move to follow the mesh.
+const CUT_SLACK: f32 = 0.05;
+
 pub(super) struct HiddenArms {
     /// The triangles left out of the view, by part.
     pub faces: Vec<(u32, Vec<u32>)>,
@@ -35,6 +38,7 @@ fn arm(
     let found = surface.spread(surface.triangle_at(forearm.position)?, |middle| {
         beyond(middle) * way > 0.0
     });
+    let found = surface.even_edge(found, |middle| beyond(middle).abs() < CUT_SLACK);
     // An arm never crosses the body's middle: then the cut did not go through it.
     found
         .iter()
@@ -87,6 +91,14 @@ impl TattooView {
             Some(arms) => Some(&arms.rest),
             None => self.skin.as_deref().map(Vec::as_slice),
         }
+    }
+
+    /// Whether the skin at a place on the body is in view: a frame around ink on a hidden arm
+    /// would hang in the air.
+    pub(super) fn skin_shown_at(&self, point: Vec3) -> bool {
+        self.arms.as_ref().is_none_or(|arms| {
+            nearest_on_skin(&arms.rest, point).is_some_and(|hit| hit.distance < 0.01)
+        })
     }
 
     fn arms_of_this_body(&self) -> Option<HiddenArms> {

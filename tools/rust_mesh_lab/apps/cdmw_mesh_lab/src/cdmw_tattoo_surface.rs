@@ -276,6 +276,52 @@ impl SkinSurface {
         found
     }
 
+    /// The same triangles with a smoother edge: a triangle that sticks out of them, or into
+    /// them, changes sides where that shortens the edge. `may` says which ones can, by their
+    /// middle.
+    pub fn even_edge(&self, found: Vec<u32>, may: impl Fn(Vec3) -> bool) -> Vec<u32> {
+        let mut across: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
+        let sides =
+            |[a, b, c]: [u32; 3]| [(a, b), (b, c), (c, a)].map(|(a, b)| (a.min(b), a.max(b)));
+        for index in 0..self.triangles.len() {
+            for side in self.corners(index).into_iter().flat_map(sides) {
+                across.entry(side).or_default().push(index as u32);
+            }
+        }
+        let mut found = found.into_iter().collect::<HashSet<_>>();
+        let mut waiting = found.iter().copied().collect::<VecDeque<_>>();
+        waiting
+            .extend((0..self.triangles.len() as u32).filter(|triangle| !found.contains(triangle)));
+        while let Some(triangle) = waiting.pop_front() {
+            let Some(corners) = self.corners(triangle as usize) else {
+                continue;
+            };
+            let within = found.contains(&triangle);
+            let mut gained = 0.0;
+            let mut next = Vec::new();
+            for side in sides(corners) {
+                let length = self.points[side.0 as usize].distance(self.points[side.1 as usize]);
+                for other in across[&side].iter().filter(|other| **other != triangle) {
+                    let together = found.contains(other) == within;
+                    gained += if together { -length } else { length };
+                    next.push(*other);
+                }
+            }
+            // Every change makes the edge shorter, so this ends.
+            if gained > 1.0e-6 && self.middle(triangle).is_some_and(&may) {
+                if within {
+                    found.remove(&triangle);
+                } else {
+                    found.insert(triangle);
+                }
+                waiting.extend(next);
+            }
+        }
+        let mut found = found.into_iter().collect::<Vec<_>>();
+        found.sort_unstable();
+        found
+    }
+
     pub fn middle(&self, triangle: u32) -> Option<Vec3> {
         let [a, b, c] = self
             .corners(triangle as usize)?
@@ -370,6 +416,36 @@ mod tests {
         let point = Vec3::new(0.5, 0.05, 0.025);
         let length = near.length(surface.triangle_at(point).unwrap(), point);
         assert!(length.unwrap() > 1e5);
+    }
+
+    #[test]
+    fn a_cut_follows_the_mesh_without_teeth() {
+        // Ten by ten squares of two triangles each.
+        let mut part = SkinPart::default();
+        for y in 0..=10 {
+            for x in 0..=10 {
+                part.positions.push([x as f32 * 0.1, y as f32 * 0.1, 0.0]);
+            }
+        }
+        for y in 0..10_u32 {
+            for x in 0..10_u32 {
+                let a = y * 11 + x;
+                part.indices
+                    .extend([a, a + 1, a + 11, a + 1, a + 12, a + 11]);
+            }
+        }
+        let surface = SkinSurface::build(&[part]);
+        // The cut goes through the middle of the fourth row of squares.
+        let raw = surface.spread(0, |middle| middle.x < 0.35);
+        assert_eq!(
+            raw.len(),
+            70,
+            "one triangle of every square there sticks out"
+        );
+        let even = surface.even_edge(raw.clone(), |_| true);
+        assert!(even.len() == 60 || even.len() == 80, "{}", even.len());
+        assert_eq!(surface.even_edge(raw.clone(), |_| false), raw);
+        assert_eq!(surface.even_edge(even.clone(), |_| true), even);
     }
 
     #[test]

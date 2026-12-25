@@ -575,7 +575,7 @@ impl LabApplication {
             "available": available,
             "on": view.is_on(),
             "kind": available.then(|| self.tattoo_kind_name()),
-            "designs": view.designs.iter().map(|design| json!({
+            "designs": view.listed_designs().map(|design| json!({
                 "design_id": design.id,
                 "name": design.name,
                 "width_px": design.image.width,

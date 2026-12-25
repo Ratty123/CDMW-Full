@@ -1254,6 +1254,8 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
             (0.0, 0.0, -1.0),
             "the body moves into item space while the established placement axes stay authoritative",
         )
+        self.assertEqual(scene.upright_turn, quarter_turn, "the view stands both upright again")
+        self.assertEqual(scene.body_parts, 1)
         self.assertIs(material_scene.character, scene.character)
         self.assertEqual(len(held_calls), 1, "geometry and material stages share one assembled character")
         self.assertIsInstance(held_calls[0], threading.Event)
@@ -1296,7 +1298,11 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         self.assertIs(imported_token[5], True, "the token records that the character is shown")
         self.assertIs(imported_scene.template, item)
         self.assertIs(imported_scene.model, item)
-        self.assertIs(imported_scene.character, body)
+        self.assertEqual([part.name for part in imported_scene.character.submeshes], ["effect_character_0"])
+        self.assertEqual(imported_scene.character.submeshes[0].vertices, body.submeshes[0].vertices)
+        self.assertIsNone(imported_scene.upright_turn)
+        self.assertEqual(imported_scene.body_parts, 1)
+        self.assertFalse(hasattr(body.submeshes[0], "preview_color"), "the shared body keeps its own colours")
         tab.close()
         tab.deleteLater()
 
@@ -1396,6 +1402,8 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         tab.prefill_template(TEMPLATE)
         self.assertTrue(panel.show_character.isEnabled())
         routed = []
+        panel.view_mode.setCurrentIndex(panel.view_mode.count() - 1)
+        view = panel.view_mode.currentData()
 
         with patch.object(
             tab.controller,
@@ -1405,7 +1413,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
             panel.show_character.setChecked(True)
 
         self.assertTrue(panel.show_character.isChecked())
-        self.assertEqual(panel.view_mode.currentData(), "overlay")
+        self.assertEqual(panel.view_mode.currentData(), view, "every view shows the character")
         self.assertEqual(routed, [True])
         tab.close()
         tab.deleteLater()

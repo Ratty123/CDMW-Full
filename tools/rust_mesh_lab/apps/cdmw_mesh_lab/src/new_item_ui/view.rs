@@ -1495,28 +1495,23 @@ impl PresentationView {
         // One page by itself needs no name: there is nothing to choose between.
         if has_page_names(node) {
             ui.horizontal_wrapped(|ui| {
-                for (index, tab) in node.array("tabs").iter().enumerate() {
-                    if tab["visible"] == false {
-                        continue;
-                    }
-                    // Two pages beside each other are both open.
-                    let response = look::page_tab(
-                        ui,
-                        index == node.number("selected", 0.0) as usize
-                            || index < node.number("open_pages", 0.0) as usize,
-                        tab["enabled"] != false,
-                        tab["text"].as_str().unwrap_or(""),
-                    );
-                    self.record(ui, node, &response);
-                    if response.clicked() {
-                        self.input(node, "tab", json!(index));
-                    }
-                }
+                self.page_names(ui, node, false);
                 for trailing in node.array("trailing") {
                     if let Ok(child) = serde_json::from_value::<Node>(trailing.clone()) {
+                        // A control of its own does not move to the next line by itself.
+                        if ui.available_size_before_wrap().x < minimum_width(ui, &child) {
+                            ui.end_row();
+                        }
                         self.node(ui, &child);
                     }
                 }
+                // The pages an "Advanced" fold opens follow it, all on one line, so that the
+                // fold stays where it was pressed.
+                let width = folded_names_width(ui, node);
+                if width > 0.0 && ui.available_size_before_wrap().x < width {
+                    ui.end_row();
+                }
+                self.page_names(ui, node, true);
             });
         }
         // A page of one group is one panel down to the foot of the window, and so is a page
@@ -1534,6 +1529,27 @@ impl PresentationView {
             }
             view.column(ui, &node.children);
         });
+    }
+
+    /// The names of the pages that stand in the row at once, or of those behind its fold.
+    fn page_names(&mut self, ui: &mut Ui, node: &Node, folded: bool) {
+        for (index, tab) in node.array("tabs").iter().enumerate() {
+            if tab["visible"] == false || (tab["advanced"] == true) != folded {
+                continue;
+            }
+            // Two pages beside each other are both open.
+            let response = look::page_tab(
+                ui,
+                index == node.number("selected", 0.0) as usize
+                    || index < node.number("open_pages", 0.0) as usize,
+                tab["enabled"] != false,
+                tab["text"].as_str().unwrap_or(""),
+            );
+            self.record(ui, node, &response);
+            if response.clicked() {
+                self.input(node, "tab", json!(index));
+            }
+        }
     }
 
     fn button(&mut self, ui: &mut Ui, node: &Node) -> egui::Response {
@@ -2656,7 +2672,15 @@ impl PresentationView {
                                         ui.spacing_mut().item_spacing.x = gap;
                                     }
                                     if let Ok(control) = serde_json::from_value::<Node>(cell["control"].clone()) {
-                                        self.node(ui, &control);
+                                        // The cell runs left to right; what belongs under each other in it must not.
+                                        if is_stacked(&control) {
+                                            ui.vertical(|ui| {
+                                                ui.set_max_width(*width);
+                                                self.node(ui, &control);
+                                            });
+                                        } else {
+                                            self.node(ui, &control);
+                                        }
                                     } else {
                                         let mut text_width = *width;
                                         if let Some(check) = cell["check"].as_u64() {
@@ -3075,6 +3099,24 @@ fn has_page_names(node: &Node) -> bool {
         && parts.next().is_none()
 }
 
+/// How much room the open names behind a page row's fold take beside each other.
+fn folded_names_width(ui: &Ui, node: &Node) -> f32 {
+    let font = TextStyle::Button.resolve(ui.style());
+    node.array("tabs")
+        .iter()
+        .filter(|tab| tab["visible"] != false && tab["advanced"] == true)
+        .map(|tab| {
+            let name = tab["text"].as_str().unwrap_or("").to_owned();
+            let text = ui
+                .painter()
+                .layout_no_wrap(name, font.clone(), Color32::PLACEHOLDER)
+                .size()
+                .x;
+            text + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
+        })
+        .sum()
+}
+
 /// The hidden Qt inspector has different font metrics and minimum-size hints. Its disclosures
 /// must not change the orientation of the model workspace.
 fn panes_beside(node: &Node) -> bool {
@@ -3363,11 +3405,20 @@ fn wrapped_row_height(
     columns: &[&Value],
     widths: &[f32],
 ) -> f32 {
+    let stacked = columns
+        .iter()
+        .zip(widths)
+        .filter_map(|(column, width)| {
+            let cell = &row["cells"][column["index"].as_u64().unwrap_or(0) as usize];
+            let control = serde_json::from_value::<Node>(cell["control"].clone()).ok()?;
+            is_stacked(&control).then(|| estimate_height(ui, &control, *width))
+        })
+        .fold(0.0, f32::max);
     let Some(icon) = node.icon_size() else {
-        return 0.0;
+        return stacked;
     };
     if row_height(ui, node) <= control_height(ui) {
-        return 0.0;
+        return stacked;
     }
     let padding = ui.spacing().button_padding;
     columns
@@ -3397,7 +3448,13 @@ fn wrapped_row_height(
                 .y
                 + 2.0 * padding.y
         })
-        .fold(0.0, f32::max)
+        .fold(stacked, f32::max)
+}
+
+/// Whether a cell's control is several parts under each other.
+fn is_stacked(node: &Node) -> bool {
+    node.kind == "column"
+        && (node.children.len() > 1 || node.children.first().is_some_and(is_stacked))
 }
 
 /// A table row's height: tall enough for the view's item icons when it shows them, as

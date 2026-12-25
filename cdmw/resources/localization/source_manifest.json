@@ -2171,7 +2171,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 501,
+          "line": 534,
           "sink": "setFormat"
         }
       ]
@@ -3896,7 +3896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 486,
+          "line": 519,
           "sink": "_set_phase_progress"
         }
       ]
@@ -3991,7 +3991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -6316,7 +6316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 163,
+          "line": 171,
           "sink": "rust-presentation"
         }
       ]
@@ -6686,7 +6686,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/arms.rs",
-          "line": 106,
+          "line": 118,
           "sink": "rust-presentation"
         }
       ]
@@ -7266,7 +7266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview_materials.py",
-          "line": 166,
+          "line": 262,
           "sink": "TypeError"
         }
       ]
@@ -7286,7 +7286,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 341,
+          "line": 348,
           "sink": "rust-presentation"
         }
       ]
@@ -7296,12 +7296,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1217,
+          "line": 1236,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 443,
+          "line": 455,
           "sink": "rust-presentation"
         }
       ]
@@ -9771,7 +9771,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 156,
+          "line": 164,
           "sink": "rust-presentation"
         }
       ]
@@ -10156,7 +10156,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1214,
+          "line": 1233,
           "sink": "rust-presentation"
         }
       ]
@@ -11236,7 +11236,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1436,
+          "line": 1462,
           "sink": "rust-presentation"
         }
       ]
@@ -14111,7 +14111,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 195,
+          "line": 207,
           "sink": "rust-presentation"
         }
       ]
@@ -19191,7 +19191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 440,
+          "line": 473,
           "sink": "append_log"
         }
       ]
@@ -26446,12 +26446,7 @@
         },
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 132,
-          "sink": "setHeaderLabels"
-        },
-        {
-          "path": "cdmw/ui/new_item/component_list.py",
-          "line": 347,
+          "line": 351,
           "sink": "setHeaderLabels"
         },
         {
@@ -26496,7 +26491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 325,
+          "line": 329,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -27511,12 +27506,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 423,
+          "line": 424,
           "sink": "QTableWidgetItem"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -27571,7 +27566,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 408,
+          "line": 420,
           "sink": "rust-presentation"
         }
       ]
@@ -29026,7 +29021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 488,
+          "line": 500,
           "sink": "rust-presentation"
         }
       ]
@@ -29151,7 +29146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 416,
+          "line": 449,
           "sink": "set_status_message"
         }
       ]
@@ -29171,7 +29166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 558,
+          "line": 591,
           "sink": "set_status_message"
         }
       ]
@@ -29181,7 +29176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 547,
+          "line": 580,
           "sink": "set_status_message"
         }
       ]
@@ -29196,7 +29191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 554,
+          "line": 587,
           "sink": "set_status_message"
         }
       ]
@@ -29206,7 +29201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 259,
+          "line": 292,
           "sink": "set_status_message"
         }
       ]
@@ -29311,7 +29306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 410,
+          "line": 443,
           "sink": "append_log"
         }
       ]
@@ -29321,7 +29316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 268,
+          "line": 301,
           "sink": "set_status_message"
         }
       ]
@@ -29331,7 +29326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 277,
+          "line": 310,
           "sink": "set_status_message"
         }
       ]
@@ -29741,7 +29736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 78,
+          "line": 79,
           "sink": "on_log"
         }
       ]
@@ -29861,7 +29856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 112,
+          "line": 113,
           "sink": "_run_utility_task"
         }
       ]
@@ -30001,7 +29996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1097,
+          "line": 1094,
           "sink": "emit"
         }
       ]
@@ -30867,16 +30862,6 @@
       ]
     },
     {
-      "key": "CDMW cannot tell what kind of texture {value_0} of the ticked file(s) hold.",
-      "origins": [
-        {
-          "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 378,
-          "sink": "setText"
-        }
-      ]
-    },
-    {
       "key": "CDMW cannot use the workspace folder chosen in Settings.\n\n{value_0}\n\nReason: {value_1}. If the folder is on another drive, connect that drive and start CDMW again.\n\nTo use the folder next to CDMW.exe again, delete this file and start CDMW:\n\n{value_2}\n\nNo files were changed.",
       "origins": [
         {
@@ -31057,6 +31042,16 @@
       ]
     },
     {
+      "key": "CDMW does not know the texture type of {value_0} ticked file(s).",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_workflow/workers.py",
+          "line": 411,
+          "sink": "setText"
+        }
+      ]
+    },
+    {
       "key": "CDMW does not know which game file this texture came from, so it cannot write it.",
       "origins": [],
       "manual": true
@@ -31216,7 +31211,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1618,
+          "line": 1644,
           "sink": "rust-presentation"
         }
       ]
@@ -31871,12 +31866,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 587,
+          "line": 620,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 619,
+          "line": 652,
           "sink": "append_log"
         }
       ]
@@ -34091,7 +34086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1425,
+          "line": 1422,
           "sink": "emit"
         }
       ]
@@ -34151,7 +34146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1403,
+          "line": 1400,
           "sink": "emit"
         }
       ]
@@ -37581,7 +37576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 425,
+          "line": 458,
           "sink": "_run_utility_task"
         }
       ]
@@ -38373,6 +38368,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 975,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "cdmw/ui/texture_workflow/workers.py",
+          "line": 223,
+          "sink": "addButton"
         }
       ]
     },
@@ -38986,7 +38986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 398,
+          "line": 431,
           "sink": "addButton"
         }
       ]
@@ -40496,12 +40496,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 294,
+          "line": 298,
           "sink": "translate_active_ui_text"
         },
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 315,
+          "line": 319,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -41476,7 +41476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1623,
+          "line": 1649,
           "sink": "rust-presentation"
         }
       ]
@@ -42766,7 +42766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 496,
+          "line": 508,
           "sink": "rust-presentation"
         }
       ]
@@ -44491,7 +44491,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 264,
+          "line": 276,
           "sink": "rust-presentation"
         }
       ]
@@ -44596,7 +44596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1180,
+          "line": 1199,
           "sink": "rust-presentation"
         }
       ]
@@ -44606,7 +44606,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 171,
+          "line": 179,
           "sink": "rust-presentation"
         }
       ]
@@ -46556,7 +46556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 165,
+          "line": 166,
           "sink": "QCheckBox"
         }
       ]
@@ -47901,12 +47901,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 545,
+          "line": 578,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 603,
+          "line": 636,
           "sink": "setText"
         }
       ]
@@ -47927,16 +47927,6 @@
         {
           "path": "cdmw/ui/new_item/component_list.py",
           "line": 91,
-          "sink": "setHeaderLabels"
-        },
-        {
-          "path": "cdmw/ui/new_item/component_list.py",
-          "line": 132,
-          "sink": "setHeaderLabels"
-        },
-        {
-          "path": "cdmw/ui/new_item/component_list.py",
-          "line": 347,
           "sink": "setHeaderLabels"
         }
       ]
@@ -49156,7 +49146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 399,
+          "line": 432,
           "sink": "addButton"
         }
       ]
@@ -49321,7 +49311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 420,
+          "line": 453,
           "sink": "append_log"
         }
       ]
@@ -50846,7 +50836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1439,
+          "line": 1465,
           "sink": "rust-presentation"
         }
       ]
@@ -51066,7 +51056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 469,
+          "line": 502,
           "sink": "set_status_message"
         }
       ]
@@ -51186,7 +51176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 302,
+          "line": 335,
           "sink": "set_status_message"
         }
       ]
@@ -51526,7 +51516,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1536,
+          "line": 1562,
           "sink": "rust-presentation"
         }
       ]
@@ -52016,12 +52006,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1533,
+          "line": 1559,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1560,
+          "line": 1586,
           "sink": "rust-presentation"
         }
       ]
@@ -52181,7 +52171,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1488,
+          "line": 1514,
           "sink": "rust-presentation"
         }
       ]
@@ -52786,7 +52776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 205,
+          "line": 206,
           "sink": "QPushButton"
         }
       ]
@@ -55001,17 +54991,17 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 486,
+          "line": 519,
           "sink": "_set_phase_progress"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 513,
+          "line": 546,
           "sink": "_set_phase_progress"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 520,
+          "line": 553,
           "sink": "_set_phase_progress"
         }
       ]
@@ -55181,7 +55171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 610,
+          "line": 643,
           "sink": "set_status_message"
         }
       ]
@@ -55191,7 +55181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 605,
+          "line": 638,
           "sink": "set_status_message"
         }
       ]
@@ -56746,12 +56736,12 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 233,
+          "line": 234,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 626,
+          "line": 627,
           "sink": "_confirmed"
         },
         {
@@ -57066,7 +57056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 410,
+          "line": 422,
           "sink": "rust-presentation"
         }
       ]
@@ -57356,7 +57346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 626,
+          "line": 627,
           "sink": "_confirmed"
         }
       ]
@@ -61891,7 +61881,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 407,
+          "line": 419,
           "sink": "rust-presentation"
         },
         {
@@ -62376,7 +62366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 260,
+          "line": 293,
           "sink": "append_log"
         }
       ]
@@ -65181,7 +65171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 492,
+          "line": 493,
           "sink": "setText"
         }
       ]
@@ -65371,12 +65361,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 567,
+          "line": 568,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 622,
+          "line": 623,
           "sink": "warning"
         }
       ]
@@ -65386,17 +65376,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 577,
+          "line": 578,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 614,
+          "line": 615,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 635,
+          "line": 636,
           "sink": "warning"
         }
       ]
@@ -65566,12 +65556,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 560,
+          "line": 561,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 570,
+          "line": 571,
           "sink": "getSaveFileName:filter-label"
         }
       ]
@@ -65581,12 +65571,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 560,
+          "line": 561,
           "sink": "getOpenFileName"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 570,
+          "line": 571,
           "sink": "getSaveFileName"
         }
       ]
@@ -65606,7 +65596,7 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 564,
+          "line": 565,
           "sink": "ValueError"
         }
       ]
@@ -66081,7 +66071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 531,
+          "line": 532,
           "sink": "getColor"
         }
       ]
@@ -66091,7 +66081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 492,
+          "line": 493,
           "sink": "setText"
         }
       ]
@@ -66111,7 +66101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 204,
+          "line": 205,
           "sink": "addTab"
         }
       ]
@@ -66676,12 +66666,12 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 170,
+          "line": 171,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 179,
+          "line": 180,
           "sink": "QCheckBox"
         }
       ]
@@ -66711,7 +66701,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 784,
+          "line": 801,
           "sink": "rust-presentation"
         }
       ]
@@ -68436,7 +68426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 397,
+          "line": 430,
           "sink": "setInformativeText"
         }
       ]
@@ -71291,7 +71281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 570,
+          "line": 571,
           "sink": "getSaveFileName"
         }
       ]
@@ -71586,7 +71576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 243,
+          "line": 244,
           "sink": "QPushButton"
         }
       ]
@@ -74576,17 +74566,17 @@
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1171,
+          "line": 1168,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1309,
+          "line": 1306,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1360,
+          "line": 1357,
           "sink": "emit"
         }
       ]
@@ -74596,7 +74586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1319,
+          "line": 1316,
           "sink": "emit"
         }
       ]
@@ -74611,17 +74601,17 @@
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1185,
+          "line": 1182,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1367,
+          "line": 1364,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1368,
+          "line": 1365,
           "sink": "emit"
         }
       ]
@@ -77791,7 +77781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 611,
+          "line": 644,
           "sink": "append_log"
         }
       ]
@@ -77811,7 +77801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 559,
+          "line": 592,
           "sink": "append_log"
         }
       ]
@@ -78051,7 +78041,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 380,
+          "line": 392,
           "sink": "rust-presentation"
         }
       ]
@@ -78746,7 +78736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 360,
+          "line": 372,
           "sink": "rust-presentation"
         }
       ]
@@ -79158,6 +79148,16 @@
           "path": "cdmw/ui/texture_workflow/workflow_profiles_ui.py",
           "line": 75,
           "sink": "QLabel"
+        }
+      ]
+    },
+    {
+      "key": "Folder Needed",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_workflow/workers.py",
+          "line": 219,
+          "sink": "setWindowTitle"
         }
       ]
     },
@@ -79956,7 +79956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 185,
+          "line": 197,
           "sink": "rust-presentation"
         }
       ]
@@ -80146,7 +80146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -80686,7 +80686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 487,
+          "line": 520,
           "sink": "set_status_message"
         }
       ]
@@ -81631,7 +81631,7 @@
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1360,
+          "line": 1357,
           "sink": "emit"
         }
       ]
@@ -91431,7 +91431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 560,
+          "line": 561,
           "sink": "getOpenFileName"
         }
       ]
@@ -91541,7 +91541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 241,
+          "line": 242,
           "sink": "QPushButton"
         }
       ]
@@ -91761,7 +91761,7 @@
         },
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 206,
+          "line": 210,
           "sink": "translate_active_ui_text"
         },
         {
@@ -92981,7 +92981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 347,
+          "line": 351,
           "sink": "setHeaderLabels"
         }
       ]
@@ -92991,7 +92991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 321,
+          "line": 325,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -98866,7 +98866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview_materials.py",
-          "line": 163,
+          "line": 259,
           "sink": "RunCancelled"
         }
       ]
@@ -99501,7 +99501,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 513,
+          "line": 546,
           "sink": "_set_phase_progress"
         }
       ]
@@ -100476,7 +100476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 476,
+          "line": 488,
           "sink": "rust-presentation"
         }
       ]
@@ -100906,7 +100906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 508,
+          "line": 520,
           "sink": "rust-presentation"
         }
       ]
@@ -100936,7 +100936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 367,
+          "line": 379,
           "sink": "rust-presentation"
         }
       ]
@@ -102231,7 +102231,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 358,
+          "line": 370,
           "sink": "rust-presentation"
         }
       ]
@@ -102821,12 +102821,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 205,
+          "line": 209,
           "sink": "translate_active_ui_text"
         },
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 391,
+          "line": 397,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -102881,7 +102881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 323,
+          "line": 327,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -102966,7 +102966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 355,
+          "line": 359,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -103371,12 +103371,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 423,
+          "line": 424,
           "sink": "QTableWidgetItem"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -104641,7 +104641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 229,
+          "line": 230,
           "sink": "QPushButton"
         },
         {
@@ -106461,22 +106461,22 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1099,
+          "line": 1096,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1171,
+          "line": 1168,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1309,
+          "line": 1306,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1360,
+          "line": 1357,
           "sink": "emit"
         }
       ]
@@ -106676,7 +106676,7 @@
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1309,
+          "line": 1306,
           "sink": "emit"
         }
       ]
@@ -108586,7 +108586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 382,
+          "line": 394,
           "sink": "rust-presentation"
         }
       ]
@@ -115496,12 +115496,12 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 170,
+          "line": 171,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 179,
+          "line": 180,
           "sink": "QCheckBox"
         }
       ]
@@ -115956,7 +115956,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 351,
+          "line": 363,
           "sink": "rust-presentation"
         }
       ]
@@ -121030,8 +121030,13 @@
           "sink": "setHeaderLabels"
         },
         {
+          "path": "cdmw/ui/new_item/component_list.py",
+          "line": 351,
+          "sink": "setHeaderLabels"
+        },
+        {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 602,
+          "line": 603,
           "sink": "getText"
         },
         {
@@ -128516,7 +128521,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1194,
+          "line": 1213,
           "sink": "rust-presentation"
         }
       ]
@@ -129156,7 +129161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 513,
+          "line": 546,
           "sink": "_set_phase_progress"
         }
       ]
@@ -130461,7 +130466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 580,
+          "line": 613,
           "sink": "append_log"
         }
       ]
@@ -130831,7 +130836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 206,
+          "line": 218,
           "sink": "rust-presentation"
         }
       ]
@@ -131691,7 +131696,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 479,
+          "line": 491,
           "sink": "rust-presentation"
         }
       ]
@@ -131993,6 +131998,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
           "line": 78,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "On the character",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/component_list.py",
+          "line": 28,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -132791,12 +132806,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 170,
+          "line": 171,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 179,
+          "line": 180,
           "sink": "QCheckBox"
         }
       ]
@@ -133936,7 +133951,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 491,
+          "line": 503,
           "sink": "rust-presentation"
         }
       ]
@@ -134016,7 +134031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 767,
+          "line": 784,
           "sink": "rust-presentation"
         }
       ]
@@ -136226,7 +136241,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1531,
+          "line": 1557,
           "sink": "rust-presentation"
         }
       ]
@@ -136906,12 +136921,12 @@
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 637,
+          "line": 651,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 679,
+          "line": 693,
           "sink": "raise_if_cancelled"
         },
         {
@@ -136941,12 +136956,12 @@
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 539,
+          "line": 536,
           "sink": "RunCancelled"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 542,
+          "line": 539,
           "sink": "RunCancelled"
         },
         {
@@ -138656,7 +138671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 461,
+          "line": 494,
           "sink": "set_status_message"
         }
       ]
@@ -139936,7 +139951,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1552,
+          "line": 1578,
           "sink": "rust-presentation"
         }
       ]
@@ -139956,7 +139971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 513,
+          "line": 546,
           "sink": "_set_phase_progress"
         }
       ]
@@ -144566,7 +144581,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1428,
+          "line": 1454,
           "sink": "rust-presentation"
         }
       ]
@@ -144886,7 +144901,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1577,
+          "line": 1603,
           "sink": "rust-presentation"
         }
       ]
@@ -144906,7 +144921,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 157,
+          "line": 165,
           "sink": "rust-presentation"
         }
       ]
@@ -146931,7 +146946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 349,
+          "line": 382,
           "sink": "on_log"
         }
       ]
@@ -148026,7 +148041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 136,
+          "line": 137,
           "sink": "set_status_message"
         }
       ]
@@ -148296,7 +148311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 205,
+          "line": 238,
           "sink": "set_status_message"
         }
       ]
@@ -154691,7 +154706,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 469,
+          "line": 481,
           "sink": "rust-presentation"
         }
       ]
@@ -155771,7 +155786,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 274,
+          "line": 286,
           "sink": "rust-presentation"
         }
       ]
@@ -158041,7 +158056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 479,
+          "line": 512,
           "sink": "setText"
         }
       ]
@@ -162376,7 +162391,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 250,
+          "line": 262,
           "sink": "rust-presentation"
         }
       ]
@@ -162386,7 +162401,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 192,
+          "line": 204,
           "sink": "rust-presentation"
         }
       ]
@@ -162466,7 +162481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 462,
+          "line": 474,
           "sink": "rust-presentation"
         }
       ]
@@ -164431,7 +164446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 605,
+          "line": 606,
           "sink": "_confirmed"
         }
       ]
@@ -166626,7 +166641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 201,
+          "line": 202,
           "sink": "QPushButton"
         }
       ]
@@ -173711,7 +173726,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 489,
+          "line": 501,
           "sink": "rust-presentation"
         }
       ]
@@ -173731,7 +173746,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 490,
+          "line": 502,
           "sink": "rust-presentation"
         }
       ]
@@ -173921,7 +173936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 231,
+          "line": 232,
           "sink": "QPushButton"
         }
       ]
@@ -173971,12 +173986,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 602,
+          "line": 603,
           "sink": "getText"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 605,
+          "line": 606,
           "sink": "_confirmed"
         }
       ]
@@ -174471,7 +174486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 249,
+          "line": 250,
           "sink": "addTab"
         },
         {
@@ -174611,7 +174626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 239,
+          "line": 240,
           "sink": "setToolTip"
         }
       ]
@@ -174841,7 +174856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1530,
+          "line": 1556,
           "sink": "rust-presentation"
         }
       ]
@@ -174851,7 +174866,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1558,
+          "line": 1584,
           "sink": "rust-presentation"
         }
       ]
@@ -175826,7 +175841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 481,
+          "line": 514,
           "sink": "set_status_message"
         },
         {
@@ -176076,7 +176091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 43,
+          "line": 44,
           "sink": "set_status_message"
         },
         {
@@ -180821,7 +180836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 197,
+          "line": 198,
           "sink": "QLabel"
         }
       ]
@@ -184241,7 +184256,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 409,
+          "line": 421,
           "sink": "rust-presentation"
         }
       ]
@@ -188961,7 +188976,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 230,
+          "line": 242,
           "sink": "rust-presentation"
         }
       ]
@@ -190426,12 +190441,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 170,
+          "line": 171,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 179,
+          "line": 180,
           "sink": "QCheckBox"
         }
       ]
@@ -190441,12 +190456,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 423,
+          "line": 424,
           "sink": "QTableWidgetItem"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -194131,12 +194146,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 423,
+          "line": 424,
           "sink": "QTableWidgetItem"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 425,
+          "line": 426,
           "sink": "setToolTip"
         }
       ]
@@ -194796,7 +194811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 194,
+          "line": 195,
           "sink": "setPlaceholderText"
         }
       ]
@@ -195101,12 +195116,12 @@
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 170,
+          "line": 171,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 179,
+          "line": 180,
           "sink": "QCheckBox"
         },
         {
@@ -195216,7 +195231,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 467,
+          "line": 479,
           "sink": "rust-presentation"
         }
       ]
@@ -195286,7 +195301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/effect_recipe_panel.py",
-          "line": 206,
+          "line": 207,
           "sink": "setToolTip"
         }
       ]
@@ -195651,7 +195666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 137,
+          "line": 138,
           "sink": "append_log"
         }
       ]
@@ -195731,7 +195746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 206,
+          "line": 239,
           "sink": "append_log"
         }
       ]
@@ -195776,7 +195791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 44,
+          "line": 45,
           "sink": "append_log"
         }
       ]
@@ -195891,7 +195906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 461,
+          "line": 473,
           "sink": "rust-presentation"
         }
       ]
@@ -196082,11 +196097,6 @@
         {
           "path": "cdmw/ui/mesh_editor/textures_panel.py",
           "line": 787,
-          "sink": "setHeaderLabels"
-        },
-        {
-          "path": "cdmw/ui/new_item/component_list.py",
-          "line": 132,
           "sink": "setHeaderLabels"
         },
         {
@@ -196616,7 +196626,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 364,
+          "line": 376,
           "sink": "rust-presentation"
         }
       ]
@@ -197036,12 +197046,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 449,
+          "line": 482,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 451,
+          "line": 484,
           "sink": "append_archive_log"
         }
       ]
@@ -197051,12 +197061,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 439,
+          "line": 472,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 441,
+          "line": 474,
           "sink": "_set_archive_load_progress"
         }
       ]
@@ -197066,7 +197076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 452,
+          "line": 485,
           "sink": "_set_archive_load_progress"
         }
       ]
@@ -197076,7 +197086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 448,
+          "line": 481,
           "sink": "set_status_message"
         }
       ]
@@ -197121,7 +197131,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 625,
+          "line": 658,
           "sink": "setText"
         }
       ]
@@ -197151,12 +197161,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 441,
+          "line": 474,
           "sink": "_set_archive_load_progress"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 452,
+          "line": 485,
           "sink": "_set_archive_load_progress"
         }
       ]
@@ -197431,7 +197441,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 274,
+          "line": 286,
           "sink": "rust-presentation"
         },
         {
@@ -198661,7 +198671,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 769,
+          "line": 786,
           "sink": "rust-presentation"
         }
       ]
@@ -199176,7 +199186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 253,
+          "line": 265,
           "sink": "rust-presentation"
         }
       ]
@@ -200041,7 +200051,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1348,
+          "line": 1367,
           "sink": "rust-presentation"
         }
       ]
@@ -200051,7 +200061,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1350,
+          "line": 1369,
           "sink": "rust-presentation"
         }
       ]
@@ -200071,7 +200081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1236,
+          "line": 1255,
           "sink": "rust-presentation"
         }
       ]
@@ -200081,7 +200091,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1514,
+          "line": 1540,
           "sink": "rust-presentation"
         }
       ]
@@ -200091,7 +200101,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1481,
+          "line": 1507,
           "sink": "rust-presentation"
         },
         {
@@ -200156,7 +200166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 850,
+          "line": 869,
           "sink": "rust-presentation"
         }
       ]
@@ -200166,7 +200176,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 756,
+          "line": 773,
           "sink": "rust-presentation"
         }
       ]
@@ -200176,7 +200186,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 797,
+          "line": 814,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Tattoos are on. Choose a design to place it.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
+          "line": 818,
           "sink": "rust-presentation"
         }
       ]
@@ -200186,7 +200206,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 799,
+          "line": 816,
           "sink": "rust-presentation"
         }
       ]
@@ -200206,7 +200226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 794,
+          "line": 811,
           "sink": "rust-presentation"
         }
       ]
@@ -200226,7 +200246,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1369,
+          "line": 1388,
           "sink": "rust-presentation"
         }
       ]
@@ -200236,7 +200256,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1371,
+          "line": 1390,
           "sink": "rust-presentation"
         }
       ]
@@ -200401,7 +200421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 207,
+          "line": 211,
           "sink": "translate_active_ui_text"
         },
         {
@@ -200571,7 +200591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 495,
+          "line": 509,
           "sink": "RunCancelled"
         }
       ]
@@ -201331,7 +201351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 376,
+          "line": 409,
           "sink": "setWindowTitle"
         }
       ]
@@ -201761,7 +201781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 109,
+          "line": 110,
           "sink": "set_status_message"
         }
       ]
@@ -201771,7 +201791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 105,
+          "line": 106,
           "sink": "set_status_message"
         }
       ]
@@ -202761,7 +202781,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 966,
+          "line": 985,
           "sink": "rust-presentation"
         }
       ]
@@ -204461,7 +204481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/arms.rs",
-          "line": 112,
+          "line": 124,
           "sink": "rust-presentation"
         }
       ]
@@ -204996,7 +205016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1422,
+          "line": 1419,
           "sink": "emit"
         }
       ]
@@ -207053,7 +207073,12 @@
           "path": "cdmw/ui/new_item/effect_workspace.py",
           "line": 306,
           "sink": "setToolTip"
-        },
+        }
+      ]
+    },
+    {
+      "key": "The game's own character, holding or wearing the item at its real size.",
+      "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model.py",
           "line": 702,
@@ -207156,12 +207181,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 305,
+          "line": 309,
           "sink": "translate_active_ui_text"
         },
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 328,
+          "line": 332,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -208506,7 +208531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 844,
+          "line": 858,
           "sink": "emit"
         }
       ]
@@ -209381,12 +209406,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1189,
+          "line": 1186,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1190,
+          "line": 1187,
           "sink": "emit"
         }
       ]
@@ -209481,7 +209506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview_materials.py",
-          "line": 161,
+          "line": 257,
           "sink": "ValueError"
         }
       ]
@@ -209491,7 +209516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview_materials.py",
-          "line": 159,
+          "line": 255,
           "sink": "ValueError"
         }
       ]
@@ -210056,7 +210081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 728,
+          "line": 725,
           "sink": "setText"
         }
       ]
@@ -210086,12 +210111,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1324,
+          "line": 1321,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1325,
+          "line": 1322,
           "sink": "emit"
         }
       ]
@@ -210346,7 +210371,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 354,
+          "line": 366,
           "sink": "rust-presentation"
         }
       ]
@@ -210781,7 +210806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 285,
+          "line": 318,
           "sink": "set_status_message"
         }
       ]
@@ -211751,7 +211776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 702,
+          "line": 716,
           "sink": "emit"
         }
       ]
@@ -212081,7 +212106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1400,
+          "line": 1397,
           "sink": "emit"
         }
       ]
@@ -212101,12 +212126,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 708,
+          "line": 705,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 830,
+          "line": 827,
           "sink": "setText"
         }
       ]
@@ -212346,7 +212371,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 376,
+          "line": 388,
           "sink": "rust-presentation"
         }
       ]
@@ -213371,7 +213396,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 776,
+          "line": 793,
           "sink": "rust-presentation"
         }
       ]
@@ -213746,7 +213771,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1581,
+          "line": 1607,
           "sink": "rust-presentation"
         }
       ]
@@ -216006,7 +216031,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 128,
+          "line": 129,
           "sink": "set_status_message"
         }
       ]
@@ -218756,7 +218781,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 274,
+          "line": 286,
           "sink": "rust-presentation"
         },
         {
@@ -218771,7 +218796,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1545,
+          "line": 1571,
           "sink": "rust-presentation"
         }
       ]
@@ -222101,7 +222126,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_preview_package.py",
-          "line": 3064,
+          "line": 3068,
           "sink": "ValueError"
         }
       ]
@@ -222121,7 +222146,7 @@
         },
         {
           "path": "cdmw/services/mesh_rust_preview_package.py",
-          "line": 3058,
+          "line": 3062,
           "sink": "ValueError"
         }
       ]
@@ -228416,12 +228441,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/arms.rs",
-          "line": 109,
+          "line": 121,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 498,
+          "line": 510,
           "sink": "rust-presentation"
         },
         {
@@ -228886,7 +228911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 145,
+          "line": 146,
           "sink": "append_log"
         }
       ]
@@ -231481,7 +231506,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 183,
+          "line": 194,
           "sink": "rust-presentation"
         }
       ]
@@ -231791,7 +231816,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 274,
+          "line": 286,
           "sink": "rust-presentation"
         }
       ]
@@ -232236,7 +232261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 397,
+          "line": 430,
           "sink": "setInformativeText"
         }
       ]
@@ -232246,7 +232271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 397,
+          "line": 430,
           "sink": "setInformativeText"
         }
       ]
@@ -232256,7 +232281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 397,
+          "line": 430,
           "sink": "setInformativeText"
         }
       ]
@@ -232641,17 +232666,17 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 492,
+          "line": 525,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 494,
+          "line": 527,
           "sink": "setFormat"
         },
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 533,
+          "line": 566,
           "sink": "setFormat"
         }
       ]
@@ -232877,21 +232902,11 @@
       ]
     },
     {
-      "key": "Worn components",
-      "origins": [
-        {
-          "path": "cdmw/ui/new_item/component_list.py",
-          "line": 28,
-          "sink": "translate_active_ui_text"
-        }
-      ]
-    },
-    {
       "key": "Worn components: {imported} imported, {template} template, {hidden} left out. Body underneath kept for {kept} of {total}.",
       "origins": [
         {
           "path": "cdmw/ui/new_item/component_list.py",
-          "line": 299,
+          "line": 303,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -232941,7 +232956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
-          "line": 356,
+          "line": 368,
           "sink": "rust-presentation"
         }
       ]
@@ -235247,11 +235262,21 @@
       ]
     },
     {
+      "key": "You can change it later under Settings > Paths.",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_workflow/workers.py",
+          "line": 222,
+          "sink": "setInformativeText"
+        }
+      ]
+    },
+    {
       "key": "You can continue, or first say what they are in Asset Research.",
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 397,
+          "line": 430,
           "sink": "setInformativeText"
         }
       ]
@@ -236686,7 +236711,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo_project.rs",
-          "line": 245,
+          "line": 244,
           "sink": "rust-presentation"
         }
       ]
@@ -246391,7 +246416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 1156,
+          "line": 1153,
           "sink": "_package_ready"
         }
       ]
@@ -247561,7 +247586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 425,
+          "line": 439,
           "sink": "python-return:_item_preview_source"
         },
         {
@@ -247596,12 +247621,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 421,
+          "line": 435,
           "sink": "python-return:_item_preview_source"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 449,
+          "line": 463,
           "sink": "python-return:_item_preview_source"
         }
       ]
@@ -247611,12 +247636,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 421,
+          "line": 435,
           "sink": "python-return:_item_preview_source"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 449,
+          "line": 463,
           "sink": "python-return:_item_preview_source"
         }
       ]
@@ -248001,17 +248026,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 421,
+          "line": 435,
           "sink": "python-return:_item_preview_source"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 425,
+          "line": 439,
           "sink": "python-return:_item_preview_source"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 449,
+          "line": 463,
           "sink": "python-return:_item_preview_source"
         }
       ]
@@ -248291,7 +248316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1465,
+          "line": 1491,
           "sink": "rust-presentation"
         }
       ]
@@ -248301,7 +248326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo_project.rs",
-          "line": 222,
+          "line": 221,
           "sink": "rust-presentation"
         }
       ]
@@ -248311,7 +248336,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo_project.rs",
-          "line": 217,
+          "line": 216,
           "sink": "rust-presentation"
         }
       ]
@@ -248321,7 +248346,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo_project.rs",
-          "line": 219,
+          "line": 218,
           "sink": "rust-presentation"
         }
       ]
@@ -254781,12 +254806,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 421,
+          "line": 435,
           "sink": "python-return:_item_preview_source"
         },
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 449,
+          "line": 463,
           "sink": "python-return:_item_preview_source"
         }
       ]
@@ -255576,7 +255601,7 @@
         },
         {
           "path": "cdmw/services/mesh_rust_preview_package.py",
-          "line": 3197,
+          "line": 3206,
           "sink": "ValueError"
         }
       ]
@@ -255586,7 +255611,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_preview_package.py",
-          "line": 3203,
+          "line": 3212,
           "sink": "ValueError"
         }
       ]
@@ -255596,7 +255621,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_rust_preview_package.py",
-          "line": 3212,
+          "line": 3221,
           "sink": "ValueError"
         }
       ]
@@ -261836,7 +261861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_preview_mixin.py",
-          "line": 626,
+          "line": 640,
           "sink": "python-return:_template_preview_build"
         },
         {
@@ -262261,7 +262286,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 687,
+          "line": 704,
           "sink": "rust-presentation"
         }
       ]
@@ -262271,7 +262296,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1504,
+          "line": 1530,
           "sink": "rust-presentation"
         }
       ]
@@ -262636,7 +262661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/item_preview.py",
-          "line": 523,
+          "line": 520,
           "sink": "ValueError"
         }
       ]
@@ -267856,7 +267881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 520,
+          "line": 553,
           "sink": "_set_phase_progress"
         }
       ]
@@ -270851,7 +270876,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs",
-          "line": 1486,
+          "line": 1512,
           "sink": "rust-presentation"
         }
       ]
@@ -275146,7 +275171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workers.py",
-          "line": 530,
+          "line": 563,
           "sink": "setFormat"
         }
       ]

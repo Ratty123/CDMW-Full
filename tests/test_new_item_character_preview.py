@@ -149,3 +149,71 @@ def test_reference_composition_preserves_other_lods_and_source(tmp_path):
     assert _mesh_document_payload(model) == original
     standalone = build_rust_preview_package(model, output_package_dir=tmp_path / "standalone", include_material_resources=False)
     assert _read_package(standalone)[1] == original
+
+
+#: Row vectors: the item's X points up and its Y to the left, as on a sword in the hand.
+UPRIGHT = (0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+
+
+def _held_scene(**overrides):
+    from cdmw.ui.new_item.item_preview_materials import PlacedCharacter, tint_character
+
+    body = tint_character(_mesh("character_hand", "character_head"))
+    values = dict(template=_mesh("template"), model=_mesh("blade", "grip"),
+                  character=PlacedCharacter(body, 2, UPRIGHT))
+    return PlacementScene(**{**values, **overrides})
+
+
+def _build(scene, root):
+    package = build_item_preview_package(scene, token=("held",), output_root=root, stop_event=threading.Event())
+    return _read_package(package)
+
+
+def test_a_held_character_is_named_upright_and_solid(tmp_path):
+    manifest, document = _build(_held_scene(), tmp_path)
+    scene = manifest["state"]["preview_scene"]
+    assert scene["roles"]["reference"]["submesh_indices"] == [2, 3, 4]
+    assert scene["character"] == {"submesh_indices": [3, 4], "upright_turn": list(UPRIGHT)}
+    names = [part["name"] for part in document["lods"][0]["submeshes"]]
+    assert names[3:] == ["original_reference_1_character_hand", "original_reference_2_character_head"]
+    view = scene["framing"]["initial_view"]
+    assert view["screen_up_direction"] == [0.0, 1.0, 0.0]
+
+
+def test_an_installed_garment_stays_lines_around_the_body(tmp_path):
+    from cdmw.ui.new_item.item_preview_materials import PlacedCharacter, placement_reference_mesh
+
+    dressed = placement_reference_mesh(_mesh("character_body"), _mesh("coat"))
+    manifest, _document = _build(_held_scene(character=PlacedCharacter(dressed, 1)), tmp_path)
+    scene = manifest["state"]["preview_scene"]
+    assert scene["roles"]["reference"]["submesh_indices"] == [2, 3, 4]
+    assert scene["character"] == {"submesh_indices": [3]}
+
+
+def test_a_scene_without_a_character_names_none(tmp_path):
+    manifest, _document = _build(_held_scene(character=None), tmp_path)
+    assert "character" not in manifest["state"]["preview_scene"]
+
+
+@pytest.mark.parametrize("blade", [(0.0, 0.0, -1.0), (0.0, -1.0, 0.0), (0.3, 0.2, -0.9)])
+@pytest.mark.parametrize("side", [-1.0, 1.0])
+def test_the_view_of_a_held_item_shows_the_blade_and_the_hand(blade, side):
+    from cdmw.services.effect_character_reference import unrotate_point
+    from cdmw.ui.new_item.item_preview_materials import held_item_view
+
+    def box(*points):
+        points = [unrotate_point(point, UPRIGHT) for point in points]
+        return (tuple(min(point[axis] for point in points) for axis in range(3)),
+                tuple(max(point[axis] for point in points) for axis in range(3)))
+
+    # The hand is at zero, the person stands beside it and faces -Z.
+    body = box((side * 0.1, -0.9, -0.1), (side * 0.7, 0.8, 0.3))
+    view = held_item_view(box((0.0, 0.0, 0.0), blade), body, UPRIGHT)
+    x, y, z = view["view_direction"]
+    assert y < 0.0, "a little from above"
+    assert z > 0.0, "from the front"
+    assert x * side >= 0.0, "from the side of the hand"
+    level = (blade[0] ** 2 + blade[2] ** 2) ** 0.5
+    if level > 0.1:
+        shown = abs(blade[0] * z - blade[2] * x) / level / (x * x + z * z) ** 0.5
+        assert shown > 0.8, "the blade does not point at the camera"

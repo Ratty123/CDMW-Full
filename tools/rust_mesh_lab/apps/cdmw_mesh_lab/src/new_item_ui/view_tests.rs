@@ -4729,3 +4729,101 @@ fn the_chosen_row_of_a_list_stays_in_view_when_the_list_gets_shorter() {
     let elsewhere = place(&page(55), 300.0);
     assert!(seen(elsewhere), "{elsewhere:?}");
 }
+
+#[test]
+fn pages_behind_the_advanced_fold_stay_inside_a_narrow_pane() {
+    let page = |open: bool, width: f32| {
+        let tab = |text: &str, advanced: bool| json!({"text":text,"advanced":advanced,"visible":open || !advanced});
+        let mut fold = control(
+            "fold",
+            "button",
+            if open { "▾ Advanced" } else { "▸ Advanced" },
+            json!({}),
+        );
+        fold.name = "cdmw_advanced_tabs".into();
+        let field = control("name", "text", "", json!({"text":"Wolf"}));
+        let mut tabs = two_pages(vec![field], json!({"trailing":[fold]}));
+        tabs.props["tabs"] = json!([
+            tab("Placement", false),
+            tab("Look", false),
+            tab("Layers", true),
+            tab("Emitters", true),
+            tab("Saved", false),
+            tab("Stage", true)
+        ]);
+        tabs.props["selected"] = json!(4);
+        settled(tabs, egui::vec2(width, 600.0))
+    };
+    let names = |view: &PresentationView| -> Vec<[f32; 4]> {
+        view.rects
+            .iter()
+            .filter(|rect| rect.id == "tabs")
+            .map(|rect| rect.rect)
+            .collect()
+    };
+    for width in [260.0, 330.0, 380.0, 420.0, 480.0, 1200.0] {
+        let (closed, open) = (page(false, width), page(true, width));
+        assert_eq!(names(&closed).len(), 3);
+        assert_eq!(names(&open).len(), 6);
+        for view in [&closed, &open] {
+            for rect in &view.rects {
+                let [x, _, wide, _] = rect.rect;
+                assert!(
+                    x >= 0.0 && x + wide <= width + 0.5,
+                    "{width}: {} {:?} ends outside",
+                    rect.id,
+                    rect.rect
+                );
+            }
+        }
+        let (before, after) = (shown(&closed, "fold"), shown(&open, "fold"));
+        assert_eq!(
+            before[..2],
+            after[..2],
+            "{width}: the fold stays under the pointer"
+        );
+        // The names behind the fold stand on one line, where they have the room for it.
+        let folded: Vec<f32> = names(&open)[3..].iter().map(|rect| rect[1]).collect();
+        assert!(
+            folded.iter().all(|top| *top == folded[0]),
+            "{width}: {folded:?}"
+        );
+    }
+}
+
+#[test]
+fn numbers_under_each_other_in_a_cell_stay_inside_their_column() {
+    let number = |id: &str| {
+        control(
+            id,
+            "number",
+            "",
+            json!({"value":0.0,"minimum":-1000.0,"maximum":1000.0,"decimals":3,"prefix":"X "}),
+        )
+    };
+    let mut stack = control("stack", "column", "", json!({}));
+    stack.children = vec![number("x"), number("y"), number("z"), number("w")];
+    let row = |place: usize, name: &str, field: &Node| {
+        json!({"path":[place],"cells":[{"text":name},
+            {"text":"","control":serde_json::to_value(field).unwrap()}]})
+    };
+    let table = control(
+        "table",
+        "table",
+        "",
+        json!({"rows":[row(0, "Initial velocity minimum", &stack), row(1, "Mass", &number("mass"))],
+            "offset":0,"end":2,"total":2,"headers":true,
+            "columns":[{"index":0,"text":"Property","width":200},
+                {"index":1,"text":"Value","width":117,"stretch":true}]}),
+    );
+    let view = settled(table, egui::vec2(364.0, 500.0));
+    let places: Vec<[f32; 4]> = ["x", "y", "z", "w", "mass"]
+        .iter()
+        .map(|id| shown(&view, id))
+        .collect();
+    for pair in places.windows(2) {
+        assert_eq!(pair[0][0], pair[1][0], "all values start on one line");
+        assert!(pair[1][1] >= pair[0][1] + pair[0][3], "{places:?}");
+    }
+    assert!(places.iter().all(|place| place[0] + place[2] <= 364.0));
+}

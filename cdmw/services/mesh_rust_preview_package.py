@@ -3038,6 +3038,10 @@ def build_rust_preview_package(
     effect_texture_resources: Mapping[str, bytes] | None = None,
     framing_bounds: tuple[Sequence[float], Sequence[float]] | None = None,
     initial_view: Mapping[str, object] | None = None,
+    #: The parts of ``reference_mesh`` that are the character around the item. They are drawn as
+    #: a body, not as lines, and ``character_upright_turn`` (3x3, row vectors) stands the scene up.
+    character_submeshes: Sequence[int] = (),
+    character_upright_turn: Sequence[float] | None = None,
     material_package_path: Path | str | None = None,
     include_material_resources: bool = True,
     material_quality: str = "full",
@@ -3126,6 +3130,11 @@ def build_rust_preview_package(
         )
     session_id = str(scene_session_id or uuid4().hex)
     scene_payload = frame.to_protocol_payload()
+    character = [editable_count + int(index) for index in character_submeshes if 0 <= int(index) < reference_count]
+    if character:
+        scene_payload["character"] = {"submesh_indices": character}
+        if character_upright_turn is not None:
+            scene_payload["character"]["upright_turn"] = [float(value) for value in character_upright_turn]
     effect_texture_references = _populate_preview_scene_overlays(
         scene_payload, session_id, scene, mesh, framing_bounds, initial_view, preview_overlays,
         effects_overlay, effect_texture_resources, package_dir, root_identity, cancelled,

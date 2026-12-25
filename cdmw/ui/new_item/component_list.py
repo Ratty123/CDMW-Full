@@ -25,7 +25,7 @@ _ROLE_ORDER = (ComponentRole.WORN, ComponentRole.DROPPED, ComponentRole.OTHER)
 
 def _group_label(role: ComponentRole) -> str:
     if role is ComponentRole.WORN:
-        return translate_active_ui_text("Worn components")
+        return translate_active_ui_text("On the character")
     if role is ComponentRole.DROPPED:
         return translate_active_ui_text("Ground model (when dropped)")
     return translate_active_ui_text("Other models")
@@ -126,10 +126,11 @@ class ComponentList(QGroupBox):
         """Name and a one-word state only, for a narrow column beside the viewport.
 
         Body underneath has its own section; the full model name stays in the tooltip.
+        The panel's title already says what the rows are, so they need no heading.
         """
 
         self._compact = True
-        self.tree.setHeaderLabels(["Component", "State", "Body underneath"])
+        self.tree.setHeaderHidden(True)
         header = self.tree.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -165,6 +166,7 @@ class ComponentList(QGroupBox):
         self._rows = rows
         self._structure = tuple((row.role, row.identity) for row in rows)
         self._syncing = True
+        grouped = len({row.role for row in rows}) > 1
         try:
             with QSignalBlocker(self.tree):
                 self.tree.clear()
@@ -174,13 +176,14 @@ class ComponentList(QGroupBox):
                     members = [row for row in rows if row.role is role]
                     if not members:
                         continue
-                    group = QTreeWidgetItem([_group_label(role)])
-                    group.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                    font = group.font(0)
-                    font.setBold(True)
-                    group.setFont(0, font)
-                    group.setFirstColumnSpanned(True)
-                    self.tree.addTopLevelItem(group)
+                    if grouped:
+                        group = QTreeWidgetItem([_group_label(role)])
+                        group.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                        font = group.font(0)
+                        font.setBold(True)
+                        group.setFont(0, font)
+                        group.setFirstColumnSpanned(True)
+                        self.tree.addTopLevelItem(group)
                     for row in members:
                         item = QTreeWidgetItem(["", "", ""])
                         item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
@@ -196,7 +199,8 @@ class ComponentList(QGroupBox):
                 worn = getattr(self._controller, "template_is_worn", None)
                 self.tree.setColumnHidden(2, self._compact or (callable(worn) and not worn()))
                 rows_shown = self.tree.topLevelItemCount()
-                self.tree.setFixedHeight(min(10, max(3, rows_shown)) * 24 + 30)
+                header_height = 0 if self.tree.isHeaderHidden() else 24
+                self.tree.setFixedHeight(min(10, max(3, rows_shown)) * 24 + header_height + 6)
         finally:
             self._syncing = False
 
@@ -344,7 +348,7 @@ class ComponentSummary(QWidget):
         layout.addWidget(self.headline)
         self.table = QTreeWidget(self)
         self.table.setColumnCount(3)
-        self.table.setHeaderLabels(["Component", "In the export", "Body underneath"])
+        self.table.setHeaderLabels(["Name", "In the export", "Body underneath"])
         self.table.setRootIsDecorated(False)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         header = self.table.header()
@@ -374,19 +378,21 @@ class ComponentSummary(QWidget):
         band = QBrush(palette.color(QPalette.ColorRole.Button))
         muted = QBrush(palette.color(QPalette.ColorRole.PlaceholderText))
         accent = QBrush(QColor(tone_color(EDIT) or palette.color(QPalette.ColorRole.Highlight).name()))
+        grouped = len({row.role for row in rows}) > 1
         for role in _ROLE_ORDER:
             members = [row for row in rows if row.role is role]
             if not members:
                 continue
-            # A shaded, bold band names each group; its rows follow, indented.
-            group = QTreeWidgetItem([_group_label(role), "", ""])
-            group.setFirstColumnSpanned(True)
-            for column in range(3):
-                group.setBackground(column, band)
-                font = group.font(column)
-                font.setBold(True)
-                group.setFont(column, font)
-            self.table.addTopLevelItem(group)
+            if grouped:
+                # A shaded, bold band names each group; its rows follow, indented.
+                group = QTreeWidgetItem([_group_label(role), "", ""])
+                group.setFirstColumnSpanned(True)
+                for column in range(3):
+                    group.setBackground(column, band)
+                    font = group.font(column)
+                    font.setBold(True)
+                    group.setFont(column, font)
+                self.table.addTopLevelItem(group)
             for row in members:
                 state = source_text(row) if row.included else translate_active_ui_text("Left out")
                 item = QTreeWidgetItem(["   " + component_name(row), state, body_state_text(row)])

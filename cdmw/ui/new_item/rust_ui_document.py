@@ -564,9 +564,11 @@ class PresentationDocument:
                 props["height"] = widget.maximumHeight()
         elif isinstance(widget, QTabWidget):
             node["kind"] = "column" if widget.tabBar().isHidden() else "tabs"
+            advanced = getattr(widget, "is_advanced", None) or (lambda _index: False)
             props.update(selected=widget.currentIndex(), tabs=[
                 {"text": qt_caption(widget.tabText(i)), "enabled": widget.isTabEnabled(i),
-                 "visible": widget.isTabVisible(i), "tooltip": widget.tabToolTip(i)} for i in range(widget.count())])
+                 "visible": widget.isTabVisible(i), "tooltip": widget.tabToolTip(i), "advanced": advanced(i)}
+                for i in range(widget.count())])
             beside = [int(width) for width in widget.property(PAGES_BESIDE) or ()][:widget.count()]
             if widget.currentIndex() < len(beside) and len(beside) > 1:
                 pages = [self.widget(widget.widget(i), force=True) for i in range(len(beside))]

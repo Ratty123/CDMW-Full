@@ -342,11 +342,9 @@ def _build_item_source_package(
     cache_mode, archive_identity, token, progressive_material_package, fast_package_ready,
 ):
     if isinstance(item, PlacementScene):
-        from cdmw.services.mesh_rust_preview_package import (
-            build_rust_preview_package,
-            semantic_initial_view,
-        )
+        from cdmw.services.mesh_rust_preview_package import build_rust_preview_package
         from cdmw.services.mesh_rust_authoring import rust_preview_mesh_needs_material_synthesis
+        from cdmw.ui.new_item.item_preview_materials import placement_package_scene
 
         model = (
             _prepare_preview_model(
@@ -378,15 +376,15 @@ def _build_item_source_package(
         model_mesh = _as_parsed_mesh(model)
         template_mesh = _as_parsed_mesh(reference) if reference is not None else None
         character_mesh = _as_parsed_mesh(character) if character is not None else None
-        semantic_bounds = mesh_bounds(template_mesh if template_mesh is not None else model_mesh)
-        reference_mesh = _placement_reference_mesh(template_mesh, character_mesh)
+        scene_arguments = placement_package_scene(item, model_mesh, template_mesh, character_mesh)
+        reference_mesh = scene_arguments["reference_mesh"]
         def build_placement_quality(quality: str):
             def publish(target: Optional[Path] = None):
                 return build_rust_preview_package(
                     model_mesh,
                     output_package_dir=target,
                     output_root=None if target is not None else output_root,
-                    reference_mesh=reference_mesh,
+                    **scene_arguments,
                     comparison_mode="overlay",
                     interaction_profile="static_replacement",
                     interaction_mode="placement",
@@ -396,7 +394,6 @@ def _build_item_source_package(
                     scene_transform=item.placement.build_transform(origin=item.model_origin),
                     include_material_resources=bool(include_material_resources),
                     material_quality=quality,
-                    initial_view=semantic_initial_view(semantic_bounds, "grounded"),
                 )
 
             if normalized_cache_mode not in {"balanced", "aggressive"}:
@@ -410,7 +407,7 @@ def _build_item_source_package(
             return build_or_lookup_rust_preview_package_with_builder(
                 cache_root=output_root,
                 archive_identity=(
-                    f"{archive_identity}:placement-v2:{quality}:materials={bool(include_material_resources)}:"
+                    f"{archive_identity}:placement-v3:{quality}:materials={bool(include_material_resources)}:"
                     f"placement={item.placement!r}:origin={item.model_origin!r}"
                 ),
                 cache_mode=cache_mode,

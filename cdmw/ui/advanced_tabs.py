@@ -39,6 +39,9 @@ class AdvancedTabs(QTabWidget):
         self.advanced_button.show()
         return index
 
+    def is_advanced(self, index: int) -> bool:
+        return self.widget(index) in self._advanced_pages
+
     def advanced_shown(self) -> bool:
         return self.advanced_button.isChecked()
 

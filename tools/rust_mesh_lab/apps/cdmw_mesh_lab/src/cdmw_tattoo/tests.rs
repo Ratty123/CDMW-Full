@@ -966,6 +966,38 @@ fn the_sheet_comes_with_a_barbershop_picture_of_the_largest_design() {
     assert_eq!(app.cdmw_tattoo.tattoos.len(), 1);
 }
 
+#[test]
+fn a_removed_design_leaves_the_list_and_undo_brings_it_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = application_with_arms(folder.path());
+    let listed = |app: &LabApplication| app.cdmw_tattoo.listed_designs().count();
+    let first = |app: &mut LabApplication, name: &str| {
+        let png = solid_png(8, 8);
+        app.cdmw_tattoo
+            .add_design(name.to_owned(), png, Some(false))
+            .unwrap()
+    };
+    let design = first(&mut app, "wolf.png");
+    let tattoo = front(0.1, 0.1);
+    put(&mut app.cdmw_tattoo, tattoo, 0.03, false, false);
+    app.cdmw_tattoo.remove_design(design);
+    assert_eq!((listed(&app), app.cdmw_tattoo.tattoos.len()), (0, 0));
+    app.start_cdmw_tattoos().unwrap();
+    assert!(app.cdmw_tattoo.message.contains("Add a design"));
+    app.step_cdmw_tattoo_history(false);
+    assert_eq!((listed(&app), app.cdmw_tattoo.tattoos.len()), (1, 1));
+    app.step_cdmw_tattoo_history(true);
+    assert_eq!((listed(&app), app.cdmw_tattoo.tattoos.len()), (0, 0));
+    // Working on with what came back keeps the design, whatever happens to the tattoo.
+    app.step_cdmw_tattoo_history(false);
+    app.cdmw_tattoo.change(None, Vec::clear);
+    assert_eq!((listed(&app), app.cdmw_tattoo.tattoos.len()), (1, 0));
+    // Nothing is chosen, so the message does not say that something is.
+    app.cdmw_tattoo.placing = false;
+    app.start_cdmw_tattoos().unwrap();
+    assert!(app.cdmw_tattoo.message.contains("Choose a design"));
+}
+
 /// A limb bent like a U on each side of the body: two stretches of it hang side by side,
 /// 4 cm apart, as an arm hangs beside a hip. They run along x = ±0.1 and x = ±0.22, and the
 /// outer ones have the arms' places on the tattoo sheet.
@@ -1151,6 +1183,14 @@ fn hidden_arms_leave_the_view_and_the_pointer_and_nothing_else() {
     let visible = application.cdmw_visible_submeshes().unwrap();
     let drawn = mesh.draw_snapshot_for_submeshes(&visible).indices.len() / 3;
     assert_eq!(drawn, faces - hidden.len());
+    // No frame around the tattoo on the arm, which would hang in the air.
+    let tattoo = Vec3::new(0.22, 0.1, 0.04);
+    assert!(!application.cdmw_tattoo.skin_shown_at(tattoo));
+    assert!(
+        application
+            .cdmw_tattoo
+            .skin_shown_at(Vec3::new(0.1, 0.1, 0.04))
+    );
     // The skin behind is what a click reaches, and the tattoo on the arm is still there.
     assert!((from_outside(&application) - 0.14).abs() < 1e-3);
     assert_eq!(application.cdmw_tattoo.sheet_rgba8(256), sheet);

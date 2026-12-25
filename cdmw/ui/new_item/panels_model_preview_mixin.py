@@ -49,14 +49,9 @@ class ModelPanelPreviewMixin:
             self._clear_icon_thumbnail()
         self._controller.invalidate_plan()
 
-    def _character_preview_changed(self, checked: bool) -> None:
+    def _character_preview_changed(self, _checked: bool) -> None:
         """Rebuild only the preview reference; item placement and output stay untouched."""
 
-        if checked:
-            overlay_index = self.view_mode.findData("overlay")
-            if overlay_index >= 0:
-                self.view_mode.setCurrentIndex(overlay_index)
-            self.preview.set_view_mode("overlay")
         self._preview_mesh_token = None
         self.refresh_preview()
 

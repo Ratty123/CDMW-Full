@@ -383,7 +383,7 @@ def test_component_list_checkboxes_selection_and_explicit_preview_refresh(studio
         tree = components.tree
         groups = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())
                   if tree.topLevelItem(i).data(0, Qt.UserRole) is None]
-        assert groups[:2] == ["Worn components", "Ground model (when dropped)"]
+        assert groups[:2] == ["On the character", "Ground model (when dropped)"]
         assert tree.columnCount() == 3, "model paths live in the tooltip, not a wide column"
         lb, main = identity(controller, LB), identity(controller, MAIN)
         item = components.item_for(lb)

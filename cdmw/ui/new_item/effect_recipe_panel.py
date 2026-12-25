@@ -154,6 +154,7 @@ class EffectRecipePanel(QWidget):
         col.addLayout(orientation_row)
         self.parameters.setHorizontalHeaderLabels(('Use', 'Property', 'Value'))
         self.parameters.verticalHeader().hide()
+        self.parameters.horizontalHeader().setSectionsClickable(False)
         self.parameters.setMinimumHeight(240)
         self.parameters.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.parameters.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)

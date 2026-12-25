@@ -3923,6 +3923,7 @@ pub struct WindowRenderer {
     ground: ground::Ground,
     ground_visible: bool,
     ground_grid: bool,
+    floor_bounds: Option<(Vec3, Vec3)>,
     glass_pipelines: GlassPipelines,
     wire_pipeline: wgpu::RenderPipeline,
     xray_wire_pipeline: wgpu::RenderPipeline,
@@ -4699,6 +4700,7 @@ impl WindowRenderer {
             ground: pipelines.ground,
             ground_visible: true,
             ground_grid: true,
+            floor_bounds: None,
             glass_pipelines: pipelines.glass,
             wire_pipeline: pipelines.wire,
             xray_wire_pipeline: pipelines.xray_wire,
@@ -6336,6 +6338,12 @@ impl WindowRenderer {
         self.ground_grid = grid;
     }
 
+    /// What the floor lies under when more is shown than the filled mesh, such as an original
+    /// drawn as lines. `None` puts it under the mesh.
+    pub fn set_floor_bounds(&mut self, bounds: Option<(Vec3, Vec3)>) {
+        self.floor_bounds = bounds.filter(|(low, high)| low.is_finite() && high.is_finite());
+    }
+
     #[must_use]
     pub fn ground(&self) -> (bool, bool) {
         (self.ground_visible, self.ground_grid)
@@ -6501,6 +6509,9 @@ impl WindowRenderer {
                                 let (low, high) = mesh
                                     .lighting_bounds
                                     .world_bounds(&self.camera_uniform, &mesh.material_ranges);
+                                let (low, high) = self
+                                    .floor_bounds
+                                    .map_or((low, high), |(a, b)| (low.min(a), high.max(b)));
                                 if high.cmpgt(low).any() {
                                     material_layers::bind(
                                         &mut pass,
@@ -12302,7 +12313,13 @@ fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> Gl
         ambient_occlusion: lighting_depth::AmbientOcclusion::new(device, format, sample_count),
         lighting_depth_settings: LightingDepthSettings::default(),
         studio_look_settings: StudioLookSettings::default(),
-        emission_bloom: emission_bloom::EmissionBloom::new(device, format, &layout, &shader, sample_count),
+        emission_bloom: emission_bloom::EmissionBloom::new(
+            device,
+            format,
+            &layout,
+            &shader,
+            sample_count,
+        ),
         effect_light: create_effect_light_pipeline(device, format, &layout, &shader, sample_count),
         glass,
         solid: create_pipeline(
@@ -14700,7 +14717,10 @@ fn dds_format_is_single_channel(format: &DdsFormat) -> bool {
 }
 
 fn dds_is_opaque_bc1(plan: &cdmw_texture::DdsUploadPlan, bytes: &[u8]) -> bool {
-    if !matches!(plan.metadata.format, DdsFormat::Bc1Unorm | DdsFormat::Bc1Srgb) {
+    if !matches!(
+        plan.metadata.format,
+        DdsFormat::Bc1Unorm | DdsFormat::Bc1Srgb
+    ) {
         return false;
     }
     let Some(mip0) = plan.levels.first() else {
@@ -18426,8 +18446,8 @@ mod tests {
     }
 
     #[test]
-    fn egui_partial_delta_for_unallocated_texture_is_skipped_without_panicking() -> Result<(), RenderError>
-    {
+    fn egui_partial_delta_for_unallocated_texture_is_skipped_without_panicking()
+    -> Result<(), RenderError> {
         let gpu = tile_upload::tests::block_on_safe(material_capture_device())?;
         let mut egui_renderer = egui_wgpu::Renderer::new(
             &gpu.device,
