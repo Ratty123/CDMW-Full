@@ -92,6 +92,15 @@ def test_malformed_recipes_name_the_value(build, message):
         build()
 
 
+@pytest.mark.parametrize("damage", [
+    {"overrides": 5}, {"clones": 5}, {"overrides": [{"item_key": 1, "stats": ["x"]}]},
+    {"clones": [{"donor": 1, "names": "Bob"}]},
+])
+def test_a_damaged_recipe_file_is_refused_in_words(damage):
+    with pytest.raises(RecipeError, match="ship recipe"):
+        recipe_from_data({"schema": "cdmw.ship_recipe", "version": 1, **damage})
+
+
 def test_newer_or_foreign_recipes_are_refused():
     with pytest.raises(RecipeError, match="not a ship recipe"):
         recipe_from_data({"schema": "cdmw.atmosphere"})

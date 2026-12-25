@@ -27,11 +27,13 @@ import threading
 import time
 import uuid
 import zipfile
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.core.windows_paths import is_junction
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.projects.project_schema import (
@@ -51,6 +53,7 @@ from cdmw.domain.projects.project_schema import (
     component_folder,
     find_machine_paths,
     game_path,
+    machine_paths_in_text,
     new_component_id,
     new_project,
     project_from_document,
@@ -136,7 +139,6 @@ def ensure_local(project_dir: Path | str) -> Path:
 def _write_json(path: Path, payload: object) -> None:
     from cdmw.core.atomic_file import atomic_write_text
 
-    path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
 
 
@@ -299,9 +301,10 @@ def list_workspaces(draft_root: Path | str) -> tuple[KnownWorkspace, ...]:
 
     found = []
     for item in _read_workspaces(draft_root):
-        folder = Path(str(item.get("path") or ""))
-        if not str(folder):
+        text = str(item.get("path") or "")
+        if not text:
             continue
+        folder = Path(text)
         found.append(KnownWorkspace(str(item.get("id") or ""), str(item.get("name") or folder.name), folder,
                                     is_project_dir(folder)))
     return tuple(sorted(found, key=lambda item: item.name.casefold()))
@@ -320,10 +323,10 @@ def read_bindings(project_dir: Path | str) -> dict[str, str]:
         payload = _read_json(path) if path.is_file() else {}
     except (OSError, ValueError):
         return {}
-    if not isinstance(payload, Mapping):
+    components = payload.get("components") if isinstance(payload, Mapping) else None
+    if not isinstance(components, Mapping):
         return {}
-    return {str(key): str(value.get("path") or "") for key, value in (payload.get("components") or {}).items()
-            if isinstance(value, Mapping)}
+    return {str(key): str(value.get("path") or "") for key, value in components.items() if isinstance(value, Mapping)}
 
 
 def _write_binding(project_dir: Path | str, component_id: str, target: Optional[Path]) -> None:
@@ -375,8 +378,14 @@ def _new_component_folder(root: Path, project: CdmwProject, title: str):
     try:
         yield component_id, folder, target
     except BaseException:
-        shutil.rmtree(target, ignore_errors=True)
+        shutil.rmtree(filesystem_path(target), ignore_errors=True)
         raise
+
+
+def _copy_file(source: Path, target: Path) -> None:
+    """`shutil.copy2` for a project's files, whose paths can pass Windows' 260 characters."""
+
+    shutil.copy2(filesystem_path(source), filesystem_path(target))
 
 
 def _copy_tree(source: Path, target: Path, *, skip: Callable[[PurePosixPath], bool] = lambda _p: False,
@@ -385,9 +394,10 @@ def _copy_tree(source: Path, target: Path, *, skip: Callable[[PurePosixPath], bo
 
     if _is_link(source):
         raise ProjectServiceError(f"{source} is a link; CDMW copies plain folders only.")
-    src, dst = source.resolve(), target.resolve()
+    src, dst = resolve_logical_path(source), resolve_logical_path(target)
     if dst.is_relative_to(src) or src.is_relative_to(dst):
         raise ProjectServiceError("A component's source and destination folders overlap.")
+    source, target = filesystem_path(source), filesystem_path(target)
     count = 0
     for path in sorted(source.rglob("*")):
         raise_if_cancelled(stop_event, "Adding the component was cancelled.")
@@ -403,6 +413,8 @@ def _copy_tree(source: Path, target: Path, *, skip: Callable[[PurePosixPath], bo
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, destination)
             count += 1
+        else:  # leaving it out would make an incomplete copy look finished
+            raise ProjectServiceError(f"{relative} cannot be read.")
     return count
 
 
@@ -471,6 +483,7 @@ def add_studio_component(
                 path = resolve_inside(root, relative)
                 if os.path.commonpath([str(path.resolve()), str(target.resolve())]) != str(target.resolve()):
                     raise ProjectServiceError(f"{relative} is outside the component's folder.")
+                path = filesystem_path(path)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(bytes(data))
             component = ProjectComponent(component_id, kind, title, True, 0, role,
@@ -515,7 +528,7 @@ def add_recipe_file(project_dir: Path | str, project: CdmwProject, recipe_file: 
     name = title or recipe.title or source.stem
     with _new_component_folder(root, project, name) as (component_id, folder, target_dir):
         target = target_dir / re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
-        shutil.copy2(source, target)
+        _copy_file(source, target)
         try:
             described = describe_component(root, target)
         except CdpatchServiceError as exc:
@@ -559,7 +572,7 @@ def adopt_folder(project_dir: Path | str, project: CdmwProject, kind: str, title
             return save_project(root, updated, expected=project), updated.component(component_id)
         except BaseException:
             if local is not None:
-                shutil.rmtree(local, ignore_errors=True)
+                shutil.rmtree(filesystem_path(local), ignore_errors=True)
             raise
 
 
@@ -593,7 +606,7 @@ def adopt_file(project_dir: Path | str, project: CdmwProject, kind: str, title: 
         raise ProjectServiceError(f"{source} is not a plain file.")
     with _new_component_folder(root, project, title or source.stem) as (component_id, folder, target):
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
-        shutil.copy2(source, target / name)
+        _copy_file(source, target / name)
         component = ProjectComponent(component_id, kind, title or source.stem, True, 0, "",
                                      ComponentSource(SOURCE_ADOPTED, folder), {"file": name})
         updated = add_component(project, component)
@@ -737,7 +750,7 @@ def _portable_files(project_dir: Path, component: ProjectComponent, read_game, s
     stripped: list[dict] = []
     if component.kind == "pbr_paint_edit":
         for relative in portable_component_files(root):
-            files[relative] = resolve_inside(root, relative).read_bytes()
+            files[relative] = filesystem_path(resolve_inside(root, relative)).read_bytes()
         return files, stripped, ""
     if root.is_file():
         files[root.name] = root.read_bytes()
@@ -763,9 +776,10 @@ def _portable_files(project_dir: Path, component: ProjectComponent, read_game, s
         if requires_dlc:
             files["modinfo.json"] = b'{"requires_dlc": true}\n'
         return files, stripped, ""
-    for path in sorted(root.rglob("*")):
+    walked = filesystem_path(root)
+    for path in sorted(walked.rglob("*")):
         raise_if_cancelled(stop_event, "The project export was cancelled.")
-        relative = PurePosixPath(path.relative_to(root).as_posix())
+        relative = PurePosixPath(path.relative_to(walked).as_posix())
         if _skip_local(relative):
             continue
         if _is_link(path):
@@ -808,8 +822,7 @@ def export_archive(project_dir: Path | str, target: Path | str, *,
         for relative, data in files.items():
             name = f"{folder}/{project_relative_path(relative)}"
             if PurePosixPath(relative).suffix.lower() in _TEXT_SUFFIXES:
-                text = data.decode("utf-8", errors="replace")
-                leaked = find_machine_paths(text)
+                leaked = machine_paths_in_text(relative, data.decode("utf-8", errors="replace"))
                 if leaked:
                     raise ProjectServiceError(f"{component.title}: {relative} names a path on this PC "
                                               f"({leaked[0][:80]}); it cannot be shared as it is.")
@@ -877,6 +890,20 @@ class ImportResult:
         return tuple(item for item in self.rebinding if item.status in ("differs", "missing"))
 
 
+@contextmanager
+def _open_archive(path: Path | str):
+    """The archive for reading; a file that is no ZIP, or a damaged one, is refused in words."""
+
+    name = Path(path).name
+    try:
+        with zipfile.ZipFile(path) as archive:
+            yield archive
+    except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        raise ProjectServiceError(f"{name} is not a {ARCHIVE_SUFFIX} file or is damaged: {exc}") from exc
+    except NotImplementedError as exc:
+        raise ProjectServiceError(f"{name} is packed in a way CDMW does not read: {exc}") from exc
+
+
 def import_archive(archive_path: Path | str, project_dir: Path | str, *,
                    read_game: Optional[Callable[[str], Optional[bytes]]] = None,
                    draft_root: Optional[Path | str] = None,
@@ -890,18 +917,22 @@ def import_archive(archive_path: Path | str, project_dir: Path | str, *,
     target = _check_folder(Path(project_dir))
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ProjectServiceError(f"{target} is not empty; choose an empty folder to import into.")
-    with zipfile.ZipFile(archive_path) as archive:
+    with _open_archive(archive_path) as archive:
         infos = archive.infolist()
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             raise ProjectServiceError("The project archive holds too many files.")
         names: dict[str, zipfile.ZipInfo] = {}
+        seen: set[str] = set()
         total = 0
         for info in infos:
             name = _member_name(info)
             if not name:
                 continue
-            if name.casefold() in {key.casefold() for key in names}:
+            if name.casefold() in seen:
                 raise ProjectServiceError(f"The archive holds {name} twice.")
+            seen.add(name.casefold())
+            if info.flag_bits & 1:
+                raise ProjectServiceError(f"{name} is encrypted; a project archive has no password.")
             if info.file_size > MAX_MEMBER_BYTES:
                 raise ProjectServiceError(f"{name} is too large.")
             total += info.file_size
@@ -917,7 +948,7 @@ def import_archive(archive_path: Path | str, project_dir: Path | str, *,
         if any(item.source.type != SOURCE_ADOPTED for item in project.components):
             raise ProjectServiceError("A shared project cannot hold linked components.")
         target.parent.mkdir(parents=True, exist_ok=True)
-        stage = target.parent / f".cdmwproj-import-{uuid.uuid4().hex[:12]}"
+        stage = filesystem_path(target.parent / f".cdmwproj-import-{uuid.uuid4().hex[:12]}")
         stage.mkdir()
         try:
             for name, info in sorted(names.items()):

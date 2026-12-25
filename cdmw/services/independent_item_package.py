@@ -12,6 +12,7 @@ import tempfile
 import threading
 from types import MappingProxyType
 import zipfile
+import zlib
 
 from cdmw.constants import PACKAGE_EXTENSIONS
 from cdmw.core.bone_offset_table import BONE_OFFSET_PATH
@@ -895,7 +896,8 @@ def read_package(source, *, stop_event=None, cache=None):
             cache.remember_package(result)
         raise_if_cancelled(stop_event)
         return result
-    except (zipfile.BadZipFile, KeyError, TypeError, ValueError, UnicodeError, RecursionError) as exc:
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, KeyError, TypeError, ValueError,
+            UnicodeError, RecursionError) as exc:
         if isinstance(exc, IndependentItemError):
             raise
         raise IndependentItemError(f"Invalid independent item package: {exc}") from exc

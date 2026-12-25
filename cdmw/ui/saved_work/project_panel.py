@@ -661,8 +661,14 @@ class ProjectWorkspacePanel(QFrame):
 
             current = project
             for row in rows:
-                current = (adopt_saved_work(folder, current, row, stop_event=stop) if adopt
-                           else link_saved_work(folder, current, row))[0]
+                try:
+                    current = (adopt_saved_work(folder, current, row, stop_event=stop) if adopt
+                               else link_saved_work(folder, current, row))[0]
+                except (OSError, ValueError) as exc:
+                    if current is project:
+                        raise
+                    # The rows before this one are already saved: show them with the refusal.
+                    return "partly_saved", (folder, current, str(exc))
             return "saved", (folder, current, "")
 
         self._run("add", job)
@@ -730,8 +736,12 @@ class ProjectWorkspacePanel(QFrame):
     def _export(self) -> None:
         if self.project is None:
             return
+        from cdmw.domain.packages.layout import sanitize_mod_package_folder_name
+
+        # A project may be named "Ships: v2"; a Windows file may not.
+        name = sanitize_mod_package_folder_name(self.project.name)
         target, _filter = QFileDialog.getSaveFileName(self, self.tr("Export a shareable project"),
-                                                      f"{self.project.name}.cdmwproj.zip",
+                                                      f"{name}.cdmwproj.zip",
                                                       self.tr("CDMW projects (*.cdmwproj.zip)"))
         if not target:
             return
@@ -773,10 +783,10 @@ class ProjectWorkspacePanel(QFrame):
             self._show_project(folder, project)
             self._set_status(self.tr("The project changed outside Drafts & Mods, so it was read again and your "
                                      "change was not saved. Make the change again."), True)
-        elif kind == "saved":
+        elif kind in ("saved", "partly_saved"):
             folder, project, message = payload
             self._show_project(folder, project)
-            self._set_status(message or self.tr("Saved."))
+            self._set_status(message or self.tr("Saved."), kind == "partly_saved")
         elif kind == "imported":
             self._show_project(payload.folder, payload.project)
             for item in payload.rebinding:
