@@ -467,12 +467,7 @@ class NpcFinderDialog(QDialog):
         for index in range(self._results.rowCount()):
             item = self._results.item(index, 0)
             if item is not None and item.data(Qt.ItemDataRole.UserRole) == key:
-                if self._results.currentRow() == index:
-                    # The same row number with another character in it: Qt reports no change, and the
-                    # pieces and buttons stayed with the character that was in this row before.
-                    self._selection_changed()
-                else:
-                    self._results.setCurrentCell(index, 0)
+                self._results.setCurrentCell(index, 0)
                 return
 
     def _selected_key(self) -> str:

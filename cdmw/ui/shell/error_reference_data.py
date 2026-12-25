@@ -88320,7 +88320,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not write the list: {error}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/npc_finder/dialog.py": 798
+      "cdmw/ui/npc_finder/dialog.py": 793
     }
   },
   {

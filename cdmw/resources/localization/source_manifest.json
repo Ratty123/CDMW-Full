@@ -2341,7 +2341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 550,
+          "line": 545,
           "sink": "_cell"
         },
         {
@@ -13991,7 +13991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 563,
+          "line": 558,
           "sink": "setHtml"
         }
       ]
@@ -31786,7 +31786,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 791,
+          "line": 786,
           "sink": "getSaveFileName:filter-label"
         }
       ]
@@ -52111,7 +52111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 798,
+          "line": 793,
           "sink": "warning"
         }
       ]
@@ -71486,7 +71486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 791,
+          "line": 786,
           "sink": "getSaveFileName"
         }
       ]
@@ -89671,7 +89671,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 516,
+          "line": 511,
           "sink": "setText"
         }
       ]
@@ -120751,22 +120751,22 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 605,
+          "line": 600,
           "sink": "python-return:_label"
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 798,
+          "line": 793,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 867,
+          "line": 862,
           "sink": "information"
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 886,
+          "line": 881,
           "sink": "information"
         },
         {
@@ -120791,7 +120791,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 867,
+          "line": 862,
           "sink": "information"
         }
       ]
@@ -120801,7 +120801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 605,
+          "line": 600,
           "sink": "python-return:_label"
         }
       ]
@@ -125866,7 +125866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 523,
+          "line": 518,
           "sink": "addItem"
         }
       ]
@@ -125911,7 +125911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 597,
+          "line": 592,
           "sink": "setToolTip"
         }
       ]
@@ -152886,7 +152886,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 549,
+          "line": 544,
           "sink": "_cell"
         }
       ]
@@ -156631,7 +156631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 597,
+          "line": 592,
           "sink": "setToolTip"
         }
       ]
@@ -156736,7 +156736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 490,
+          "line": 485,
           "sink": "setText"
         }
       ]
@@ -180476,7 +180476,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 496,
+          "line": 491,
           "sink": "setText"
         }
       ]
@@ -195071,7 +195071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 600,
+          "line": 595,
           "sink": "setToolTip"
         }
       ]
@@ -200786,7 +200786,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 791,
+          "line": 786,
           "sink": "getSaveFileName:filter-label"
         },
         {
@@ -203766,7 +203766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 807,
+          "line": 802,
           "sink": "_invalidate"
         }
       ]
@@ -226376,7 +226376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 523,
+          "line": 518,
           "sink": "addItem"
         }
       ]
@@ -234561,7 +234561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 802,
+          "line": 797,
           "sink": "setText"
         }
       ]
@@ -264676,7 +264676,7 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 775,
+          "line": 770,
           "sink": "open"
         }
       ]
@@ -273751,7 +273751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 643,
+          "line": 638,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -273866,12 +273866,12 @@
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 632,
+          "line": 627,
           "sink": "apply_entry_id_scope"
         },
         {
           "path": "cdmw/ui/npc_finder/dialog.py",
-          "line": 652,
+          "line": 647,
           "sink": "apply_entry_id_scope"
         },
         {
