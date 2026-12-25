@@ -682,7 +682,9 @@ class NewItemModelControllerMixin:
             self.rig_source_ready.emit(source)
 
         def failed(message):
-            self.status_message.emit(f"The template skeleton could not be read: {message}", True)
+            from cdmw.services.mesh_skinning_preflight import NO_TEMPLATE_SKELETON
+            self.status_message.emit(message if message == NO_TEMPLATE_SKELETON
+                                     else f"The template skeleton could not be read: {message}", True)
 
         return self._run("rig_source", task, done, failed, task_accepts_progress=True)
 
