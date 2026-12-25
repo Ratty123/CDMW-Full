@@ -248,6 +248,31 @@ def test_metadata_save_is_nonblocking_and_updates_one_loaded_record() -> None:
             _finish_tab(tab)
 
 
+def test_choosing_another_icon_keeps_the_tags_and_notes_typed_for_the_last_one(tmp_path: Path) -> None:
+    _app()
+    paths = [tmp_path / name for name in ("alpha.png", "beta.png")]
+    for path in paths:
+        Image.new("RGBA", (32, 32), (20, 40, 60, 255)).save(path)
+    tab = _make_tab(tmp_path)
+    try:
+        _wait_until(lambda: tab._index_thread is None)
+        records = [_record(path) for path in paths]
+        save_item_icon_library_index(tab.index_path, roots=(tmp_path,), records=records)
+        _install_records(tab, records)
+        tab.select_source_path(paths[0])
+        tab.tags_edit.setText("shield")
+        tab.notes_edit.setPlainText("needs a darker rim")
+        tab.select_source_path(paths[1])
+        assert tab.tags_edit.text() == ""
+        tab.select_source_path(paths[0])
+        assert (tab.tags_edit.text(), tab.notes_edit.toPlainText()) == ("shield", "needs a darker rim")
+        _wait_until(lambda: tab._index_thread is None and not tab._pending_metadata_requests)
+        stored = load_item_icon_library_index(tab.index_path)["records"]
+        assert sorted(row.get("notes", "") for row in stored.values()) == ["", "needs a darker rim"]
+    finally:
+        _finish_tab(tab)
+
+
 def test_file_import_copy_is_nonblocking_and_updates_one_record_without_rescan() -> None:
     _app()
     with tempfile.TemporaryDirectory() as temp_dir:
