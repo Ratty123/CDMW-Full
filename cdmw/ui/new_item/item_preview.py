@@ -977,9 +977,11 @@ class ItemPreviewFrame(QWidget):
         mode = str(mode or "overlay").strip().lower()
         if mode not in PLACEMENT_VIEW_MODES:
             return
-        self._view_mode = mode
+        previous, self._view_mode = self._view_mode, mode
         if self.is_ready and self.host is not None and self._placement is not None:
             self.host.set_display_mode(mode)
+            if previous != mode and "side_by_side" in (previous, mode):
+                self.fit_view()  # the models move apart or together: frame them where they are now
 
     def set_grid_visible(self, visible: bool) -> None:
         self._grid_visible = bool(visible)

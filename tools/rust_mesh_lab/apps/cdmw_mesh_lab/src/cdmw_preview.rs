@@ -4303,7 +4303,10 @@ impl ApplicationHandler for PreviewApplication {
                 _ => {}
             },
             WindowEvent::CursorLeft { .. } => {
-                self.pointer = None;
+                // A drag that leaves the view still ends when the button is let go: where it was.
+                if self.gizmo_drag.is_none() {
+                    self.pointer = None;
+                }
                 if self.hovered_navigator != (false, None) {
                     self.hovered_navigator = (false, None);
                     if self.visible {

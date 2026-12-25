@@ -277,6 +277,20 @@ class ItemPreviewFrameTests(unittest.TestCase):
         self.assertFalse(frame._host_slot.isHidden())
         self.assertTrue(frame.placeholder.isHidden())
 
+    def test_models_that_move_beside_each_other_are_framed_again(self) -> None:
+        frame = self._placement_frame("cdmw-item-preview-beside-")
+        host = frame.host
+
+        def framed(mode: str) -> list:
+            host.calls.clear()
+            frame.set_view_mode(mode)
+            return [name for name, _args, _kwargs in host.calls if name in {"set_display_mode", "reset_view"}]
+
+        self.assertEqual(framed("replacement_only"), ["set_display_mode"], "nothing moves: the camera stays")
+        self.assertEqual(framed("side_by_side"), ["set_display_mode", "reset_view"])
+        self.assertEqual(framed("side_by_side"), ["set_display_mode"])
+        self.assertEqual(framed("overlay"), ["set_display_mode", "reset_view"])
+
     def test_an_icon_leaves_the_floor_of_the_scene_out(self) -> None:
         frame = self._placement_frame("cdmw-item-preview-icon-")
         frame.host.calls.clear()

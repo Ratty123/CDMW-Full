@@ -82,8 +82,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Show the character** in **Create New Item** shows the game's character again. It stands upright with the item in its hand, so you can see how the handle fits, in every **View**. Before, the floor of the 3D view covered it.
 - Parts you untick in the list beside a 3D preview are no longer missing from the next model you open there.
 - **Visual Effects** in **Create New Item** opens in a small window too. Before, the step showed an error when its preview was out of sight.
-- Dragging a model in **Create New Item** always moves it as far as the mouse. Before, a second drag could send it many times too far.
-- **View** in **Create New Item** puts the two models of **Side by side** next to each other also with the character shown, and **Template only** shows the template when nothing is imported.
+- Dragging a model in **Create New Item** also ends when you let go of the mouse button outside the preview, and the next drag starts from the right place.
+- **View** in **Create New Item** puts the two models of **Side by side** whole next to each other, also with the character shown, and **Template only** shows the template when nothing is imported.
 - A template without a model of its own no longer leaves the last model in the preview of **Create New Item**.
 - **Capture icon** in **Create New Item** leaves the floor and its grid out of the picture.
 - The X, Y, Z and W values of an emitter in **Create New Item** stand under each other. Before, only the first of them fitted in the panel.
