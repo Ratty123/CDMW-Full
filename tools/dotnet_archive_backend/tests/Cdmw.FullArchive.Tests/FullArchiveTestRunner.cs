@@ -57,6 +57,7 @@ internal static class FullArchiveTestRunner
             ("extension_index_query", ArchiveQueryTests.ExtensionSearchAsync),
             ("extension_index_cancellation", ArchiveQueryTests.CancellationAsync),
             ("extension_index_item_names", ArchiveQueryTests.ItemNamesAsync),
+            ("query_category_counts", ArchiveQueryTests.CategoryCountsAsync),
             ("folder_children_prefix_walk", FolderChildrenPrefixWalkAsync),
             ("exact_path_lookup_follows_index_order", ExactPathLookupFollowsIndexOrderAsync),
             ("duplicate_override_state", DuplicateOverrideStateAsync),
@@ -109,7 +110,8 @@ internal static class FullArchiveTestRunner
             tests = tests.Where(static test => test.Name is
                 "query_lookup_search_prepare_export" or "query_sort_parity" or "text_search_matching_rules" or
                 "item_catalogue_paging_and_bounded_scope" or
-                "extension_index_query" or "extension_index_cancellation" or "extension_index_item_names").ToArray();
+                "extension_index_query" or "extension_index_cancellation" or "extension_index_item_names" or
+                "query_category_counts").ToArray();
         }
         if (itemCatalogueOnly)
         {

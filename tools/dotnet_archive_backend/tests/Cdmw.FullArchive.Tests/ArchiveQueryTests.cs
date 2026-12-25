@@ -98,6 +98,22 @@ internal static class ArchiveQueryTests
         Require(other.Page.TotalMatches == 0, "extension candidates leaked between catalogues");
     }
 
+    public static async Task CategoryCountsAsync()
+    {
+        await using var fixture = await SyntheticArchiveFixture.CreateExtensionSearchAsync();
+        using var sessions = new ArchiveSessionManager(new NativeArchiveCore(), new ArchiveCacheStore(fixture.OutputRoot));
+        var session = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None);
+        var queries = new ArchiveQueryService(sessions);
+        var body = await queries.CreateAsync(new ArchiveQuery(session.SessionId, IncludeText: "body"), 1, CancellationToken.None);
+        var counts = queries.CountCategories(session.SessionId, body.QueryId)!;
+        Require(counts.Select(facet => (facet.Key, facet.Count)).SequenceEqual(
+            [("ModelMeshPhysics", 5L), ("MaterialMetadata", 1L)]),
+            "category counts did not follow the query: " + string.Join(", ", counts));
+        var all = await queries.CreateAsync(new ArchiveQuery(session.SessionId), 2, CancellationToken.None);
+        Require(queries.CountCategories(session.SessionId, all.QueryId) is null,
+            "an unfiltered query did not leave the catalogue's own counts in place");
+    }
+
     public static async Task CancellationAsync()
     {
         await using var fixture = await SyntheticArchiveFixture.CreateExtensionSearchAsync();

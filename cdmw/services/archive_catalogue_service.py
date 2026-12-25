@@ -423,11 +423,12 @@ class ArchiveCatalogueService(QObject):
             session=session,
         )
 
-    def facets(self, session_id: str, *, ui_generation: int) -> str:
+    def facets(self, session_id: str, *, ui_generation: int, query_id: str = "") -> str:
+        """Counts for the filters. With ``query_id`` the categories count that query's files."""
         session = self._require_session(session_id)
         return self._submit(
             ArchiveBackendOperation.FACETS,
-            {},
+            {"query_id": query_id} if query_id else {},
             ArchiveFacetsResult.from_wire,
             ui_generation=ui_generation,
             session=session,
