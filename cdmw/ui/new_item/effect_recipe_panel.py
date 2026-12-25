@@ -600,10 +600,13 @@ class EffectRecipePanel(QWidget):
 
     def save_recipe(self):
         name,ok=QInputDialog.getText(self,'Save effect','Name')
-        if ok and name.strip():
+        name = name.strip()[:128]
+        if ok and name:
+            if name in self.library.recipes and not self._confirmed('Save effect', f'Replace the saved effect {name}?'):
+                return
             previous = self.library.recipes.copy()
             try:
-                self.library.recipes[name.strip()[:128]]=recipe_json(self.state.resolved_layers())
+                self.library.recipes[name]=recipe_json(self.state.resolved_layers())
                 self.library.save()
                 self._refresh_saved()
             except (TypeError,ValueError,OSError) as exc:
@@ -619,6 +622,20 @@ class EffectRecipePanel(QWidget):
                 QMessageBox.warning(self,'Effect could not be loaded',str(exc))
 
     def delete_recipe(self):
-        self.library.recipes.pop(self.saved.currentText(),None)
-        self.library.save()
+        name = self.saved.currentText()
+        if name not in self.library.recipes or not self._confirmed(
+                'Delete', f'Delete the saved effect {name}?\n\nThis cannot be undone.'):
+            return
+        previous = self.library.recipes.copy()
+        try:
+            del self.library.recipes[name]
+            self.library.save()
+        except (ValueError, OSError) as exc:
+            self.library.recipes = previous
+            QMessageBox.warning(self, 'Effect could not be saved', str(exc))
         self._refresh_saved()
+
+    def _confirmed(self, title, text):
+        return QMessageBox.question(
+            self, title, text, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes

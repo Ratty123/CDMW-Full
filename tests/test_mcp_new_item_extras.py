@@ -202,6 +202,10 @@ def test_emitters_and_saved_effects_through_the_effects_tool(page):
     effects(action="saved", saved_operation="load", saved_name="My flame")
     assert client.call("new_item.effects", action="saved", saved_operation="load",
                        saved_name="Nope")["error"]["code"] == "unavailable"
+    refused = client.call("new_item.effects", action="saved", saved_operation="save", saved_name="My flame")
+    assert refused["error"]["code"] == "unavailable" and "replace" in refused["error"]["message"]
+    assert effects(action="saved", saved_operation="save", saved_name="My flame",
+                   replace=True)["emitters"]["saved"] == ["My flame"]
     assert effects(action="saved", saved_operation="delete", saved_name="My flame")["emitters"]["saved"] == []
 
 

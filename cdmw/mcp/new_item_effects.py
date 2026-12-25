@@ -122,6 +122,8 @@ def _saved(recipe, a):
     operation = a.get("saved_operation", "load")
     if operation == "save":
         required(a, "saved_name")
+        if a["saved_name"].strip() in recipe.library.recipes and not a.get("replace"):
+            raise ValueError(f"There is already a saved effect named {a['saved_name']!r}. Give replace to save over it.")
         recipe.save_recipe()  # The Save as… name prompt is answered with saved_name.
         return
     required(a, "saved_name")
@@ -401,6 +403,8 @@ def _effects(call):
     answers = {"color": a["color"]} if "color" in a else {}
     if action == "saved" and "saved_name" in a:
         answers["text"] = a["saved_name"]
+        if a.get("saved_operation") == "delete" or a.get("replace"):
+            answers["confirm"] = "yes"  # Both were asked for here; the page asks the same.
     return act(call, checked, answers=answers or None)
 
 
@@ -411,7 +415,7 @@ def effects_tool():
                     "Effects page. 'emitter' edits the active layer's emitters as the Emitters tab does (choose one by "
                     "emitter_row; enable it, set its orientation, properties, curves and sprite, or duplicate, "
                     "remove, reset or start a custom effect from it); 'saved' loads, saves or deletes a saved "
-                    "effect by name (deleting asks first). Also edits model glow, glow animation, perks and "
+                    "effect by name (deleting asks first; saving over one needs replace). Also edits model glow, glow animation, perks and "
                     "inherent bonuses.",
         input_schema=action_schema(_ACTIONS, {
             "text": TEXT, "stem": TEXT, "row": _INDEX, "operation": choice("add", "duplicate", "remove", "up", "down", "set"),
@@ -425,7 +429,7 @@ def effects_tool():
             "emitter_enabled": BOOL, "orientation": choice(*_ORIENTATION), "parameters": array(_PARAMETER, limit=64),
             "colour_curve": BOOL, "curves": object_schema({"size_curve": _CURVE, "opacity_curve": _CURVE}),
             "texture": TEXT, "saved_name": {"type": "string", "minLength": 1, "maxLength": 128},
-            "saved_operation": choice("load", "save", "delete"),
+            "saved_operation": choice("load", "save", "delete"), "replace": BOOL,
         }, default="state"),
         effect=EDIT, effect_of=lambda call: READ if call.arguments["action"] == "state" else (
             DESTRUCTIVE if call.arguments["action"] == "saved" and call.arguments.get("saved_operation") == "delete"

@@ -117,8 +117,6 @@ def _build(call):
             set_control(panel.mod_name, a["mod_name"])
         if "loose_files" in a:
             set_control(panel.loose_files, a["loose_files"])
-        if "loose_files" in a:
-            set_control(panel.loose_files, a["loose_files"])
         if "zip" in a:
             set_control(panel.create_zip, a["zip"])
         problem = panel.export_problem.plain_text()

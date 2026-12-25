@@ -362,6 +362,18 @@ def test_socket_unlock_costs_get_named_pickers_and_a_vanilla_cap(tmp_path, app):
             picker.setCurrentIndex(picker.findData(key))
             picker.activated.emit(picker.currentIndex())
             assert controller.draft.socket_slots[0].material_key == key
+        key_edit = editor.costs.cellWidget(0, 1)
+        rows = picker.count()
+        for typed in ("9", "98", "987654"):  # the Material column follows a key typed beside it
+            key_edit.setText(typed)
+            assert picker.currentData() == controller.draft.socket_slots[0].material_key == int(typed)
+        assert picker.count() == rows + 1
+        key_edit.setText(str(key))
+        assert picker.currentText() == label and picker.count() == rows
+        editor.experimental.setChecked(True)
+        for count in range(2, 8):  # five or fewer slots on the way up do not end experimental mode
+            editor.count.setValue(count)
+            assert editor.experimental.isChecked() and len(controller.draft.socket_slots) == count
         controller.draft.socket_slots = tuple(SocketSlot(1, 100) for _ in range(max(choices.vanilla_max_slots, 0) + 1))
         editor.refresh()
         assert "Shipped items use at most 1 slot(s)" in editor.state.text()
