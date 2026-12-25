@@ -75731,7 +75731,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 58,
+          "line": 66,
           "sink": "ValueError"
         }
       ]
@@ -132636,7 +132636,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 63,
+          "line": 71,
           "sink": "ValueError"
         }
       ]
@@ -205101,12 +205101,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 61,
+          "line": 69,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/blender_bridge/topology.py",
-          "line": 73,
+          "line": 81,
           "sink": "ValueError"
         }
       ]

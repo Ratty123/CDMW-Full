@@ -89506,7 +89506,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish or cancel the pending import before applying Blender's return.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 58
+      "cdmw/services/blender_bridge/topology.py": 66
     }
   },
   {
@@ -93795,7 +93795,7 @@ MESSAGE_REFERENCE = [
     "message": "Open the original archive mesh to apply topology changes or continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 63
+      "cdmw/services/blender_bridge/topology.py": 71
     }
   },
   {
@@ -98756,7 +98756,7 @@ MESSAGE_REFERENCE = [
     "message": "The new parts need manual mapping. Continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/topology.py": 61
+      "cdmw/services/blender_bridge/topology.py": 69
     }
   },
   {
