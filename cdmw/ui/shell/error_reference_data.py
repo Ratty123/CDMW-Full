@@ -34934,7 +34934,7 @@ MESSAGE_REFERENCE = [
     "message": "The icon could not be made from that selection: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 505
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 500
     }
   },
   {
@@ -37600,7 +37600,7 @@ MESSAGE_REFERENCE = [
     "message": "the icon could not be written to {target}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_model_preview_mixin.py": 503
+      "cdmw/ui/new_item/panels_model_preview_mixin.py": 498
     }
   },
   {

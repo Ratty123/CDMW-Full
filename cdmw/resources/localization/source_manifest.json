@@ -13206,12 +13206,12 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 564,
+          "line": 559,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -16576,7 +16576,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 207,
+          "line": 202,
           "sink": "set_note"
         }
       ]
@@ -29906,12 +29906,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 205,
+          "line": 200,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 366,
+          "line": 361,
           "sink": "set_note"
         }
       ]
@@ -29921,7 +29921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 367,
+          "line": 362,
           "sink": "setText"
         }
       ]
@@ -29986,7 +29986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 442,
+          "line": 437,
           "sink": "set_note"
         }
       ]
@@ -33541,7 +33541,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 398,
+          "line": 393,
           "sink": "setText"
         }
       ]
@@ -33966,7 +33966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 493,
+          "line": 488,
           "sink": "setText"
         }
       ]
@@ -37336,7 +37336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 374,
+          "line": 369,
           "sink": "setText"
         }
       ]
@@ -39621,7 +39621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 574,
+          "line": 569,
           "sink": "getExistingDirectory"
         }
       ]
@@ -40916,7 +40916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 564,
+          "line": 559,
           "sink": "getOpenFileName"
         }
       ]
@@ -46006,7 +46006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -73931,7 +73931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -88211,7 +88211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 376,
+          "line": 371,
           "sink": "setText"
         }
       ]
@@ -89901,7 +89901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 513,
+          "line": 508,
           "sink": "setText"
         }
       ]
@@ -90536,7 +90536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 564,
+          "line": 559,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -91261,7 +91261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName"
         }
       ]
@@ -93826,7 +93826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 199,
+          "line": 194,
           "sink": "set_note"
         }
       ]
@@ -117741,7 +117741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -145336,7 +145336,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 209,
+          "line": 204,
           "sink": "set_note"
         }
       ]
@@ -148071,7 +148071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 372,
+          "line": 367,
           "sink": "setText"
         }
       ]
@@ -148951,7 +148951,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 371,
+          "line": 366,
           "sink": "set_note"
         },
         {
@@ -149071,7 +149071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 378,
+          "line": 373,
           "sink": "setText"
         }
       ]
@@ -157391,7 +157391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 362,
+          "line": 357,
           "sink": "set_note"
         }
       ]
@@ -157401,7 +157401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 363,
+          "line": 358,
           "sink": "setText"
         }
       ]
@@ -200516,7 +200516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 200,
+          "line": 195,
           "sink": "setToolTip"
         }
       ]
@@ -205006,7 +205006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 489,
+          "line": 484,
           "sink": "setText"
         }
       ]
@@ -207326,7 +207326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 505,
+          "line": 500,
           "sink": "setText"
         }
       ]
@@ -212096,7 +212096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 470,
+          "line": 465,
           "sink": "setText"
         }
       ]
@@ -215551,7 +215551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 130,
+          "line": 125,
           "sink": "setText"
         }
       ]
@@ -229161,7 +229161,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -235726,7 +235726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -246446,7 +246446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 167,
+          "line": 162,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -262326,7 +262326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 503,
+          "line": 498,
           "sink": "ValueError"
         }
       ]
@@ -266176,7 +266176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_model_preview_mixin.py",
-          "line": 298,
+          "line": 293,
           "sink": "set_note"
         }
       ]
