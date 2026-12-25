@@ -290,6 +290,7 @@ def test_a_format_can_be_shown_in_browse_archives(panel):
     widget, calls = panel
     widget._show_files = calls.append
     widget.include_absent.setChecked(True)
+    widget.editable_only.setChecked(False)
     _select(widget, ".hkx")
     widget._follow_tool_link(widget.table.currentRow(), "cdmw-files:")
     assert calls == ["archive_browser", ".hkx"]
