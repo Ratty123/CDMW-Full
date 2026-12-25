@@ -25,13 +25,18 @@ impl LabApplication {
         }
         let page_top = ui.cursor().top();
         let active = self.cdmw_tattoo.active;
-        let [edit, hide] = tool_row(
-            ui,
-            [
-                CdmwMenuRow::new("Edit Tattoos", true).selected(active),
-                CdmwMenuRow::new("Hide Tattoos", true),
-            ],
-        );
+        let mut rows = vec![
+            CdmwMenuRow::new("Edit Tattoos", true).selected(active),
+            CdmwMenuRow::new("Hide Tattoos", true),
+        ];
+        let arms_hidden = self.cdmw_tattoo.arms_hidden();
+        if self.cdmw_tattoo.kind() != Some(TattooKind::Face) {
+            rows.push(CdmwMenuRow::new("Hide Arms", true).selected(arms_hidden));
+        }
+        let mut responses = cdmw_tool_row(ui, rows).into_iter();
+        let (Some(edit), Some(hide)) = (responses.next(), responses.next()) else {
+            return;
+        };
         if edit
             .on_hover_text(crate::localization::tr(
                 "On: the mouse places and moves tattoos. Off: it works the other tools, and the tattoos stay in view.",
@@ -54,6 +59,16 @@ impl LabApplication {
         }
         if !self.cdmw_tattoo.is_on() {
             return;
+        }
+        if let Some(arms) = responses.next()
+            && arms
+                .on_hover_text(crate::localization::tr(
+                    "Takes both arms and hands out of the view, so you can reach the skin behind them. The tattoos on them stay.",
+                ))
+                .clicked()
+            && let Err(message) = self.show_tattoo_arms(arms_hidden)
+        {
+            self.tattoo_say(message);
         }
         ui.weak(crate::localization::tr(
             "The body is shown the same way round as in the game.",
@@ -343,6 +358,14 @@ impl LabApplication {
                     "Lay the design around an arm or leg like a sleeve, so its sides do not smear.",
                 ));
             crate::look::checkbox(ui, &mut placement.flip, crate::localization::tr("Flip"));
+            crate::look::checkbox(
+                ui,
+                &mut placement.stay_on_part,
+                crate::localization::tr("Stay on this body part"),
+            )
+            .on_hover_text(crate::localization::tr(
+                "Keeps the ink off other parts that are close by, such as the hip behind an arm. Off: it covers all skin within its reach.",
+            ));
         });
         if wrap != placement.wrap.is_some() {
             let skin = self.cdmw_tattoo.skin.clone();

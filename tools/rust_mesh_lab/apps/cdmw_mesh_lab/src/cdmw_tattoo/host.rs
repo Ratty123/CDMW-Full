@@ -5,7 +5,7 @@ use crate::cdmw_host_controls::{ControlOutcome, control_action, control_bool, co
 use crate::cdmw_ui::inspector::{CdmwInspectorTab, open_cdmw_inspector_tab};
 use glam::Quat;
 
-const ACTIONS: [&str; 22] = [
+const ACTIONS: [&str; 23] = [
     "state",
     "start",
     "end",
@@ -22,6 +22,7 @@ const ACTIONS: [&str; 22] = [
     "redo",
     "spots",
     "look",
+    "show_arms",
     "base_sheet",
     "keep_colours",
     "open_project",
@@ -266,6 +267,10 @@ impl LabApplication {
                 )));
             }
             "look" => return self.look_at_tattoos(a).map(Some),
+            "show_arms" => {
+                let shown = control_bool(a, "visible")?.ok_or("visible must be true or false")?;
+                self.show_tattoo_arms(shown)?;
+            }
             "base_sheet" => {
                 if a.get("path").is_some_and(Value::is_null) {
                     self.cdmw_tattoo.base = None;
@@ -508,6 +513,9 @@ impl LabApplication {
         if let Some(flip) = control_bool(a, "flip")? {
             placement.flip = flip;
         }
+        if let Some(stay) = control_bool(a, "stay_on_part")? {
+            placement.stay_on_part = stay;
+        }
         if let Some(wrap) = control_bool(a, "wrap")? {
             placement.wrap = if wrap {
                 let skin = self.cdmw_tattoo.skin.clone();
@@ -586,6 +594,7 @@ impl LabApplication {
                 "strength": short(tattoo.placement.opacity),
                 "reach": short(tattoo.placement.depth),
                 "flip": tattoo.placement.flip,
+                "stay_on_part": tattoo.placement.stay_on_part,
                 "wrap": tattoo.placement.wrap.is_some(),
                 "mirror": tattoo.mirror,
                 "visible": tattoo.visible,
@@ -594,6 +603,7 @@ impl LabApplication {
             "chosen_design": view.picked,
             "base_sheet": view.base.as_ref().map(|base| base.name.clone()),
             "keep_colours": view.keep_colours,
+            "arms_shown": !view.arms_hidden(),
             "undo_count": view.undo.len(),
             "redo_count": view.redo.len(),
             "drawn": !view.preview_dirty && view.settle_at.is_none(),

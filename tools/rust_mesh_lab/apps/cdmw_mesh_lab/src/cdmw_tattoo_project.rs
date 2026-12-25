@@ -101,6 +101,13 @@ struct TattooEntry {
     mirror: bool,
     visible: bool,
     wrap: Option<WrapEntry>,
+    /// Projects from before this setting let a design reach whatever lay close by.
+    #[serde(default = "yes")]
+    stay_on_part: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize)]
@@ -148,6 +155,7 @@ impl TattooEntry {
                 flip: self.flip,
                 wrap,
                 depth: self.depth.clamp(0.05, 4.0),
+                stay_on_part: self.stay_on_part,
             },
             mirror: self.mirror,
             visible: self.visible,
@@ -195,6 +203,7 @@ impl TattooView {
                         axis: wrap.axis.to_array(),
                         radius: wrap.radius,
                     }),
+                    stay_on_part: tattoo.placement.stay_on_part,
                 })
                 .collect(),
         };

@@ -10,6 +10,7 @@
 //!
 //! Nothing here touches the editor or the renderer.
 
+use super::cdmw_tattoo_surface::{SkinSurface, SkinWays};
 use glam::Vec3;
 use std::sync::Arc;
 
@@ -25,6 +26,12 @@ pub(super) const GAME_INK_RGB: [u8; 3] = [132, 130, 132];
 /// How far ink is continued past the edge of a UV island, on a 2048 sheet.
 const BLEED_TEXELS_2048: u32 = 8;
 const NO_TEXEL: u32 = u32::MAX;
+/// How much longer than on the design itself the way along the skin may be. Over the game's
+/// own bodies it is up to 1.4 times as long on the limb or torso a design lies on, and more
+/// on any other part it reaches. A wrapped design is measured on a round limb, and a torso
+/// is not round.
+const LONGEST_WAY: f32 = 1.5;
+const LONGEST_WRAPPED_WAY: f32 = 2.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TattooKind {
@@ -469,6 +476,8 @@ pub(super) struct Placement {
     pub wrap: Option<LimbWrap>,
     /// How far above and below the placed point skin still takes ink, times the size.
     pub depth: f32,
+    /// Leave other parts of the body clear, however close they lie to this one.
+    pub stay_on_part: bool,
 }
 
 impl Placement {
@@ -517,10 +526,17 @@ struct Projector<'a> {
     /// The design goes around its limb exactly once, straight: its two ends touch.
     joined: bool,
     reach: f32,
+    /// The way along the skin from the design's middle, for one that stays on its part.
+    ways: Option<SkinWays<'a>>,
 }
 
 impl<'a> Projector<'a> {
-    fn new(placement: &Placement, design: &'a DesignImage, mirrored: bool) -> Self {
+    fn new(
+        placement: &Placement,
+        design: &'a DesignImage,
+        mirrored: bool,
+        surface: &'a SkinSurface,
+    ) -> Self {
         let across = |v: Vec3| {
             if mirrored {
                 Vec3::new(-v.x, v.y, v.z)
@@ -547,9 +563,14 @@ impl<'a> Projector<'a> {
             Some((limb, _)) => diagonal.max(limb.radius * 2.5) + limb.radius * 2.5,
             None => diagonal + half * placement.depth,
         };
+        let center = across(placement.center);
+        let ways = placement
+            .stay_on_part
+            .then(|| surface.ways_from(center, diagonal * longest_way(wrap.is_some())))
+            .flatten();
         Self {
             design,
-            center: across(placement.center),
+            center,
             normal,
             right: across(right),
             up: across(up),
@@ -563,16 +584,18 @@ impl<'a> Projector<'a> {
             }),
             wrap,
             reach,
+            ways,
         }
     }
 
-    /// Premultiplied ink on a point of the skin, or `None` where the design does not lie.
-    fn ink(&self, position: Vec3, normal: Vec3, texel: f32) -> Option<[f32; 4]> {
+    /// Where a point of the skin lies on the design, as a way from its middle, and how
+    /// squarely the skin there faces it.
+    fn laid(&self, position: Vec3, normal: Vec3) -> Option<(Vec3, f32)> {
         let offset = position - self.center;
         if offset.length_squared() > self.reach * self.reach {
             return None;
         }
-        let (flat, facing) = if let Some((limb, side)) = &self.wrap {
+        if let Some((limb, side)) = &self.wrap {
             // Unroll the limb: the way around it becomes a straight distance.
             let from_axis = position - limb.point;
             let along = from_axis.dot(limb.axis);
@@ -583,16 +606,34 @@ impl<'a> Projector<'a> {
             }
             let outward = radial / distance;
             let around = outward.dot(*side).atan2(outward.dot(self.normal)) * limb.radius;
-            (*side * around + limb.axis * along, normal.dot(outward))
+            Some((*side * around + limb.axis * along, normal.dot(outward)))
         } else {
-            if offset.dot(self.normal).abs() > self.depth {
-                return None;
-            }
-            (
-                laid_over_curve(offset, self.normal),
-                normal.dot(self.normal),
-            )
+            (offset.dot(self.normal).abs() <= self.depth).then(|| {
+                (
+                    laid_over_curve(offset, self.normal),
+                    normal.dot(self.normal),
+                )
+            })
+        }
+    }
+
+    /// How much of its ink the design keeps at a point of the skin: all of it on the part it
+    /// lies on, none on another part that is only close by, such as the hip behind a forearm.
+    fn kept(&self, flat: Vec3, triangle: u32, position: Vec3) -> f32 {
+        let Some(ways) = &self.ways else {
+            return 1.0;
         };
+        let Some(way) = ways.length(triangle, position) else {
+            return 1.0;
+        };
+        let longest = flat.length() * longest_way(self.wrap.is_some()) + ways.slack;
+        // The last tenth fades, so no hard edge shows where a part ends.
+        ((longest - way) / (longest * 0.1)).clamp(0.0, 1.0)
+    }
+
+    /// Premultiplied ink on a point of the skin, or `None` where the design does not lie.
+    fn ink(&self, position: Vec3, normal: Vec3, texel: f32, triangle: u32) -> Option<[f32; 4]> {
+        let (flat, facing) = self.laid(position, normal)?;
         let x = flat.dot(self.right) / self.half_width;
         let y = flat.dot(self.up) / self.half_height;
         // One texel of room lets the design's edge fade out instead of ending hard.
@@ -617,12 +658,44 @@ impl<'a> Projector<'a> {
                 *value = (*value + other).min(1.0);
             }
         }
+        if ink[3] * strength <= 1e-4 {
+            return None;
+        }
+        // Last, because it takes the longest to find out.
+        let strength = strength * self.kept(flat, triangle, position);
         let ink = ink.map(|value| value * strength);
         (ink[3] > 1e-4).then_some(ink)
     }
 
     fn wrap_depth(&self) -> f32 {
         1.2
+    }
+}
+
+fn longest_way(wrapped: bool) -> f32 {
+    if wrapped {
+        LONGEST_WRAPPED_WAY
+    } else {
+        LONGEST_WAY
+    }
+}
+
+/// Whether a design puts ink on this point of the skin as far as its part of the body goes.
+/// Its picture is not looked at.
+pub(super) fn stays_there(
+    surface: &SkinSurface,
+    placement: &Placement,
+    design: &DesignImage,
+    mirrored: bool,
+    hit: SurfaceHit,
+) -> bool {
+    let projector = Projector::new(placement, design, mirrored, surface);
+    match (
+        projector.laid(hit.position, hit.normal),
+        surface.triangle_at(hit.position),
+    ) {
+        (Some((flat, _)), Some(triangle)) => projector.kept(flat, triangle, hit.position) > 0.0,
+        _ => true,
     }
 }
 
@@ -635,6 +708,9 @@ pub(super) struct SheetMap {
     normals: Vec<Vec3>,
     /// A texel's edge on the skin.
     spans: Vec<f32>,
+    /// The triangle each texel lies on, counted over all parts.
+    triangles: Vec<u32>,
+    pub surface: Arc<SkinSurface>,
     /// Empty texels near an island, each with the covered texel whose ink it repeats.
     bleed: Vec<(u32, u32)>,
     /// Texels two triangles claim: ink there shows in two places.
@@ -765,12 +841,16 @@ impl SheetMap {
     pub fn build(parts: &[SkinPart], size: u32) -> Self {
         let mut map = Self {
             size,
+            surface: Arc::new(SkinSurface::build(parts)),
             ..Self::default()
         };
         let mut owner = vec![NO_TEXEL; size as usize * size as usize];
         let mut claimed_inside = vec![false; owner.len()];
+        let mut count = 0_u32;
         for part in parts {
             for triangle in part.indices.chunks_exact(3) {
+                let number = count;
+                count += 1;
                 let (Some(uvs), Some(positions), Some(normals)) = (
                     corners(&part.sheet_uvs, triangle),
                     corners(&part.positions, triangle),
@@ -796,6 +876,7 @@ impl SheetMap {
                     map.positions.push(mix3(positions, weights));
                     map.normals.push(mix3(normals, weights).normalize_or_zero());
                     map.spans.push(span);
+                    map.triangles.push(number);
                 });
             }
         }
@@ -832,17 +913,37 @@ impl SheetMap {
             || vec![[0.0; 4]; self.size as usize * self.size as usize],
             <[[f32; 4]]>::to_vec,
         );
-        let projectors = stamps
+        let sides = stamps
             .iter()
             .flat_map(|(placement, design, mirrored)| {
-                std::iter::once(Projector::new(placement, design, false))
-                    .chain(mirrored.then(|| Projector::new(placement, design, true)))
+                std::iter::once((*placement, *design, false))
+                    .chain(mirrored.then_some((*placement, *design, true)))
             })
             .collect::<Vec<_>>();
-        if projectors.is_empty() || self.texels.is_empty() {
+        if sides.is_empty() || self.texels.is_empty() {
             return sheet;
         }
         let threads = std::thread::available_parallelism().map_or(4, |count| count.get());
+        // Each one measures its own way over the skin first.
+        let projectors = std::thread::scope(|scope| {
+            let workers = sides
+                .chunks(sides.len().div_ceil(threads))
+                .map(|sides| {
+                    scope.spawn(|| {
+                        sides
+                            .iter()
+                            .map(|(placement, design, mirrored)| {
+                                Projector::new(placement, design, *mirrored, &self.surface)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect::<Vec<_>>();
+            workers
+                .into_iter()
+                .flat_map(|worker| worker.join().unwrap_or_default())
+                .collect::<Vec<_>>()
+        });
         let chunk = self.texels.len().div_ceil(threads);
         let sheet_now = &sheet;
         let inked = std::thread::scope(|scope| {
@@ -861,6 +962,7 @@ impl SheetMap {
                                     self.positions[index],
                                     self.normals[index],
                                     self.spans[index],
+                                    self.triangles[index],
                                 ) {
                                     colour = over(ink, colour);
                                     touched = true;

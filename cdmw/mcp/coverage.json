@@ -883,7 +883,7 @@
     {
       "id": "mesh.tattoo",
       "area": "Mesh Editor",
-      "what": "Tattoos (experimental): add, change and name designs, place, copy, move, turn, size, wrap, mirror, reorder and remove them on the skin, start from a finished sheet, projects and the sheet as a PNG",
+      "what": "Tattoos (experimental): add, change and name designs, place, copy, move, turn, size, wrap, mirror, reorder and remove them on the skin, keep them on their body part, hide the arms in the view, start from a finished sheet, projects and the sheet as a PNG",
       "class": "edit",
       "tool": "mesh.tattoo"
     },

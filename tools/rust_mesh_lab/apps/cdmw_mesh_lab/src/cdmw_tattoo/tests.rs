@@ -42,8 +42,18 @@ fn tube(
             indices.extend([a, a + 1, a + row, a + 1, a + row + 1, a + row]);
         }
     }
+    (submesh(name, positions, normals, uvs, indices), sheet)
+}
+
+fn submesh(
+    name: &str,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    indices: Vec<u32>,
+) -> Submesh {
     let count = positions.len();
-    let submesh = Submesh {
+    Submesh {
         name: name.to_owned(),
         material: name.to_owned(),
         positions,
@@ -59,8 +69,7 @@ fn tube(
         },
         vertex_stride: 40,
         layout: "test".to_owned(),
-    };
-    (submesh, sheet)
+    }
 }
 
 /// Two arms at x = ±0.3, each cut at y = 0.2 into an arm and a hand part whose charts lie
@@ -322,6 +331,7 @@ fn a_project_brings_back_the_same_sheet_and_refuses_other_files() {
     put(&mut view, front(0.3, 0.2), 0.05, true, true);
     put(&mut view, front(0.3, 0.05), 0.03, false, false);
     view.tattoos[1].placement.angle = 0.7;
+    view.tattoos[1].placement.stay_on_part = false;
     let sheet = view.sheet_rgba8(256).unwrap();
     let text = view.project_json().unwrap();
     let mut other = TattooView {
@@ -331,6 +341,17 @@ fn a_project_brings_back_the_same_sheet_and_refuses_other_files() {
     other.read_project(&text).unwrap();
     assert_eq!(other.tattoos, view.tattoos);
     assert_eq!(other.sheet_rgba8(256).unwrap(), sheet);
+    // A project from before designs stayed on their part.
+    let older = text
+        .replace(",\"stay_on_part\":true", "")
+        .replace(",\"stay_on_part\":false", "");
+    assert!(!older.contains("stay_on_part"));
+    let mut from_before = TattooView {
+        skin: Some(skin()),
+        ..TattooView::default()
+    };
+    from_before.read_project(&older).unwrap();
+    assert!(from_before.tattoos.iter().all(|t| t.placement.stay_on_part));
     assert!(other.next_id > other.tattoos.iter().map(|t| t.id).max().unwrap());
     for broken in [
         "{}",
@@ -411,7 +432,13 @@ fn only_this_tools_files_may_lie_in_its_folder() {
 }
 
 pub(crate) fn tattoo_application(root: &Path) -> LabApplication {
-    let (submeshes, layout) = two_arms();
+    application_with(root, two_arms())
+}
+
+fn application_with(
+    root: &Path,
+    (submeshes, layout): (Vec<Submesh>, TattooLayout),
+) -> LabApplication {
     let folder = root.join(TATTOO_DIR);
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(LAYOUT_FILE), layout_bytes(&layout)).unwrap();
@@ -937,4 +964,230 @@ fn the_sheet_comes_with_a_barbershop_picture_of_the_largest_design() {
     assert!(app.cdmw_tattoo.tattoos.is_empty() && app.cdmw_tattoo.designs.len() == 1);
     app.step_cdmw_tattoo_history(false);
     assert_eq!(app.cdmw_tattoo.tattoos.len(), 1);
+}
+
+/// A limb bent like a U on each side of the body: two stretches of it hang side by side,
+/// 4 cm apart, as an arm hangs beside a hip. They run along x = ±0.1 and x = ±0.22, and the
+/// outer ones have the arms' places on the tattoo sheet.
+fn bent_limbs() -> (Vec<Submesh>, TattooLayout) {
+    const RINGS: usize = 61;
+    let made = [1.0_f32, -1.0].map(|side| {
+        let (mut positions, mut normals, mut sheet) = (vec![], vec![], vec![]);
+        for ring in 0..RINGS {
+            // 20 rings up, 20 around the bend, 20 down again.
+            let along = ring as f32 / 20.0;
+            let turn = (along - 1.0).clamp(0.0, 1.0) * std::f32::consts::PI;
+            let straight = if along < 1.0 { along } else { 3.0 - along };
+            let middle = Vec3::new(
+                (0.16 - 0.06 * turn.cos()) * side,
+                0.3 * straight.clamp(0.0, 1.0) + 0.06 * turn.sin(),
+                0.0,
+            );
+            let out = Vec3::new(-turn.cos() * side, turn.sin(), 0.0);
+            for step in 0..=SIDES {
+                let around = step as f32 / SIDES as f32;
+                let (sin, cos) = ((around - 0.5) * std::f32::consts::TAU).sin_cos();
+                let normal = out * sin + Vec3::Z * cos;
+                positions.push((middle + normal * RADIUS).to_array());
+                normals.push(normal.to_array());
+                let out = 0.5 + 0.075 * along + 0.225 * (along - 2.0).max(0.0);
+                let u = if side > 0.0 { out } else { 1.0 - out };
+                sheet.push([u, 0.3 + 0.4 * around]);
+            }
+        }
+        let row = (SIDES + 1) as u32;
+        let indices = (0..(RINGS - 1) as u32)
+            .flat_map(|ring| (0..SIDES as u32).map(move |step| ring * row + step))
+            .flat_map(|a| [a, a + 1, a + row, a + 1, a + row + 1, a + row])
+            .collect();
+        (
+            submesh("bent", positions, normals, sheet.clone(), indices),
+            sheet,
+        )
+    });
+    let mut submeshes = Vec::new();
+    let mut parts = Vec::new();
+    for (index, (submesh, sheet_uvs)) in made.into_iter().enumerate() {
+        submeshes.push(submesh);
+        parts.push(crate::cdmw_tattoo_bake::TattooLayoutPart {
+            submesh: index as u32,
+            sheet_uvs,
+        });
+    }
+    let kind = TattooKind::Body;
+    (submeshes, TattooLayout { kind, parts })
+}
+
+/// The editor on a body whose arms are where the tattoo sheet says.
+pub(crate) fn application_with_arms(root: &Path) -> LabApplication {
+    application_with(root, bent_limbs())
+}
+
+fn bent_skin() -> Arc<Vec<SkinPart>> {
+    let (submeshes, layout) = bent_limbs();
+    skin_parts(&layout, &submeshes).unwrap()
+}
+
+/// The strength of the ink on the front of a bent limb, at a place of the body.
+fn ink_on_front(view: &TattooView, x: f32, y: f32) -> u8 {
+    const SIZE: u32 = 1024;
+    let sheet = view.sheet_rgba8(SIZE).unwrap();
+    let skin = view.skin.as_ref().unwrap();
+    let part = &skin[usize::from(x < 0.0)];
+    let wanted = front(x, y).position;
+    let nearest = (0..part.positions.len())
+        .min_by(|a, b| {
+            let away = |at: &usize| Vec3::from_array(part.positions[*at]).distance(wanted);
+            away(a).total_cmp(&away(b))
+        })
+        .unwrap();
+    let [u, v] = part.sheet_uvs[nearest].map(|value| (value * SIZE as f32) as u32);
+    sheet[((v * SIZE + u) * 4 + 3) as usize]
+}
+
+#[test]
+fn a_large_design_stays_on_the_limb_it_lies_on() {
+    let mut view = view(solid_png(8, 8));
+    view.skin = Some(bent_skin());
+    // Far wider than the limb, and right in front of the other stretch too.
+    put(&mut view, front(0.1, 0.1), 0.3, false, true);
+    for side in [1.0, -1.0] {
+        assert!(ink_on_front(&view, 0.1 * side, 0.1) > 240);
+        assert!(ink_on_front(&view, 0.1 * side, 0.2) > 240);
+        for y in [0.02, 0.1, 0.2] {
+            assert_eq!(ink_on_front(&view, 0.22 * side, y), 0, "{side} {y}");
+        }
+    }
+    // A click on the other stretch does not take hold of it either.
+    assert_eq!(view.tattoo_at(front(0.1, 0.2)).map(|(_, m)| m), Some(false));
+    assert_eq!(view.tattoo_at(front(-0.1, 0.2)).map(|(_, m)| m), Some(true));
+    assert!(view.tattoo_at(front(0.22, 0.1)).is_none());
+    assert!(view.tattoo_at(front(-0.22, 0.1)).is_none());
+
+    // Told to, it covers whatever lies within its reach.
+    view.tattoos[0].placement.stay_on_part = false;
+    view.touched();
+    for x in [0.22, -0.22] {
+        assert!(ink_on_front(&view, x, 0.1) > 240);
+        assert!(view.tattoo_at(front(x, 0.1)).is_some());
+    }
+}
+
+#[test]
+fn a_design_wrapped_around_a_limb_leaves_the_next_one_clear() {
+    let mut view = view(solid_png(8, 8));
+    view.skin = Some(bent_skin());
+    put(&mut view, front(0.1, 0.1), 0.25, true, false);
+    let limb = view.tattoos[0].placement.wrap.unwrap();
+    // Thick enough to take the other stretch for a part of itself.
+    view.tattoos[0].placement.wrap = Some(LimbWrap {
+        radius: 0.09,
+        ..limb
+    });
+    assert!(ink_on_front(&view, 0.1, 0.1) > 240);
+    assert_eq!(ink_on_front(&view, 0.22, 0.1), 0);
+    view.tattoos[0].placement.stay_on_part = false;
+    assert!(ink_on_front(&view, 0.1, 0.1) > 240);
+}
+
+#[test]
+fn a_design_still_covers_a_loose_piece_of_skin() {
+    // As the small pieces on some faces: they hang on nothing, and lie in the middle of it.
+    let mut view = view(solid_png(8, 8));
+    let mut skin = skin().as_ref().clone();
+    for position in &mut skin[1].positions {
+        position[1] += 0.001;
+    }
+    view.skin = Some(Arc::new(skin));
+    put(&mut view, front(0.3, 0.19), 0.06, false, false);
+    let sheet = view.sheet_rgba8(1024).unwrap();
+    assert!(ink_at(&view, 0, 0.0, 0.95, 1024, &sheet) > 240);
+    assert!(ink_at(&view, 1, 0.0, 0.05, 1024, &sheet) > 240);
+}
+
+#[test]
+fn hidden_arms_leave_the_view_and_the_pointer_and_nothing_else() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut application = application_with_arms(folder.path());
+    let mut control = |value: Value| {
+        let outcome = application.apply_editor_control("tattoo", &value);
+        (outcome.ok, outcome.message, outcome.state)
+    };
+    let picture = folder.path().join("own.png");
+    fs::write(&picture, solid_png(8, 8)).unwrap();
+    let path = picture.to_string_lossy();
+    let (_, _, state) = control(json!({"action": "add_design", "path": path}));
+    let design = state["designs"][0]["design_id"].clone();
+    let (ok, message, state) = control(json!({
+        "action": "place", "design_id": design, "point": [0.22, 0.1, 0.04], "width_cm": 5}));
+    assert!(ok, "{message}");
+    assert_eq!(state["tattoos"][0]["stay_on_part"], json!(true));
+    assert_eq!(state["arms_shown"], json!(true));
+    assert!(!control(json!({"action": "show_arms"})).0);
+    let faces = application.mesh.as_ref().unwrap().faces().count();
+    let sheet = application.cdmw_tattoo.sheet_rgba8(256);
+    let from_outside = |application: &LabApplication| {
+        let skin = application.cdmw_tattoo.skin_in_view().unwrap();
+        let hit = raycast_skin(skin, Vec3::new(1.0, 0.1, 0.0), Vec3::NEG_X, false);
+        hit.unwrap().position.x
+    };
+    assert!((from_outside(&application) - 0.26).abs() < 1e-3);
+
+    application.show_tattoo_arms(false).unwrap();
+    let mesh = application.mesh.as_ref().unwrap();
+    let hidden = mesh.viewport_hidden_faces();
+    assert!(!hidden.is_empty() && mesh.faces().count() == faces);
+    for (handle, face) in mesh.faces() {
+        let corners = face
+            .vertices
+            .map(|vertex| mesh.vertex(vertex).unwrap().position);
+        let middle = corners.map(Vec3::from_array).iter().sum::<Vec3>() / 3.0;
+        // The cut runs across the outer stretch at y = 0.25.
+        let arm = middle.x.abs() > 0.16 && middle.y < 0.25;
+        if (middle.y - 0.25).abs() > 0.01 {
+            assert_eq!(hidden.contains(&handle), arm, "{middle}");
+        }
+    }
+    let visible = application.cdmw_visible_submeshes().unwrap();
+    let drawn = mesh.draw_snapshot_for_submeshes(&visible).indices.len() / 3;
+    assert_eq!(drawn, faces - hidden.len());
+    // The skin behind is what a click reaches, and the tattoo on the arm is still there.
+    assert!((from_outside(&application) - 0.14).abs() < 1e-3);
+    assert_eq!(application.cdmw_tattoo.sheet_rgba8(256), sheet);
+    let state = application.apply_editor_control("tattoo", &json!({"action": "state"}));
+    assert_eq!(state.state["arms_shown"], json!(false));
+
+    // They come back with the plain skin.
+    application.end_cdmw_tattoos();
+    assert!(
+        application
+            .mesh
+            .as_ref()
+            .unwrap()
+            .viewport_hidden_faces()
+            .is_empty()
+    );
+    assert!(application.cdmw_visible_submeshes().is_none());
+}
+
+#[test]
+fn a_body_whose_arms_are_not_found_keeps_them_in_view() {
+    let folder = tempfile::tempdir().unwrap();
+    let (submeshes, mut layout) = bent_limbs();
+    // The whole sheet moved: the arms' places on it hold no skin.
+    for part in &mut layout.parts {
+        part.sheet_uvs.iter_mut().for_each(|uv| uv[1] *= 0.3);
+    }
+    let mut application = application_with(folder.path(), (submeshes, layout));
+    let hide = json!({"action": "show_arms", "visible": false});
+    let outcome = application.apply_editor_control("tattoo", &hide);
+    assert!(!outcome.ok && outcome.message.contains("could not be found"));
+    assert_eq!(outcome.state["arms_shown"], json!(true));
+
+    let (submeshes, mut layout) = bent_limbs();
+    layout.kind = TattooKind::Face;
+    let folder = tempfile::tempdir().unwrap();
+    let mut application = application_with(folder.path(), (submeshes, layout));
+    let outcome = application.apply_editor_control("tattoo", &hide);
+    assert!(!outcome.ok && outcome.message.contains("no arms"));
 }

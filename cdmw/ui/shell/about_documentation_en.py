@@ -789,9 +789,11 @@ class AboutDocumentationEnglishMixin:
                   <li>Choose Add Design... and pick a PNG or DDS. A see-through background works best. For a drawing on white paper, tick White is see-through.</li>
                   <li>Choose Place on Body and click the skin. Drag moves the tattoo, Ctrl+Drag resizes it and Shift+Drag turns it.</li>
                   <li>Mirror repeats it on the other arm or leg. Wrap around the limb lays it around like a sleeve, and Fit Once Around makes its two ends meet.</li>
+                  <li>Choose Hide Arms to reach the ribs and hips behind the arms. Only the view changes; the tattoos on the arms stay.</li>
                   <li>Choose Build Tattoo Mod... and pick the game tattoo your design replaces. Turn the mod on in your mod manager, then choose that tattoo at the barber.</li>
                 </ol>
                 <p>The game keeps neck, torso, hands and feet in one shared tattoo texture. CDMW draws your design into every area it touches, so it continues across the seams. Hands and neck have fewer pixels there, so fine lines look softer.</p>
+                <p>A design stays on the part of the body it lies on, even when it is much larger, so a tattoo on a forearm leaves the hip behind it clear. Untick Stay on this body part to cover all skin within its reach.</p>
                 <p>Colour, strength, place and size are set at the barber. Everyone who wears the replaced tattoo gets your design, and some tattoos are shared by men and women. CDMW keeps the tattoos of each body for the next time you open it; Save Tattoo Project... keeps them in a file of your own.</p>
                 <p>While Tattoos is on, the body is shown the same way round as in the game, so writing reads as it will there. An AI app (experimental) can draw a design for you or bring in a photo, a scan or a finished tattoo; see <a href="topic:ai_connections">AI Connections (MCP)</a>.</p>
                 <h4>Rig &amp; Weights</h4>

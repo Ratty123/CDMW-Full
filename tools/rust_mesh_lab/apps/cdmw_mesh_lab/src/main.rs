@@ -36,6 +36,7 @@ mod cdmw_shader_controls;
 mod cdmw_tattoo;
 mod cdmw_tattoo_bake;
 mod cdmw_tattoo_project;
+mod cdmw_tattoo_surface;
 mod cdmw_ui;
 mod cdmw_vertex_inspector;
 mod control_contract;

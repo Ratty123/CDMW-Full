@@ -43,8 +43,8 @@ ALL_SPOTS = (*BODY_SPOTS, *FACE_SPOTS)
 NUMBERS_2 = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
 NUMBERS_3 = {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
 _SOMEWHERE = ("spot", "point", "view")
-_PLACE = (*_SOMEWHERE, "move_cm", "width_cm", "turn_degrees", "strength", "reach", "flip", "wrap", "fit_around",
-          "mirror", "visible")
+_PLACE = (*_SOMEWHERE, "move_cm", "width_cm", "turn_degrees", "strength", "reach", "flip", "stay_on_part", "wrap",
+          "fit_around", "mirror", "visible")
 #: The arguments each action takes besides 'action'; any other is refused.
 ACTION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "state": (), "start": (), "end": (),
@@ -52,13 +52,13 @@ ACTION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "update_design": ("design_id", "name", "path", "white_is_clear"), "remove_design": ("design_id",),
     "place": ("design_id", *_PLACE), "update": ("tattoo_id", "design_id", "layer", *_PLACE),
     "duplicate": ("tattoo_id", *_PLACE), "remove": ("tattoo_id",), "remove_all": (),
-    "undo": (), "redo": (), "base_sheet": ("path",), "keep_colours": ("keep_colours",),
+    "undo": (), "redo": (), "show_arms": ("visible",), "base_sheet": ("path",), "keep_colours": ("keep_colours",),
     "open_project": ("path",), "save_project": ("output_path",), "save_sheet": ("output_path",),
 }
 REQUIRED: dict[str, tuple[str, ...]] = {
     "add_design": ("path",), "update_design": ("design_id",), "remove_design": ("design_id",),
     "place": ("design_id",), "update": ("tattoo_id",), "duplicate": ("tattoo_id",), "remove": ("tattoo_id",),
-    "base_sheet": ("path",), "keep_colours": ("keep_colours",),
+    "show_arms": ("visible",), "base_sheet": ("path",), "keep_colours": ("keep_colours",),
     "open_project": ("path",), "save_project": ("output_path",), "save_sheet": ("output_path",),
 }
 #: Actions that read the picture or project file in 'path'.
@@ -294,12 +294,15 @@ def mesh_tattoo_tools() -> list[Tool]:
                  "picture as it is; white_is_clear for a drawing on white paper); update_design {design_id, name, "
                  "path, white_is_clear} (what is placed with it changes too); remove_design {design_id}; place "
                  "{design_id, a place, width_cm, turn_degrees (counter-clockwise as you look at the skin), strength 0 "
-                 "to 1, reach (how far the skin may curve away and still take ink; 1 to begin with), flip, wrap "
+                 "to 1, reach (how far the skin may curve away and still take ink; 1 to begin with), flip, "
+                 "stay_on_part (on to begin with: no ink on other parts close by, such as the hip behind an arm), wrap "
                  "(around an arm or leg like a sleeve), fit_around (just wide enough to go around once, with wrap), "
                  "mirror (also on the other side, where writing reads backwards; duplicate keeps it readable), "
                  "visible}; update {tattoo_id, the same settings, design_id to swap its picture, layer front, forward,"
                  " backward or back}; duplicate {tattoo_id, a place and the same settings}; remove {tattoo_id}; "
-                 "remove_all; undo; redo; base_sheet {path or null} (a finished tattoo texture under the placed ones);"
+                 "remove_all; undo; redo; show_arms {visible} (false takes both arms out of the 3D view, to see and "
+                 "reach the ribs and hips behind them; only the view changes); base_sheet {path or null} (a finished "
+                 "tattoo texture under the placed ones);"
                  " keep_colours {keep_colours} (untested in game; off, the barbershop colours the ink); open_project "
                  "{path}; save_project {output_path .cdmwtattoo}; save_sheet {output_path .png}. A place is one of "
                  "'spot' (a name; left and right are the character's own), 'point' [x, y, z] in the mesh's metres (y "
@@ -319,7 +322,7 @@ def mesh_tattoo_tools() -> list[Tool]:
                  "turn_degrees": {"type": "number", "minimum": -360, "maximum": 360},
                  "strength": {"type": "number", "minimum": 0, "maximum": 1},
                  "reach": {"type": "number", "minimum": 0.05, "maximum": 3},
-                 "flip": flag, "wrap": flag, "fit_around": flag, "mirror": flag, "visible": flag,
+                 "flip": flag, "stay_on_part": flag, "wrap": flag, "fit_around": flag, "mirror": flag, "visible": flag,
                  "keep_colours": flag}, ["action"]),
              effect=EDIT, effect_of=_effect, output_paths=("output_path",), route="helper:editor_control tattoo",
              handler=_tattoo, runs_on=ON_WORKER, keywords=("tattoo", "skin", "decal", "ink")),

@@ -5277,7 +5277,10 @@ impl LabApplication {
             return None;
         }
         let layers = self.cdmw_layer_visible_submeshes();
-        if self.cdmw_hidden_parts.is_empty() && self.cdmw_hidden_islands.is_empty() {
+        if self.cdmw_hidden_parts.is_empty()
+            && self.cdmw_hidden_islands.is_empty()
+            && !self.cdmw_tattoo.arms_hidden()
+        {
             return layers;
         }
         let mut visible = layers.unwrap_or_else(|| {
