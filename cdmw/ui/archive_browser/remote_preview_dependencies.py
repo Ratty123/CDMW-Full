@@ -24,6 +24,7 @@ from cdmw.domain.archives.catalogue_operations import (
     PrepareEntryResult,
     PrepareEntriesRequest,
     PrepareEntriesResult,
+    UnreadableEntry,
 )
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.models import ArchiveEntry, ArchiveEntryIdentity
@@ -53,6 +54,8 @@ class ArchivePreviewDependencySet:
     # True while the worker's name index was still building. The candidates are
     # complete; asking again once the build lands picks up their display names.
     secondary_index_pending: bool = False
+    #: Related files the archives list but whose bytes cannot be read, such as a damaged mod texture.
+    unreadable: tuple[UnreadableEntry, ...] = ()
 
     @property
     def selected_entry(self) -> ArchiveEntry:
@@ -156,6 +159,7 @@ class _PendingPreviewDependencies:
     total_candidates: int = 0
     truncated: bool = False
     secondary_index_pending: bool = False
+    unreadable: tuple[UnreadableEntry, ...] = ()
 
 
 class _StampRelay(QObject):
@@ -178,12 +182,14 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
     progress = Signal(int, str, int, int)
 
     def __init__(self, service: object, parent: QObject | None = None, *, include_content_analysis: bool = True,
-                 dmm_overlay: bool = True) -> None:
+                 dmm_overlay: bool = True, allow_unreadable_textures: bool = False) -> None:
         super().__init__(parent)
         self._service = service
         self._include_content_analysis = include_content_analysis
         #: False keeps the game's own files even when DMM serves others (experimental overlay).
         self._dmm_overlay = bool(dmm_overlay)
+        #: True shows a model without the textures that cannot be read; its other files must be.
+        self._allow_unreadable_textures = bool(allow_unreadable_textures)
         self._dmm_token: tuple[object, ...] | None = self._current_dmm_token()
         self._dmm_relay = _DmmAddedRelay(self)
         self._dmm_relay.done.connect(self._dmm_added_done)
@@ -531,6 +537,14 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         if pending.operation != "prepare_entries" or not self._accept_prepared_batch(pending, payload):
             self._fail_pending("The archive worker returned invalid prepared preview dependencies.")
             return
+        for unreadable in pending.unreadable:
+            if unreadable.entry_id == pending.selected.entry_id or (
+                self._needs_complete_dependencies(pending)
+                and Path(unreadable.path).suffix.casefold() != ".dds"
+            ):
+                self._fail_pending(f"{unreadable.path}: {unreadable.message}")
+                return
+            pending.candidates.pop(unreadable.entry_id, None)
         expected_ids = {pending.selected.entry_id, *pending.candidates}
         if set(pending.prepared) != expected_ids:
             self._fail_pending("The archive worker did not prepare every bounded preview dependency.")
@@ -543,6 +557,8 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
             prepared=pending.prepared,
             secondary_index_pending=pending.secondary_index_pending,
         )
+        if pending.unreadable:
+            snapshot = replace(snapshot, unreadable=pending.unreadable)
         if self._find_dmm_added_files_off_thread(pending, snapshot):
             return  # published by _dmm_added_done
         self._pending = None
@@ -922,8 +938,9 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         ):
             return False
         expected_ids = {pending.selected.entry_id, *pending.candidates}
-        if payload.requested != len(expected_ids) or payload.prepared != len(expected_ids):
+        if payload.requested != len(expected_ids) or payload.prepared + len(payload.unreadable) != len(expected_ids):
             return False
+        pending.unreadable = payload.unreadable
         for item in payload.items:
             if (
                 item.entry.session_id != pending.selected.session_id
@@ -996,6 +1013,9 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                     pending.selected.session_id,
                     entry_ids,
                     content_analysis_entry_id=pending.selected.entry_id if self._include_content_analysis else None,
+                    allow_unreadable=(
+                        self._allow_unreadable_textures or not self._needs_complete_dependencies(pending)
+                    ),
                 ),
                 ui_generation=served_ui_generation(self._service, pending.ui_request_id),
                 **({} if self._dmm_overlay else {"dmm_overlay": False}),

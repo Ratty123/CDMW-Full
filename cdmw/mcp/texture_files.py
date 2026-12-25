@@ -109,18 +109,16 @@ def open_rail(call):
     if source == "archive":
         from cdmw.services.archive_preview_service import ensure_archive_preview_source
 
-        def locate():
-            entries = workspace(call.context).archive.archive_entries
-            key = wanted.replace("\\", "/").casefold()
-            matches = [entry for entry in entries if entry.path.replace("\\", "/").casefold() == key
-                       and ("package" not in args or entry.pamt_path.parent.name == args["package"])]
-            if len(matches) > 1:
-                raise ToolError(INVALID_ARGUMENTS, "More than one package contains this path. Specify package.")
-            if not matches:
-                raise ToolError(NOT_FOUND, "The loaded archive index has no such texture.")
-            return matches[0]
-
-        entry = call.context.ui_call(locate)
+        files = call.context.resident_index(call.cancel_event)
+        entry = files.active_entry(wanted)
+        if "package" in args:
+            entry = next(
+                (copy for copy in files.by_path.get(wanted.replace("\\", "/").strip("/").lower(), ())
+                 if copy.pamt_path.parent.name == args["package"]),
+                None,
+            )
+        if entry is None:
+            raise ToolError(NOT_FOUND, "The loaded archives have no such texture.")
         path, _ = ensure_archive_preview_source(entry, stop_event=call.cancel_event)
         call.check_cancelled()
         def open_archive():
@@ -175,7 +173,7 @@ def _export(call):
                 raise ToolError(REFUSED, reason)
             if "preset" in args:
                 select_combo(editor.native_dds_preset_combo, args["preset"])
-                editor._refresh_native_dds_format_options()
+                editor._handle_native_dds_preset_changed()
             if "dds_format" in args:
                 select_combo(editor.native_dds_format_combo, args["dds_format"])
             if "mip_mode" in args:
@@ -269,7 +267,9 @@ def _workflow(call):
 def file_tools():
     return [
         Tool("textures.export", "textures", "Export a PNG, DDS or project with the editor's worker. "
-             "Project creates sibling assets. Grid creates a new folder of PNGs. Selection exports a cropped PNG.",
+             "Project creates sibling assets. Grid creates a new folder of PNGs. Selection exports a cropped PNG. "
+             "dds_format match_original, the default for a texture that came from a DDS, repeats that file's format "
+             "and mips; a preset brings its own format, and mip_mode applies to it.",
              texture_schema({"format": choices("png", "dds", "project", "selection", "grid"), "path": PATH,
                              "preset": {"type": "string", "minLength": 1, "maxLength": 64},
                              "dds_format": {"type": "string", "minLength": 1, "maxLength": 64},

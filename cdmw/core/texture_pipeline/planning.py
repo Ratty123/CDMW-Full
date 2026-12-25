@@ -27,6 +27,7 @@ from cdmw.models import BackendCapabilityMatrix, NormalizedConfig, TextureProces
 
 _LOOSE_SEMANTIC_SIDECAR_EXTENSIONS = {
     ".xml",
+    ".pac_xml",
     ".pami",
     ".material",
     ".shader",
@@ -121,7 +122,7 @@ def _build_loose_sidecar_index(
         by_folder[str(path.relative_to(root).parent).replace("\\", "/")].append(path)
         text = _read_loose_sidecar_text(path, stop_event=stop_event)
         text_cache[path] = text
-        if text and path.suffix.lower() in {".xml", ".pami"}:
+        if text and path.suffix.lower() in {".xml", ".pac_xml", ".pami"}:
             for binding in parse_texture_sidecar_bindings(text, sidecar_path=rel_text):
                 normalized_texture = normalize_texture_reference_for_sidecar_lookup(binding.texture_path)
                 if not normalized_texture:

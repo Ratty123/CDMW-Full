@@ -49,6 +49,24 @@ def live_catalogue_state(owner: object) -> str:
     return LiveCatalogueState.UNAVAILABLE
 
 
+def archive_files_source(owner: object, package_root: object = ""):
+    """All loaded game files for a worker that looks through the whole game, or None.
+
+    Call this on the UI thread and pass the result to ``open_archive_files`` on the worker.
+    With ``package_root`` given, archives loaded from another folder do not count.
+    """
+
+    from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+    archive = getattr(owner, "archive", owner)
+    session = getattr(getattr(archive, "archive_remote_bridge", None), "current_session", None)
+    if session is None:
+        return None
+    return ResidentArchiveSource.capture(
+        getattr(archive, "archive_catalogue_service", None), package_root or session.package_root
+    )
+
+
 def live_catalogue_unavailable_message(owner: object, action: str) -> str:
     """Explain why ``action`` cannot use the archive catalogue right now."""
 
@@ -369,6 +387,7 @@ __all__ = [
     "ArchiveRemoteEntryLookup",
     "LiveCatalogueState",
     "RemoteLookupOutcome",
+    "archive_files_source",
     "compatibility_entries",
     "dto_matching_entry",
     "entry_indexes",

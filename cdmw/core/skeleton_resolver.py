@@ -617,8 +617,11 @@ def _descriptor_candidates_for_model(
         for entry in tuple((archive_entries_by_basename or {}).get(f"{stem}{suffix}".lower(), ()) or ()):
             add(entry)
 
-    for entry in chain(archive_entries, _matching_indexed_entries(
-            archive_entries_by_basename, contains="prefabdata")):
+    # Descriptors are ``name.prefabdata_xml`` or ``name.prefabdata.xml``.
+    for entry in chain(archive_entries, *(
+        _matching_indexed_entries(archive_entries_by_basename, contains="prefabdata", suffix=suffix)
+        for suffix in (".prefabdata_xml", ".xml")
+    )):
         raw_path = str(getattr(entry, "path", "") or "")
         if "prefabdata" not in raw_path.lower():
             continue

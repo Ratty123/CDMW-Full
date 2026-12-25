@@ -83,6 +83,8 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         self._records_by_key: dict[str, ItemIconLibraryRecord] = {}
         self._target_entries: list[object] = []
         self._loading_record = False
+        self._metadata_path: Optional[Path] = None
+        self._metadata_shown: tuple[object, ...] = ()
         self._presentation_paused = False
         self._record_population_pending = False
         self._selection_preview_pending = False

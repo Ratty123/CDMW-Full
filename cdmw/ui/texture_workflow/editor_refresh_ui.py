@@ -168,7 +168,9 @@ class TextureEditorRefreshUiMixin:
         )
         if not start_state.should_start:
             return
-        worker = TextureEditorUIConstraintWorker(self.get_archive_entries(), target_path)
+        worker = TextureEditorUIConstraintWorker(
+            self.get_archive_entries(), target_path, archive_source=self.get_archive_source()
+        )
         thread = QThread(self)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
@@ -384,7 +386,7 @@ class TextureEditorRefreshUiMixin:
                 registry.refresh(CONTEXT)
         self.native_dds_preset_combo.setEnabled(main_actions.open_enabled)
         self.native_dds_format_combo.setEnabled(main_actions.document_action_enabled)
-        self.native_dds_mip_combo.setEnabled(main_actions.document_action_enabled)
+        self._refresh_native_dds_mip_state()
         image_actions = texture_editor_image_action_state(
             self.document,
             busy=busy,

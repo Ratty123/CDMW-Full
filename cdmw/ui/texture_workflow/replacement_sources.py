@@ -8,6 +8,11 @@ from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 from cdmw.ui.texture_workflow.job import TextureJobAsset, _source_key
 
 
+def unsaved_textures_question(names, action: str) -> str:
+    listed = "\n".join(names[:10]) + (f"\n... and {len(names) - 10:,} more" if len(names) > 10 else "")
+    return f"These textures have changes that are not saved or exported:\n\n{listed}\n\n{action} and lose the changes?"
+
+
 class TextureReplacementSourcesMixin:
     def can_change_texture_sources(self) -> bool:
         editor = created_tool_widget(self.editor_container)
@@ -16,11 +21,14 @@ class TextureReplacementSourcesMixin:
                 and not (matcher is not None and matcher.is_busy()))
 
     def confirm_texture_asset_removal(self, keys) -> bool:
-        if not any(self.job.assets[key].session is not None for key in keys if key in self.job.assets):
+        editor = created_tool_widget(self.editor_container)
+        unsaved = {id(session) for session in editor.unsaved_sessions()} if editor is not None else set()
+        names = [self.job.assets[key].label for key in keys
+                 if key in self.job.assets and id(self.job.assets[key].session) in unsaved]
+        if not names:
             return True
         return QMessageBox.question(
-            self, "Close texture documents",
-            "This will close the selected texture documents and discard their in-app edits. Continue?",
+            self, "Unsaved texture changes", unsaved_textures_question(names, "Remove"),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) == QMessageBox.Yes
 

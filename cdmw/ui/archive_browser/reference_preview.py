@@ -678,8 +678,16 @@ class ArchiveReferencePreviewMixin:
                 )
             result = build_archive_preview_result(
                 resolved_entry,
-                texture_entries_by_normalized_path=self.archive_entries_by_normalized_path,
-                texture_entries_by_basename=self.archive_entries_by_basename,
+                texture_entries_by_normalized_path=(
+                    remote_dependencies.entries_by_normalized_path
+                    if remote_dependencies is not None
+                    else self.archive_entries_by_normalized_path
+                ),
+                texture_entries_by_basename=(
+                    remote_dependencies.entries_by_basename
+                    if remote_dependencies is not None
+                    else self.archive_entries_by_basename
+                ),
                 sidecar_entries_by_texture_path=self.archive_sidecar_entries_by_texture_path,
                 sidecar_entries_by_texture_basename=self.archive_sidecar_entries_by_texture_basename,
                 semantic_sidecar_texts=semantic_sidecar_texts,

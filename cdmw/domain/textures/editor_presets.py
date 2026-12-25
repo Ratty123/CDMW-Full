@@ -94,6 +94,8 @@ _PRESETS: Tuple[TextureEditorDdsPreset, ...] = (
 )
 
 _PRESET_BY_KEY: Mapping[str, TextureEditorDdsPreset] = {preset.key: preset for preset in _PRESETS}
+#: Export choice for a texture that came from a DDS: that file's format, color space and mips.
+MATCH_ORIGINAL_DDS_FORMAT = "match_original"
 _FORMAT_ALIASES = {
     "BC7_SRGB": "BC7_UNORM_SRGB",
     "BC7_LINEAR": "BC7_UNORM",
@@ -164,6 +166,7 @@ def resolve_texture_editor_dds_preset(
 
 
 __all__ = [
+    "MATCH_ORIGINAL_DDS_FORMAT",
     "MIP_MODE_FULL",
     "MIP_MODE_SINGLE",
     "TextureEditorDdsPreset",

@@ -327,6 +327,8 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _load_selected_note = _research_notes_controller._load_selected_note
     resolve_references = _research_reference_controller.resolve_references
     focus_references_for_path = _research_reference_controller.focus_references_for_path
+    _start_reference_worker = _research_reference_controller._start_reference_worker
+    _show_reference_resolve_started = _research_reference_controller._show_reference_resolve_started
     _handle_reference_progress = _research_reference_controller._handle_reference_progress
     _handle_reference_complete = _research_reference_controller._handle_reference_complete
     _handle_reference_error = _research_reference_controller._handle_reference_error
@@ -720,13 +722,14 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
             ("resolve_thread", self.resolve_thread, self.resolve_worker),
             ("unknown_preview_thread", self.unknown_preview_thread, self.unknown_preview_worker),
             ("archive_picker_preview_thread", self.archive_picker_preview_thread, self.archive_picker_preview_worker),
-        ) + self.analysis_task_controller.iter_shutdown_workers()
+        ) + self._reference_search_workers() + self.analysis_task_controller.iter_shutdown_workers()
 
     def request_shutdown(self) -> None:
         self._research_refresh_queued = False
         self._refresh_population_timer.stop()
         self._unknown_population_timer.stop()
         self._cancel_research_catalogue_requests(clear=True)
+        self._cancel_reference_search()
         self.analysis_task_controller.request_shutdown()
         if self.refresh_worker is not None:
             self.refresh_worker.stop()

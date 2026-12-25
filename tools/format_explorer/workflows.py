@@ -228,9 +228,10 @@ def workflow_for(extension: str) -> FormatWorkflow:
         return FormatWorkflow(
             operations=(
                 FormatOperation("inspect", "Inspect the extracted material text."),
+                FormatOperation("edit", "Change colors, numbers and texture paths with Edit Material Values..., then save a mod folder."),
                 FormatOperation("edit", "Edit an extracted copy with an external text editor."),
             ),
-            prerequisites="Extract a copy before editing and use the normal reviewed repack workflow for installation.",
+            prerequisites=_ARCHIVE_SELECTION,
             limits=(_MATERIAL_LIMIT,),
         )
     if extension == ".cdmw":

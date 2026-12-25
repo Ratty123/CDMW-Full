@@ -64,11 +64,8 @@
   "A color DDS also supplies another material role; edit that texture explicitly.",
   "A connected scalp section can cover most of the head. Turn off to erase only the brushed faces of imported hair.",
   "A direct preview package cannot request another fast tier.",
-<<<<<<< HEAD
-  "A model can hold up to {value_0} parts. This one has {value_1}.",
-=======
   "A message from Blender could not be read ({value_0}: {value_1}). Send it again.",
->>>>>>> origin/rr/project-thread-j77nfy
+  "A model can hold up to {value_0} parts. This one has {value_1}.",
   "A model with added bones has not been tested in game yet. Test it in game before sharing the mod; if it fails, import again with Move to Parent Bones.",
   "A procedural hexagonal net for veils, tulle and net lace, blended like Layered glass. Net spacing and Thread thickness set how much of the surface the threads cover; the height map's red channel varies the thread. Even fully covered, a front face hides only about 30% of what is behind it and a back face about 70%, so the veil mainly lightens. The game reads this colour texture without sRGB conversion, so converted colours look lighter. Net spacing also widens at lower game resolutions; the preview assumes 2560×1440. Backlight glow and sheen are approximated in the preview. Accepts plain opaque or glowing equipment, or an existing net veil. Test the result in game.",
   "A project holds at most {value_0} designs.",
@@ -3095,11 +3092,8 @@
   "The files of this set have no vertex jiggle contribution.",
   "The flat picture that goes into the mod.",
   "The flat picture that goes into the mod. The neck, hands and feet have their own places in it.",
-<<<<<<< HEAD
-  "The game part keeps what it has. Your model joins it and uses its material.",
-=======
   "The folder contains no archive entries.",
->>>>>>> origin/rr/project-thread-j77nfy
+  "The game part keeps what it has. Your model joins it and uses its material.",
   "The game spaces the veil's net by screen size: the net is finer at 3840 x 2160 and coarser at 1920 x 1080. Preview only.",
   "The geometry joined to {value_0} is incomplete.",
   "The hairstyle has no editable geometry at LOD0.",
@@ -3782,11 +3776,8 @@
   "wgpu viewport · D3D12 · {value_0} · {value_1} · material approximation",
   "wgpu · D3D12 · {value_0} · {value_1}",
   "window creation failed: {value_0}",
-<<<<<<< HEAD
   "xb",
-=======
   "{name}: you painted on a picture CDMW made from several game layers ({role}). Applying it replaces those layers with one flat texture, and the part may no longer take dye.",
->>>>>>> origin/rr/project-thread-j77nfy
   "{value_0}\nAttached automatically from this mesh's dependencies.",
   "{value_0} (slot {value_1}): {value_2}",
   "{value_0} (source)",
@@ -3824,13 +3815,10 @@
   "{value_0} influenced vertices are in hidden Parts",
   "{value_0} influenced vertices · {value_1} {value_2}",
   "{value_0} is a helper material for the inside of the model and cannot take imported textures. Map {value_1} to a main part, join it with one before exporting, or choose Keep Original Materials.",
-<<<<<<< HEAD
   "{value_0} is left out of the mod, so there is nothing to add to. Replace it instead, or tick Include first.",
   "{value_0} is left out of the mod. Tick Include first, or combine the parts without it.",
-=======
   "{value_0} is not a bone of this mesh's rig.",
   "{value_0} is not a role-mapped PNG.",
->>>>>>> origin/rr/project-thread-j77nfy
   "{value_0} is now under your tattoos",
   "{value_0} left out",
   "{value_0} made no change",

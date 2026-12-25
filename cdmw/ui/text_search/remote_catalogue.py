@@ -166,7 +166,7 @@ class TextSearchArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         session = self.archive_catalogue_session
         if service is None or session is None:
-            self._handle_export_error(request_generation, "The standalone archive session is unavailable.")
+            self._handle_export_error(request_generation, "Open Browse Archives and let the game files load first.")
             return True
         result_session_ids = {result.archive_session_id for result in results}
         result_session = (
@@ -261,10 +261,6 @@ class TextSearchArchiveCatalogueMixin:
         self._append_catalogue_search_matches(payload)
         for warning in payload.warnings:
             self.append_log(f"Warning: {warning}")
-        if payload.limit_reached:
-            self.append_log(
-                f"Search stopped at the bounded {REMOTE_TEXT_SEARCH_MATCH_LIMIT:,}-match limit; narrow the query for more detail."
-            )
         read_errors = sum(
             warning.startswith("Could not decode ") or warning.startswith("Skipped oversized ")
             for warning in payload.warnings
@@ -274,6 +270,7 @@ class TextSearchArchiveCatalogueMixin:
             candidate_count=payload.files_scanned,
             searched_count=max(0, payload.files_scanned - read_errors),
             skipped_read_error_count=read_errors,
+            match_limit=REMOTE_TEXT_SEARCH_MATCH_LIMIT if payload.limit_reached else 0,
         )
         self._handle_search_complete(
             generation,

@@ -12,6 +12,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from cdmw.constants import PACKAGE_EXTENSION, PACKAGE_EXTENSIONS
+from cdmw.core.archive_resident_index import (
+    archive_files_with_extensions,
+    archive_paths_with_extensions,
+    open_archive_files,
+)
 from cdmw.domain.archives.mesh_contracts import ArchiveLooseExportResult
 from cdmw.domain.archives.prefab_companions import companion_extensions
 from cdmw.models import ArchiveEntry
@@ -28,6 +33,7 @@ from cdmw.services.prefab_structure_service import (
     walk_is_determined,
 )
 from cdmw.ui.archive_browser.prefab_inspector_dialog import PrefabInspectorDialog
+from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
 
 
 def resolve_dmm_prefab_entry(entry: ArchiveEntry, package_root: str) -> ArchiveEntry:
@@ -77,6 +83,7 @@ class ArchivePrefabInspectorActionsMixin:
         # Read on the UI thread; the worker must not touch widgets.
         package_root_edit = getattr(self, "archive_package_root_edit", None)
         package_root = str((package_root_edit.text() if package_root_edit is not None else "") or "").strip()
+        archive_source = archive_files_source(self, package_root)
 
         def _prepare(
             log: Callable[[str], None],
@@ -111,7 +118,11 @@ class ArchivePrefabInspectorActionsMixin:
             # to be added explicitly or their existence can never be checked.
             wanted |= companion_extensions()
             log(f"Indexing archive paths for: {', '.join(sorted(wanted))}")
-            return resolved_entry, data, collect_asset_paths(package_root, wanted), document, determined
+            # Without loaded archives the paths come from reading the game folder's own lists.
+            scan = None if archive_source is None else (
+                lambda _root: archive_paths_with_extensions(open_archive_files(archive_source), wanted)
+            )
+            return resolved_entry, data, collect_asset_paths(package_root, wanted, scan=scan), document, determined
 
         def _open(result: object) -> None:
             if not isinstance(result, tuple) or len(result) != 5:
@@ -145,14 +156,15 @@ class ArchivePrefabInspectorActionsMixin:
         )
 
     def _prefab_users_finder(self, entry: ArchiveEntry):
-        """A lookup of the other prefabs that reference a file, or None when no prefab list is loaded.
+        """A lookup of the other prefabs that reference a file, or None when no archives are loaded.
 
         Lives here rather than in the dialog because archive access belongs to the browser;
         the Inspector's own window and the one inside Prefab Speeds share it.
         """
 
-        candidates = tuple((getattr(self, "archive_entries_by_extension", None) or {}).get(".prefab", ()))
-        if not candidates:
+        source = archive_files_source(self)
+        entries = getattr(self, "archive_entries", ()) or ()
+        if source is None and not entries:
             return None
         source_path = entry.path
 
@@ -163,7 +175,8 @@ class ArchivePrefabInspectorActionsMixin:
             decoded, which is what makes this affordable.
             """
             found: list[str] = []
-            for candidate in candidates:
+            files = open_archive_files(source, entries, stop_event=stop_event)
+            for candidate in archive_files_with_extensions(files, (".prefab",), stop_event=stop_event):
                 if stop_event is not None and stop_event.is_set():
                     break
                 if candidate.path == source_path:

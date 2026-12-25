@@ -52,6 +52,14 @@ def test_a_resized_full_chain_keeps_a_full_chain():
     assert any("64x32" in note for note in output.notes)
 
 
+def test_a_compressed_texture_is_written_in_whole_blocks():
+    output = original_texture_output(_info("BC5_UNORM"), width=501, height=299)
+    assert (output.width, output.height) == (504, 300)
+    assert any("stretched" in note for note in output.notes)
+    plain = original_texture_output(_info("R8G8B8A8_UNORM"), width=501, height=299)
+    assert (plain.width, plain.height) == (501, 299)
+
+
 def test_a_short_chain_keeps_its_length_and_says_when_it_cannot():
     assert original_texture_output(_info("BC1_UNORM", mips=3)).mip_count == 3
     clamped = original_texture_output(_info("BC1_UNORM", width=256, height=256, mips=5), width=8, height=8)

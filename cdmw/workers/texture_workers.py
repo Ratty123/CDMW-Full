@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -250,8 +251,13 @@ class BuildWorker(_TextureWorkflowWorkerBase):
 
     def _run_pipeline(self, **callbacks: object) -> object:
         if self.job_inputs is not None:
-            from cdmw.services.texture_job_service import run_texture_job_pipeline
-            return run_texture_job_pipeline(self.config, self.job_inputs, rebuild_dds_files, **callbacks)
+            from cdmw.services.texture_job_service import run_texture_job_pipeline, texture_job_relative_path
+
+            rebuild = partial(rebuild_dds_files, edited_originals=[
+                texture_job_relative_path(item.relative_path).as_posix()
+                for item in self.job_inputs if item.document is not None
+            ])
+            return run_texture_job_pipeline(self.config, self.job_inputs, rebuild, **callbacks)
         return rebuild_dds_files(self.config, **callbacks)
 
 

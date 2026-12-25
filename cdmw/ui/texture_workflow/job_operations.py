@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from cdmw.services.texture_job_service import TextureJobInput, texture_job_relative_path
+from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
 from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 from cdmw.ui.texture_workflow.editor_export_tasks import copy_texture_editor_layer_pixels
 
@@ -42,6 +43,8 @@ class TextureJobOperationsMixin:
         editor = created_tool_widget(self.editor_container)
         if editor is not None and getattr(editor, "_task_thread", None) is not None:
             raise ValueError("Wait for the texture operation to finish before exporting.")
+        # A texture opened from a loose file still has its original in the loaded archives.
+        archive_source = archive_files_source(getattr(self, "archive", None))
         inputs = []
         for key, asset in self.job.assets.items():
             if key not in self.job.selected:
@@ -59,9 +62,8 @@ class TextureJobOperationsMixin:
             texture_job_relative_path(relative)
             original = binding.original_dds_path or (str(asset.source_path) if asset.source_path and asset.source_path.suffix.lower() == ".dds" else "")
             archive_entry = asset.original_entry
-            if not original and archive_entry is None and relative:
-                archive_entry = self._find_archive_entry_for_workflow_relative_path(relative)
-            if not original and archive_entry is None and asset.package_path is None:
+            if not original and archive_entry is None and asset.package_path is None and (
+                    not relative or archive_source is None):
                 raise ValueError(f"Match {asset.label} to its original DDS in Replace first.")
             source_checkpoint = None
             if session is not None and 0 <= session.history_index < len(session.history_snapshots):
@@ -83,6 +85,7 @@ class TextureJobOperationsMixin:
             inputs.append(TextureJobInput(
                 relative, Path(original) if original else None, doc_snap, px_snap,
                 original_entry=archive_entry, package_path=asset.package_path, package_target=target,
+                archive_source=archive_source,
             ))
         return tuple(inputs)
 

@@ -43,9 +43,10 @@ class TextureEditorUIConstraintWorker(QObject):
     error = Signal(str)
     finished = Signal()
 
-    def __init__(self, archive_entries: Sequence[object], target_path: str) -> None:
+    def __init__(self, archive_entries: Sequence[object], target_path: str, archive_source: object = None) -> None:
         super().__init__()
         self._archive_entries = list(archive_entries)
+        self._archive_source = archive_source
         self._target_path = str(target_path or "").strip()
         self.stop_event = threading.Event()
 
@@ -62,6 +63,7 @@ class TextureEditorUIConstraintWorker(QObject):
                 self._archive_entries,
                 self._target_path,
                 stop_event=self.stop_event,
+                archive_source=self._archive_source,
             )
             if not self.stop_event.is_set():
                 warning_text = str(summary.get("warning_text", "") or "")

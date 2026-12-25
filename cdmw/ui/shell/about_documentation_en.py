@@ -1455,7 +1455,7 @@ class AboutDocumentationEnglishMixin:
                   <li>CDMW never writes into the game's archives: extraction and preview only read them, and what you make is written as a mod.</li>
                 </ul>
                 <p>CDMW never writes into the game folder. An output, build or mod folder you choose inside it, inside a DLC folder of the game or inside any other Crimson Desert installation is refused before anything is written, and the message names the folder. Choose a folder outside the game; a mod manager installs the mod. Only Restore Backup... and Remove What an Older CDMW Installed... in Browse Archives write there, to put back or take out what an older CDMW changed. If you change the game folder while CDMW runs, the previous one stays protected until CDMW closes.</p>
-                <p><b>Clear Root</b> and <b>Clear Workflow Roots</b> also refuse a folder that contains a game installation.</p>
+                <p><b>Empty Folder First</b> (when extracting) and <b>Clear Workflow Roots</b> also refuse a folder that contains a game installation.</p>
                 <p>If you are not sure what a file is, classify or inspect it in Research before assigning an aggressive workflow profile.</p>
                 """,
             },

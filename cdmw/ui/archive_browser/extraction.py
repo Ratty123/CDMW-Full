@@ -17,7 +17,6 @@ from cdmw.domain.archives.catalogue_operations import (
 
 from cdmw.services.archive_extraction_service import (
     clear_directory_contents,
-    count_existing_archive_targets,
     directory_has_contents,
     extract_archive_entries,
 )
@@ -70,82 +69,61 @@ class ArchiveExtractionMixin(ArchiveRemoteRelatedExportMixin):
             description=description,
         )
 
-    def _prompt_archive_extract_options(
-        self,
-        entries: Sequence[ArchiveEntry],
-        output_root: Path,
-        *,
-        include_package_directory: bool = True,
+    def _ask_archive_extract_folder(
+        self, count_text: str, output_root: Path, *, allow_rename: bool = True
     ) -> Optional[Tuple[bool, str]]:
-        summary_box = QMessageBox(self)
-        summary_box.setWindowTitle("Archive Extraction Target")
-        summary_box.setIcon(QMessageBox.Information)
-        summary_box.setText(f"{len(entries):,} archive file(s) will be extracted to:")
-        summary_box.setInformativeText(
-            f"{output_root}\n\n"
-            "If this folder does not exist yet, the app will create it.\n"
-            "If files already exist there, you will be asked whether to clear the folder, "
-            "overwrite matching files, or keep both by renaming the new copies."
+        """One question: is this the right folder, and what happens to the files already in it.
+
+        Returns whether to empty the folder first and ``overwrite`` or ``rename``, or None when cancelled.
+        ``allow_rename`` is off for a package whose files must keep their names.
+        """
+
+        box = QMessageBox(self)
+        box.setWindowTitle("Extract Files")
+        ask_about_existing = (
+            self.shell._preference_bool("confirm_archive_extract_cleanup", True)
+            and output_root.exists()
+            and directory_has_contents(output_root)
         )
-        continue_button = summary_box.addButton("Continue", QMessageBox.AcceptRole)
-        summary_cancel_button = summary_box.addButton(QMessageBox.Cancel)
-        summary_box.setDefaultButton(continue_button)
-        summary_box.exec()
-        if summary_box.clickedButton() == summary_cancel_button:
-            return None
-
-        if not self.shell._preference_bool("confirm_archive_extract_cleanup", True):
+        if not ask_about_existing:
+            box.setIcon(QMessageBox.Information)
+            box.setText(f"{count_text} will be extracted to this folder:")
+            box.setInformativeText(str(output_root))
+            replace_button = box.addButton("Extract", QMessageBox.AcceptRole)
+            rename_button = clear_button = None
+        else:
+            box.setIcon(QMessageBox.Question)
+            box.setText(f"{count_text} will be extracted to a folder that already contains files:")
+            explanations = [
+                "Replace Matching Files: files of the same name are replaced, everything else stays.",
+                "Keep Both: a new file gets another name when its name is taken.",
+                "Empty Folder First: everything in the folder is removed before extracting.",
+            ]
+            if not allow_rename:
+                del explanations[1]
+            box.setInformativeText("\n".join((f"{output_root}\n", *explanations)))
+            replace_button = box.addButton("Replace Matching Files", QMessageBox.AcceptRole)
+            rename_button = box.addButton("Keep Both", QMessageBox.ActionRole) if allow_rename else None
+            clear_button = box.addButton("Empty Folder First", QMessageBox.DestructiveRole)
+        cancel_button = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(replace_button)
+        box.setEscapeButton(cancel_button)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked == replace_button:
             return False, "overwrite"
+        if rename_button is not None and clicked == rename_button:
+            return False, "rename"
+        if clear_button is not None and clicked == clear_button:
+            return True, "overwrite"
+        return None
 
-        clear_root = False
-        collision_mode = "overwrite"
-
-        if output_root.exists() and directory_has_contents(output_root):
-            clear_box = QMessageBox(self)
-            clear_box.setWindowTitle("Target Folder Already Contains Files")
-            clear_box.setIcon(QMessageBox.Question)
-            clear_box.setText("The selected extraction target already contains files or folders.")
-            clear_box.setInformativeText(
-                f"{output_root}\n\nChoose whether to clear it first or keep the existing files."
-            )
-            clear_button = clear_box.addButton("Clear Root", QMessageBox.AcceptRole)
-            keep_button = clear_box.addButton("Keep Existing", QMessageBox.ActionRole)
-            cancel_button = clear_box.addButton(QMessageBox.Cancel)
-            clear_box.setDefaultButton(keep_button)
-            clear_box.exec()
-            clicked = clear_box.clickedButton()
-            if clicked == cancel_button:
-                return None
-            if clicked == clear_button:
-                clear_root = True
-                collision_mode = "overwrite"
-            else:
-                collisions = count_existing_archive_targets(
-                    entries, output_root, include_package_directory=include_package_directory,
-                )
-                if collisions > 0:
-                    collision_box = QMessageBox(self)
-                    collision_box.setWindowTitle("Existing Files Found")
-                    collision_box.setIcon(QMessageBox.Question)
-                    collision_box.setText(f"{collisions:,} extracted path(s) already exist in the target.")
-                    collision_box.setInformativeText(
-                        f"Target folder:\n{output_root}\n\n"
-                        "Choose whether to overwrite existing files or keep both by renaming the newly extracted copies."
-                    )
-                    overwrite_button = collision_box.addButton("Overwrite Existing", QMessageBox.AcceptRole)
-                    rename_button = collision_box.addButton("Keep Both (Rename New Files)", QMessageBox.ActionRole)
-                    collision_cancel_button = collision_box.addButton(QMessageBox.Cancel)
-                    collision_box.setDefaultButton(overwrite_button)
-                    collision_box.exec()
-                    clicked_collision = collision_box.clickedButton()
-                    if clicked_collision == collision_cancel_button:
-                        return None
-                    if clicked_collision == rename_button:
-                        collision_mode = "rename"
-                    else:
-                        collision_mode = "overwrite"
-
-        return clear_root, collision_mode
+    def _prompt_archive_extract_options(
+        self, entries: Sequence[ArchiveEntry], output_root: Path, *, allow_rename: bool = True
+    ) -> Optional[Tuple[bool, str]]:
+        return self._ask_archive_extract_folder(
+            f"{len(entries):,} archive file(s)", output_root, allow_rename=allow_rename
+        )
 
     def _prompt_archive_extract_target(
         self,
@@ -244,63 +222,15 @@ class ArchiveExtractionMixin(ArchiveRemoteRelatedExportMixin):
         requested_count: int,
         output_root: Path,
     ) -> Optional[Tuple[bool, ArchiveExportCollisionPolicy]]:
-        summary_box = QMessageBox(self)
-        summary_box.setWindowTitle("Archive Extraction Target")
-        summary_box.setIcon(QMessageBox.Information)
         count_text = f"{requested_count:,} archive file(s)" if requested_count > 0 else "The archive selection"
-        summary_box.setText(f"{count_text} will be exported by the standalone archive worker to:")
-        summary_box.setInformativeText(
-            f"{output_root}\n\n"
-            "If this folder does not exist yet, the app will create it. Existing collisions can be overwritten "
-            "or kept by renaming the new files."
-        )
-        continue_button = summary_box.addButton("Continue", QMessageBox.AcceptRole)
-        cancel_button = summary_box.addButton(QMessageBox.Cancel)
-        summary_box.setDefaultButton(continue_button)
-        summary_box.exec()
-        if summary_box.clickedButton() == cancel_button:
+        answer = self._ask_archive_extract_folder(count_text, output_root)
+        if answer is None:
             return None
-        if not self.shell._preference_bool("confirm_archive_extract_cleanup", True):
-            return False, ArchiveExportCollisionPolicy.OVERWRITE
-        if not output_root.exists() or not directory_has_contents(output_root):
-            return False, ArchiveExportCollisionPolicy.OVERWRITE
-
-        clear_box = QMessageBox(self)
-        clear_box.setWindowTitle("Target Folder Already Contains Files")
-        clear_box.setIcon(QMessageBox.Question)
-        clear_box.setText("The selected extraction target already contains files or folders.")
-        clear_box.setInformativeText(
-            f"{output_root}\n\nChoose whether the worker should atomically replace it or keep the existing files."
-        )
-        clear_button = clear_box.addButton("Clear Root", QMessageBox.AcceptRole)
-        keep_button = clear_box.addButton("Keep Existing", QMessageBox.ActionRole)
-        cancel_button = clear_box.addButton(QMessageBox.Cancel)
-        clear_box.setDefaultButton(keep_button)
-        clear_box.exec()
-        clicked = clear_box.clickedButton()
-        if clicked == cancel_button:
-            return None
-        if clicked == clear_button:
-            return True, ArchiveExportCollisionPolicy.OVERWRITE
-
-        collision_box = QMessageBox(self)
-        collision_box.setWindowTitle("Existing Files Found")
-        collision_box.setIcon(QMessageBox.Question)
-        collision_box.setText("Choose how the worker should handle paths that already exist in the target.")
-        collision_box.setInformativeText(f"Target folder:\n{output_root}")
-        overwrite_button = collision_box.addButton("Overwrite Existing", QMessageBox.AcceptRole)
-        rename_button = collision_box.addButton("Keep Both (Rename New Files)", QMessageBox.ActionRole)
-        collision_cancel_button = collision_box.addButton(QMessageBox.Cancel)
-        collision_box.setDefaultButton(overwrite_button)
-        collision_box.exec()
-        clicked_collision = collision_box.clickedButton()
-        if clicked_collision == collision_cancel_button:
-            return None
-        return (
-            False,
+        clear_root, collision_mode = answer
+        return clear_root, (
             ArchiveExportCollisionPolicy.RENAME
-            if clicked_collision == rename_button
-            else ArchiveExportCollisionPolicy.OVERWRITE,
+            if collision_mode == "rename"
+            else ArchiveExportCollisionPolicy.OVERWRITE
         )
 
     def _ensure_remote_archive_export_wiring(self) -> None:

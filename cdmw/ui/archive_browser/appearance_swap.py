@@ -88,14 +88,11 @@ class ArchiveAppearanceSwapMixin:
                 if selected_app is not None:
                     self._begin_archive_appearance_swap_review(selected_app, donor_model_entry)
 
-            extension_index = getattr(self, "archive_entries_by_extension", {}) or {}
-            app_entries = tuple(extension_index.get(".app_xml", ()) or ())
-            if not app_entries and getattr(self, "archive_entries", ()):
-                ensure_index = getattr(self, "_ensure_archive_extension_index_ready", None)
-                if callable(ensure_index):
-                    ensure_index()
-                self.shell.set_status_message("Archive extension index is warming; retry appearance swap when indexing finishes.")
+            lookup = self._appearance_archive_lookup()
+            if lookup is None:
                 return
+            source, archive_entries, _path_index, _basename_index = lookup
+            app_entries = tuple(entry for entry in archive_entries if str(entry.extension or "").lower() == ".app_xml")
             controller = request_task_controller_for_guard(
                 self,
                 self,
@@ -103,7 +100,7 @@ class ArchiveAppearanceSwapMixin:
                 worker_label="appearance_swap",
             )
             controller.start(
-                AppearanceExactMatchRequest(donor_model_entry, app_entries),
+                AppearanceExactMatchRequest(donor_model_entry, app_entries, archive_source=source),
                 run_appearance_exact_match,
                 status_message=f"Finding exact body appearance contexts for {donor_model_entry.basename}...",
                 on_complete=_complete,
@@ -113,11 +110,10 @@ class ArchiveAppearanceSwapMixin:
         QMessageBox.warning(self, "Appearance Armor Swap", reason or "Select one target body .app_xml and one donor model.")
 
     def _begin_archive_appearance_swap_review(self, target_app_entry: ArchiveEntry, donor_model_entry: ArchiveEntry) -> None:
-        archive_entries = tuple(self.archive_entries)
-        lookup_indexes = self._archive_lookup_indexes_snapshot()
-        if lookup_indexes is None:
+        lookup = self._appearance_archive_lookup()
+        if lookup is None:
             return
-        path_index, basename_index = lookup_indexes
+        source, archive_entries, path_index, basename_index = lookup
         controller = request_task_controller_for_guard(
             self,
             self,
@@ -169,6 +165,7 @@ class ArchiveAppearanceSwapMixin:
                     False,
                     path_index,
                     basename_index,
+                    archive_source=source,
                 ),
                 run_appearance_swap_plan,
                 status_message=f"Building appearance swap plan for {donor_model_entry.basename}...",
@@ -183,6 +180,7 @@ class ArchiveAppearanceSwapMixin:
                 archive_entries,
                 path_index,
                 basename_index,
+                archive_source=source,
             ),
             run_appearance_composite_plan,
             status_message=f"Building appearance context for {target_app_entry.basename}...",
@@ -288,11 +286,10 @@ class ArchiveAppearanceSwapMixin:
         *,
         target_model_entry: Optional[ArchiveEntry] = None,
     ) -> None:
-        archive_entries = tuple(self.archive_entries)
-        lookup_indexes = self._archive_lookup_indexes_snapshot()
-        if lookup_indexes is None:
+        lookup = self._appearance_archive_lookup()
+        if lookup is None:
             return
-        path_index, basename_index = lookup_indexes
+        source, archive_entries, path_index, basename_index = lookup
         dialog = QDialog(self)
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_swap__open_archive_appearance_swap_review_dialog_dialog")
         dialog.setWindowTitle("Appearance Armor Swap Review")
@@ -354,6 +351,7 @@ class ArchiveAppearanceSwapMixin:
                     experimental_checkbox.isChecked(),
                     path_index,
                     basename_index,
+                    archive_source=source,
                 ),
                 run_appearance_swap_plan,
                 status_message="Refreshing appearance swap compatibility...",

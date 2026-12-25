@@ -73,6 +73,12 @@ TOOLS: Mapping[str, str] = {
     ".obj": "Mesh Editor / Create New Item",
     ".dae": "Mesh Editor / Create New Item",
     ".cdmw": "Create New Item / Mod Management",
+    ".pac_xml": "Browse Archives > Edit Material Values...",
+    ".pami": "Browse Archives > Edit Material Values...",
+    ".staticinfobody": "Browse Archives > Edit Game Table Values...",
+    ".staticinfoheader": "Browse Archives > Edit Game Table Values...",
+    ".motionblending": "Motion & Combat > Blend spaces",
+    ".wav": "Audio & Voiceover",
 }
 
 #: Formats edited as plain text through any editor, once extracted.

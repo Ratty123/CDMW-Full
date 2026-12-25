@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -27,6 +27,9 @@ REFERENCE_SOURCE_EXTENSIONS = set(RESEARCH_REFERENCE_SOURCE_EXTENSIONS)
 TEXTURE_REFERENCE_PATTERN = re.compile(
     r"(?i)([A-Za-z0-9_./\\\\-]+\.(?:dds|png|tga|jpg|jpeg|bmp|gif|tiff?|webp|hdr))"
 )
+
+
+_XML_TAG_PATTERN = re.compile(r"<[^<>]+>")
 
 
 _XML_ATTRIBUTE_PATTERN = re.compile(r"([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*\"([^\"]*)\"")
@@ -254,9 +257,28 @@ def _extract_ui_reference_metadata(
     return result
 
 
+def _stored_dds_size(entry: ArchiveEntry) -> Tuple[int, int]:
+    """Width and height from the start of the stored file, which archives keep as it is."""
+
+    if entry.prepared_path is not None:
+        return 0, 0
+    with entry.paz_file.open("rb") as handle:
+        handle.seek(entry.offset)
+        header = handle.read(min(128, max(0, entry.comp_size)))
+    if len(header) < 20 or header[:4] != b"DDS " or int.from_bytes(header[4:8], "little") != 124:
+        return 0, 0
+    return int.from_bytes(header[16:20], "little"), int.from_bytes(header[12:16], "little")
+
+
 def _archive_entry_texture_size(entry: ArchiveEntry) -> Tuple[int, int]:
     if entry.extension.lower() != ".dds":
         return 0, 0
+    try:
+        size = _stored_dds_size(entry)
+    except OSError:
+        size = (0, 0)
+    if all(size):
+        return size
     try:
         source_path, _note = ensure_archive_preview_source(entry)
         info = parse_dds(source_path)
@@ -412,6 +434,7 @@ def _resolve_inbound_texture_references(
     limit: int,
     on_progress: Optional[Callable[[int, int, str], None]],
     stop_event: Optional[object],
+    sources_name_target: bool = False,
 ) -> Tuple[List[MaterialTextureReferenceRow], Dict[str, object]]:
     rows: List[MaterialTextureReferenceRow] = []
     unreadable_count = 0
@@ -430,7 +453,7 @@ def _resolve_inbound_texture_references(
             unreadable_count += 1
             continue
         lowered_text = text.lower()
-        if lowered_target not in lowered_text and target_basename not in lowered_text:
+        if not sources_name_target and lowered_target not in lowered_text and target_basename not in lowered_text:
             continue
         match_count, match_kind, snippet = _match_inbound_texture_reference(
             text,
@@ -443,7 +466,11 @@ def _resolve_inbound_texture_references(
             by_tail3=by_tail3,
         )
         if match_count <= 0:
-            continue
+            if not sources_name_target:
+                continue
+            # A stored form without the extension or its folder; the search confirmed it.
+            match_count, match_kind = 1, "stored path"
+            snippet = _build_reference_snippet(text, PurePosixPath(target_basename).stem)
         metadata_token = target_entry.path if target_entry is not None else target_basename
         ui_meta = _extract_ui_reference_metadata(
             entry.path,
@@ -484,7 +511,14 @@ def resolve_material_texture_references(
     limit: int = 240,
     on_progress: Optional[Callable[[int, int, str], None]] = None,
     stop_event: Optional[object] = None,
+    source_paths: Optional[Sequence[str]] = None,
 ) -> Tuple[List[MaterialTextureReferenceRow], Dict[str, object]]:
+    """Rows for the textures a text file names, or for the files that name a texture.
+
+    ``source_paths`` are the files an earlier search confirmed to name the target; only
+    those are read then, whatever their format.
+    """
+
     normalized_target = target_path.strip().replace("\\", "/").strip("/")
     if not normalized_target:
         return [], {"mode": "none", "searched_count": 0, "candidate_count": 0, "unreadable_count": 0}
@@ -506,7 +540,11 @@ def resolve_material_texture_references(
             stop_event=stop_event,
             **indexes,
         )
-    text_entries = [entry for entry in entries if entry.extension in REFERENCE_SOURCE_EXTENSIONS]
+    if source_paths is not None:
+        confirmed = dict.fromkeys(path.replace("\\", "/").strip("/").lower() for path in source_paths)
+        text_entries = [all_entries_by_path[path] for path in confirmed if path in all_entries_by_path]
+    else:
+        text_entries = [entry for entry in entries if entry.extension in REFERENCE_SOURCE_EXTENSIONS]
     return _resolve_inbound_texture_references(
         text_entries,
         normalized_target,
@@ -514,8 +552,19 @@ def resolve_material_texture_references(
         limit=limit,
         on_progress=on_progress,
         stop_event=stop_event,
+        sources_name_target=source_paths is not None,
         **indexes,
     )
+
+
+def read_texture_reference_paths(entry: ArchiveEntry, *, stop_event: Optional[object] = None) -> List[str]:
+    """The texture paths one text file names; empty when it cannot be read."""
+
+    try:
+        data, _decompressed, _note = read_archive_entry_data(entry, stop_event=stop_event)
+    except (OSError, ValueError):
+        return []
+    return _extract_texture_reference_tokens(_decode_reference_text(data))
 
 
 def _reference_path_keys(path_value: str) -> set[str]:
@@ -581,10 +630,27 @@ def summarize_ui_reference_constraints(
     }
 
 
+def _ui_rect_tags_by_texture(text: str) -> Tuple[Dict[str, str], Counter]:
+    """The first tag that shows a part of each texture, and how often each texture is named.
+
+    A layout can name one texture thousands of times, so the file is read once, tag by tag.
+    """
+
+    tags: Dict[str, str] = {}
+    mentions: Counter = Counter()
+    for match in _XML_TAG_PATTERN.finditer(text):
+        tag = match.group(0)
+        for token in _extract_texture_reference_tokens(tag):
+            mentions[token] += 1
+            if token not in tags and "getrect" in tag.lower():
+                tags[token] = tag
+    return tags, mentions
+
+
 def build_ui_constraint_reference_rows(
     entries: Sequence[ArchiveEntry],
     *,
-    limit: int = 2000,
+    limit: int = 25_000,
     stop_event: Optional[object] = None,
     on_progress: Optional[Callable[[int, int, str], None]] = None,
 ) -> List[MaterialTextureReferenceRow]:
@@ -594,7 +660,7 @@ def build_ui_constraint_reference_rows(
     reference_entries = [
         entry
         for entry in entries
-        if isinstance(entry, ArchiveEntry) and entry.extension.lower() in REFERENCE_SOURCE_EXTENSIONS
+        if isinstance(entry, ArchiveEntry) and entry.extension.lower() == ".xml"
     ]
     total_entries = len(reference_entries)
     for index, entry in enumerate(reference_entries, start=1):
@@ -605,15 +671,9 @@ def build_ui_constraint_reference_rows(
             data, _decompressed, _note = read_archive_entry_data(entry)
         except Exception:
             continue
-        text = _decode_reference_text(data)
-        tokens = _extract_texture_reference_tokens(text)
-        if not tokens:
-            continue
-        for token in tokens:
+        tags, mentions = _ui_rect_tags_by_texture(_decode_reference_text(data))
+        for token, tag in tags.items():
             raise_if_cancelled(stop_event, "Research refresh cancelled.")
-            ui_meta = _extract_ui_reference_metadata(entry.path, text, token)
-            if not ui_meta.get("get_rect_raw"):
-                continue
             resolved_entries, resolution_kind = _resolve_texture_reference_token(
                 token,
                 by_path=by_path,
@@ -627,7 +687,7 @@ def build_ui_constraint_reference_rows(
                 texture_width, texture_height = _archive_entry_texture_size(related_entry)
                 refreshed_meta = _extract_ui_reference_metadata(
                     entry.path,
-                    text,
+                    tag,
                     token,
                     texture_width=texture_width,
                     texture_height=texture_height,
@@ -643,27 +703,15 @@ def build_ui_constraint_reference_rows(
                     continue
                 seen_keys.add(seen_key)
                 rows.append(
-                    MaterialTextureReferenceRow(
-                        source_path=entry.path,
-                        source_package_label=entry.package_label,
+                    _material_reference_row(
+                        source_entry=entry,
                         related_path=related_entry.path,
                         related_package_label=related_entry.package_label,
                         relation_kind=f"references texture ({resolution_kind})",
-                        match_count=max(1, text.lower().count(token.lower())),
-                        snippet=_build_reference_snippet(text, token),
-                        source_kind=str(refreshed_meta.get("source_kind", "") or ""),
-                        texture_name=str(refreshed_meta.get("texture_name", "") or ""),
-                        filename_token=str(refreshed_meta.get("filename_token", "") or ""),
-                        get_rect_raw=str(refreshed_meta.get("get_rect_raw", "") or ""),
-                        rect_x=int(refreshed_meta.get("rect_x", -1) or -1),
-                        rect_y=int(refreshed_meta.get("rect_y", -1) or -1),
-                        rect_width=int(refreshed_meta.get("rect_width", 0) or 0),
-                        rect_height=int(refreshed_meta.get("rect_height", 0) or 0),
-                        texture_width=texture_width,
-                        texture_height=texture_height,
-                        constraint_kind=str(refreshed_meta.get("constraint_kind", "") or ""),
-                        warning_text=str(refreshed_meta.get("warning_text", "") or ""),
-                        evidence_level=str(refreshed_meta.get("evidence_level", "") or ""),
+                        match_count=max(1, mentions[token]),
+                        snippet=_build_reference_snippet(tag, token),
+                        ui_meta=refreshed_meta,
+                        texture_size=(texture_width, texture_height),
                     )
                 )
                 if len(rows) >= limit:
@@ -742,6 +790,7 @@ def discover_archive_sidecars(
 __all__ = [
     "build_ui_constraint_reference_rows",
     "discover_archive_sidecars",
+    "read_texture_reference_paths",
     "resolve_material_texture_references",
     "resolve_ui_reference_constraints",
     "summarize_ui_reference_constraints",

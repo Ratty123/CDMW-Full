@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QLineEdit, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QMessageBox
 
-from cdmw.constants import APP_TITLE, ARCHIVE_MIN_SIZE_KB, ARCHIVE_ROLE_FILTER, ARCHIVE_STRUCTURE_FILTER
+from cdmw.constants import APP_TITLE
 from cdmw.services.archive_preview_service import ensure_archive_preview_source
 from cdmw.services.texture_workflow_service import common_workspace_root_from_config, suggested_workspace_paths
 from cdmw.services.workspace_layout import app_root_from_workspace_member
@@ -171,85 +171,31 @@ class TextureWorkflowEditorBridgeMixin:
         entry: ArchiveEntry | None = None,
     ) -> None:
         self.shell._activate_tool_widget(self.shell.archive_browser_tab)
-        normalized_path = PurePosixPath(str(archive_relative_path or "").replace("\\", "/")).as_posix().strip()
-        if not self.archive.archive_entries:
-            # The live catalogue never fills the legacy entry list; it answers lookups.
-            from cdmw.ui.archive_browser.remote_entry_lookup import (
-                LiveCatalogueState,
-                live_catalogue_state,
-            )
+        path_text = str(archive_relative_path or "").replace("\\", "/").strip()
+        normalized_path = PurePosixPath(path_text).as_posix() if path_text else ""
+        from cdmw.ui.archive_browser.remote_entry_lookup import LiveCatalogueState, live_catalogue_state
 
-            state = live_catalogue_state(self.archive)
-            if state == LiveCatalogueState.READY:
-                if not normalized_path:
-                    self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
-                    return
-                reveal = getattr(self.archive, "_reveal_archive_path_in_live_catalogue", None)
-                if callable(reveal) and reveal(normalized_path, entry):
-                    return
-            if state == LiveCatalogueState.LOADING:
-                QMessageBox.information(
-                    self,
-                    "Browse Archives",
-                    "The archive catalogue is still loading. Try again when Browse Archives shows its results.",
-                )
-                self.shell.set_status_message("Browse Archives is open; the archive catalogue is still loading.")
+        state = live_catalogue_state(self.archive)
+        if state == LiveCatalogueState.READY:
+            if not normalized_path:
+                self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
                 return
+            if self.archive._reveal_archive_path_in_live_catalogue(normalized_path, entry):
+                return
+        if state == LiveCatalogueState.LOADING:
             QMessageBox.information(
                 self,
                 "Browse Archives",
-                "Archive packages are not loaded yet. Open Browse Archives and scan or load the archive cache first.",
+                "The archive catalogue is still loading. Try again when Browse Archives shows its results.",
             )
-            self.shell.set_status_message("Browse Archives is open. Load or refresh archive packages to browse DDS files.")
+            self.shell.set_status_message("Browse Archives is open; the archive catalogue is still loading.")
             return
-        if normalized_path:
-            preferred_index = next(
-                (index for index, entry in enumerate(self.archive.archive_filtered_entries) if entry.path == normalized_path),
-                -1,
-            )
-            if preferred_index >= 0:
-                target_item = self.archive._select_archive_tree_entry(preferred_index)
-                if target_item is not None:
-                    self.archive.archive_tree.setCurrentItem(target_item)
-                    target_item.setSelected(True)
-                    self.archive.archive_tree.scrollToItem(target_item, QAbstractItemView.PositionAtCenter)
-                    self.shell.set_status_message(f"Focused Browse Archives on {normalized_path}.")
-                    return
-            matching_entry = next((entry for entry in self.archive.archive_entries if entry.path == normalized_path), None)
-            if matching_entry is not None:
-                if self.shell.worker_thread is not None:
-                    self.shell.set_status_message(
-                        "Browse Archives is busy. Wait for the current task to finish, then try again.",
-                        error=True,
-                    )
-                    return
-                self.archive.archive_filter_edit.clear()
-                self.archive.archive_exclude_filter_edit.clear()
-                self.archive.archive_package_filter_edit.clear()
-                self.archive.archive_active_asset_catalog_scope = ""
-                self.archive.archive_clear_asset_scope_button.setVisible(False)
-                self.archive.archive_filter_edit.setPlaceholderText("Include path/item-name filter or glob, e.g. Vow of the Dead King or */texture/*")
-                self.archive.archive_structure_filter_pending_value = ARCHIVE_STRUCTURE_FILTER
-                self.archive._rebuild_archive_structure_filter_controls(ARCHIVE_STRUCTURE_FILTER)
-                self._set_combo_by_value(self.archive.archive_role_filter_combo, ARCHIVE_ROLE_FILTER)
-                self.archive.archive_exclude_common_technical_checkbox.setChecked(False)
-                self.archive.archive_min_size_spin.setValue(ARCHIVE_MIN_SIZE_KB)
-                self.archive.archive_previewable_only_checkbox.setChecked(False)
-                self.archive._rebuild_archive_extension_filter_choices(matching_entry.extension)
-                self._set_combo_by_value(self.archive.archive_extension_filter_combo, matching_entry.extension)
-                self.shell._save_settings()
-                self.archive.archive_filters_dirty = False
-                self.archive._update_archive_filter_button_state()
-                self.archive._start_archive_filter_worker(normalized_path)
-                self.shell.set_status_message(f"Revealing {normalized_path} in Browse Archives...")
-                return
-            else:
-                self.shell.set_status_message(
-                    f"Browse Archives is open. Could not find {normalized_path} in the loaded archive index.",
-                    error=True,
-                )
-        else:
-            self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
+        QMessageBox.information(
+            self,
+            "Browse Archives",
+            "Archive packages are not loaded yet. Open Browse Archives and scan or load the archive cache first.",
+        )
+        self.shell.set_status_message("Browse Archives is open. Load or refresh archive packages to browse DDS files.")
 
     def _open_archive_entry_in_texture_editor(self, entry: ArchiveEntry) -> None:
         if getattr(entry, "prepared_path", None) is None:
@@ -358,19 +304,3 @@ class TextureWorkflowEditorBridgeMixin:
         if pure_path.suffix.lower() != ".dds":
             pure_path = pure_path.with_suffix(".dds")
         return pure_path.as_posix()
-
-    def _find_archive_entry_for_workflow_relative_path(self, relative_path_text: str) -> Optional[ArchiveEntry]:
-        """Resolve exact game or package-prefixed paths only when unambiguous."""
-        try:
-            target = self._normalize_texture_workflow_relative_path(relative_path_text).casefold()
-        except ValueError:
-            return None
-        matches = []
-        for entry in self.archive.archive_entries:
-            if entry.extension != ".dds":
-                continue
-            relative = entry.path.replace("\\", "/").strip("/").casefold()
-            packaged = entry.pamt_path.parent.name.casefold() + "/" + relative
-            if target in {relative, packaged}:
-                matches.append(entry)
-        return matches[0] if len(matches) == 1 else None

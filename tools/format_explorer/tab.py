@@ -36,10 +36,12 @@ from .workflows import OPERATION_LABELS
 _ALL = "All areas"
 _TOOL_LINK_PREFIX = "cdmw-tool:"
 _SHOW_READ_ONLY_LINK = "cdmw-filter:read-only"
+_SHOW_FILES_LINK = "cdmw-files:"
 _TOOL_KEYS = {
     "Browse Archives": "archive_browser",
     "Mesh Editor": "mesh_editor",
     "Motion & Combat": "placement_studio",
+    "Audio & Voiceover": "audio_studio",
     "Texture Upscaling & Editing": "texture_workflow",
     "Textures > Replace": "replace_assistant",
     "Textures": "textures",
@@ -205,9 +207,11 @@ class FormatExplorerTab(QWidget):
         parent: Optional[QWidget] = None,
         *,
         activate_tool: Optional[Callable[[str], None]] = None,
+        show_files: Optional[Callable[[str], None]] = None,
     ) -> None:
         super().__init__(parent)
         self._activate_tool = activate_tool
+        self._show_files = show_files
         self._rows: tuple[FormatRow, ...] = ()
         self._shown: tuple[FormatRow, ...] = ()
         self._natural_column_widths: tuple[int, ...] = ()
@@ -513,7 +517,19 @@ class FormatExplorerTab(QWidget):
         if len(self._natural_column_widths) == self.table.columnCount():
             self.columns.set_needed(self._natural_column_widths)
 
+    def _show_files_html(self, row: FormatRow, link_color: str) -> str:
+        if self._show_files is None or not row.shipped:
+            return ""
+        label = escape(translate_active_ui_text("Show these files in Browse Archives"))
+        return f'<br><a href="{_SHOW_FILES_LINK}" style="color: {link_color}">{label}</a>'
+
     def _follow_tool_link(self, row_index: int, target: str) -> None:
+        if target == _SHOW_FILES_LINK:
+            row = self.selected_row()
+            if row is not None and self._show_files is not None and self._activate_tool is not None:
+                self._activate_tool(_TOOL_KEYS["Browse Archives"])
+                self._show_files(row.extension)
+            return
         if not target.startswith(_TOOL_LINK_PREFIX):
             return
         tool_key = target[len(_TOOL_LINK_PREFIX):]
@@ -605,7 +621,7 @@ class FormatExplorerTab(QWidget):
         self.detail.setHtml(
             f"<h3>{escape(row.extension)}: {escape(translate_active_ui_text(row.read_label))}, "
             f"{escape(translate_active_ui_text(row.write_label))}</h3>"
-            f"<p>{escape(presence)}</p>"
+            f"<p>{escape(presence)}{self._show_files_html(row, link_color)}</p>"
             f"<p><b>{translate_active_ui_text('Where to use it')}:</b> {linked_tool_location(row.tool, link_color=link_color)}</p>"
             f"{workflow_html}{prerequisites_html}{limits_html}"
             f"<p><b>{translate_active_ui_text('What this rests on:')}</b> {escape(localized_detail_text(row.evidence))}</p>"

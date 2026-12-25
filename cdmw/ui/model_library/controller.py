@@ -374,6 +374,17 @@ class ModelLibraryResultsMixin:
             ),
         )
 
+    def _report_after_population(self, message: str, *, error: bool = False, preview: bool = False) -> None:
+        """Say how an action ended, now and again once the list it refreshes has been filled."""
+
+        def report() -> None:
+            self._set_status(message, error=error)
+            if preview:
+                self._schedule_auto_inline_preview()
+
+        self._set_status(message, error=error)
+        self._results_status_after_population = report
+
     def _finish_results_population(self) -> None:
         self.results_tree.setSortingEnabled(False)
         target_item: Optional[QTreeWidgetItem] = None
@@ -404,6 +415,7 @@ class ModelLibraryResultsMixin:
         )
         self._populating_results = result_task_owned
         self._update_selection_state()
+        self._match_preview_to_selection()
         # Count-bearing status lines wait for the rows they describe.
         status_after_population = getattr(self, "_results_status_after_population", None)
         self._results_status_after_population = None

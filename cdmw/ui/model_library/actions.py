@@ -89,6 +89,13 @@ class ModelLibraryActionsMixin:
         self.local_roots = [value for value in self.local_roots if value != root]
         self._save_roots()
         self._refresh_roots_tree()
+        if self.local_roots:
+            self.scan_local_roots()
+            return
+        self.local_models = []
+        if self._active_results_view == "local":
+            self._populate_results([])
+        self._set_status(f"Removed {root} from the library. Its files stay on disk.")
 
     def open_selected_local_root(self) -> None:
         item = self.roots_tree.currentItem()

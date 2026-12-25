@@ -193,6 +193,9 @@ class ModelLibraryResultsViewMixin:
             return
         payload = self._selected_payload()
         if not self._payload_can_preview_here(payload):
+            self._auto_preview_timer.stop()
+            if payload is not None:
+                self._clear_inline_preview(self._no_inline_preview_reason(payload))
             return
         self._auto_preview_timer.start()
 

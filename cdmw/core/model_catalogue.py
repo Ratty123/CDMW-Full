@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -456,7 +457,12 @@ def download_mirror_model_candidate(
         download_kwargs: dict[str, object] = {"timeout": timeout}
         if stop_event is not None:
             download_kwargs["stop_event"] = stop_event
-        _download_url_to_file(candidate.url, archive_path, **download_kwargs)
+        try:
+            _download_url_to_file(candidate.url, archive_path, **download_kwargs)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                asset_dir.rmdir()  # Only an empty folder goes, so earlier downloads stay.
+            raise
     metadata_path = asset_dir / "model_metadata.json"
     atomic_write_text(metadata_path, json.dumps(dict(record), ensure_ascii=False, indent=2))
     import_path: Optional[Path] = None

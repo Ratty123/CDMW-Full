@@ -23,12 +23,27 @@ class _TextureEditorSession:
     original_flattened: Optional[np.ndarray] = None
     compressed_preview_flattened: Optional[np.ndarray] = None
     layer_property_dirty: bool = False
+    #: The history record that was current when the texture was last saved or exported.
+    saved_record: Optional[Dict[str, object]] = None
     floating_pixels: Optional[np.ndarray] = None
     floating_mask: Optional[np.ndarray] = None
     composite_cache: Optional[np.ndarray] = None
     composite_cache_revision: int = -1
     composite_dirty_bounds: Optional[Tuple[int, int, int, int]] = None
     thumbnail_cache: Dict[Tuple[str, int], QIcon] = dataclasses.field(default_factory=dict)
+
+
+def texture_editor_session_has_unsaved_edits(session: _TextureEditorSession) -> bool:
+    """Edits that closing the texture would lose. Textures edited in the Mesh Editor are kept there."""
+
+    document = session.document
+    if document is None or document.source_binding.mesh_session_id:
+        return False
+    if session.layer_property_dirty:
+        return True
+    if session.history_index <= 0 or session.history_index >= len(session.history_snapshots):
+        return False
+    return session.history_snapshots[session.history_index] is not session.saved_record
 
 
 @dataclasses.dataclass(frozen=True)

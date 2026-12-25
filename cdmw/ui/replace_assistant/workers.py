@@ -432,11 +432,18 @@ class ReplaceAssistantUIConstraintWorker(QObject):
     error = Signal(int, str)
     finished = Signal()
 
-    def __init__(self, request_id: int, entries: Sequence[ArchiveEntry], target_path: str) -> None:
+    def __init__(
+        self,
+        request_id: int,
+        entries: Sequence[ArchiveEntry],
+        target_path: str,
+        archive_source: object = None,
+    ) -> None:
         super().__init__()
         self.request_id = request_id
         self.entries = entries
         self.target_path = target_path
+        self.archive_source = archive_source
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -451,6 +458,7 @@ class ReplaceAssistantUIConstraintWorker(QObject):
                 self.entries,
                 self.target_path,
                 stop_event=self.stop_event,
+                archive_source=self.archive_source,
             )
             if not self.stop_event.is_set():
                 self.completed.emit(self.request_id, self.target_path, str(summary.get("warning_text", "") or ""))

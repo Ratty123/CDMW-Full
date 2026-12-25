@@ -245,21 +245,25 @@ class ModelLibraryCommandsMixin:
                 self._invalidate_prepared_row_source()
                 self._ensure_download_root_registered(output_root)
                 self._texture_status_cache.clear()
+                if self._active_results_view != "local":
+                    self.local_models = []  # Local scans again and finds the new files.
             self._populate_results(self.mirror_results)
             if errors and not successes:
-                self._set_status(f"Download failed: {errors[0]}", error=True)
+                self._report_after_population(f"Download failed: {errors[0]}", error=True)
                 return
             success_model_count = len({str(payload.get("uid", "") or id(payload)) for payload, _download_result in successes})
             if errors:
-                self._set_status(
+                self._report_after_population(
                     f"Downloaded {len(successes):,} file(s) for {success_model_count:,} model(s); "
                     f"{len(errors):,} failed. First error: {errors[0]}",
                     error=True,
+                    preview=not (import_after or preview_after),
                 )
             else:
-                self._set_status(
+                self._report_after_population(
                     f"Downloaded {len(successes):,} file(s) for {success_model_count:,} online model(s) to {output_root}. "
-                    "The downloads folder is now listed under Local Folders."
+                    "The downloads folder is now listed under Local Folders.",
+                    preview=not (import_after or preview_after),
                 )
             if import_after or preview_after:
                 if not successes:
@@ -364,33 +368,19 @@ class ModelLibraryCommandsMixin:
         deleted = [Path(path) for path in result.deleted_paths]
         if deleted:
             self._texture_status_cache.clear()
-            preview_host = getattr(self, "inline_d3d11_preview_host", None)
-            if preview_host is not None:
-                preview_host.clear_preview()
-            self.inline_preview_stack.setCurrentWidget(
-                preview_host or self.inline_preview_placeholder
-            )
-            self._set_inline_preview_status("Select a downloaded or local model to preview it here.")
-            self._inline_preview_loaded_import_path = None
-            self._inline_preview_loaded_payload = None
-            self._inline_preview_loaded_texture_count = 0
-            self._inline_preview_loaded_renderer_backend = ""
-            self._inline_preview_summary_status = ""
-            self._pending_icon_generation_request_id = 0
-            self._pending_icon_generation_for_next_preview = False
-            self._prepare_inline_preview_orientation_for_load(reset_orientation=True)
+            self._clear_inline_preview("Select a downloaded or local model to preview it here.")
             self._clear_deleted_local_state(deleted)
             if self._active_results_view == "local" and self.local_roots:
                 self._pending_model_action_after_task = self.scan_local_roots
             else:
                 self._pending_model_action_after_task = lambda: self._populate_results(self.mirror_results)
         if result.errors:
-            self._set_status(
+            self._report_after_population(
                 f"Deleted {len(deleted):,} {item_label}(s); {len(result.errors):,} failed. First error: {result.errors[0]}",
                 error=True,
             )
             return
-        self._set_status(f"Deleted {len(deleted):,} {item_label}(s) from disk.")
+        self._report_after_population(f"Deleted {len(deleted):,} {item_label}(s) from disk.")
 
     def use_selected_model_in_new_item_studio(self, *, choose_member=None) -> None:
         payload = self._selected_payload()

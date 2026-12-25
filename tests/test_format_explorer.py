@@ -152,7 +152,7 @@ def test_workflow_routes_use_registered_tools_and_state_prerequisites(rows):
         assert "template" in row.workflow.prerequisites
     for extension in (".pac_xml", ".pami"):
         row = next(row for row in rows if row.extension == extension)
-        assert row.tool == catalogue._TEXT_TOOL
+        assert row.tool == "Browse Archives > Edit Material Values..."
 
 
 def test_search_covers_operation_prerequisites_and_area_filter(rows):
@@ -284,3 +284,15 @@ def test_panel_opens_on_what_can_be_edited_and_offers_the_read_only_formats(pane
     widget.detail.anchorClicked.emit(QUrl("cdmw-filter:read-only"))
     assert not widget.editable_only.isChecked()
     assert ".levelinfo" in {row.extension for row in widget._shown}
+
+
+def test_a_format_can_be_shown_in_browse_archives(panel):
+    widget, calls = panel
+    widget._show_files = calls.append
+    widget.include_absent.setChecked(True)
+    _select(widget, ".hkx")
+    widget._follow_tool_link(widget.table.currentRow(), "cdmw-files:")
+    assert calls == ["archive_browser", ".hkx"]
+
+    _select(widget, ".cdmw")
+    assert "cdmw-files:" not in widget.detail.toHtml()

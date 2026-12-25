@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QInputDialog, QMessageBox
@@ -423,9 +422,8 @@ class ArchiveCharacterDependencyExportMixin:
     ) -> None:
         entries = tuple(plan.entries)
         output_root = self.shell._suggest_archive_extract_root().resolve()
-        extract_options = self._prompt_archive_extract_options(
-            entries, output_root, include_package_directory=False,
-        )
+        # The package is read back by the exact game paths, so its files cannot be renamed.
+        extract_options = self._prompt_archive_extract_options(entries, output_root, allow_rename=False)
         if extract_options is None:
             self.shell.set_status_message("Character dependency package export cancelled.")
             return
@@ -433,14 +431,6 @@ class ArchiveCharacterDependencyExportMixin:
 
         texture_limit = read_mesh_export_texture_limit(getattr(self.shell, "settings", None))
         clear_root, collision_mode = extract_options
-        if collision_mode == "rename":
-            QMessageBox.warning(
-                self,
-                "Export Character and Related Game Files",
-                "A reusable character package must preserve exact virtual paths. "
-                "Run the export again and choose Overwrite Existing or Clear Root.",
-            )
-            return
         if path_index is None:
             path_index = {
                 str(key): tuple(value or ())
@@ -552,7 +542,7 @@ class ArchiveCharacterDependencyExportMixin:
                 self.shell.append_log(f"Character dependency manifest: {manifest_error}")
             self.shell._refresh_dashboard()
 
-        self.shell._run_utility_task(
+        self.shell._run_utility_task_when_idle(
             status_message=f"Exporting character dependency package for {entry.basename}...",
             task=task,
             on_complete=on_complete,

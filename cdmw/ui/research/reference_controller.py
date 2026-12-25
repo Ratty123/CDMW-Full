@@ -24,6 +24,7 @@ from cdmw.ui.research.reference_payload_state import (
     resolved_extract_request_state,
     review_reference_text_search_payload,
 )
+from cdmw.ui.research.reference_search import reference_target_path, target_lists_its_textures
 from cdmw.ui.research.tree_population import (
     populate_research_reference_tree,
     populate_research_sidecar_tree,
@@ -32,18 +33,43 @@ from cdmw.ui.research.tree_population import (
 from cdmw.ui.research.workers import ReferenceResolveWorker
 
 def resolve_references(self) -> None:
-    if self.resolve_thread is not None:
+    if self.references_busy:
         return
-    if self._prepare_catalogue_research_refresh_if_needed("references"):
-        return
-    self._pending_reference_catalogue_context = self._research_catalogue_context_key()
     target_path = self.reference_target_edit.text().strip()
     if not target_path:
         self.status_message_requested.emit(reference_resolve_missing_target_status_text(), True)
         return
+    if self._research_archive_source() is None:
+        if self._prepare_catalogue_research_refresh_if_needed("references"):
+            return
+        self._pending_reference_catalogue_context = self._research_catalogue_context_key()
+        self._start_reference_worker(target_path)
+        return
+    self._pending_reference_catalogue_context = self._research_catalogue_context_key()
+    target_path = reference_target_path(target_path)
+    if target_lists_its_textures(target_path):
+        self._start_reference_worker(target_path)
+        return
+    self._show_reference_resolve_started(target_path)
+    self._start_reference_search(target_path)
+
+def _show_reference_resolve_started(self, target_path: str) -> None:
+    self.reference_resolve_button.setEnabled(False)
+    self.reference_progress.setRange(0, 0)
+    self.reference_progress.setFormat("Working...")
+    start_state = reference_resolve_start_state(target_path)
+    self.reference_status_label.setText(start_state.status_text)
+    self.status_message_requested.emit(start_state.user_status_text, False)
+
+def _start_reference_worker(
+    self, target_path: str, *, source_paths: Optional[list[str]] = None, searched_count: int = 0
+) -> None:
     worker = ReferenceResolveWorker(
         archive_entries=list(self.get_archive_entries()),
         target_path=target_path,
+        archive_source=self._research_archive_source(),
+        source_paths=source_paths,
+        searched_count=searched_count,
     )
     thread = QThread(self)
     worker.moveToThread(thread)
@@ -58,12 +84,7 @@ def resolve_references(self) -> None:
     thread.finished.connect(self._cleanup_reference_refs)
     self.resolve_worker = worker
     self.resolve_thread = thread
-    self.reference_resolve_button.setEnabled(False)
-    self.reference_progress.setRange(0, 0)
-    self.reference_progress.setFormat("Working...")
-    start_state = reference_resolve_start_state(target_path)
-    self.reference_status_label.setText(start_state.status_text)
-    self.status_message_requested.emit(start_state.user_status_text, False)
+    self._show_reference_resolve_started(target_path)
     thread.start()
 
 def focus_references_for_path(self, target_path: str, auto_resolve: bool = True) -> None:
@@ -74,7 +95,7 @@ def focus_references_for_path(self, target_path: str, auto_resolve: bool = True)
     self.tab_widget.setCurrentWidget(self.reference_tab)
     self._populate_reference_target(normalized_path)
     if auto_resolve:
-        if self.resolve_thread is None:
+        if not self.references_busy:
             self.resolve_references()
         else:
             self.reference_status_label.setText(reference_resolve_already_running_status_text(normalized_path))

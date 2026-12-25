@@ -40,6 +40,7 @@ from cdmw.services.structured_sidecar_edit_service import (
     write_structured_sidecar_edit,
 )
 from cdmw.models import ArchiveEntry
+from cdmw.ui.archive_browser.structured_text_dialog import StructuredTextDialog
 from cdmw.ui.archive_browser.workflow_dependencies import (
     ArchiveWorkflowDependenciesUnavailable,
     archive_workflow_dependency_context,
@@ -334,34 +335,15 @@ class ArchiveBinarySidecarActionsMixin(SkinnedDecalActionsMixin):
                 QMessageBox.information(
                     self,
                     "Edit Structured Data Safely",
-                    "No validated length-prefixed string fields were detected for fixed-size editing.",
+                    "This file has no text that can be edited.",
                 )
                 return
-            labels = [
-                f"{field.index}: 0x{field.offset:X} len={field.length} [{field.kind}] {field.text[:96]}"
-                for field in fields[:500]
-            ]
-            selected, accepted = QInputDialog.getItem(
-                self,
-                "Edit Structured String",
-                "Choose a fixed-size string field to edit:",
-                labels,
-                0,
-                False,
-            )
-            if not accepted or not selected:
+            dialog = StructuredTextDialog(self, entry.basename, fields)
+            field = dialog.selected_field() if dialog.exec() == QDialog.DialogCode.Accepted else None
+            if field is None:
                 return
-            selected_index = int(str(selected).split(":", 1)[0])
-            field = fields[selected_index]
-            replacement, text_ok = QInputDialog.getText(
-                self,
-                "Edit Structured String",
-                f"Replacement text, maximum {field.length:,} UTF-8 byte(s):",
-                text=field.text,
-            )
-            if not text_ok:
-                return
-            replacement_text = str(replacement)
+            selected_index = field.index
+            replacement_text = dialog.replacement.text()
 
         default_path = self.shell.settings_file_path.parent / "structured_edits" / PurePosixPath(entry.path.replace("\\", "/")).name
         selected_path, _selected_filter = QFileDialog.getSaveFileName(

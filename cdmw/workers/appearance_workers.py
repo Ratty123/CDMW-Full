@@ -15,6 +15,12 @@ from cdmw.core.appearance_composite import (
     build_appearance_single_pac_swap_plan,
 )
 from cdmw.core.archive import read_archive_entry_data, try_decode_text_like_archive_data
+from cdmw.core.archive_resident_index import (
+    ResidentArchiveSource,
+    archive_file_indexes,
+    archive_files_with_extensions,
+    open_archive_files,
+)
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.models import ArchiveEntry
 
@@ -24,6 +30,7 @@ class AppearanceExactMatchRequest:
     donor_model_entry: ArchiveEntry
     app_entries: tuple[ArchiveEntry, ...]
     request_id: int = 0
+    archive_source: ResidentArchiveSource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +48,7 @@ class AppearanceCompositePlanRequest:
     path_index: Mapping[str, Sequence[ArchiveEntry]]
     basename_index: Mapping[str, Sequence[ArchiveEntry]]
     request_id: int = 0
+    archive_source: ResidentArchiveSource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +69,7 @@ class AppearanceSwapPlanRequest:
     path_index: Mapping[str, Sequence[ArchiveEntry]]
     basename_index: Mapping[str, Sequence[ArchiveEntry]]
     request_id: int = 0
+    archive_source: ResidentArchiveSource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +77,17 @@ class AppearanceSwapPlanResult:
     request_id: int
     request: AppearanceSwapPlanRequest
     plan: AppearanceSinglePacSwapPlan
+
+
+def _request_indexes(
+    request: AppearanceCompositePlanRequest | AppearanceSwapPlanRequest,
+    stop_event: threading.Event | None,
+) -> tuple[Mapping[str, Sequence[ArchiveEntry]], Mapping[str, Sequence[ArchiveEntry]]]:
+    """The live catalogue's path and basename lookups, or the ones the request carries."""
+
+    if request.archive_source is None:
+        return request.path_index, request.basename_index
+    return archive_file_indexes(open_archive_files(request.archive_source, stop_event=stop_event))
 
 
 def appearance_swap_exact_app_match(
@@ -97,7 +117,12 @@ def run_appearance_exact_match(
     stop_event: threading.Event | None = None,
 ) -> AppearanceExactMatchResult:
     matches: list[ArchiveEntry] = []
-    for candidate in request.app_entries:
+    app_entries: Sequence[ArchiveEntry] = request.app_entries
+    if request.archive_source is not None:
+        app_entries = archive_files_with_extensions(
+            open_archive_files(request.archive_source, stop_event=stop_event), (".app_xml",), stop_event=stop_event
+        )
+    for candidate in app_entries:
         raise_if_cancelled(stop_event, "Appearance context search cancelled.")
         if str(candidate.extension or "").casefold() != ".app_xml":
             continue
@@ -112,12 +137,14 @@ def run_appearance_composite_plan(
     stop_event: threading.Event | None = None,
 ) -> AppearanceCompositePlanResult:
     raise_if_cancelled(stop_event, "Appearance composite planning cancelled.")
+    path_index, basename_index = _request_indexes(request, stop_event)
     plan = build_appearance_composite_preview_plan(
         request.target_app_entry,
         request.archive_entries,
         appearance_entry=request.target_app_entry,
-        path_index=request.path_index,
-        basename_index=request.basename_index,
+        path_index=path_index,
+        basename_index=basename_index,
+        stop_event=stop_event,
     )
     raise_if_cancelled(stop_event, "Appearance composite planning cancelled.")
     return AppearanceCompositePlanResult(request.request_id, request, plan)
@@ -129,6 +156,7 @@ def run_appearance_swap_plan(
     stop_event: threading.Event | None = None,
 ) -> AppearanceSwapPlanResult:
     raise_if_cancelled(stop_event, "Appearance swap planning cancelled.")
+    path_index, basename_index = _request_indexes(request, stop_event)
     plan = build_appearance_single_pac_swap_plan(
         request.target_app_entry,
         request.donor_model_entry,
@@ -136,8 +164,8 @@ def run_appearance_swap_plan(
         target_component_index=request.target_component_index,
         target_model_entry=request.target_model_entry,
         allow_experimental_mismatch=request.allow_experimental_mismatch,
-        path_index=request.path_index,
-        basename_index=request.basename_index,
+        path_index=path_index,
+        basename_index=basename_index,
     )
     raise_if_cancelled(stop_event, "Appearance swap planning cancelled.")
     return AppearanceSwapPlanResult(request.request_id, request, plan)

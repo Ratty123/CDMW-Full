@@ -20,6 +20,8 @@ from cdmw.workers.model_library_workers import (
     remove_model_library_preview_package_dir,
 )
 
+_IMPORTABLE_FORMATS = "OBJ, FBX, DAE, glTF or GLB"
+
 
 class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
     """Manage inline Model Library previews and generated icon captures."""
@@ -43,10 +45,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
 
         def missing() -> None:
             self._pending_icon_generation_for_next_preview = False
-            if payload.get("kind") == "mirror":
-                self._set_inline_preview_status("Download this mirror model first, then Preview Here.", error=True)
-            else:
-                self._set_inline_preview_status("This local item is not an importable model or ZIP.", error=True)
+            self._clear_inline_preview(self._no_inline_preview_reason(payload))
 
         self._request_payload_import_path(
             payload,
@@ -54,6 +53,48 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
             on_resolved=resolved,
             on_missing=missing,
         )
+
+    def _clear_inline_preview(self, message: str) -> None:
+        """Take the shown model away and say why, so that it never stands for another row."""
+        self._inline_preview_request_id += 1
+        self._pending_inline_preview_request = None
+        if bool(getattr(self, "_inline_preview_task_running", False)) and self._stop_event is not None:
+            self._stop_event.set()
+        preview_host = getattr(self, "inline_d3d11_preview_host", None)
+        if preview_host is not None:
+            preview_host.clear_preview()
+        self.inline_preview_stack.setCurrentWidget(preview_host or self.inline_preview_placeholder)
+        self._inline_preview_loaded_import_path = None
+        self._inline_preview_loaded_payload = None
+        self._inline_preview_summary_status = ""
+        self._pending_icon_generation_request_id = 0
+        self._pending_icon_generation_for_next_preview = False
+        self._prepare_inline_preview_orientation_for_load(reset_orientation=True)
+        self._set_inline_preview_status(message)
+        self._show_preview_outcome(message)
+
+    def _match_preview_to_selection(self) -> None:
+        """A refilled list can leave another row selected than the one in the preview."""
+        payload = self._selected_payload()
+        if payload and (self._inline_preview_loaded_payload is None or self._inline_preview_matches_payload(payload)):
+            return
+        if payload and self.auto_preview_checkbox.isChecked():
+            self._schedule_auto_inline_preview()
+        else:
+            self._clear_inline_preview("Select a downloaded or local model to preview it here.")
+
+    def _no_inline_preview_reason(self, payload: dict[str, object]) -> str:
+        if payload.get("kind") == "mirror":
+            return "Download this model to preview it here."
+        suffix = Path(str(payload.get("path", "") or "")).suffix.lower()
+        if suffix == ".zip":
+            return f"This ZIP holds no model that CDMW can import ({_IMPORTABLE_FORMATS})."
+        return f"CDMW cannot preview or import {suffix or 'these'} files. Convert the model to {_IMPORTABLE_FORMATS}."
+
+    def _show_preview_outcome(self, message: str, *, error: bool = False) -> None:
+        """Replace the last progress text below the list once the preview is done."""
+        self.status_label.setText(message)
+        self._update_active_task_progress(message, error=error)
 
     def _inline_preview_renderer_backend(self) -> str:
         return RUST_MESH_RENDERER
@@ -358,6 +399,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
                 f"{texture_count:,} resolved texture slot(s){audit_text}{material_channel_text}{renderer_note}."
             )
             self._set_inline_preview_status(self._inline_preview_summary_status)
+            self._show_preview_outcome(f"Showing {model_name} in the preview.")
             self._sync_inline_preview_orientation_controls()
             self._update_selection_state()
             if int(self._pending_icon_generation_request_id) == int(request_id):
@@ -379,6 +421,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
                 message=str(message),
             )
             self._set_inline_preview_status(f"Preview failed: {message}", error=True)
+            self._show_preview_outcome(f"{model_name} could not be previewed.", error=True)
 
         self._run_task(
             f"Preparing model library preview for {model_name}...",
@@ -523,7 +566,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
         return self._inline_preview_source_path_for_payload(payload) is not None
 
     def _inline_preview_source_path_for_payload(self, payload: Optional[dict[str, object]]) -> Optional[Path]:
-        if not payload:
+        if not payload or (payload.get("kind") == "local" and payload.get("import_supported") is False):
             return None
         for key in ("import_path", "archive_path", "path"):
             path_text = str(payload.get(key, "") or "").strip()
@@ -544,7 +587,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
         asset_dir = Path(asset_dir_text) if asset_dir_text else source_path.parent
         if not asset_dir_text and not (asset_dir / "model_metadata.json").is_file():
             return None
-        if not asset_dir.is_dir() or not self._path_is_under(source_path, asset_dir):
+        if not asset_dir.is_dir() or not source_path.resolve().is_relative_to(asset_dir.resolve()):
             return None
         extract_name = "source" if source_path.name.lower().endswith(".source.zip") else "gltf"
         return asset_dir / extract_name

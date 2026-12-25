@@ -14,6 +14,7 @@ from cdmw.services.text_search_service import (
     DEFAULT_TEXT_SEARCH_EXTENSIONS,
     TextSearchResult,
     TextSearchRunStats,
+    saved_text_search_extensions,
 )
 from cdmw.models import ArchiveEntry
 from cdmw.services.active_ui_translation import translate_active_ui_text as tr
@@ -123,7 +124,9 @@ class TextSearchSettingsMixin:
             self.source_combo.setCurrentIndex(index)
         self.query_edit.setText(str(self.settings.value("text_search/query", "")))
         self.path_filter_edit.setText(str(self.settings.value("text_search/path_filter", "")))
-        self.extensions_edit.setText(str(self.settings.value("text_search/extensions", DEFAULT_TEXT_SEARCH_EXTENSIONS)))
+        self.extensions_edit.setText(
+            saved_text_search_extensions(self.settings.value("text_search/extensions", DEFAULT_TEXT_SEARCH_EXTENSIONS))
+        )
         self.loose_root_edit.setText(str(self.settings.value("text_search/loose_root", "")))
         self.export_root_edit.setText(
             str(self.settings.value("text_search/export_root", str(workspace_paths(self.base_dir)["text_search_export_root"].resolve())))
@@ -537,6 +540,11 @@ class TextSearchControllerMixin:
             summary += f" Decrypted {self.last_search_stats.decrypted_count:,} archive file(s) during search."
         if self.last_search_stats.skipped_read_error_count:
             summary += f" {self.last_search_stats.skipped_read_error_count:,} file(s) could not be read."
+        if self.last_search_stats.match_limit:
+            summary += (
+                f" Stopped after {self.last_search_stats.match_limit:,} matches; "
+                "search for something longer or add a path filter to see the rest."
+            )
         if self.search_results and not auto_preview_enabled:
             summary += " Auto-preview was skipped because the result set is very large."
         self.results_summary_label.setText(summary)

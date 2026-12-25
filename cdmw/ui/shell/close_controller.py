@@ -674,7 +674,9 @@ class CloseControllerMixin:
                 pass
             self._finish_deferred_close_if_workers_stopped()
             return
-        if not self._pending_edit_allows_close():
+        from cdmw.ui.texture_workflow.close_prompt import texture_edits_allow_close
+
+        if not (self._pending_edit_allows_close() and texture_edits_allow_close(self)):
             try:
                 event.ignore()
             except Exception:

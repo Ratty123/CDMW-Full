@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
@@ -19,11 +18,16 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.models import ArchiveEntry
-from cdmw.workers.appearance_workers import appearance_swap_exact_app_match
+from cdmw.ui.archive_browser.remote_entry_lookup import (
+    archive_files_source,
+    live_catalogue_unavailable_message,
+)
 
 
 class ArchiveAppearanceCommonMixin:
     """Archive appearance candidate selection helpers."""
+
+    @staticmethod
     def _appearance_composite_entry_summary(entries: Sequence[ArchiveEntry], *, limit: int = 4) -> str:
         paths = [str(getattr(entry, "path", "") or "") for entry in entries if isinstance(entry, ArchiveEntry)]
         if not paths:
@@ -88,7 +92,8 @@ class ArchiveAppearanceCommonMixin:
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         label = QLabel(
-            "Multiple appearance XML files reference this selection. Choose the body/head/hair/armor context to use for the composite preview."
+            "Choose the character appearance (body, head, hair and armor) to show this file with. "
+            "If no appearance uses the file itself, appearances of the same creature are listed."
         )
         label.setWordWrap(True)
         layout.addWidget(label)
@@ -155,24 +160,20 @@ class ArchiveAppearanceCommonMixin:
             return None, None, "Select exactly one target body .app_xml and one donor .pac/.pam/.pamlod model for single-PAC armor swap."
         return None, None, "Select one target body .app_xml and one donor .pac/.pam/.pamlod model first."
 
-    @staticmethod
-    def _appearance_swap_exact_app_match(
-        model_entry: ArchiveEntry,
-        app_entry: ArchiveEntry,
-        *,
-        stop_event: threading.Event | None = None,
-    ) -> bool:
-        return appearance_swap_exact_app_match(model_entry, app_entry, stop_event=stop_event)
+    def _appearance_archive_lookup(self):
+        """What appearance planning looks files up in: (source, entries, path index, basename index).
 
-    def _find_exact_appearance_contexts_for_model(
-        self,
-        donor_model_entry: ArchiveEntry,
-        *,
-        stop_event: threading.Event | None = None,
-    ) -> Tuple[ArchiveEntry, ...]:
-        matches: List[ArchiveEntry] = []
-        extension_index = getattr(self, "archive_entries_by_extension", {}) or {}
-        for candidate in tuple(extension_index.get(".app_xml", ()) or ()):
-            if self._appearance_swap_exact_app_match(donor_model_entry, candidate, stop_event=stop_event):
-                matches.append(candidate)
-        return tuple(matches)
+        With the live catalogue only ``source`` is filled, and the worker opens it. Returns
+        None when no archives are loaded or their index is still being built.
+        """
+
+        source = archive_files_source(self)
+        if source is not None:
+            return source, (), {}, {}
+        if not getattr(self, "archive_entries", ()):
+            self.shell.set_status_message(
+                live_catalogue_unavailable_message(self, "the appearance action"), error=True
+            )
+            return None
+        indexes = self._archive_lookup_indexes_snapshot()
+        return None if indexes is None else (None, tuple(self.archive_entries), *indexes)

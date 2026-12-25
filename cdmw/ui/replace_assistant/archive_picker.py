@@ -67,7 +67,7 @@ class RemoteArchiveOriginalDialog(QDialog):
         layout.setSpacing(6)
 
         hint = QLabel(hint if hint is not None else
-            "Filter the standalone archive catalogue, then choose the original that matches the edited texture.")
+            "Search the game files, then choose the original that matches the edited texture.")
         hint.setWordWrap(True)
         layout.addWidget(hint)
 

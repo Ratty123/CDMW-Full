@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import shutil
 import tempfile
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from cdmw.constants import UPSCALE_BACKEND_REALESRGAN_NCNN
 from cdmw.models import AppConfig, ArchiveEntry, RunCancelled, TextureEditorDocument
 
 
@@ -21,6 +24,8 @@ class TextureJobInput:
     original_entry: ArchiveEntry | None = None
     package_path: Path | None = None
     package_target: object | None = None
+    #: All loaded game files, where the original is looked up by path when nothing else names it.
+    archive_source: object | None = None
 
 
 def texture_job_relative_path(value: str) -> Path:
@@ -37,19 +42,67 @@ def materialize_texture_package_asset(package_path: Path, target, destination: P
     return materialize_recolor_variant_texture(package_path, target, destination)
 
 
+def _loaded_game_texture(archive_source, relative_path: str, stop_event) -> ArchiveEntry | None:
+    """The texture the game loads at a game path, also with its package folder in front (``0009/``)."""
+
+    from cdmw.core.archive_resident_index import open_archive_files
+
+    files = open_archive_files(archive_source, stop_event=stop_event)
+    relative = texture_job_relative_path(relative_path).as_posix()
+    package, _separator, inside = relative.partition("/")
+    exact = files.active_entry(relative)
+    if exact is not None or not inside:
+        return exact
+    return next(
+        (entry for entry in files.by_path.get(inside.lower(), ())
+         if entry.pamt_path.parent.name.casefold() == package.casefold()),
+        None,
+    )
+
+
 def _texture_job_original(item: TextureJobInput, source_root: Path, stop_event) -> Path:
     original = item.original_path
     if original is not None and original.is_file():
         return original
-    if item.original_entry is not None:
+    entry = item.original_entry
+    if entry is None and item.package_path is None and item.archive_source is not None:
+        entry = _loaded_game_texture(item.archive_source, item.relative_path, stop_event)
+    if entry is not None:
         from cdmw.services.archive_extraction_service import extract_archive_entry
         original, _decompressed, _note = extract_archive_entry(
-            item.original_entry, source_root / "original.dds", stop_event=stop_event,
+            entry, source_root / "original.dds", stop_event=stop_event,
         )
         return original
     if item.package_path is not None and item.package_target is not None:
         return materialize_texture_package_asset(item.package_path, item.package_target, source_root)
-    raise FileNotFoundError(f"Original DDS is unavailable: {item.relative_path}")
+    raise FileNotFoundError(
+        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Review & Export first.")
+
+
+@contextmanager
+def staged_texture_originals(inputs: tuple[TextureJobInput, ...], *, stop_event=None) -> Iterator[Path]:
+    """The unchanged original of each job texture at its game path in a temporary folder.
+
+    A plan made from this folder names the same files, at the same paths, as the run itself.
+    """
+
+    from cdmw.core.common import raise_if_cancelled
+
+    if not inputs:
+        raise ValueError("Tick at least one texture in the list first.")
+    with tempfile.TemporaryDirectory(prefix="cdmw-texture-plan-") as folder:
+        root = Path(folder) / "originals"
+        for index, item in enumerate(inputs):
+            raise_if_cancelled(stop_event, "Texture job cancelled.")
+            target = root / texture_job_relative_path(item.relative_path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            original = _texture_job_original(item, Path(folder) / "read" / str(index), stop_event)
+            target.unlink(missing_ok=True)  # two textures for one path: Start names them, the plan shows one
+            try:
+                os.link(original, target)
+            except OSError:
+                shutil.copy2(original, target)
+        yield root
 
 
 def write_texture_job_input(item: TextureJobInput, destination: Path, *, stop_event) -> None:
@@ -83,6 +136,27 @@ def write_texture_job_input(item: TextureJobInput, destination: Path, *, stop_ev
             raise RuntimeError(f"Could not encode edited texture: {item.relative_path}")
 
 
+def _same_picture_size(png_path: Path, dds_path: Path) -> bool:
+    from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
+
+    try:
+        original = parse_dds(dds_path)
+        return read_png_dimensions(png_path) == (original.width, original.height)
+    except (OSError, ValueError):
+        return False
+
+
+def _with_final_paths(on_log, moves: list[tuple[Path, Path]]):
+    """Log the folders the files end up in, not the temporary ones they are made in."""
+
+    def log(message: str) -> None:
+        for staged, final in moves:
+            message = message.replace(str(staged), str(final))
+        on_log(message)
+
+    return log
+
+
 def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, ...], pipeline, **callbacks):
     """Run the existing pipeline on job inputs, publishing only a complete result.
 
@@ -93,7 +167,7 @@ def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, .
     from cdmw.services.atomic_file_service import atomic_publish_paths
     stop_event = callbacks.get("stop_event")
     if not inputs:
-        raise ValueError("Select at least one texture in the asset list.")
+        raise ValueError("Tick at least one texture in the list first.")
     relative_paths = [texture_job_relative_path(item.relative_path) for item in inputs]
     if len({str(path).casefold() for path in relative_paths}) != len(relative_paths):
         raise ValueError("Two selected textures match the same target; review the matches first.")
@@ -123,16 +197,26 @@ def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, .
         png_root = work / "pngs"
         original_root.mkdir()
         png_root.mkdir()
+        # The PNG folder holds what the last run made. Upscaling starts from the texture itself, or
+        # from a picture of the texture's own size that was put there, never from an upscaled one.
+        upscale_from = None
+        if config.upscale_backend == UPSCALE_BACKEND_REALESRGAN_NCNN and not config.enable_dds_staging:
+            upscale_from = work / "upscale_from"
+            upscale_from.mkdir()
+        source_root = upscale_from or png_root
         for item, relative in zip(inputs, relative_paths):
             write_texture_job_input(item, original_root / relative, stop_event=stop_event)
             existing_png = Path(config.png_root).expanduser() / relative.with_suffix(".png")
             if item.document is None and existing_png.is_file():
-                target = png_root / relative.with_suffix(".png")
+                if upscale_from is not None and not _same_picture_size(existing_png, original_root / relative):
+                    continue
+                target = source_root / relative.with_suffix(".png")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(existing_png, target)
+                # A picture to upscale has to look newer than the texture, or it is made again from it.
+                (shutil.copy2 if upscale_from is None else shutil.copyfile)(existing_png, target)
             elif item.document is not None:
                 from cdmw.services.texture_editor_service import TextureEditorService
-                target = png_root / relative.with_suffix(".png")
+                target = source_root / relative.with_suffix(".png")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 TextureEditorService.export_flattened_png(item.document, item.layer_pixels, target)
         png_final.parent.mkdir(parents=True, exist_ok=True)
@@ -141,6 +225,8 @@ def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, .
         shutil.copytree(png_root, png_stage)
         changes = {"original_dds_root": str(original_root), "png_root": str(png_stage),
                    "texture_editor_png_root": "", "include_filters": ""}
+        if upscale_from is not None:
+            changes.update(enable_dds_staging=True, dds_staging_root=str(upscale_from))
         publication = []
         for field, final in final_roots.items():
             final.parent.mkdir(parents=True, exist_ok=True)
@@ -152,6 +238,8 @@ def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, .
                 stage.mkdir()
             changes[field] = str(stage)
             publication.append((stage, final))
+        if callbacks.get("on_log") is not None:
+            callbacks["on_log"] = _with_final_paths(callbacks["on_log"], [*publication, (png_stage, png_final)])
         summary = pipeline(dataclasses.replace(config, **changes), **callbacks)
         if summary.cancelled or (stop_event is not None and stop_event.is_set()):
             raise RunCancelled("Texture job cancelled.")

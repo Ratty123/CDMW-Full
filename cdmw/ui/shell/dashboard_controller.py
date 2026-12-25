@@ -106,15 +106,14 @@ class DashboardControllerMixin:
             if same_root:
                 cache_hit = bool(getattr(session, "cache_hit", False))
                 reason = (
-                    "Cache Status: Healthy. Loaded the reusable standalone archive catalogue."
+                    "Cache Status: Healthy. The saved archive list was loaded."
                     if cache_hit
-                    else "Cache Status: Healthy. Built the standalone archive catalogue."
+                    else "Cache Status: Healthy. The archive list was built."
                 )
                 self._set_archive_cache_health("healthy", reason, package_root=root_text)
                 return {"status": "healthy", "reason": reason}
             reason = (
-                "Cache Status: Unknown. The standalone archive worker will validate the cache "
-                "when Browse Archives opens."
+                "Cache Status: Unknown. It is checked when Browse Archives opens."
             )
             self._set_archive_cache_health("unknown", reason, package_root=root_text)
             return {"status": "unknown", "reason": reason}

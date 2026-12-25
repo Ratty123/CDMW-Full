@@ -289,12 +289,24 @@ def _archive_picker_entry_index_for_path(self, path_value: str) -> Optional[int]
     )
 
 def _archive_picker_entry_for_path(self, path_value: str) -> Optional[ArchiveEntry]:
-    return archive_picker_entry_for_path(
+    entry = archive_picker_entry_for_path(
         path_value,
         entries=self.archive_picker_entries,
         entry_by_path=self.archive_picker_entry_by_path,
         entry_index_by_path=self.archive_picker_entry_index_by_path,
         lazy_entry_index_by_path=self.archive_picker_lazy_entry_index_by_path,
+    )
+    if entry is not None:
+        return entry
+    # Archive Files lists the first files of any kind, so an analysed texture can be missing there.
+    wanted = normalize_archive_path(path_value).casefold()
+    return next(
+        (
+            candidate
+            for candidate in self.get_filtered_archive_entries()
+            if isinstance(candidate, ArchiveEntry) and normalize_archive_path(candidate.path).casefold() == wanted
+        ),
+        None,
     )
 
 def _handle_archive_picker_current_item_change(

@@ -6,12 +6,11 @@ import shutil
 import tempfile
 import threading
 import zipfile
-from collections import deque
 from pathlib import Path, PurePosixPath
 from typing import Callable, Mapping, Optional, Sequence
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, UnidentifiedImageError
 
 from cdmw.core.atomic_file import atomic_publish_directory, atomic_publish_files, atomic_write_text
 from cdmw.core.common import raise_if_cancelled
@@ -86,6 +85,13 @@ def choose_item_icon_source(
         stop_event=stop_event,
     )
     return select_item_icon_source_candidate(candidates)
+
+
+def _open_picture(path: Path) -> Image.Image:
+    try:
+        return Image.open(path)
+    except UnidentifiedImageError:
+        raise ValueError(f"{Path(path).name} is damaged, or not a picture this tool can read.") from None
 
 
 def _resampling_lanczos() -> int:
@@ -216,61 +222,28 @@ def _remove_edge_connected_background(
     tolerance: int = 34,
     stop_event: Optional[threading.Event] = None,
 ) -> Optional[Image.Image]:
+    import cv2
+
     raise_if_cancelled(stop_event, "Item icon background removal cancelled.")
     background_color = _common_border_color(image)
     if background_color is None:
         return None
-    rgb = image.convert("RGB")
-    alpha = image.getchannel("A")
-    width, height = rgb.size
+    pixels = np.asarray(image.convert("RGBA"), dtype=np.uint8)
+    height, width = pixels.shape[:2]
+    alpha = pixels[..., 3]
     tolerance = max(2, min(64, int(tolerance)))
-    visited = bytearray(width * height)
-    background = Image.new("L", (width, height), 0)
-    background_pixels = background.load()
-    queue: deque[tuple[int, int]] = deque()
-
-    def enqueue_if_background(x: int, y: int) -> None:
-        index = y * width + x
-        if visited[index]:
-            return
-        visited[index] = 1
-        if alpha.getpixel((x, y)) <= 8 or _color_distance(rgb.getpixel((x, y)), background_color) <= tolerance:
-            queue.append((x, y))
-
-    for x in range(width):
-        enqueue_if_background(x, 0)
-        enqueue_if_background(x, height - 1)
-    for y in range(height):
-        enqueue_if_background(0, y)
-        enqueue_if_background(width - 1, y)
-
-    visited_count = 0
-    while queue:
-        x, y = queue.popleft()
-        visited_count += 1
-        if visited_count % 4096 == 0:
-            raise_if_cancelled(stop_event, "Item icon background removal cancelled.")
-        background_pixels[x, y] = 255
-        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if nx < 0 or ny < 0 or nx >= width or ny >= height:
-                continue
-            index = ny * width + nx
-            if visited[index]:
-                continue
-            visited[index] = 1
-            if alpha.getpixel((nx, ny)) <= 8 or _color_distance(rgb.getpixel((nx, ny)), background_color) <= tolerance:
-                queue.append((nx, ny))
-
-    blurred_background = background.filter(ImageFilter.GaussianBlur(radius=1.1))
-    new_alpha = Image.new("L", (width, height), 0)
-    alpha_pixels = alpha.load()
-    bg_pixels = blurred_background.load()
-    out_pixels = new_alpha.load()
-    for y in range(height):
-        if y % 32 == 0:
-            raise_if_cancelled(stop_event, "Item icon background removal cancelled.")
-        for x in range(width):
-            out_pixels[x, y] = max(0, min(255, int(alpha_pixels[x, y] * (255 - bg_pixels[x, y]) / 255)))
+    distance = np.abs(pixels[..., :3].astype(np.int16) - np.asarray(background_color, dtype=np.int16)).max(axis=2)
+    similar = ((alpha <= 8) | (distance <= tolerance)).astype(np.uint8)
+    # Only what is joined to the edge is background: the same colour inside the item stays.
+    _count, regions = cv2.connectedComponents(similar, connectivity=4)
+    raise_if_cancelled(stop_event, "Item icon background removal cancelled.")
+    edge = np.unique(np.concatenate((regions[0], regions[-1], regions[:, 0], regions[:, -1])))
+    is_background = np.zeros(int(regions.max()) + 1, dtype=np.uint8)
+    is_background[edge[edge > 0]] = 255
+    background = Image.fromarray(is_background[regions])
+    blurred = np.asarray(background.filter(ImageFilter.GaussianBlur(radius=1.1)), dtype=np.uint16)
+    raise_if_cancelled(stop_event, "Item icon background removal cancelled.")
+    new_alpha = Image.fromarray((alpha.astype(np.uint16) * (255 - blurred) // 255).astype(np.uint8))
 
     result = image.copy()
     result.putalpha(new_alpha)
@@ -305,7 +278,7 @@ def _prepare_item_icon_image(
     if width <= 0 or height <= 0:
         raise ValueError(f"Icon dimensions are invalid: {width}x{height}.")
     mode = normalize_item_icon_background_mode(background_mode)
-    with Image.open(source_path) as image:
+    with _open_picture(source_path) as image:
         source_width, source_height = int(image.width), int(image.height)
         working = image.convert("RGBA")
     raise_if_cancelled(stop_event, "Item icon preview preparation cancelled.")
@@ -322,6 +295,11 @@ def _prepare_item_icon_image(
         prepared = _fit_rgba_on_canvas(working, width=width, height=height, scale=1.0, underlay=None)
     else:
         processed = working
+        working_size = 4 * max(width, height)
+        if max(processed.size) > working_size:
+            # A 4096 px picture for a 256 px icon: the extra detail only costs time.
+            processed = processed.copy()
+            processed.thumbnail((working_size, working_size), _resampling_lanczos())
         if _has_meaningful_alpha(processed):
             bbox = _alpha_content_bbox(processed, threshold=8)
             if bbox is not None:
@@ -423,7 +401,7 @@ def _convert_dds_to_png(
 
 
 def _image_dimensions(path: Path) -> tuple[int, int]:
-    with Image.open(path) as image:
+    with _open_picture(path) as image:
         return int(image.width), int(image.height)
 
 
@@ -839,14 +817,19 @@ def _looks_like_loose_mod_root(
     return False
 
 
+def _zip_beside(root: Path) -> Path:
+    """`My Mod 1.0` gives `My Mod 1.0.zip`; `with_suffix` would cut the name at the last dot."""
+    return root.with_name(f"{root.name}.zip")
+
+
 def _next_item_icon_patch_root(source_root: Path, suffix: str) -> Path:
     normalized_suffix = str(suffix or "_with_icon").strip() or "_with_icon"
     base = source_root.with_name(f"{source_root.name}{normalized_suffix}")
-    if not base.exists() and not base.with_suffix(".zip").exists():
+    if not base.exists() and not _zip_beside(base).exists():
         return base
     for index in range(2, 1000):
         candidate = source_root.with_name(f"{source_root.name}{normalized_suffix}_{index}")
-        if not candidate.exists() and not candidate.with_suffix(".zip").exists():
+        if not candidate.exists() and not _zip_beside(candidate).exists():
             return candidate
     raise FileExistsError(f"Could not choose a free patched output folder beside {source_root}")
 
@@ -884,7 +867,7 @@ def _write_item_icon_patch_zip(
     *,
     stop_event: Optional[threading.Event] = None,
 ) -> Path:
-    zip_path = output_root.with_suffix(".zip")
+    zip_path = _zip_beside(output_root)
     if zip_path.exists():
         zip_path.unlink()
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -988,7 +971,7 @@ def patch_existing_loose_mod_with_item_icon(
         tempfile.mkdtemp(prefix=f".{output_root.name}.", suffix=".tmp", dir=output_root.parent)
     )
     staged_root = staging_parent / "package"
-    final_zip_path = output_root.with_suffix(".zip") if had_source_zip else None
+    final_zip_path = _zip_beside(output_root) if had_source_zip else None
     published_root = False
     try:
         copied_file_count = _copy_loose_mod_tree_without_root_zips(
@@ -1131,7 +1114,7 @@ def build_item_icon_payload(
                 temp_dir / "decoded",
                 stop_event=stop_event,
             )
-            warnings.append(f"Decoded DDS custom icon source with DirectXTex/native path before fitting: {source_path.name}")
+            _log(on_log, f"Decoded the DDS source before fitting it: {source_path.name}")
 
         prepared_png = temp_dir / f"{target_stem}.png"
         target_underlay_path: Optional[Path] = None
