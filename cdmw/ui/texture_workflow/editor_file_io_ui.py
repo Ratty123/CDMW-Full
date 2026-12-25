@@ -552,9 +552,9 @@ class TextureEditorFileIoUiMixin:
 
     def load_project(self, project_path: Path, *, report_result=None) -> None:
         resolved_project = project_path.expanduser().resolve()
+        self._store_active_session()
         existing_index = texture_editor_existing_project_session_index(self._sessions, resolved_project)
         if existing_index >= 0:
-            self._store_active_session()
             self._load_session_index(existing_index)
             self._set_status(texture_editor_existing_project_status_text(resolved_project), False)
             return
@@ -604,6 +604,7 @@ class TextureEditorFileIoUiMixin:
 
         def _handle_save(result: object) -> None:
             self.document = result  # type: ignore[assignment]
+            self._mark_active_session_saved()
             label_state = texture_editor_active_session_label_update_state(
                 self._sessions,
                 self._active_session_index,
@@ -669,6 +670,7 @@ class TextureEditorFileIoUiMixin:
             if self.document is not None:
                 self.document = texture_editor_document_with_last_flattened_output(self.document, output_path)
                 self._refresh_metadata()
+            self._mark_active_session_saved()
             self._set_status(texture_editor_flattened_png_status_text(output_path), False)
             self._refresh_ui()
 
@@ -705,6 +707,7 @@ class TextureEditorFileIoUiMixin:
             native_result = result if isinstance(result, TextureEditorNativeDdsResult) else None
             if native_result is None:
                 return
+            self._mark_active_session_saved()
             self.native_dds_status_label.setText(native_texture_editor_backend_status_text())
             self._set_status(texture_editor_native_dds_status_text(native_result.dds_path, native_result.report), False)
             self._emit_native_dds_ready(native_result.dds_path, commit_mode="assign")

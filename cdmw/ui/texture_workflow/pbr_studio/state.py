@@ -239,6 +239,7 @@ class PbrStudioState:
         self._wireframe_cache: Optional[np.ndarray] = None
         self.undo_stack: List[HistoryEntry] = []
         self.redo_stack: List[HistoryEntry] = []
+        self._saved_step: Optional[HistoryEntry] = None
         self._stroke: Optional[StrokeEdit] = None
         self._painted_region: Optional[Region] = None
         self.document: TextureSetDocument = TextureSetDocument(width=256, height=256)
@@ -329,6 +330,7 @@ class PbrStudioState:
         if not loaded_maps:
             raise ValueError("Select at least one albedo, material, or normal texture map.")
         self.end_stroke()
+        unsaved = self.has_unsaved_edits()
         self.push_undo()
         if self.is_demo:
             # Undo leads back to the maps the user opened, never to the demo.
@@ -363,6 +365,8 @@ class PbrStudioState:
         if "material" in loaded and "material" not in previous.source_maps:
             self.brush.paint_roughness = self.brush.paint_metalness = True
         self.document = doc
+        if not unsaved:
+            self.mark_saved()  # Opening a map changes nothing that would be lost.
         self._ensure_valid_active_layer()
         self._wireframe_key = None
         self._wireframe_cache = None
@@ -459,6 +463,13 @@ class PbrStudioState:
             self.document = entry
         self._ensure_valid_active_layer()
         return True
+
+    def has_unsaved_edits(self) -> bool:
+        """Layers and strokes on opened textures that no export has written yet."""
+        return not self.is_demo and bool(self.undo_stack) and self.undo_stack[-1] is not self._saved_step
+
+    def mark_saved(self) -> None:
+        self._saved_step = self.undo_stack[-1] if self.undo_stack else None
 
     def undo(self) -> bool:
         return self._step(self.undo_stack, self.redo_stack)

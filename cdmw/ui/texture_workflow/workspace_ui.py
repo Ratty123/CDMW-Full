@@ -85,6 +85,7 @@ class TextureJobUiMixin:
         self.recolor_container = recolor
         self.matcher_container = matcher
         self._pending_texture_sources = deque()
+        self._waiting_texture_key = ""
         self._syncing_texture_assets = False
         self._review_dialog = None
         self._editor_controls = None
@@ -445,7 +446,25 @@ class TextureJobUiMixin:
             self.job.selected.discard(key)
 
     def _remove_texture_asset(self) -> None:
-        self.remove_texture_assets((self.job.active_asset_key,), confirm=False)
+        self.remove_texture_assets((self.job.active_asset_key,))
+
+    def _show_texture_when_free(self, key: str) -> None:
+        """Open the chosen texture once a running save or export has finished with the current one."""
+        editor = created_tool_widget(self.editor_container)
+        if key != self._waiting_texture_key:
+            return
+        if editor is not None and editor._busy():
+            QTimer.singleShot(50, self, lambda: self._show_texture_when_free(key))
+            return
+        self._waiting_texture_key = ""
+        for index in range(self.asset_list.topLevelItemCount()):
+            item = self.asset_list.topLevelItem(index)
+            if item.data(0, Qt.UserRole) == key:
+                if self.asset_list.currentItem() is not item:
+                    self.asset_list.setCurrentItem(item)
+                else:
+                    self._select_texture_asset(item)
+                return
 
     def _select_texture_asset(self, item, _previous=None) -> None:
         if self._syncing_texture_assets or item is None:
@@ -457,6 +476,11 @@ class TextureJobUiMixin:
             self.job.active_asset_key = asset.key
             return
         editor = created_tool_widget(self.editor_container)
+        self._waiting_texture_key = ""
+        if editor is not None and hasattr(editor, "job") and editor._busy():
+            self._waiting_texture_key = asset.key
+            self._show_texture_when_free(asset.key)
+            return
         if editor is not None and hasattr(editor, "set_workspace_mode"):
             editor.set_workspace_mode(self.job.mode)
         self.job.active_asset_key = asset.key

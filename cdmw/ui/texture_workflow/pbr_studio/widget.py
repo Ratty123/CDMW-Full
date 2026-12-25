@@ -724,6 +724,7 @@ class PbrStudioWidget(QWidget):
             self._request_uv_overlap()
             self._refresh_status(f"Loaded UV layout ({tri_count} tris)")
         elif kind == "export":
+            self.state.mark_saved()
             status = f"Exported {len(result)} file(s) to {meta[1]}"
             if any(path.suffix.lower() == ".dds" for path in self.state.source_paths.values()):
                 status += ". Maps opened from a game texture keep its name and format; add them in Replace to build a mod"
