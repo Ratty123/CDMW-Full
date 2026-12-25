@@ -72,7 +72,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Blender Bridge** gives **Oongka** his own body on the skeleton the game uses for him, and **Damiane** her own body. Oongka came with the body and skeleton of another people, so his armor did not fit the rig.
 - **Blender Bridge** gives weapons, props and creatures a skeleton only when it has their bones. Many came with Kliff's skeleton and wrong bone names. Without a fitting skeleton, CDMW keeps the weights and puts them back when you send the model.
 - **Blender Bridge** keeps working after a problem. One failed request or unreadable message no longer ends the connection, a click on **Edit in Blender** while Blender is still starting no longer opens a second one, an up-to-date add-on is used instead of a copy, and Blender notices when CDMW closes and joins it again after a restart.
-- **Build Mod...** in Blender no longer writes into a mod folder that belongs to another mod with the same name.
+- **Build Mod...** in Blender puts the pieces of an outfit into one mod. Before, each piece you built under the same **Mod Name** replaced the one before it, and it could write into the folder of a mod made elsewhere.
 - **Create New Item** no longer shrinks or moves the template's own model when you type a position or size for it.
 - **Create New Item** builds items from templates it refused before: some helmets, pikes, maces, quivers and card decks when their model is changed, dyed items with a part that takes no dye, and items the game has no name text for.
 - **Glow**, **Translucency** and surface colour in **Create New Item** work on cloth and hair, on parts without a surface texture, and on models where one material version leaves a part empty.

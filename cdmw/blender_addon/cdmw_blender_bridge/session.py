@@ -1192,6 +1192,10 @@ class BridgeSession:
                     "generation": generation,
                     "local_file": bool(package.get("local_file", False)),
                 }
+        outfit = str((self._active_pull or {}).get("outfit_name") or "")
+        if outfit and is_append:
+            for obj in loaded:
+                obj["cdmw_outfit"] = outfit
         if attach_armature is not None and all_imported:
             blender_io.attach_meshes_to_armature(all_imported, attach_armature)
             vl_objs = getattr(getattr(getattr(bpy, "context", None), "view_layer", None), "objects", None)
@@ -1721,7 +1725,7 @@ class BridgeSession:
         active = self._active_pull or {}
         rows = [{"kind": "mesh", "path": str(row["path"]), "armature": str(active.get("armature") or ""),
                  "label": str(row.get("item_name") or row.get("name") or row["path"]),
-                 "outfit": str(active.get("path") or ""),
+                 "outfit": str(active.get("path") or ""), "outfit_name": str(body.get("name") or ""),
                  "options": {**dict(active.get("options") or {}), "item_name": str(row.get("item_name") or "")}}
                 for row in body.get("pieces") or () if isinstance(row, Mapping) and row.get("path")]
         waiting = {entry["path"] for entry in self._pull_queue}

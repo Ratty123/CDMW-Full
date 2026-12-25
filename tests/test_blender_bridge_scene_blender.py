@@ -159,6 +159,10 @@ def test_an_outfit_arrives_piece_by_piece_under_its_item_names(tmp_path, cdmw):
         assert sorted(row["display_name"] for row in hub.pulled_assets.values()) == [
             "Solas Plate Armor", "Solas Plate Gloves"]
         assert len(rigs()) == 1 and len({obj.users_collection[0].name for obj in parts()}) == 2
+        # Build Mod offers one name for the whole outfit, so its pieces go into one mod.
+        from cdmw_blender_bridge import ui
+        names = {ui._mod_name(hub.detect_export_context(piece)) for piece in hub.pulled_assets}
+        assert names == {"Solas Plate"}, names
         pull("outfit:1+99", kind="outfit")
         assert "no longer" in hub.last_error and len(hub.pulled_assets) == 2
     """, hub=cdmw)

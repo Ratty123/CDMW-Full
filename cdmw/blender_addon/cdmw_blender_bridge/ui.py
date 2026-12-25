@@ -294,6 +294,15 @@ def _export_name(ctx) -> str:
     return label if label.isascii() or not source else source
 
 
+def _mod_name(ctx) -> str:
+    """The outfit's name for a piece that came with one, so building every piece makes one mod."""
+
+    outfits = {str(obj.get("cdmw_outfit") or "") for obj in bpy.data.objects
+               if str(obj.get("cdmw_asset_id") or "") == str(ctx.get("asset_id") or "-")}
+    outfit = outfits.pop() if len(outfits) == 1 else ""
+    return outfit if outfit and outfit.isascii() else _export_name(ctx)
+
+
 def _could_not_export(operator, current, exc: Exception) -> set[str]:
     """Blender's exporter can fail for reasons of its own; say so in the panel instead of nowhere."""
 
@@ -1815,7 +1824,7 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         ctx = _pin_export(self, context, current)
         if not ctx:
             return {"CANCELLED"}
-        name = _export_name(ctx)
+        name = _mod_name(ctx)
         if name:
             self.mod_title = f"{name}_Mod"
         return context.window_manager.invoke_props_dialog(self, width=480)
@@ -1824,6 +1833,7 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         layout = self.layout
         layout.prop(self, "mod_title")
         layout.prop(self, "output_dir")
+        layout.label(text=tr("Pieces you build with the same Mod Name go into one mod."), icon="INFO")
 
     def execute(self, context):
         current = _export_session(context, self.link_id)

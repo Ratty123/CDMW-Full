@@ -11,7 +11,7 @@ import re
 import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_json
 from cdmw.core.atomic_file import atomic_write_bytes
@@ -28,20 +28,71 @@ def sanitize_mod_title(title: str) -> str:
     return cleaned or "Blender_Mod"
 
 
-def check_mod_folder_is_free(mod_dir: Path, paths: Sequence[str]) -> None:
-    """Building the same piece again updates its mod; a folder that holds anything else is left alone."""
-
-    if not mod_dir.exists() or (mod_dir.is_dir() and not any(mod_dir.iterdir())):
-        return
+def _mod_manifest(mod_dir: Path) -> dict[str, Any]:
     try:
         manifest = json.loads((mod_dir / "manifest.json").read_text(encoding="utf-8"))
-        before = {str(path).lower() for path in manifest.get("overrides") or ()}
-        ours = str(manifest.get("generator") or "") == MOD_GENERATOR
+        return {**manifest, "overrides": [str(path) for path in manifest.get("overrides") or ()]}
     except (OSError, ValueError, AttributeError, TypeError):
-        before, ours = set(), False
-    if not ours or before.isdisjoint(path.lower() for path in paths):
+        return {}
+
+
+def mod_pieces(mod_dir: Path) -> list[str]:
+    """The models and clips a built mod folder holds, without the material files that belong to them."""
+
+    return [path for path in _mod_manifest(mod_dir).get("overrides", ()) if not path.lower().endswith("_xml")]
+
+
+def _pieces_to_keep(
+    mod_dir: Path, payloads: Sequence[tuple[Any | None, str, bytes]], entry_for: Callable[[str], Any] | None,
+) -> list[tuple[Any | None, str, bytes]]:
+    """What a mod of that name already holds besides the piece being built, as payloads to pack again.
+
+    An outfit is built piece by piece, so a build adds to its own earlier mod and only replaces the
+    piece it is about. A folder that holds anything else is left alone.
+    """
+
+    if not mod_dir.exists() or (mod_dir.is_dir() and not any(mod_dir.iterdir())):
+        return []
+    manifest = _mod_manifest(mod_dir)
+    before = manifest.get("overrides") or []
+
+    def refuse() -> ValueError:
         holds = f"a mod for {PurePosixPath(sorted(before)[0]).name}" if before else "other files"
-        raise ValueError(f"The folder {mod_dir.name} already holds {holds}. Choose another Mod Name.")
+        return ValueError(f"The folder {mod_dir.name} already holds {holds}. Choose another Mod Name.")
+
+    if str(manifest.get("generator") or "") != MOD_GENERATOR:
+        raise refuse()
+
+    # The material file of a piece goes with it: a build without new materials takes the old ones out again.
+    built = {_clean_path(path).lower() for _entry, path, _data in payloads}
+    materials = {f"{PurePosixPath(path).name}_xml" for path in built}
+    kept = [path for path in before
+            if path.lower() not in built and PurePosixPath(path.lower()).name not in materials]
+    if not kept:
+        return []
+    in_archive = manifest.get("structure") == "archive_group"
+    if in_archive != _all_in_archive(payloads):
+        raise refuse()
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    held = mod_folder_payloads(mod_dir)
+    rows: list[tuple[Any | None, str, bytes]] = []
+    for path in kept:
+        entry = entry_for(path.lower()) if in_archive and entry_for is not None else None
+        payload = held.get(path.lower())
+        if payload is None or (in_archive and entry is None):
+            raise refuse()
+        rows.append((entry, path, payload.read_bytes()))
+    return rows
+
+
+def _clean_path(path: str) -> str:
+    return str(path or "asset.pac").replace("\\", "/").strip("/")
+
+
+def _all_in_archive(payloads: Sequence[tuple[Any | None, str, bytes]]) -> bool:
+    return all(entry is not None and hasattr(entry, "compression_type") and hasattr(entry, "basename")
+               for entry, _path, _data in payloads)
 
 
 class BlenderDirectExporter:
@@ -304,8 +355,13 @@ class BlenderDirectExporter:
         output_root: Path | str,
         mod_title: str,
         game_root: Path | None = None,
+        entry_for: Callable[[str], Any] | None = None,
     ) -> tuple[Path, list[str]]:
-        """Write a DMM-ready mod folder without touching `.paz`/`.pamt` game archives."""
+        """Write a DMM-ready mod folder without touching `.paz`/`.pamt` game archives.
+
+        A mod of the same name that Blender built keeps its other pieces; `entry_for` finds their
+        archive entries by path.
+        """
 
         if not entries_payloads:
             raise ValueError("Nothing was supplied to package into a DMM mod.")
@@ -315,16 +371,13 @@ class BlenderDirectExporter:
         root = Path(output_root)
         mod_dir = root / title
         check_writable(mod_dir)
-        check_mod_folder_is_free(mod_dir, [str(rel or "asset.pac").replace("\\", "/").strip("/")
-                                           for _entry, rel, _data in entries_payloads])
+        kept = _pieces_to_keep(mod_dir, entries_payloads, entry_for)
+        built_for = _mod_manifest(mod_dir).get("target_game") if kept else None
+        entries_payloads = [*kept, *entries_payloads]
         mod_dir.mkdir(parents=True, exist_ok=True)
         warnings: list[str] = []
 
-        all_archive_entries = all(
-            entry is not None and hasattr(entry, "compression_type") and hasattr(entry, "basename")
-            for entry, _rel, _data in entries_payloads
-        )
-        if all_archive_entries:
+        if _all_in_archive(entries_payloads):
             from cdmw.domain.archives.mutation import ArchivePatchRequest
             from cdmw.services.archive_overlay_package_service import export_archive_overlay_package
 
@@ -338,6 +391,8 @@ class BlenderDirectExporter:
                 game_root=game_root,
                 for_dmm=True,
             )
+            if built_for and result.target_game and built_for != result.target_game:
+                warnings.append("The game was updated since the other pieces in this mod were built. Build those again too.")
             manifest = {
                 "format": "v1",
                 "schema_version": 1,
@@ -373,7 +428,7 @@ class BlenderDirectExporter:
 
         manifest_files: list[dict[str, Any]] = []
         for _entry, rel_path, data in entries_payloads:
-            clean_rel = str(rel_path or "asset.pac").replace("\\", "/").strip("/")
+            clean_rel = _clean_path(rel_path)
             dest = (mod_dir / clean_rel).resolve()
             if mod_dir.resolve() not in dest.parents:
                 clean_rel = PurePosixPath(clean_rel).name or "asset.pac"
