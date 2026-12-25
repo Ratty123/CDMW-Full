@@ -316,3 +316,14 @@ def test_the_build_says_what_the_game_shows_from_far_away(editor):
         assert not far_model_note((report,), ["object/stone.pam", "object/stone.pamlod"])
     else:
         assert not note
+
+
+def test_a_part_made_while_editing_returns_from_blender_into_the_part_it_came_from(editor):
+    from cdmw.services.blender_bridge.topology import source_targets
+
+    count = len(editor.mesh.submeshes)
+    editor.topology("duplicate", parts=(0,))
+    keys = source_targets(editor.session, [{"part_index": index} for index in range(count + 1)])
+    assert len(keys) == count + 1 and len(set(keys)) == count and keys[count] == keys[0] != ""
+    # The copy may be sent without the part it was made from.
+    assert source_targets(editor.session, [{"part_index": count}]) == [keys[0]]

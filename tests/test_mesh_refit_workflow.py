@@ -134,7 +134,7 @@ def test_refit_setup_requires_baked_preview_but_garment_settings_remain_live(tmp
         assert service.bind_refit(session_id, (2,))[0].ok
         assert service.set_morph_value(session_id, "volume", 50.0, phase="end")[0].ok
         for operation, indices in [(service.set_refit_driver, (0, 1)), (service.bind_refit, (2,))]:
-            with pytest.raises(RuntimeError, match="Bake or Reset"):
+            with pytest.raises(RuntimeError, match="Bake or reset"):
                 operation(session_id, indices)
         assert service.configure_refit(session_id, (2,), enabled=True, intensity_percent=50,
                                        mode="surface", clearance_percent=0)[0].ok

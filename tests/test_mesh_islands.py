@@ -396,7 +396,8 @@ def island_host(tmp_path, monkeypatch, request):
     source, owners = (_record_island_pac(vary_masks=scenario == 'decoded-records') if scenario in {'retained-records', 'decoded-records'}
                       else _island_pac(_island_lods(count=scenario)))
     monkeypatch.setattr('tests.test_mesh_rust_authoring_exact_output._pac_fixture', lambda **kw: source)
-    _, service, host = _open_exact_session(tmp_path / 'session')
+    # In a folder, as game files are: a mod's history leaves files beside its folders out.
+    _, service, host = _open_exact_session(tmp_path / 'session', mesh_path='character/owned-rust-exact.pac')
     snapshot = service.capture_export_snapshot(host.authoritative_session_id)
     assert snapshot.mesh.submeshes[0].faces == pac_cloth_lods(source)[0].submeshes[0].faces
     original_path = tmp_path / 'source.pac'
