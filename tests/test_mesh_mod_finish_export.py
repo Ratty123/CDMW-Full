@@ -475,6 +475,7 @@ def test_a_texture_only_build_with_every_texture_left_out_says_there_is_nothing_
 
     # No mesh change: only the body's texture was edited, and the body stays out.
     monkeypatch.setattr(tab, "_standalone_export_validation_ok", lambda: False)
+    monkeypatch.setattr(tab, "_session_has_no_mesh_changes", lambda *_args, **_kwargs: True)
     monkeypatch.setattr("cdmw.ui.mesh_editor.live_edit.end_edit_prompt.unfinished_editor_steps", lambda _tab: ())
     monkeypatch.setattr(tab, "_live_texture_plan", plan)
     monkeypatch.setattr(tab, "_mesh_mod_body_entries",
