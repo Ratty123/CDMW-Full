@@ -14,6 +14,7 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 
 from cdmw.core.action_chart_binary import FRAME_EVENT_KINDS, FRAME_EVENT_SIZES, decode_action_chart
+from cdmw.services.action_chart_edit_service import ChartValueEdit, apply_chart_value_edits
 from cdmw.services.chart_rig_service import chart_catalog, resolve_skeleton, rig_folders
 from cdmw.services.motion_mod_draft import MotionModDraft
 from tests import test_action_chart_binary as fixtures
@@ -1257,3 +1258,45 @@ def test_playback_graph_mode_shorter_clip_and_moves_browser_sync(studio, monkeyp
     window._playable_move_list.itemClicked.emit(window._playable_move_list.item(0))
     assert played == [window._playable_move_list.item(0)]
 
+
+
+def test_a_window_that_outlasts_the_move_does_not_stretch_the_timeline(qt_app, combat_chart):
+    from tools.placement_studio.combat_timeline import CombatTimeline
+
+    chart = decode_action_chart(combat_chart)
+    before = animation_tracks(chart, combat_chart, 0, names=_Names())
+    attack = before.track("attack")[0]
+    edited = apply_chart_value_edits(combat_chart, [ChartValueEdit("event.end", 33.3, 0, attack.item)])
+    tracks = animation_tracks(decode_action_chart(edited), edited, 0, names=_Names())
+    assert tracks.track("attack")[0].end == pytest.approx(33.3)
+    assert tracks.length == before.length < 5.0
+
+    timeline = CombatTimeline()
+    timeline.resize(800, timeline.sizeHint().height())
+    timeline.set_tracks(tracks)
+    pulled = []
+    timeline.bar_retimed.connect(lambda bar, edit: pulled.append(edit))
+    rect = timeline.bar_rect(tracks.track("attack")[0])
+    edge = QPointF(rect.right() - 1, rect.center().y()).toPoint()
+    QTest.mousePress(timeline, Qt.LeftButton, pos=edge)
+    QTest.mouseMove(timeline, QPointF(rect.center().x(), rect.center().y()).toPoint())
+    QTest.mouseRelease(timeline, Qt.LeftButton, pos=QPointF(rect.center().x(), rect.center().y()).toPoint())
+    assert pulled and pulled[-1]["field"] == "event.end" and pulled[-1]["value"] < tracks.length
+
+
+def test_the_selection_stays_on_an_event_that_moves_past_another(qt_app, combat_chart):
+    from tools.placement_studio.combat_timeline import CombatTimeline
+
+    timeline = CombatTimeline()
+    tracks = animation_tracks(decode_action_chart(combat_chart), combat_chart, 0, names=_Names())
+    timeline.set_tracks(tracks)
+    sound = tracks.track("sounds")[0]
+    timeline.select(sound)
+    edit = retime_edit(sound, "begin", 0.5)  # past the Attack at 0.3 s, which takes over its number
+    edited = apply_chart_value_edits(
+        combat_chart, [ChartValueEdit(edit["field"], edit["value"], edit["animation"], edit["item"])],
+        keep_event_order=True)
+    timeline.follow([edit])
+    timeline.set_tracks(animation_tracks(decode_action_chart(edited), edited, 0, names=_Names()))
+    chosen = timeline.selected()
+    assert chosen.is_sound and chosen.begin == pytest.approx(0.5) and chosen.item != sound.item

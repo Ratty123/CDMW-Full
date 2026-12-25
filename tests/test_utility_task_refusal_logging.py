@@ -15,6 +15,8 @@ reduced to recorders. The non-refused path, where the runner starts a real
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from cdmw.ui.shell import utility_controller as utility_controller_module
 from cdmw.ui.shell.log_controller import LogControllerMixin
 from cdmw.ui.shell.utility_controller import UtilityControllerMixin
@@ -135,3 +137,15 @@ def test_refusal_line_is_distinguishable_from_the_deferred_wait_line(monkeypatch
     # differ, and only the dropped one is an error.
     assert set(refused).isdisjoint(deferred)
     assert all(not line.startswith("ERROR: ") for line in deferred), deferred
+
+
+def test_waiting_behind_a_running_task_does_not_use_up_the_attempts() -> None:
+    """Loading a workspace can take minutes; a job queued behind it used to be dropped after some tries."""
+
+    owner = _RefusalOwner()
+    owner.worker_thread = SimpleNamespace(isRunning=lambda: True)
+    assert owner._next_idle_attempt(1) == 1 and owner._next_idle_attempt(5) == 5
+    owner.worker_thread = SimpleNamespace(isRunning=lambda: False)
+    assert owner._next_idle_attempt(5) == 6
+    owner.worker_thread = None
+    assert owner._next_idle_attempt(5) == 6
