@@ -616,6 +616,24 @@ hidden-section representation. Deleting all geometry from a file, changing its r
 or pasting across file owners is refused. Turn off a file's Include checkbox to
 omit it. Hair Tools and replacement import still require opening one PAC separately.
 
+#### Mesh commands on one file
+
+A single .pac, .pam or .pamlod takes every command in the **Mesh** menu under Exact
+output (`mesh_single_file_rebuild.py`). The exact writer still comes first. When it
+cannot trace a new vertex or face, only that part is rebuilt from its own original
+vertex records, as in a set, with the edited mesh at every detail level. The file keeps
+its own part list: a part made with Duplicate, Mirror, Create Part or Paste is written
+into the game part it came from. A rebuilt part keeps its weights editable, except on
+cloth. A part with left-out islands takes no command that adds or removes geometry until
+its islands are back.
+
+Build Mod can also delete the same faces from every detail level (experimental) instead
+of showing the edited mesh at each. Its notes name the parts that now use the full model
+at every distance.
+
+An edited mesh exported as OBJ, DAE, GLB or FBX can come back through Import Replacement
+(`mesh_package_return.py`), with the vertices and parts the edit added.
+
 Set drafts retain per-file source hashes, source rig metadata, part ownership and
 Include choices; their identity is the sorted list of source hashes. Existing
 single-PAC and Morph & Refit drafts retain their formats. Loading an oversized set
@@ -2256,8 +2274,7 @@ its own parts. All and Invert operate on visible parts, and selection changes up
 viewport immediately.
 
 Duplicate and Delete target only the explicitly selected whole parts. They wait for
-pending selection updates and require Free Edit; the disabled buttons name the reason,
-and **Output** switches the route. Delete keeps at least one part, and successful structural edits
+pending selection updates; the disabled buttons name the reason. Delete keeps at least one part, and successful structural edits
 refresh the list through the same shadow history used by Undo/Redo.
 Whole-Part Delete uses the current document size as a conservative capacity
 bound, avoiding a disposable clone before the native transaction. Capacity
@@ -2581,9 +2598,8 @@ Parts, has edited weights or another material, has faces that are not copies, ho
 vertices without a game record (Loop Cut, Subdivide), or extends outside its game Part's
 stored bounds, which the exact writer never widens. Returning to Exact from Free Edit is
 allowed only while every added Part folds and no source Part was removed. Archive Refit
-and the PAM/PAMLOD formats keep the Free Edit requirement. Cleanup and other
-topology-changing tools remain visibly locked by Exact output with a direct instruction
-to choose Free Edit. Bevel/chamfer, UV1 and a 2D UV workspace, normal-direction or edge
+keeps the Free Edit requirement. In a single .pac, .pam or .pamlod, what the exact
+writer refuses is rebuilt instead (see **Mesh commands on one file** below). Bevel/chamfer, UV1 and a 2D UV workspace, normal-direction or edge
 extrusion, sculpt symmetry, and full layered/dye material composition remain open rather
 than being presented as functional controls. Weight touch-up and a display-only pose test
 are in Rig & Weights; the saved mesh is never posed.
@@ -3617,8 +3633,8 @@ if that original base has changed.
 Archive Refit keeps the original game-file topology, so its Geometry Layers
 organise loaded assets but cannot add or remove geometry. Free Edit is disabled
 before any folder picker opens. For a separate PAC, Exact output accepts pasted
-Geometry Layers by folding each copy into its game Part, and Free Edit permits other
-structural edits and asks for a folder containing a new OBJ package. Finish the
+Geometry Layers by folding each copy into its game Part and rebuilds parts for other
+structural edits. Free Edit asks for a folder containing a new OBJ package. Finish the
 archive refit and open a separate mesh to use either route.
 
 **Finish Edit Mesh** keeps edits to both body and armor. **Build Mod** rebuilds
@@ -4147,7 +4163,7 @@ the final topology and source skin rows must still validate.
 Deliberate weight edits followed by Remove Doubles also finish in either mode;
 Free Edit's OBJ output still omits rig weights. Weight editing itself retains its
 Exact PAC LOD0, resolved skeleton, palette and record-layout requirements.
-Other cleanup actions still require **Free Edit**.
+Other cleanup actions rebuild the part under Exact output.
 
 Distinct lower LODs remain unchanged. Independently stored, byte-identical LOD0
 copies may receive the same verified cleanup only when their descriptor counts and

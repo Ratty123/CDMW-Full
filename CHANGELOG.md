@@ -11,11 +11,17 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Mesh Editor** can bring back a mesh you edited and exported. **Import Replacement** takes the OBJ, DAE, GLB or FBX with the vertices and parts your edit added, and puts each back where it came from.
+- **Build Mod** in **Mesh Editor** can delete the faces you deleted from every detail level too (experimental), so they are also gone from far away. Turn it on in the Build Mod window. Not checked in game.
+- **AI connections** (experimental) can delete faces from every detail level with Build Mod, and use the mesh commands on a single model.
 
 ### Changed
 
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.
 - **Choose Material**, the window for picking a game item's material, shows item and material names instead of long file paths and says which materials can be dyed. It tells you when an item has several colour versions, because only its first one is used.
+- **Mesh Editor** accepts every **Mesh** menu command on a single .pac, .pam or .pamlod without **Free Edit**, as an opened set already did. Subdivide, Extrude, Mirror, Duplicate, Create Part and the others are saved in the game's own file. A part that gains vertices uses your full mesh at every distance, and the build says so. Not checked in game.
+- **Rig & Weights** also works on parts that gained vertices, for example after Subdivide or Duplicate. Cloth parts still need their original vertices.
+- **Mesh Editor** says in plain words why something is not possible and what to do instead, before you spend time on it where it can.
 
 ### Fixed
 
@@ -28,6 +34,14 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Patch Health** shows a project with table recipes as Verified Healthy after a build, instead of always Auto-Rebasable, and one project or mod that cannot be checked no longer stops the whole audit.
 - **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
 - Damaged item packages, ship part drafts and projects are refused with a clear message.
+- **Mesh Editor**: brushes, **Undo**, **Redo** and **Finish** work after every mesh command. Steps could be lost when weight edits, cloth pins, brush strokes and moves were mixed, and **Finish** could refuse deleted faces together with weight or UV edits.
+- **Mesh Editor** drafts open exactly as you left them. Commands no longer land on other faces after reopening, parts of an opened set keep their place, and a character with added vertices can be finished again.
+- **3D PBR Paint** can be built for models with several colour versions, about one in three. **Build Mod** refused them. The paint goes on every colour version.
+- **Import Replacement** can keep the original cloth on many more models. About half of the cloth models were refused, because layers touch or a simpler detail level is far from the full one.
+- **Import Replacement** counts the extra parts of a very large model that CDMW splits, so the game draws them all.
+- **Morph & Refit** is faster, and a fit that takes too long stops without losing your settings and names the parts. A new body slider can be sculpted and saved while garments are fitted, and clothes for Oongka use Oongka's own body.
+- **Mesh Editor** opens monster and NPC armor with the skeleton that its character uses, and tattoos you placed on a body are still there when you open it again.
+- **Mesh Editor** and the previews show the full model for the few game files that hold a denser lower detail level, and read very long part names completely.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 
