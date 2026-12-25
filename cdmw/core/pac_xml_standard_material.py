@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Dict, Mapping, Optional, Tuple
 
@@ -49,6 +50,8 @@ _WRAPPER_RE = re.compile(
     r'<SkinnedMeshMaterialWrapper\b(?P<attrs>[^>]*)>(?P<body>.*?)</SkinnedMeshMaterialWrapper>',
     re.S,
 )
+#: Every colour variant of a model lists its parts in one of these.
+_VARIANT_RE = re.compile(r'<Vector Name="_subMeshResources"')
 _MATERIAL_RE = re.compile(
     r'(?P<indent>[ \t]*)<Material Name="_resourceMaterial" _materialName="(?P<shader>[^"]*)">(?P<body>.*?)</Material>',
     re.S,
@@ -166,6 +169,23 @@ def find_material_wrappers(text: str) -> Tuple[MaterialWrapper, ...]:
             indent=material.group("indent"),
         ))
     return tuple(out)
+
+
+def repeated_wrapper_names(text: str) -> frozenset[str]:
+    """Keys of the part names that one colour variant of the file lists more than once.
+
+    A file repeats every part in each of its colour variants, which is no conflict: the
+    name still stands for one part.
+    """
+
+    starts = [match.start() for match in _VARIANT_RE.finditer(text)]
+    seen, repeated = set(), set()
+    for wrapper in find_material_wrappers(text):
+        key = bisect_right(starts, wrapper.start), wrapper_key(wrapper.submesh_name)
+        if key in seen:
+            repeated.add(key[1])
+        seen.add(key)
+    return frozenset(repeated)
 
 
 def wrapper_key(name: object) -> str:
@@ -428,6 +448,7 @@ __all__ = [
     "wrapper_key",
     "authored_translucency_values",
     "find_material_wrappers",
+    "repeated_wrapper_names",
     "plain_material_xml",
     "rewrite_materials",
     "rewrite_emission",

@@ -1977,8 +1977,12 @@ def _find_pac_descriptors(
 
     found.sort(key=lambda item: item[0])
     # Re-read each descriptor's names forward from the end of the record before
-    # it; the first descriptor's names follow the per-LOD offset table.
-    gap_start = 5 + max(0, int(region[4]) if len(region) > 4 else 0) * 8
+    # it; the first descriptor's names follow the per-LOD offset table and the u16
+    # part count behind it (older test files have no count).
+    table_end = 5 + max(0, int(region[4]) if len(region) > 4 else 0) * 8
+    gap_start = table_end
+    if found and _pac_names_filling_gap(region, table_end + 2, found[0][0]) is not None:
+        gap_start = table_end + 2
     for desc_start, desc in found:
         desc.name, desc.material = _find_name_strings(region, desc_start, gap_start)
         gap_start = desc_start + _pac_descriptor_record_length(desc.stored_lod_count)

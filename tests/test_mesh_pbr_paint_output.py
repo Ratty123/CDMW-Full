@@ -139,6 +139,45 @@ def test_plan_baked_pbr_converts_selected_wrapper_and_preserves_siblings(tmp_pat
     assert wrappers_em["Coat_Part"].textures["_emissiveIntensityTexture"] == plan_em.outputs[0].emissive_path
 
 
+def _variants(*names_by_variant) -> str:
+    rows = {name: SAMPLE_PAC_XML[SAMPLE_PAC_XML.index("\t<Skinned"):SAMPLE_PAC_XML.index("\t<Skinned", 80)]
+            .replace("Coat_Part", name) for names in names_by_variant for name in names}
+    return "<root>" + "".join(
+        '<Vector Name="_subMeshResources" IdBase="9">\n' + "".join(rows[name] for name in names) + "</Vector>\n"
+        for names in names_by_variant) + "</root>"
+
+
+def _painted(name: str, index: int = 0) -> BakedPbrMaterialOverride:
+    pixels = np.full((8, 8, 4), 200, dtype=np.uint8)
+    return BakedPbrMaterialOverride(index, name, "", 8, pixels, pixels)
+
+
+def test_paint_reaches_the_part_in_every_colour_variant(tmp_path: Path) -> None:
+    """Most shipped .pac_xml files list each part once per colour variant."""
+
+    text = _variants(("Coat_Part", "Liner_Part"), ("Coat_Part", "Liner_Part"), ("Coat_Part",))
+    plan = plan_baked_pbr_material_outputs(
+        _mesh_entry(tmp_path), {0: _painted("Coat_Part")}, {XML_PATH: (_xml_entry(tmp_path),)},
+        read_entry=lambda _e: text.encode("utf-8"))
+
+    assert plan.blocked == () and len(plan.outputs) == 1
+    shaders = [(w.submesh_name, w.shader) for w in find_material_wrappers(plan.rewritten_xml_text)]
+    assert shaders == [("Coat_Part", STANDARD_SHADER), ("Liner_Part", "SkinnedMeshStandard_Ver2"),
+                       ("Coat_Part", STANDARD_SHADER), ("Liner_Part", "SkinnedMeshStandard_Ver2"),
+                       ("Coat_Part", STANDARD_SHADER)]
+
+
+def test_paint_on_one_of_several_parts_with_the_same_name_is_refused(tmp_path: Path) -> None:
+    text = _variants(("Coat_Part", "Coat_Part", "Liner_Part"))
+    plan = plan_baked_pbr_material_outputs(
+        _mesh_entry(tmp_path), {0: _painted("Coat_Part"), 2: _painted("Liner_Part", 2), 3: _painted("Gone", 3)},
+        {XML_PATH: (_xml_entry(tmp_path),)}, read_entry=lambda _e: text.encode("utf-8"))
+
+    assert [out.wrapper_submesh_name for out in plan.outputs] == ["Liner_Part"]
+    assert "several parts with this name" in plan.blocked[0]
+    assert "has no material for this part" in plan.blocked[1]
+
+
 def test_mesh_direct_output_worker_writes_dmm_loose_mod_with_new_paths(tmp_path: Path, monkeypatch) -> None:
     import cdmw.services.mesh_pbr_paint_output as pbr_out
     from cdmw.workers.mesh_editor_workers import MeshDirectOutputWorker

@@ -22,7 +22,9 @@ from cdmw.core.pac_xml_standard_material import (
     PacXmlMaterialError,
     PlainMaterial,
     find_material_wrappers,
+    repeated_wrapper_names,
     rewrite_materials,
+    wrapper_key,
 )
 from cdmw.domain.archives.filters import active_archive_entry_for_virtual_path, archive_entry_game_root
 from cdmw.domain.archives.mutation import ArchiveAddRequest, ArchivePatchRequest
@@ -233,30 +235,23 @@ def plan_baked_set(controller, overrides, entries, *, include_body):
 
 def _match_wrapper(
     override: BakedPbrMaterialOverride,
-    wrappers: Sequence[MaterialWrapper],
-    claimed: set[int],
-) -> tuple[int, MaterialWrapper] | None:
-    candidates = [
-        override.part_name.strip(),
-        override.material_name.strip(),
-    ]
-    for candidate in candidates:
-        if not candidate:
-            continue
-        folded = candidate.casefold()
-        matches = [(idx, wrapper) for idx, wrapper in enumerate(wrappers)
-                   if wrapper.submesh_name.strip().casefold() == folded]
-        if matches:
-            return matches[0] if len(matches) == 1 and matches[0][0] not in claimed else None
-    # A deduplicated name is safe only when it has a single possible wrapper.
-    for candidate in candidates:
-        stem = re.sub(r"_\d+$", "", candidate.strip().casefold())
-        if not stem or stem == candidate.strip().casefold():
-            continue
-        matches = [(idx, wrapper) for idx, wrapper in enumerate(wrappers)
-                   if wrapper.submesh_name.strip().casefold() == stem]
-        if len(matches) == 1 and matches[0][0] not in claimed:
-            return matches[0]
+    wrappers: Mapping[str, MaterialWrapper],
+) -> MaterialWrapper | None:
+    """The painted part's material, from ``wrappers`` keyed by part name.
+
+    A file lists every part once per colour variant. The paint goes on all of them, so
+    the first one stands for the part.
+    """
+
+    keys = [key for key in map(wrapper_key, (override.part_name, override.material_name)) if key]
+    for key in keys:
+        if key in wrappers:
+            return wrappers[key]
+    # A name CDMW numbered to keep it apart ("part_2") may stand for the plain one.
+    for key in keys:
+        stem = re.sub(r"_\d+$", "", key)
+        if stem in wrappers:
+            return wrappers[stem]
     return None
 
 
@@ -366,7 +361,11 @@ def plan_baked_pbr_material_outputs(
             blocked=(f"No material wrappers found inside {expected_xml}.",),
         )
 
-    claimed: set[int] = set()
+    by_name: dict[str, MaterialWrapper] = {}
+    for wrapper in wrappers:
+        by_name.setdefault(wrapper_key(wrapper.submesh_name), wrapper)
+    repeated = repeated_wrapper_names(xml_text)
+    claimed: set[str] = set()
     outputs: list[BakedPbrMaterialOutput] = []
     blocked: list[str] = []
     replacements: dict[str, PlainMaterial] = {}
@@ -378,13 +377,17 @@ def plan_baked_pbr_material_outputs(
             qualified = f"{pname} ({mesh_entry.basename.casefold()})"
             if pname not in kept and qualified not in kept:
                 continue
-        matched = _match_wrapper(override, wrappers, claimed)
-        if matched is None:
-            label = override.part_name or override.material_name or f"Part {override.part_index + 1}"
-            blocked.append(f"{label}: could not match a material wrapper inside {expected_xml}.")
+        wrapper = _match_wrapper(override, by_name)
+        label = override.part_name or override.material_name or f"Part {override.part_index + 1}"
+        if wrapper is None:
+            blocked.append(f"{label}: {expected_xml} has no material for this part, so its 3D paint cannot be saved.")
             continue
-        idx, wrapper = matched
-        claimed.add(idx)
+        key = wrapper_key(wrapper.submesh_name)
+        if key in repeated or key in claimed:
+            blocked.append(f"{label}: this model has several parts with this name, so its 3D paint would also "
+                           "land on the others. Use Reset Paint on it to build the mod.")
+            continue
+        claimed.add(key)
 
         h, w = int(override.base_color_rgba.shape[0]), int(override.base_color_rgba.shape[1])
         prefix = _custom_texture_prefix(str(mesh_entry.path), override.part_index)
