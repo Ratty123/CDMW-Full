@@ -1149,10 +1149,7 @@ class MotionCombatMixin:
         def work(cancelled, _p):
             if cancelled():
                 return None
-            try:
-                return job(cancelled)
-            except TypeError:
-                return job()
+            return job(cancelled)
 
         self._run_combat_job("_catalog_task", "chart_catalog", work, self._catalog_ready)
 

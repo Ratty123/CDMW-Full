@@ -66,7 +66,7 @@ def _index(context):
     if not root:
         raise ToolError(UNAVAILABLE, "No game folder is set: the user sets it in Settings > Paths.")
     try:
-        return chart_archive_index(root)
+        return chart_archive_index(root, resident_source=context.archive_source(root))
     except ActionChartError as exc:
         raise ToolError(UNAVAILABLE, str(exc)) from None
 

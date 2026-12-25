@@ -767,8 +767,9 @@ class ArchiveBackendClient(QObject):
                        "ui_generation": pending.envelope.ui_generation,
                        "session_id": pending.expected_session_id, "process_generation": self._process_generation,
                        "error_code": error.code, "detail": error.detail or self.diagnostics_tail[-4000:]}
+            level = logging.INFO if error.code in {"cancelled", "client_shutdown"} else logging.ERROR
             try:
-                logging.getLogger(__name__).log(logging.INFO if error.code == "cancelled" else logging.ERROR,
+                logging.getLogger(__name__).log(level,
                     "Archive backend request failed: %s: %s", error.code, error.message,
                     extra={"diagnostic_context": context})
             except Exception:

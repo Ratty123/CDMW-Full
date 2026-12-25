@@ -295,6 +295,21 @@ def test_archive_request_error_keeps_operation_generation_and_detail(tmp_path, r
     client.deleteLater()
 
 
+@pytest.mark.parametrize("code, level", [("client_shutdown", "INFO"), ("worker_crashed", "ERROR")])
+def test_archive_requests_ended_by_closing_cdmw_are_not_logged_as_errors(tmp_path, caplog, code, level):
+    from cdmw.domain.archives.catalogue_operations import ArchiveBackendEnvelope, ArchiveBackendError, ArchiveBackendOperation, PingRequest
+    from cdmw.ui.shell.archive_backend_client import ArchiveBackendClient, _PendingRequest
+
+    app()
+    client = ArchiveBackendClient(cache_root=tmp_path)
+    envelope = ArchiveBackendEnvelope.request(ArchiveBackendOperation.PING, PingRequest("test"), ui_generation=1)
+    client._pending[envelope.request_id] = _PendingRequest(envelope, "session", None)
+    with caplog.at_level(logging.INFO, logger="cdmw.ui.shell.archive_backend_client"):
+        client._fail_request(envelope.request_id, ArchiveBackendError(code, "stopped"))
+    assert [record.levelname for record in caplog.records] == [level]
+    client.deleteLater()
+
+
 def test_diagnostic_handler_failure_cannot_change_worker_result_or_completion(monkeypatch):
     def failure(_log=None):
         raise ValueError("original operation error")

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtCore import QEvent, QSettings, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QApplication, QWidget
@@ -540,3 +541,33 @@ def test_mounted_page_notice_banner_truncates_long_lists_with_full_tooltip(tmp_p
         page.request_shutdown()
         page.deleteLater()
         _qt().sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def test_opening_a_mounted_prefab_asks_the_loaded_archives_for_its_paths(tmp_path, monkeypatch):
+    from cdmw.core import archive_scan_cache, prefab_asset_catalog
+    from cdmw.services import prefab_structure_service as prefabs
+    from cdmw.ui.tools import dmm_mounted_mods_page as page
+
+    served = tmp_path / "served.prefab"
+    served.write_bytes(b"prefab")
+    document = SimpleNamespace(all_strings=lambda: [SimpleNamespace(text="character/model/hat.pac")])
+    monkeypatch.setattr(page, "_prepare_mounted_file", lambda _root, _row: ("entry", SimpleNamespace(path=served)))
+    monkeypatch.setattr(prefabs, "decode_prefab_binary", lambda _data: document)
+    monkeypatch.setattr(prefabs, "walk_is_determined", lambda _data, document: True)
+    monkeypatch.setattr(archive_scan_cache, "scan_archive_entries",
+                        lambda *_a, **_k: pytest.fail("the whole game folder was read again"))
+    asked = []
+
+    def matching(extensions):
+        asked.append(extensions)
+        return iter([SimpleNamespace(path="character/model/hat.pac")])
+
+    loaded = SimpleNamespace(open=lambda: SimpleNamespace(matching=matching))
+    prefab_asset_catalog.clear_cache()
+    try:
+        entry, data, known, shown, determined = page._prepare_prefab_row(str(tmp_path), object(), loaded)
+    finally:
+        prefab_asset_catalog.clear_cache()
+    assert (entry, data, shown, determined) == ("entry", b"prefab", document, True)
+    assert known[".pac"] == ("character/model/hat.pac",)
+    assert len(asked) == 1 and ".pac" in asked[0]

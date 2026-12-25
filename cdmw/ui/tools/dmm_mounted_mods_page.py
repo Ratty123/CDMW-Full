@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.services.dmm_mount_overlaps import (
     DmmOverlapAnalysis,
@@ -347,7 +348,7 @@ def _prepare_texture_row(game_root: str, row: DmmMountedFileRow):
     return entry, prepared.path
 
 
-def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
+def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow, loaded_archives=None):
     """Read and decode DMM's served prefab (active or overridden) off the UI thread before Prefab Inspector."""
 
     from cdmw.domain.archives.prefab_companions import companion_extensions
@@ -374,7 +375,11 @@ def _prepare_prefab_row(game_root: str, row: DmmMountedFileRow):
     }
     if wanted:
         try:
-            known_paths = collect_asset_paths(game_root, wanted | companion_extensions())
+            wanted |= companion_extensions()
+            # Without loaded archives the paths come from reading the game folder's own lists, which takes long.
+            scan = None if loaded_archives is None else (
+                lambda _root: loaded_archives.open().matching(tuple(sorted(wanted))))
+            known_paths = collect_asset_paths(game_root, wanted, scan=scan)
         except (OSError, ValueError):
             known_paths = {}
     else:
@@ -1804,12 +1809,13 @@ class DmmMountedModsPage(QWidget):
             self._report_status(self.tr("Prefab Inspector is unavailable."), error=True)
             return ""
         game_root = self._game_root()
+        loaded = ResidentArchiveSource.capture(getattr(self._archive, "archive_catalogue_service", None), game_root)
         self._prefab_generation += 1
         generation, relay = self._prefab_generation, self._prefab_relay
 
         def run() -> None:
             try:
-                outcome: object = _prepare_prefab_row(game_root, row)
+                outcome: object = _prepare_prefab_row(game_root, row, loaded)
             except (OSError, ValueError, RuntimeError) as exc:
                 outcome = exc
             try:

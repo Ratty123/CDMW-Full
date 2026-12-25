@@ -188,7 +188,7 @@ def test_mocap_studio_dialog_tracks_video_and_triggers_move_only_and_duration_sy
     services = MotionServices(
         draft=lambda: draft,
         read_file=lambda p: (lambda: chart_bytes if p == path else None),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
 
     class _MP:
@@ -363,7 +363,7 @@ def test_live_webcam_puppet_drives_3d_session_scrub_trims_and_applies_custom_paa
     services = MotionServices(
         draft=lambda: draft,
         read_file=lambda p: (lambda: chart_bytes if p == path else None),
-        chart_catalog=lambda: (lambda: entries),
+        chart_catalog=lambda: (lambda _cancelled: entries),
     )
 
     class _MP:

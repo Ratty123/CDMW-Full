@@ -554,9 +554,11 @@ class ArchiveSpeedTuningActionsMixin:
             self.shell.set_status_message("Set the game folder in Browse Archives first.", error=True)
             return
 
+        source = _speed_source(self, root)
+
         def _task(log: Callable[[str], None]) -> ChartArchiveIndex:
             log("Indexing the game's files (the first time takes a few seconds)")
-            return chart_archive_index(root)
+            return chart_archive_index(root, resident_source=source)
 
         def _done(result: object) -> None:
             if not isinstance(result, ChartArchiveIndex):
