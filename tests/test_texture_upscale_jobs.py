@@ -99,6 +99,18 @@ def test_a_mod_package_gets_only_the_textures_this_run_changed(tmp_path):
     assert [path.name for path in changed] == ["coat.dds", "painted_m.dds"]
 
 
+def test_textures_a_mod_folder_keeps_from_earlier_runs_are_named(tmp_path):
+    from cdmw.core.pipeline import _earlier_package_textures
+
+    output, package = tmp_path / "output", tmp_path / "mod"
+    made = _dds(output / "0009" / "character" / "texture" / "coat.dds")
+    assert _earlier_package_textures(package, output, [made]) == []
+    _dds(package / "character" / "texture" / "coat.dds")
+    _dds(package / "character" / "texture" / "older.dds")
+
+    assert _earlier_package_textures(package, output, [made]) == ["character/texture/older.dds"]
+
+
 def test_the_models_beside_the_program_are_used_when_the_set_folder_is_missing(tmp_path):
     program = tmp_path / "tool" / "realesrgan-ncnn-vulkan.exe"
     (program.parent / "models").mkdir(parents=True)

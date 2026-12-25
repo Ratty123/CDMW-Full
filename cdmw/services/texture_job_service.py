@@ -146,6 +146,17 @@ def _same_picture_size(png_path: Path, dds_path: Path) -> bool:
         return False
 
 
+def _with_final_paths(on_log, moves: list[tuple[Path, Path]]):
+    """Log the folders the files end up in, not the temporary ones they are made in."""
+
+    def log(message: str) -> None:
+        for staged, final in moves:
+            message = message.replace(str(staged), str(final))
+        on_log(message)
+
+    return log
+
+
 def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, ...], pipeline, **callbacks):
     """Run the existing pipeline on job inputs, publishing only a complete result.
 
@@ -227,6 +238,8 @@ def run_texture_job_pipeline(config: AppConfig, inputs: tuple[TextureJobInput, .
                 stage.mkdir()
             changes[field] = str(stage)
             publication.append((stage, final))
+        if callbacks.get("on_log") is not None:
+            callbacks["on_log"] = _with_final_paths(callbacks["on_log"], [*publication, (png_stage, png_final)])
         summary = pipeline(dataclasses.replace(config, **changes), **callbacks)
         if summary.cancelled or (stop_event is not None and stop_event.is_set()):
             raise RunCancelled("Texture job cancelled.")

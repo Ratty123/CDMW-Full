@@ -445,6 +445,20 @@ def _changed_texture_outputs(
     return changed
 
 
+def _earlier_package_textures(package_root: Path, output_root: Path, package_files: Sequence[Path]) -> List[str]:
+    """Textures a mod folder already holds from earlier runs; an export keeps them."""
+
+    if not package_root.is_dir():
+        return []
+    from cdmw.core.mod_package import normalize_mod_package_payload_path
+
+    written = {
+        normalize_mod_package_payload_path(path.relative_to(output_root)).as_posix().casefold() for path in package_files
+    }
+    held = (path.relative_to(package_root).as_posix() for path in package_root.rglob("*.dds"))
+    return sorted(path for path in held if normalize_mod_package_payload_path(path).as_posix().casefold() not in written)
+
+
 def rebuild_dds_files(
     config: AppConfig,
     *,
@@ -1307,6 +1321,13 @@ def rebuild_dds_files(
                 multi_profile=bool(getattr(profile_options, "output_profile_suffix", "")),
             )
             emit_log(f"Creating {profile} ready mod package under: {final_package_root}")
+            earlier = _earlier_package_textures(final_package_root, normalized.output_root, package_files)
+            if earlier:
+                emit_log(
+                    f"This mod folder already holds {len(earlier):,} texture(s) from earlier runs, which stay in the mod: "
+                    f"{', '.join(earlier[:5])}{', ...' if len(earlier) > 5 else ''}. "
+                    "For a mod with only this run's textures, give it another title or empty the folder first."
+                )
             export_result = copy_mod_ready_loose_tree(
                 normalized.output_root,
                 final_package_root,
