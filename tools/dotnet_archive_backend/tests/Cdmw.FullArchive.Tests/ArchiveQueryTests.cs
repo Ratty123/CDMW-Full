@@ -39,6 +39,12 @@ internal static class ArchiveQueryTests
         Require(first.Progress.Any(update => update.Phase == "query_extension_index"),
             "the first extension query did not prepare the compact index");
 
+        var words = await SearchAsync(queries, query with { IncludeText = "body10 nude" });
+        Require(words.Page.Rows is [{ Path: "character/model/nude_body10.pac" }],
+            "several words did not find the path that holds them all");
+        var excludedWords = await SearchAsync(queries, query with { ExcludeText = "body10 nude" });
+        Require(excludedWords.Page.TotalMatches == 3, "an excluded phrase was split into words");
+
         var filtered = await SearchAsync(queries, query with
         {
             ExcludeText = "body10", Folder = "0009/character/model", MinimumSize = 2,
