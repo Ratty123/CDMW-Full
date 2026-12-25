@@ -90,6 +90,22 @@ impl PresentationView {
         entry.value.clone()
     }
 
+    /// The host can put another text back than the one typed: an emptied cell returns to its
+    /// earlier number. Its text then stays the same, so only the typed one has to go, once the
+    /// person has left the cell and the host has answered their last key. True when it went.
+    fn take_back_text(&mut self, key: &str) -> bool {
+        let Some(entry) = self.edits.get_mut(key) else {
+            return false;
+        };
+        let answered = self.accepted_edits.get(key).and_then(Value::as_str);
+        if entry.value == entry.authority || answered != Some(entry.value.as_str()) {
+            return false;
+        }
+        entry.value.clone_from(&entry.authority);
+        self.accepted_edits.remove(key);
+        true
+    }
+
     pub fn draw(&mut self, ui: &mut Ui, state: &State) {
         self.strings.clone_from(&state.strings);
         self.inputs.clear();
@@ -846,8 +862,7 @@ impl PresentationView {
     fn part(&mut self, ui: &mut Ui, node: &Node) {
         if node.kind == "label" && node.name == "SectionTitle" && !node.text("text").is_empty() {
             let title = look::title(ui, node.text("text"));
-            let response =
-                look::heading(ui, |ui| ui.add(egui::Label::new(title).truncate()));
+            let response = look::heading(ui, |ui| ui.add(egui::Label::new(title).truncate()));
             self.record(ui, node, &response);
         } else if node.name.ends_with("_card_toggle") && is_fold(&node.label) {
             self.fold(ui, node);
@@ -858,7 +873,10 @@ impl PresentationView {
 
     /// The title of a section that opens and closes: the whole band is the button.
     fn fold(&mut self, ui: &mut Ui, node: &Node) {
-        let words = node.label.trim_start_matches(['▸', '▾', '▶', '▼']).trim_start();
+        let words = node
+            .label
+            .trim_start_matches(['▸', '▾', '▶', '▼'])
+            .trim_start();
         let open = node.label.starts_with(['▾', '▼']);
         let top = ui.cursor().min;
         let title = look::title(ui, words);
@@ -866,7 +884,8 @@ impl PresentationView {
             look::fold_arrow(ui, open, 14.0);
             ui.add(egui::Label::new(title).selectable(false).truncate())
         });
-        let band = egui::Rect::from_min_size(top, Vec2::new(ui.available_width(), control_height(ui)));
+        let band =
+            egui::Rect::from_min_size(top, Vec2::new(ui.available_width(), control_height(ui)));
         let response = ui.interact(band, ui.id().with("fold"), egui::Sense::click());
         if response.hovered() {
             ui.painter().rect_stroke(
@@ -1247,13 +1266,18 @@ impl PresentationView {
         }
         let mut kept = kept_panes(node);
         if beside_view && kept.is_empty() {
-            kept.push((indices[1], list_beside_view(ui, node, rect.size()).0 / text_scale));
+            kept.push((
+                indices[1],
+                list_beside_view(ui, node, rect.size()).0 / text_scale,
+            ));
         }
         if horizontal && !kept.is_empty() {
             let chosen = node.flag("user_sized") || self.dragged_splits.contains(&node.id);
             // Pages beside each other were given widths that fit; a list leaves half to its view.
             let most = if node.flag("still") { 0.95 } else { 0.55 };
-            keep_panes(&mut sizes, &indices, &kept, chosen, most, text_scale, available);
+            keep_panes(
+                &mut sizes, &indices, &kept, chosen, most, text_scale, available,
+            );
             self.split_sizes
                 .insert(node.id.clone(), (node.revision, sizes.clone()));
         }
@@ -1621,7 +1645,30 @@ impl PresentationView {
         let multiline = node.flag("multiline");
         let readonly = node.flag("readonly");
         let mut immutable = node.text("text");
-        let buffer: &mut dyn egui::TextBuffer = if readonly { &mut immutable } else { &mut text };
+        // A long text ends in "…" while nobody types in it, never in the middle of a letter.
+        let id = egui::Id::new(("presentation-text", &node.id));
+        let mut short = if multiline
+            || readonly
+            || node.flag("password")
+            || ui.memory(|memory| memory.has_focus(id))
+        {
+            None
+        } else {
+            let field = field_width(ui, node).unwrap_or(f32::INFINITY);
+            shortened(
+                ui,
+                &text,
+                ui.available_width().min(field) - FIELD_MARGIN.sum().x,
+            )
+        };
+        let shows_short = short.is_some();
+        let buffer: &mut dyn egui::TextBuffer = if readonly {
+            &mut immutable
+        } else if let Some(short) = &mut short {
+            short
+        } else {
+            &mut text
+        };
         let edit = if multiline {
             egui::TextEdit::multiline(buffer)
         } else {
@@ -1638,7 +1685,7 @@ impl PresentationView {
         })
         // Async status rows change this field's ancestry and position. Keep
         // focus and cursor state tied to the retained Qt control identity.
-        .id(egui::Id::new(("presentation-text", &node.id)))
+        .id(id)
         .hint_text(node.text("placeholder"))
         .desired_width(f32::INFINITY)
         .password(node.flag("password"))
@@ -1688,7 +1735,7 @@ impl PresentationView {
                 .min(field_width(ui, node).unwrap_or(f32::INFINITY));
             ui.add_sized(Vec2::new(width, height), edit)
         };
-        if response.changed() && !readonly {
+        if response.changed() && !readonly && !shows_short {
             if node.flag("digits_only") {
                 // Match QLineEdit's numeric input filtering instead of sending
                 // invalid keystrokes to the authority as protocol errors.
@@ -2341,7 +2388,11 @@ impl PresentationView {
                     wanted.max(least).max(widths[index])
                 })
                 .collect();
-            let missing: f32 = most.iter().zip(&widths).map(|(most, width)| most - width).sum();
+            let missing: f32 = most
+                .iter()
+                .zip(&widths)
+                .map(|(most, width)| most - width)
+                .sum();
             let part = ((budget - used) / missing.max(1.0)).min(1.0);
             for (width, most) in widths.iter_mut().zip(&most) {
                 *width += (most - *width) * part;
@@ -2641,6 +2692,8 @@ impl PresentationView {
                                             if response.changed() {
                                                 if let Some(entry) = self.edits.get_mut(&key) { entry.value = text.clone(); }
                                                 self.input(node, "cell", json!({"path": row["path"], "column": col, "text": text}));
+                                            } else if !response.has_focus() && self.take_back_text(&key) {
+                                                ui.request_repaint();
                                             }
                                             response.on_hover_text(cell["tooltip"].as_str().unwrap_or(""));
                                         } else if !cell["text"].as_str().unwrap_or("").is_empty() || cell["check"].is_null() {
@@ -2767,7 +2820,11 @@ fn named_lines(ui: &Ui, node: &Node) -> Option<egui::text::LayoutJob> {
         let (name, value) = line.split_once(": ").filter(|(name, _)| name.len() <= 40)?;
         let format = |colour| egui::TextFormat::simple(font.clone(), colour);
         let start = if index > 0 { "\n" } else { "" };
-        job.append(&format!("{start}{name}: "), 0.0, format(ui.visuals().weak_text_color()));
+        job.append(
+            &format!("{start}{name}: "),
+            0.0,
+            format(ui.visuals().weak_text_color()),
+        );
         job.append(value, 0.0, format(ui.visuals().text_color()));
     }
     Some(job)
@@ -3010,6 +3067,36 @@ fn list_width(ui: &Ui, node: &Node) -> f32 {
     texts + ui.spacing().scroll.allocated_width() + 2.0 * look::GAP
 }
 
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            text.to_owned(),
+            TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x
+}
+
+/// `text` with "…" at its end when it is wider than `width`; None when it fits.
+fn shortened(ui: &Ui, text: &str, width: f32) -> Option<String> {
+    if text.len() > 2048 || text_width(ui, text) <= width {
+        return None;
+    }
+    let letters: Vec<char> = text.chars().collect();
+    let cut = |kept: usize| letters[..kept].iter().chain(&['…']).collect::<String>();
+    let (mut low, mut high) = (0, letters.len());
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if text_width(ui, &cut(middle)) <= width {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    Some(cut(low))
+}
+
 /// How wide the widest cell of a column is, with what stands in front of its text: the open
 /// rows of a tree count too, each with its steps.
 fn widest_cell(ui: &Ui, node: &Node, cell: usize) -> f32 {
@@ -3017,17 +3104,20 @@ fn widest_cell(ui: &Ui, node: &Node, cell: usize) -> f32 {
     each_row(&node.props, 0, &mut |row, depth| {
         let data = &row["cells"][cell];
         let words = data["text"].as_str().unwrap_or("");
-        let mut width = if cell == 0 { tree_step(node, depth) } else { 0.0 };
+        let mut width = if cell == 0 {
+            tree_step(node, depth)
+        } else {
+            0.0
+        };
         if !words.is_empty() {
-            width += ui
-                .painter()
-                .layout_no_wrap(
-                    words.to_owned(),
-                    TextStyle::Body.resolve(ui.style()),
-                    ui.visuals().text_color(),
-                )
-                .size()
-                .x;
+            width += text_width(ui, words);
+        }
+        if data["control"]["kind"] == "choice" {
+            // The chosen text, beside the arrow that opens the list.
+            width += text_width(ui, data["control"]["props"]["text"].as_str().unwrap_or(""))
+                + control_height(ui)
+                + ui.spacing().item_spacing.x
+                + FIELD_MARGIN.sum().x;
         }
         if data["check"].is_u64() {
             width += CHECK_WIDTH;
@@ -3316,7 +3406,10 @@ fn most_height(ui: &Ui, node: &Node, width: f32) -> Option<f32> {
                     } else {
                         0.0
                     }
-                    + if ui.data(|data| data.get_temp(wide_table_id(node))).unwrap_or(false) {
+                    + if ui
+                        .data(|data| data.get_temp(wide_table_id(node)))
+                        .unwrap_or(false)
+                    {
                         ui.spacing().scroll.allocated_width()
                     } else {
                         0.0
@@ -3342,7 +3435,12 @@ fn most_height(ui: &Ui, node: &Node, width: f32) -> Option<f32> {
                 || node.kind == "group" && !node.flag("plain") && !node.label.is_empty();
             let spacing = ui.spacing().item_spacing.y;
             let mut height = if titled { control_height(ui) } else { 0.0 };
-            for (index, child) in node.children.iter().filter(|child| !is_blank(child)).enumerate() {
+            for (index, child) in node
+                .children
+                .iter()
+                .filter(|child| !is_blank(child))
+                .enumerate()
+            {
                 if index > 0 || titled {
                     height += spacing;
                 }

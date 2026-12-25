@@ -28,11 +28,11 @@ _SAMPLE_TEXT = {
     STATE: "Shadowed original",
     PATH: "character/model/1_pc/1_phm/armor",
 }
-_MOST = {NAME: 520, ITEM_NAME: 320, ROLE: 170, SIZE: 130, COMPRESSION: 120, PACKAGE: 180, STATE: 180, PATH: 520}
+_MOST = {NAME: 320, ITEM_NAME: 240, ROLE: 170, SIZE: 130, COMPRESSION: 120, PACKAGE: 180, STATE: 180, PATH: 520}
 # These give way when the list is narrow; the others are short and stay readable.
 _LEAST = {NAME: 150, ITEM_NAME: 90, PATH: 120}
 _CELL_PADDING = 24
-_LIST_SHARE = 0.5
+_LIST_SHARE = 0.42
 """The list never takes more than this share by itself, so the preview stays the larger part."""
 
 

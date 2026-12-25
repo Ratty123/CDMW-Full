@@ -178,6 +178,33 @@ fn acknowledged_text_does_not_erase_newer_typing_and_external_edits_replace_it()
 }
 
 #[test]
+fn a_cell_shows_the_number_the_host_put_back_once_its_last_key_is_answered() {
+    let mut view = PresentationView::default();
+    let table = control("grid", "table", "", json!({}));
+    let typed = |text: &str| {
+        Input::new(
+            &table,
+            "cell",
+            json!({"path": [0], "column": 1, "text": text}),
+        )
+    };
+    let key = typed("").edit_key();
+    assert_eq!(view.edit_text(&key, 1, "15000"), "15000");
+    view.edits.get_mut(&key).unwrap().value = String::new();
+    assert!(!view.take_back_text(&key), "The host has not answered yet");
+    view.acknowledge(&typed("150"));
+    assert!(!view.take_back_text(&key), "An earlier key was answered");
+    view.acknowledge(&typed(""));
+    assert_eq!(view.edit_text(&key, 2, "15000"), "");
+    assert!(view.take_back_text(&key));
+    assert_eq!(view.edit_text(&key, 2, "15000"), "15000");
+    view.edits.get_mut(&key).unwrap().value = "9".into();
+    view.acknowledge(&typed("9"));
+    assert_eq!(view.edit_text(&key, 3, "9"), "9");
+    assert!(!view.take_back_text(&key));
+}
+
+#[test]
 fn typing_into_a_clicked_field_survives_idle_frames_and_host_acknowledgements() {
     let context = egui::Context::default();
     let mut view = PresentationView::default();
@@ -4402,9 +4429,15 @@ fn a_kept_pane_keeps_its_width_and_the_view_beside_it_gets_the_rest() {
     assert!(view[2] > 1800.0, "the view gets it: {view:?}");
     assert!(view[3] > 700.0, "in the full height: {view:?}");
     let (tight, _) = width(json!({}), 720.0);
-    assert!(tight < small && tight > 250.0, "both shrink in a small window: {tight}");
+    assert!(
+        tight < small && tight > 250.0,
+        "both shrink in a small window: {tight}"
+    );
     let (dragged, _) = width(json!({"user_sized":true,"sizes":[900,1370]}), 2270.0);
-    assert!(dragged > 700.0, "the width the user dragged it to stays: {dragged}");
+    assert!(
+        dragged > 700.0,
+        "the width the user dragged it to stays: {dragged}"
+    );
 }
 
 #[test]
@@ -4436,7 +4469,10 @@ fn the_list_of_a_view_stands_where_it_leaves_the_view_the_larger_room() {
         shown(&high, "all"),
     );
     assert!(list_rect[1] >= view[1] + view[3], "{view:?} {list_rect:?}");
-    assert!(view[3] > 620.0, "two rows take the view little height: {view:?}");
+    assert!(
+        view[3] > 620.0,
+        "two rows take the view little height: {view:?}"
+    );
     assert!(all[1] + all[3] <= 800.0, "{all:?}");
     let many: Vec<String> = (0..60).map(|part| format!("part_{part}")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
@@ -4589,9 +4625,61 @@ fn open_pages_beside_each_other_keep_their_widths_and_need_no_names_above() {
     };
     let view = open(2);
     let (recipes, groups) = (shown(&view, "recipes")[0], shown(&view, "groups")[0]);
-    assert!((recipes - shown(&view, "shops")[0] - 798.0).abs() < 12.0, "{recipes}");
-    assert!((groups - recipes - 618.0).abs() < 12.0, "{recipes} {groups}");
+    assert!(
+        (recipes - shown(&view, "shops")[0] - 798.0).abs() < 12.0,
+        "{recipes}"
+    );
+    assert!(
+        (groups - recipes - 618.0).abs() < 12.0,
+        "{recipes} {groups}"
+    );
     let named = |view: &PresentationView| view.rects.iter().any(|rect| rect.id == "tabs");
     assert!(!named(&view), "both pages are open");
     assert!(named(&open(1)));
+}
+
+#[test]
+fn a_long_choice_ends_in_dots_until_someone_types_in_it() {
+    let context = egui::Context::default();
+    let mut view = PresentationView::default();
+    let mut material = control(
+        "material",
+        "choice",
+        "",
+        json!({"text": "Copper (Money_Copper) with a very long description", "editable": true}),
+    );
+    material.revision = 1;
+    let mut shown = Vec::new();
+    for _ in 0..2 {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(200.0, 60.0),
+                )),
+                ..Default::default()
+            },
+            |ui| view.choice(ui, &material),
+        );
+        output.textures_delta.clear();
+        shown = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(
+        shown
+            .iter()
+            .any(|text| text.starts_with("Copper (") && text.ends_with('…')),
+        "{shown:?}"
+    );
+    assert!(view.inputs.is_empty());
+    assert_eq!(
+        view.edit_text("material", 1, material.text("text")),
+        material.text("text")
+    );
 }

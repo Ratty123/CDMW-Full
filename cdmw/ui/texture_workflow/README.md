@@ -84,8 +84,8 @@ and unresolved originals must be chosen before building. Choose **Game archives*
 **Local DDS folder** beside **Originals from**. **Choose Folder...** selects a
 whole local originals folder, including subfolders;
 
-Auto-Match retries see newly added originals. **Choose Local DDS...** and **Choose
-Archive DDS...** below the list assign one original to the selected replacement. Replace
+Auto-Match retries see newly added originals. **Local DDS...** and
+**Archive DDS...** below the list assign one original to the selected replacement. Replace
 has its own import and matching controls, and **Export > Replacement Mod...** builds
 the package. The other modes' texture list is hidden in this mode. File-only builds read the current
 source files through the existing package builder; DDS encoding policy is unchanged.

@@ -789,6 +789,18 @@ impl PreviewApplication {
         }
     }
 
+    /// A page gives the view its size after the model is framed, and a narrower one would cut
+    /// a long sword. The whole model stays in the view until someone zooms or pans.
+    fn keep_framed(&mut self) {
+        if self.icon_capture || !self.camera.is_framed() {
+            return;
+        }
+        if let Some((low, high)) = self.current_world_bounds() {
+            self.camera
+                .frame_explicit_bounds_in_viewport(low, high, self.viewport_rect());
+        }
+    }
+
     /// What an editor needs to show this resident model before its session
     /// exists (P4 V4): the package's root and manifest, the source LOD, the
     /// document and copies of the textures and layers already on the GPU.
@@ -4132,6 +4144,7 @@ impl ApplicationHandler for PreviewApplication {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size);
                 }
+                self.keep_framed();
                 if self.visible {
                     window.request_redraw();
                 }
@@ -6132,7 +6145,7 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: Browse's scene back after a failed finished load"]
     fn a_failed_load_after_finish_puts_browse_s_scene_back() {
         use winit::event_loop::EventLoop;
-        use winit::platform::windows::EventLoopBuilderExtWindows;
+        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)
@@ -6156,7 +6169,7 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: another package request drops the kept scene"]
     fn another_package_request_drops_the_kept_scene() {
         use winit::event_loop::EventLoop;
-        use winit::platform::windows::EventLoopBuilderExtWindows;
+        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)

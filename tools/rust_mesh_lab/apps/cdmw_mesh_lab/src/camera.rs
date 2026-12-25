@@ -463,6 +463,13 @@ impl OrbitCamera {
         self.fit_target
     }
 
+    /// Whether the view still stands where the last framing put it: neither zoomed nor
+    /// panned since, whatever side it is turned to.
+    #[must_use]
+    pub fn is_framed(&self) -> bool {
+        self.target == self.fit_target && self.distance == self.fit_distance
+    }
+
     #[must_use]
     pub fn relative_zoom(&self) -> f32 {
         (self.fit_distance / self.distance.max(MIN_DISTANCE)).clamp(0.1, 64.0)
@@ -887,6 +894,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_framed_sword_stays_whole_when_its_view_gets_narrow_until_someone_zooms() {
+        let mut camera = OrbitCamera::default();
+        let (minimum, maximum) = (Vec3::new(-0.1, -0.25, -2.0), Vec3::new(0.1, 0.25, 2.0));
+        let narrow = rectangle(420.0, 900.0);
+        let tip = Vec3::new(0.0, 0.0, 2.0);
+        assert!(camera.set_semantic_view(Vec3::X, Vec3::Y));
+        camera.frame_explicit_bounds_in_viewport(minimum, maximum, rectangle(900.0, 900.0));
+        assert!(camera.is_framed());
+        assert!(
+            !camera
+                .project(tip, narrow)
+                .is_some_and(|tip| tip.inside_view)
+        );
+
+        camera.frame_explicit_bounds_in_viewport(minimum, maximum, narrow);
+        assert!(camera.project(tip, narrow).unwrap().inside_view);
+        camera.orbit(Vec2::new(30.0, 0.0));
+        assert!(camera.is_framed(), "Turning keeps the whole model in view");
+        camera.set_orbit_state_with_roll(0.0, 0.0, 0.0, None, Some(2.0));
+        assert!(!camera.is_framed());
     }
 
     #[test]
