@@ -26,6 +26,10 @@ skipped. `cdmw/core/text_search.py` and the worker's `ArchiveTextSearchService`
 own these rules; `text_search_matching_rules` and the parity cases in
 `tests/test_text_search_async_io.py` keep them aligned.
 
+The default extensions start with the game's own text files (`.pac_xml`, `.app_xml`,
+`.html` and others). A setting saved with the earlier default follows the new one; a
+list the user typed stays. A search that stopped at its match limit says so.
+
 With the standalone archive backend, archive searches stream bounded match
 batches from the resident catalogue service. Results retain only session and
 entry IDs; preview prepares one entry and archive-result export sends entry IDs

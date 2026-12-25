@@ -66,6 +66,10 @@
       "tool": "app.run_command",
       "class": "read"
     },
+    "browse.hex_inspector": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
     "browse.hkx_edit": {
       "tool": "app.run_command",
       "class": "edit"

@@ -38,6 +38,11 @@ other payloads are prepared only when selected for a preview. Query changes canc
 outstanding requests and reject stale worker results. Status text reports every
 candidate or preparation cap; legacy mode continues to use the existing entry callbacks.
 
+`archive_entries` stays empty while the archive worker owns the catalogue. References and
+UI Constraints therefore look their files up in the resident index of all loaded files
+(`open_archive_files` in `cdmw/core/archive_resident_index.py`) on their worker thread.
+When that index is available, the analysis candidates are textures only.
+
 ## Query limits
 
 The fixed ceilings are 4,096 picker rows, 4,096 query analysis candidates,

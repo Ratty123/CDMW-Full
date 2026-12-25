@@ -212,6 +212,7 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li><b>Local</b> lists the models in your own folders and the ones you downloaded, <b>Online</b> searches a catalogue of models to download. <b>Folders</b> shows your folders and <b>Filters</b> adds license, creator, format and per-column filters. Either panel can be hidden.</li>
                   <li>The first time you use Online, choose <b>Set Up Online Catalogue…</b>, enter the catalogue's web address and choose Build Search Index. Set Up… opens the same window later.</li>
+                  <li>A model must be downloaded or local before it can be previewed. CDMW reads OBJ, FBX, DAE, glTF and GLB files, also inside a ZIP; for other files the preview says why it stays empty.</li>
                   <li>Use filters and preview before selecting a source; the library does not silently overwrite a shipped asset.</li>
                   <li>Models that require a download or import are resolved before Create New Item opens its Model step.</li>
                   <li>Placement, material review, output planning, and any archive-changing decision remain in Create New Item.</li>
@@ -228,7 +229,8 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>Choose or send in an image, review its fit, and use the target icon's dimensions and DDS contract.</li>
                   <li>Generate a replacement package for an existing icon, or let Create New Item use the result for a new equipment identity.</li>
-                  <li>Texture Editor can send a flattened result directly to Item Icons from its <b>Send To</b> menu.</li>
+                  <li>Tags and notes are saved when you choose another icon.</li>
+                  <li><b>Textures &gt; Edit</b> can send a flattened result directly to Item Icons from its <b>Send To</b> menu.</li>
                 </ul>
                 """,
             },
@@ -241,7 +243,7 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Textures',
                 "summary": 'One texture job for Edit, Replace, Recolor, Upscale, PBR Studio, and Export.',
                 "keywords": "texture workflow batch dds png rebuild compare start scan preview policy run summary",
-                "html": '<p><b>Textures</b> keeps the same documents, layers, history, selection, and original DDS bindings across Edit, Replace, Recolor, and Upscale.</p><ul><li><b>Edit</b>: add images or open an existing project, then use the layered editor.</li><li><b>Replace</b>: open a folder of externally edited PNG/DDS files, auto-match originals, and build a mod. Reload Folder refreshes the batch; Remove Selected and Clear All manage it without editing every file.</li><li><b>Recolor</b>: add a mod folder or ZIP, select texture or supported material-color targets, and review a template.</li><li><b>Upscale</b>: choose a method, a model and a size, then <b>Run Upscale</b>. Folders, profiles, rules, DDS output and the package are under <b>Advanced</b>.</li><li><b>PBR Studio</b>: open a base color, normal or material texture and paint the set together.</li><li><b>Export</b>: one button for every mode. Its menu lists <b>Edited Texture...</b>, <b>Replacement Mod...</b>, <b>Recolored Mod...</b>, <b>Upscaled Textures...</b>, <b>PBR Texture Set...</b> and <b>Texture Package (.cdmw)...</b>, with the current mode first. Ambiguous originals require an explicit match.</li></ul><p>The texture list is on the left in every mode. The options of the chosen Edit tool are in the strip above the picture; <b>More options</b> shows the rest.</p><p>Browse Archives and the Textures replacement preview display supported DDS textures on the GPU. Choose RGB, R, G, B or A, a mip, and optional normal Z reconstruction; use Fit, 100%, zoom and pan. Signed channels map from black at -1 to white at +1. Unsupported inputs use image previews. The editing canvas is unchanged.</p><p>Batch jobs stage their outputs and publish them only after success. Cancellation or failure keeps previous output. Source mods and game archives are not modified by these export routes.</p>',
+                "html": '<p><b>Textures</b> keeps the same documents, layers, history, selection, and original DDS bindings across Edit, Replace, Recolor, and Upscale.</p><ul><li><b>Edit</b>: add images or open an existing project, then use the layered editor.</li><li><b>Replace</b>: open a folder of externally edited PNG/DDS files, auto-match originals, and build a mod. Reload Folder refreshes the batch; Remove Selected and Clear All manage it without editing every file.</li><li><b>Recolor</b>: add a mod folder or ZIP, select texture or supported material-color targets, and review a template.</li><li><b>Upscale</b>: choose a method, a model and a size, then <b>Run Upscale</b>. Folders, profiles, rules, DDS output and the package are under <b>Advanced</b>. Only ticked textures are used, and every run starts from the texture itself. The mod holds the textures that changed; textures from earlier runs in the same mod folder stay, and the log names their number.</li><li><b>PBR Studio</b>: paint color, roughness, metalness, height and normal maps of one texture set together. Opening a game texture also opens its normal (_n) and material (_sp) maps from the same folder. Export writes each map under its game name, in the format and size of its original.</li><li><b>Export</b>: one button for every mode. Its menu lists <b>Edited Texture...</b>, <b>Replacement Mod...</b>, <b>Recolored Mod...</b>, <b>Upscaled Textures...</b>, <b>PBR Texture Set...</b> and <b>Texture Package (.cdmw)...</b>, with the current mode first. Ambiguous originals require an explicit match.</li></ul><p>The texture list is on the left in every mode. The options of the chosen Edit tool are in the strip above the picture; <b>More options</b> shows the rest.</p><p>Browse Archives and the Textures replacement preview display supported DDS textures on the GPU. Choose RGB, R, G, B or A, a mip, and optional normal Z reconstruction; use Fit, 100%, zoom and pan. Signed channels map from black at -1 to white at +1. Unsupported inputs use image previews. The editing canvas is unchanged.</p><p>Batch jobs stage their outputs and publish them only after success. Cancellation or failure keeps previous output. Source mods and game archives are not modified by these export routes.</p><p>CDMW asks before it closes, or before a texture is removed, while a texture has changes that are not saved or exported.</p>',
             },
             {
                 "id": "workflow_profiles",
@@ -431,7 +433,7 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Export textures',
                 "summary": 'Review targets and export the shared texture job.',
                 "keywords": "compare review side by side sync pan preview size mip details open in texture editor",
-                "html": '<p><b>Export</b> uses the selected assets and current document state.</p><ul><li><b>Edited texture</b>: export DDS or PNG, or save the layered project.</li><li><b>Replacement mod</b>: opens the Replace tab for folder import and original matching, and builds the package once every texture has its original. Choose ambiguous matches explicitly.</li><li><b>Recolored mod</b>: choose a manager profile and output location for the current recolor template.</li><li><b>Upscaled textures</b>: review batch progress and output settings.</li></ul><p>The shared canvas provides original and split views. Export results remain available when switching modes; failed or cancelled batch jobs keep earlier usable output.</p>',
+                "html": '<p><b>Export</b> uses the selected assets and current document state.</p><ul><li><b>Edited texture</b>: export DDS or PNG, or save the layered project. A texture that came from a DDS is written in the format of its original, with matching mipmaps, unless you choose another format.</li><li><b>Replacement mod</b>: opens the Replace tab for folder import and original matching, and builds the package once every texture has its original. Choose ambiguous matches explicitly.</li><li><b>Recolored mod</b>: choose a manager profile and output location for the current recolor template.</li><li><b>Upscaled textures</b>: review batch progress and output settings.</li></ul><p>The shared canvas provides original and split views. Export results remain available when switching modes; failed or cancelled batch jobs keep earlier usable output.</p>',
             },
         ]
 
@@ -460,6 +462,7 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>Scan package roots and cache the discovered archive index locally.</li>
                   <li>Filter by path, package, folder, likely role, size, and previewability, then switch between flat and tree browsing as needed.</li>
+                  <li>Type several words with spaces to find the paths that hold all of them, for example vest 0083. With * or ? the text is one pattern. The Categories view counts only the files your search and filters match.</li>
                   <li>Show the <b>State</b> column (right-click the headings) to understand duplicates from mod managers such as DMM: active mod rows override originals, shadowed rows are present but not the active payload, and mod-added rows have no original counterpart.</li>
                   <li>Preview supported DDS/images, text-like files, structured assets such as <code>.app_xml</code>, <code>.prefabdata_xml</code>, <code>.prefab</code>, <code>.levelinfo</code>, <code>.palevel</code>, <code>.roadsector</code>, <code>.road</code>, <code>.nav</code>, <code>.pabc</code>, <code>.pabv</code>, <code>.pabgb</code>, <code>.pabgh</code>, HKX/Havok summaries, audio/video, and model assets such as <code>.pam</code>, <code>.pamlod</code>, and <code>.pac</code>.</li>
                   <li>Extract selected or filtered content to loose folders.</li>
@@ -619,6 +622,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Selecting an NPC lists the pieces of its appearance file: the armour from each <code>&lt;Armor&gt;</code> prefab first, with its slot (Upperbody, Lowerbody, Cloak, Foot, Hand, Helm), then the body, head and hair. An NPC with several appearance variants has a variant list. The first scan of a session reads every appearance file and prefab; later opens use a cache.</p>
                 <p><b>Show outfit in Browse Archives</b> shows every piece of the outfit as a worn set, <b>Show in Browse Archives</b> shows the selected piece, and <b>Open in Mesh Editor</b> opens the selected piece. <b>Use in Create New Item</b> starts from an item that uses the piece, when one is known. <b>Worn by</b> lists every appearance that uses the same model or prefab. <b>Export list…</b> saves the outfit as CSV or text.</p>
                 <p>A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.</p>
+                <p><b>Composite Preview...</b> shows the selected model on a character that wears it. It lists those characters by name; type in the box above the list to find one.</p>
                 <table>
                   <tr><th>Goal</th><th>Use</th><th>Notes</th></tr>
                   <tr><td>Find a character or item model</td><td>Search by file stem, folder, or in-game name; use the <b>Item Name</b> column when available.</td><td>The tooltip identifies direct names and inferred navigation evidence without spending a second table column on confidence.</td></tr>
@@ -646,7 +650,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Select any file types with Ctrl or Shift, then right-click a selected row and choose Extract Selected. Mixed formats are supported.</li>
                   <li>Choose Extract Filtered from Actions or a file's right-click menu to extract every result of the applied search, including unloaded pages. Apply changed filters with Search first.</li>
                   <li>Right-click a folder and choose Export Folder... to extract its matching contents and subfolders.</li>
-                  <li>Set the Extract to folder in Settings &gt; Paths, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
+                  <li>Set the Extract to folder in Settings &gt; Paths, then review the destination. If the folder already holds files, one question asks whether to replace files of the same name, keep both, or empty the folder first. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
                   <li>Individual file selections are limited to 4,096 rows. Use Extract Filtered or Export Folder... for larger sets.</li>
                   <li>Exports wait until every file is on disk before reporting success. Turn off <b>Settings &gt; Performance &gt; Export safety</b> for much faster exports of many files; a power loss or system crash right after such an export can leave some exported files empty or incomplete.</li>
                   <li>Extract supported DDS/images when needed, then open the dedicated texture tool directly. Browse Archives keeps texture processing out of its normal action surface.</li>
@@ -1225,7 +1229,7 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Textures: Recolor',
                 "summary": 'Recolor selected mod textures and supported material-color sidecars.',
                 "keywords": "texture recolor colour color variant palette source review package",
-                "html": '<p><b>Textures &gt; Recolor</b> accepts a loose mod folder or ZIP. Its targets appear in the shared asset list.</p><p>Choose a template and selected targets, preview the color treatment on the shared canvas, and open editable textures in Edit when needed. Current document edits feed recolor previews and exports. Material-color targets retain their sidecar identity.</p><p>Use <b>Export &gt; Recolored Mod...</b> to choose manager profiles and output. Sources remain unchanged; unsuccessful jobs retain previous output.</p>',
+                "html": '<p><b>Textures &gt; Recolor</b> accepts a loose mod folder or ZIP. Its targets appear in the shared asset list.</p><p>Choose a template and selected targets, preview the color treatment on the shared canvas, and open editable textures in Edit when needed. Current document edits feed recolor previews and exports. Material-color targets retain their sidecar identity. Normal maps, masks and other textures that hold no colors cannot be recolored; the list says why. To change the colors of a single texture, use the Recolor tool in Edit.</p><p>Use <b>Export &gt; Recolored Mod...</b> to choose manager profiles and output. Sources remain unchanged; unsuccessful jobs retain previous output.</p>',
             },
         ]
 
@@ -1242,6 +1246,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Load the archives in Browse Archives and filter it to the files you want to study.</li>
                   <li>Open Asset Research. It reads the current view by itself; click Refresh to read it again. Find References looks things up in the current archive, and Fixed UI Sizes has its own search.</li>
                   <li>Choose Textures, References or Reports, then a page. On most pages the panel on the right lists the same files; select one to preview it. Review Texture Types and Rebuilt Textures show their own details there instead. Notes opens your notes beside any page.</li>
+                  <li>Asset Research reads textures first, up to a limit, and says when there are more. Narrow the filter in Browse Archives to read the others. Find References and Fixed UI Sizes look through all loaded game files.</li>
                 </ol>
                 <table>
                   <tr><th>Page</th><th>What it shows</th><th>What to do</th></tr>
@@ -1290,9 +1295,10 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Search File Text</b> is for archive or loose-file search across text-like assets such as <code>.xml</code>, <code>.json</code>, <code>.cfg</code>, <code>.lua</code>, and similar formats.</p>
                 <ul>
                   <li>Type the text at the top and choose Search. Select a file in the list to see its matches highlighted.</li>
-                  <li><b>Options</b> chooses where to search (the game files or a folder on this PC), which paths and file types, Case sensitive and Regex, and the export folder. Folded, its heading shows what narrows the search.</li>
+                  <li><b>Options</b> chooses where to search (the game files or a folder on this PC), which paths and file types, Case sensitive and Regex, and the export folder. The game's own text files, such as .pac_xml, .app_xml and .html, are searched by default. Folded, its heading shows what narrows the search.</li>
                   <li>In Path contains, plain text matches anywhere in the path. With * or ? as wildcards, *.xml matches file names and object/* matches that folder at any depth.</li>
                   <li>With Regex turned on, ^ and $ mark the start and end of each line.</li>
+                  <li>A search that finds too many matches stops early and says so. Search for something longer or add a path to see the rest.</li>
                   <li><b>Export Selected</b> and <b>Export All</b> under the list save the matched files in their game folders.</li>
                 </ul>
                 """,
@@ -1344,6 +1350,7 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>The list opens on the formats you can edit. Turn off <b>Only what I can edit</b> to see the ones CDMW can only read, and search or filter by extension and area.</li>
                   <li>Select a row to read its evidence and remaining limitations instead of treating a status colour as proof.</li>
+                  <li><b>Show these files in Browse Archives</b> lists the game's files of the selected format.</li>
                   <li>Tool links route directly to the owning workspace. The data comes from the same capability manifest as the project decode report, so the two surfaces share one source of truth.</li>
                 </ul>
                 """,

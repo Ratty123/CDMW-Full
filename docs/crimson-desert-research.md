@@ -622,6 +622,13 @@ Short suffixes such as `_ma`, `_mg`, `_m`, `_f` or `_sp` are not universal
 promises about albedo, roughness or a particular packed channel. The same
 suffix may participate in a different role under a different wrapper or shader.
 
+Reviewed 2026-12-25: beside a character or item base color such as
+`cd_phm_00_vest_0083.dds`, the shipped files name the normal map `_n`, the material map
+`_sp` (roughness in green, metalness in blue), the emissive map `_emi` and the height map
+`_disp`. The base color itself has no suffix and ends in its number. PBR Studio opens
+the `_n` and `_sp` files with the base color and Recolor treats an unsuffixed, numbered color format as a base
+color; both are naming conventions, and a material that binds a texture still decides.
+
 The material pipeline retains owner-bound base, normal, surface, opacity,
 emissive, detail, flow, wrinkle and other supported roles. Packed roughness,
 metallic and occlusion must follow the actual material contract. An explicitly
@@ -3563,6 +3570,11 @@ magic 0x0000` result came from passing PASEQ to the PAE/PAEM decoder, not from
 the supported read-only PASEQ analysis route. Exact contracts and tests:
 `cdmw/core/skinned_decal.py`, `cdmw/ui/archive_browser/README.md`, and
 `tests/test_skinned_decal.py`.
+
+Reviewed 2026-12-25: the newer of the game's decal sequences use metadata 4 with
+serialization 14/15, and the editor reads and writes those too. All 24 decal effect
+sequences in the 2026-12-24 game files reopen unchanged and take edited textures and
+values offline. The runtime limits above still apply.
 
 The level/action/gimmick/system/sequencer registries establish effect namespaces.
 A clone of an `.action.effect` source must not acquire `.level.effect` merely

@@ -19,6 +19,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Create New Item** keeps the last 20 items you worked on under **Recent items** on step 1, finished or not. Choose one and **Open** to go on with it after closing CDMW or starting another item. An imported model is read again from its file; the log names anything you have to import again.
 - **Settings > General** can turn off loading the game archives at the start (**Auto-load**). The box was there before, but CDMW loaded them anyway.
 - **Edit Translations** keeps your changed lines between starts, for each language. Load the language and they are back, and CDMW tells you which of them the game has changed since. Before, closing CDMW without building a mod lost them.
+- **Browse Archives** finds paths that hold several words when you type them with spaces, such as "vest 0083". The **Categories** view uses readable names and counts the files that your search and filters match.
+- **Browse Archives** shows the collision shapes of an `.hkx` file as lines on the model in the HKX editor's 3D preview, and marks the shape you select.
+- **Composite Preview** opened from a model lists the characters that wear it by name, with a box to filter them.
+- **Textures** exports an edited texture in the format of its original, with matching mipmaps, by default. You can still choose another format.
+- **Inspect File Formats** can open the files of the selected format in **Browse Archives**.
 
 ### Changed
 
@@ -56,6 +61,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Edit Translations** names the game's string tables in its group list, points out a line that lost or gained a game code such as a key or a name, and asks before **Reset all** drops your lines.
 - **AI translation** in **Edit Translations** works with the newer Claude models, asks again for lines a reply left out, stops after three failed requests in a row, and can go on with only the lines that are still unchanged.
 - The mod export window asks before a new mod takes the place of an earlier one with the same title. Sound mods get a title of their own, so the next one no longer replaces the last.
+- **Browse Archives** asks one question when the folder you extract to already holds files: replace files with the same name, keep both, or empty the folder first. The editor for a script file's texts lists only the texts you can change, and you can search them.
+- **Search File Text** also looks in the game's own text files by default, such as `.pac_xml`, `.app_xml` and `.html`. It searches several files at a time, and says when it stopped early because there were too many matches.
+- **Asset Research** reads textures first, so its pages cover far more of them, and finds references and interface size limits in all loaded game files.
+- **Textures** asks before you close CDMW or remove a texture with changes that are not saved or exported.
+- **Upscale** works on the ticked textures without converting them to PNG first. The mod holds only textures that changed, and the log says which textures from earlier runs stay in the same mod folder.
 
 ### Fixed
 
@@ -105,6 +115,17 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
 - **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again.
+- **Browse Archives** no longer needs a restart after a search or preview is cancelled at the wrong moment. Before, every later request to the archives could fail.
+- **Browse Archives** previews a model when one of its textures is damaged, and names the file that could not be read. **Edit Skinned Decal** opens the game's newer decal sequences.
+- **Browse Archives** includes the textures when you export several models at once, or a character package for Blender. A game table is offered together with its second file when you put it in a mod.
+- **Browse Archives** no longer writes a mod when you import a Prefab Edit JSON that changes nothing, and gives each prefab mod its own title.
+- **Composite Preview**, the HKX editor, the socket and placement tools and the search for original textures find their files again. They looked in a list that stayed empty.
+- **Recolor** recognises the game's color textures, which it used to lock, and says in plain words why a texture cannot be recolored.
+- **Upscale** starts from the texture on every run, not from the picture the last run enlarged. Masks and height maps keep their size unless a rule names them, and a missing model folder falls back to the program's own.
+- **PBR Studio** paints large textures without delay. It finds the normal and material maps of a game texture by the game's own names, and writes maps under those names in the original's format and size.
+- **Model Library** clears the preview when the shown model is no longer selected or was removed, says why a file cannot be previewed, and shows the downloads folder under **Local**.
+- **Item Icons** removes the background of large pictures in a moment, keeps the tags and notes you typed when you choose another icon, and no longer cuts mod names with a dot in them.
+- **AI connections** (experimental) finds the original game texture for **Replace** in all loaded archives, and names the choices when a setting is not one of them.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 
