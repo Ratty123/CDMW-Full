@@ -5,7 +5,16 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.17] - 2026-12-25
+
+### Highlights
+
+- **One look for every tool and all 13 interface languages.** Every page now shares the same layout, control sizes, 9 pt text, responsive columns, theme colours, and plain-word wording, with all new interface texts and manual entries translated into all 12 other built-in languages.
+- **Mesh Editor: Add, Combine, New Part, single-file mesh commands and all-LOD face deletion.** Join models onto existing game parts with **Add**, free slots with **Combine…** (worked in game with one armor), or add a **New part** (experimental; Add and New part not checked in game). Every **Mesh** command works on a single `.pac`, `.pam` or `.pamlod` without Free Edit, **Build Mod** can propagate deleted faces to every detail level (experimental, not checked in game), **Tattoos** adds **Hide Arms** and keeps designs on their body part, and **Import Replacement** simplifies **Parts**, **Material** and **Weights** into cards with broader cloth transfer.
+- **Blender Bridge 3.3.0: cut/extended geometry, Apply without Textures and translated UI.** Choose **Install / Update Bridge in Blender** once for add-on 3.3.0 (also tested with Blender 4.5 LTS and 5.2 LTS). Handles meshes cut or extended in Blender, adds **Apply without Textures**, fixes Oongka/Damiane bodies and weapon/creature/horse skeletons, builds outfit pieces into one mod, and translates every button and tooltip.
+- **Create New Item: Recent items, re-exporting and faster updates.** Keeps the last 20 items under **Recent items**, lets you replace an earlier CDMW mod folder while keeping item keys, speeds up **Add to existing mod**, restores **Show the character** upright in the 3D view, and streamlines layout and validation.
+- **Browse Archives, Textures, Audio & Motion & Combat.** **Settings > Paths > Workspace folder** lets you move CDMW's workspace to another drive or shorter path. **Audio & Voiceover** (experimental) opens on **Voice Lines** and adds a **Sounds** tab with embedded bank replacement; **Textures** defaults to the original DDS format and mipmaps and speeds up **PBR Studio** and **Upscale**; **Browse Archives** adds multi-word search and HKX collision lines; and **Motion & Combat** loads faster with move-length timelines.
+- **Drafts, Projects, Translations & Mod Management reliability.** **Edit Translations** remembers changed lines between starts, `.cdpatch` recipes and `.cdmwproj` projects merge and handle paths past Windows' 260-character limit cleanly, **Combine into one mod** accepts multiple new items and mixed mods, and **Mod Management** auto-refreshes **Conflicts** and **After a game update**.
 
 ### Added
 
