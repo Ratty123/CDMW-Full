@@ -1141,7 +1141,8 @@ class BridgeSession:
         asset_sources = dict(package.get("asset_sources") or {})
         char_stem = str(package.get("character_stem") or "")
         send_opts = dict(package.get("send_options") or {})
-        rig_display = protocol.rig_display_mode(send_opts.get("rig_display"))
+        # What was asked for here is drawn as chosen here: a CDMW from before 3.4 answers Connected with sticks.
+        rig_display = _scene_rig_display() if is_append else protocol.rig_display_mode(send_opts.get("rig_display"))
         for asset in package["assets"]:
             aid = str(asset["asset_id"])
             glb = protocol.resolve_payload(self.root, asset_refs[aid])

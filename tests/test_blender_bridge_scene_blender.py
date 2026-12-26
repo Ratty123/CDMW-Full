@@ -278,7 +278,9 @@ def test_connected_bones_are_drawn_to_their_children_and_change_nothing_real(tmp
     """, folder=str(tmp_path))
 
 
-def test_every_rig_that_arrives_is_drawn_as_chosen(tmp_path, cdmw):
+def test_every_rig_that_arrives_is_drawn_as_chosen(tmp_path, cdmw, monkeypatch):
+    # A CDMW from before 3.4 does not know Connected and answers with sticks; the choice made in Blender counts.
+    monkeypatch.setattr("cdmw.services.blender_bridge.hub.rig_display_mode", lambda _value: "stick")
     in_blender(tmp_path, """
         def shapes():
             return [obj for obj in bpy.data.objects if obj.get(bone_shapes.KEY)]

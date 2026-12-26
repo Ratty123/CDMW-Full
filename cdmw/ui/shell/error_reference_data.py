@@ -88392,7 +88392,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom models export as DMM mods via Send to CDMW (Create New Item).",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2131
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2132
     }
   },
   {
@@ -90744,7 +90744,7 @@ MESSAGE_REFERENCE = [
     "message": "Import or select a mesh to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2348
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2349
     }
   },
   {
@@ -92131,7 +92131,7 @@ MESSAGE_REFERENCE = [
     "message": "Kitbashed parts from another pulled CDMW asset were exported; use Send to CDMW, then Existing Game Materials, if direct export cannot transplant donor shaders.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2200
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2201
     }
   },
   {
@@ -92856,7 +92856,7 @@ MESSAGE_REFERENCE = [
     "message": "Modified Blender textures are not included in geometry-only direct export; tick Send changed textures and click Send to CDMW to update textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2208
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2209
     }
   },
   {
@@ -93388,7 +93388,7 @@ MESSAGE_REFERENCE = [
     "message": "No animation armature found for this CDMW link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2330
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 2331
     }
   },
   {
@@ -97132,7 +97132,7 @@ MESSAGE_REFERENCE = [
     "message": "The Blender Bridge link has closed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1673
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1674
     }
   },
   {
@@ -100510,7 +100510,7 @@ MESSAGE_REFERENCE = [
     "message": "This CDMW version cannot add a second copy. Update CDMW, or replace the piece.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1322
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py": 1323
     }
   },
   {
