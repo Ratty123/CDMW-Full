@@ -293,7 +293,7 @@ def _inspect_provenance(call) -> dict[str, object]:
 
 
 def blender_bridge_tools() -> list[Tool]:
-    from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import BROWSE_CATEGORIES, BROWSE_KINDS
+    from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import BROWSE_CATEGORIES, BROWSE_KINDS, RIG_DISPLAY_MODES
 
     def tool(name, title, description, effect, handler, properties=None, required=(), runs_on=ON_WORKER, route="",
              **kwargs):
@@ -349,11 +349,13 @@ def blender_bridge_tools() -> list[Tool]:
               "name": {"type": "string", "maxLength": 256},
               "on_existing": {"type": "string", "enum": ["keep", "replace", "copy"]},
               "load_textures": {"type": "boolean"}}, ("kind", "path"), route="ui:blender_bridge_scene_add"),
-        tool("scene_show", "Show original or clipping in Blender",
+        tool("scene_show", "Show original, clipping or rig in Blender",
              "Experimental: turn the see-through original of a piece on or off, and the marks where the body comes "
-             "through the clothes. Only the view in Blender changes.",
+             "through the clothes. rig_display chooses how the rigs are drawn: connected (lines from each bone to "
+             "the next, the default), stick, octahedral or hidden. Only the view in Blender changes.",
              EDIT, _scene("show"),
-             {"piece": _PIECE, "original": {"type": "boolean"}, "clipping": {"type": "boolean"}},
+             {"piece": _PIECE, "original": {"type": "boolean"}, "clipping": {"type": "boolean"},
+              "rig_display": {"type": "string", "enum": list(RIG_DISPLAY_MODES)}},
              route="ui:blender_bridge_scene_show"),
         tool("scene_restore", "Go back to the original in Blender",
              "Experimental: give a piece in Blender back the shape, weights and position it came with. Painted "
@@ -369,7 +371,7 @@ def blender_bridge_tools() -> list[Tool]:
              {"include_textures": {"type": "boolean"},
               "include_rig": {"type": "boolean"},
               "include_poses": {"type": "boolean"},
-              "rig_display": {"type": "string", "enum": ["stick", "hidden", "octahedral"]},
+              "rig_display": {"type": "string", "enum": list(RIG_DISPLAY_MODES)},
               "material_preview": {"type": "boolean"},
               "pieces": {"type": "array", "items": {"type": "string"}}}),
         tool("review", "Review Blender's return",

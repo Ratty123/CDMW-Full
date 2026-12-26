@@ -254,6 +254,13 @@ def _active_armature_name() -> str:
     return ""
 
 
+def _scene_rig_display() -> str:
+    """The Rig Display chosen in this scene, for the rigs that come without a choice of their own."""
+
+    state = getattr(getattr(getattr(bpy, "context", None), "scene", None), "cdmw_bridge", None)
+    return protocol.rig_display_mode(getattr(state, "rig_display", ""))
+
+
 def _import_armature(target_name: str):
     """Resolve the rig chosen when the request was queued, before importing anything."""
     if not target_name:
@@ -1065,7 +1072,7 @@ class BridgeSession:
         package = json.loads(package_path.read_text(encoding="utf-8"))
         if package.get("kind") == "rig":
             blender_io.load_rig(protocol.resolve_payload(self.root, refs["reference"]),
-                                target=str(package.get("target") or ""))
+                                target=str(package.get("target") or ""), rig_display=_scene_rig_display())
             self.rig = {"target": package.get("target"), "bones": list(package.get("rig_bones") or ())}
             self.last_error = ""
             self.state = "connected"
@@ -1082,7 +1089,8 @@ class BridgeSession:
                 target = _import_armature(self.batch_target_armature)
                 if target is not None:
                     bpy.context.view_layer.objects.active = target
-                loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
+                loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation,
+                                                          rig_display=_scene_rig_display())
                 self.active_animation = {
                     "asset_id": str(asset_meta["asset_id"]),
                     "clip_name": str(package.get("clip_name") or package.get("source") or "animation"),
@@ -1093,7 +1101,8 @@ class BridgeSession:
                 if not self.package:
                     self.package = package
             else:
-                loaded = blender_io.load_animation(glb_file, package, link_id=self.link_id, generation=generation)
+                loaded = blender_io.load_animation(glb_file, package, link_id=self.link_id, generation=generation,
+                                                   rig_display=_scene_rig_display())
                 self.package = package
                 self.generation = generation
                 self.synced_revision = int(package.get("mesh_revision", 0) or 0)
@@ -1132,7 +1141,7 @@ class BridgeSession:
         asset_sources = dict(package.get("asset_sources") or {})
         char_stem = str(package.get("character_stem") or "")
         send_opts = dict(package.get("send_options") or {})
-        rig_display = str(send_opts.get("rig_display", "stick") or "stick")
+        rig_display = protocol.rig_display_mode(send_opts.get("rig_display"))
         for asset in package["assets"]:
             aid = str(asset["asset_id"])
             glb = protocol.resolve_payload(self.root, asset_refs[aid])

@@ -5,6 +5,16 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Added
+
+- **Blender Bridge** draws a rig with its bones connected: lines go from each bone to the next, so arms, legs and spine are easy to follow. **Connected** is the new default of **Rig Display**, next to **Stick**, **Hidden** and **Octahedral**; in **Mesh Editor**'s Blender menu it is called **Connected bones**. Only the drawing changes. Edit Mode still shows the game's own bones, and what you send back stays the same. **Install / Update Bridge in Blender** installs add-on 3.4.0. AI connections (experimental) can switch the rig display too.
+
+### Fixed
+
+- **Rig Display** in Blender now also changes the rig of a mesh you opened with **Edit in Blender**, and applies to the bodies of **Kliff**, **Damiane** and **Oongka** and to animations that bring their own rig.
+
 ## [0.12.0-alpha.17] - 2026-12-25
 
 ### Highlights

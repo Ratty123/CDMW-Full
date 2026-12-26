@@ -2481,7 +2481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -2851,12 +2851,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -2866,7 +2866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -3041,7 +3041,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -3081,7 +3081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -3236,7 +3236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -3676,7 +3676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -5396,7 +5396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5426,7 +5426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5586,7 +5586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5596,7 +5596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5776,7 +5776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -5866,7 +5866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -5966,7 +5966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -6816,7 +6816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -7571,7 +7571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -8081,17 +8081,17 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -8101,7 +8101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8111,7 +8111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8126,7 +8126,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -8161,7 +8161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -10831,7 +10831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -12496,7 +12496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -12516,7 +12516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -12526,7 +12526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -12846,7 +12846,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 435,
+          "line": 436,
           "sink": "rust-presentation"
         },
         {
@@ -14206,7 +14206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -14406,7 +14406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -14516,7 +14516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -14721,7 +14721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -16106,7 +16106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -16151,7 +16151,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -16461,7 +16461,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 863,
+          "line": 860,
           "sink": "rust-presentation"
         }
       ]
@@ -16491,7 +16491,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 862,
+          "line": 859,
           "sink": "rust-presentation"
         }
       ]
@@ -16706,7 +16706,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 526,
+          "line": 527,
           "sink": "rust-presentation"
         },
         {
@@ -16736,7 +16736,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 542,
+          "line": 543,
           "sink": "rust-presentation"
         }
       ]
@@ -16746,22 +16746,22 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 508,
+          "line": 509,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 532,
+          "line": 533,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 550,
+          "line": 551,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 575,
+          "line": 576,
           "sink": "rust-presentation"
         }
       ]
@@ -16771,7 +16771,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 501,
+          "line": 502,
           "sink": "rust-presentation"
         }
       ]
@@ -17636,7 +17636,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 564,
+          "line": 565,
           "sink": "rust-presentation"
         }
       ]
@@ -17851,7 +17851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -18891,7 +18891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -19736,7 +19736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -20256,7 +20256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -20366,7 +20366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -20376,7 +20376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -20576,7 +20576,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -20596,7 +20596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -20606,7 +20606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -25181,7 +25181,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 975,
+          "line": 972,
           "sink": "rust-presentation"
         }
       ]
@@ -25341,7 +25341,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 793,
+          "line": 790,
           "sink": "rust-presentation"
         }
       ]
@@ -25351,7 +25351,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 542,
+          "line": 539,
           "sink": "rust-presentation"
         }
       ]
@@ -25376,7 +25376,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 760,
+          "line": 757,
           "sink": "rust-presentation"
         }
       ]
@@ -25396,7 +25396,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 386,
+          "line": 383,
           "sink": "rust-presentation"
         }
       ]
@@ -25446,7 +25446,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1239,
+          "line": 1237,
           "sink": "rust-presentation"
         }
       ]
@@ -25456,7 +25456,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 527,
+          "line": 524,
           "sink": "rust-presentation"
         }
       ]
@@ -25466,7 +25466,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1384,
+          "line": 1382,
           "sink": "rust-presentation"
         }
       ]
@@ -25476,12 +25476,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1291,
+          "line": 1289,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1350,
+          "line": 1348,
           "sink": "rust-presentation"
         }
       ]
@@ -25511,12 +25511,12 @@
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1358,
+          "line": 1356,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1359,
+          "line": 1357,
           "sink": "rust-presentation"
         }
       ]
@@ -25536,7 +25536,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 550,
+          "line": 547,
           "sink": "rust-presentation"
         }
       ]
@@ -25571,7 +25571,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 520,
+          "line": 517,
           "sink": "rust-presentation"
         }
       ]
@@ -25601,7 +25601,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 726,
+          "line": 723,
           "sink": "rust-presentation"
         }
       ]
@@ -25611,7 +25611,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 632,
+          "line": 629,
           "sink": "rust-presentation"
         }
       ]
@@ -25621,7 +25621,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 560,
+          "line": 557,
           "sink": "rust-presentation"
         }
       ]
@@ -25631,7 +25631,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 705,
+          "line": 702,
           "sink": "rust-presentation"
         }
       ]
@@ -26531,7 +26531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -27001,7 +27001,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 692,
+          "line": 689,
           "sink": "rust-presentation"
         }
       ]
@@ -27011,7 +27011,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 690,
+          "line": 687,
           "sink": "rust-presentation"
         }
       ]
@@ -27556,7 +27556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -28086,7 +28086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -28796,7 +28796,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -28831,7 +28831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -29231,7 +29231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -30146,7 +30146,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1150,
+          "line": 1148,
           "sink": "rust-presentation"
         }
       ]
@@ -30156,7 +30156,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1152,
+          "line": 1150,
           "sink": "rust-presentation"
         }
       ]
@@ -30761,7 +30761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -31081,7 +31081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31261,7 +31261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -31381,7 +31381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31391,7 +31391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31551,7 +31551,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 804,
+          "line": 801,
           "sink": "rust-presentation"
         }
       ]
@@ -31616,7 +31616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31626,7 +31626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -31656,7 +31656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -31676,7 +31676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -32681,7 +32681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32691,7 +32691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32701,7 +32701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -32731,7 +32731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -34866,7 +34866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -35041,7 +35041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -35096,7 +35096,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -37986,7 +37986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -38031,7 +38031,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 395,
+          "line": 392,
           "sink": "rust-presentation"
         }
       ]
@@ -38056,7 +38056,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 892,
+          "line": 889,
           "sink": "rust-presentation"
         }
       ]
@@ -38351,7 +38351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -38976,7 +38976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -39721,7 +39721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -39731,7 +39731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -40211,7 +40211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -40301,7 +40301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -43076,7 +43076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -43086,7 +43086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -43701,7 +43701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -44381,7 +44381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -44391,7 +44391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -44451,7 +44451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -44471,7 +44471,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 503,
+          "line": 500,
           "sink": "rust-presentation"
         }
       ]
@@ -46036,7 +46036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -46131,7 +46131,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -46746,7 +46746,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -47151,7 +47151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -47246,7 +47246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -48361,7 +48361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -48556,7 +48556,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -48591,7 +48591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -48648,6 +48648,16 @@
           "path": "cdmw/ui/archive_browser/hkx_editor_dialog_shell_part_01.py",
           "line": 646,
           "sink": "setHeaderLabels"
+        }
+      ]
+    },
+    {
+      "key": "Connected bones",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
+          "line": 412,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -49311,7 +49321,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 582,
+          "line": 583,
           "sink": "rust-presentation"
         }
       ]
@@ -49321,7 +49331,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 824,
+          "line": 821,
           "sink": "rust-presentation"
         }
       ]
@@ -49411,12 +49421,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -49681,7 +49691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -49696,7 +49706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -50071,7 +50081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -50601,7 +50611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -50741,7 +50751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -52116,7 +52126,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1205,
+          "line": 1203,
           "sink": "rust-presentation"
         }
       ]
@@ -52391,12 +52401,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -52491,7 +52501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -53271,7 +53281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -55311,7 +55321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -56556,7 +56566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -57346,7 +57356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -58051,7 +58061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -59356,7 +59366,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 593,
+          "line": 594,
           "sink": "rust-presentation"
         },
         {
@@ -59376,7 +59386,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 599,
+          "line": 600,
           "sink": "rust-presentation"
         }
       ]
@@ -59481,7 +59491,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 796,
+          "line": 793,
           "sink": "rust-presentation"
         }
       ]
@@ -59491,7 +59501,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 794,
+          "line": 791,
           "sink": "rust-presentation"
         }
       ]
@@ -59771,7 +59781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -59781,7 +59791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -59996,7 +60006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -60281,7 +60291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -60906,7 +60916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -60916,7 +60926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -61366,7 +61376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -61516,7 +61526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -61811,7 +61821,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 879,
+          "line": 876,
           "sink": "rust-presentation"
         }
       ]
@@ -61841,7 +61851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -62611,7 +62621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -63771,12 +63781,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -64511,7 +64521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -64986,7 +64996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -66186,7 +66196,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -66761,7 +66771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67466,7 +67476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -67481,7 +67491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -67571,7 +67581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -67776,7 +67786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67966,7 +67976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -67986,7 +67996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -68026,7 +68036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -68046,7 +68056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -68466,7 +68476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -69241,7 +69251,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -69726,7 +69736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -70051,7 +70061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -70926,7 +70936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -71451,7 +71461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -73171,7 +73181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -73356,7 +73366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -73851,7 +73861,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -74546,7 +74556,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 600,
+          "line": 597,
           "sink": "rust-presentation"
         }
       ]
@@ -76691,7 +76701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -76726,7 +76736,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -76896,7 +76906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -77956,7 +77966,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 436,
+          "line": 437,
           "sink": "rust-presentation"
         }
       ]
@@ -78596,7 +78606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -80026,7 +80036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -81531,7 +81541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -82526,7 +82536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -82836,12 +82846,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -84836,7 +84846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -85216,7 +85226,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -85246,7 +85256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -87681,7 +87691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -87841,7 +87851,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 413,
+          "line": 414,
           "sink": "rust-presentation"
         }
       ]
@@ -89156,7 +89166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -89206,7 +89216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89216,7 +89226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89226,7 +89236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -89266,7 +89276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -89376,7 +89386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -89431,7 +89441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -89576,7 +89586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90236,7 +90246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90286,7 +90296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -90316,7 +90326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -91086,7 +91096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -91611,7 +91621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -91626,7 +91636,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 589,
+          "line": 590,
           "sink": "rust-presentation"
         },
         {
@@ -92691,7 +92701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -92761,7 +92771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -92816,7 +92826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -92906,7 +92916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -92946,7 +92956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -95151,7 +95161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -95201,12 +95211,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -95681,7 +95691,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 900,
+          "line": 897,
           "sink": "rust-presentation"
         },
         {
@@ -98331,7 +98341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -99641,7 +99651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -100136,7 +100146,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -100246,7 +100256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -100271,7 +100281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -100376,7 +100386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -100451,7 +100461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -101371,7 +101381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -101921,7 +101931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -103191,7 +103201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -103371,7 +103381,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -103801,7 +103811,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -104341,7 +104351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -105656,7 +105666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -106976,7 +106986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -107366,7 +107376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -107496,7 +107506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -108586,7 +108596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -108606,7 +108616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -108646,7 +108656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -110871,7 +110881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -112026,12 +112036,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -115531,7 +115541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -115751,7 +115761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -116126,7 +116136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -116631,7 +116641,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -116666,7 +116676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -116706,7 +116716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -117131,7 +117141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -119096,7 +119106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -119186,7 +119196,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -119546,7 +119556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -119566,7 +119576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -121746,7 +121756,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -123856,12 +123866,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 373,
+          "line": 375,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 373,
+          "line": 375,
           "sink": "rust-presentation"
         }
       ]
@@ -126296,7 +126306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -127126,7 +127136,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 549,
+          "line": 546,
           "sink": "rust-presentation"
         }
       ]
@@ -127416,7 +127426,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1300,
+          "line": 1298,
           "sink": "rust-presentation"
         }
       ]
@@ -128676,7 +128686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128686,7 +128696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128696,7 +128706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128711,7 +128721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -128881,7 +128891,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -129151,7 +129161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -129161,7 +129171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -129171,7 +129181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -130591,7 +130601,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -131111,7 +131121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -131576,7 +131586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 414,
+          "line": 415,
           "sink": "rust-presentation"
         }
       ]
@@ -131966,7 +131976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -132186,7 +132196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -132196,7 +132206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -132731,7 +132741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -133026,7 +133036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -133106,7 +133116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -133266,7 +133276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -134596,7 +134606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -135166,7 +135176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -135976,7 +135986,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -137241,7 +137251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -137446,7 +137456,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -138361,7 +138371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -138706,7 +138716,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -138756,7 +138766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -138986,7 +138996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -139486,7 +139496,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -140641,7 +140651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -140711,7 +140721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -141986,7 +141996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -143296,7 +143306,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -143721,7 +143731,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -144356,7 +144366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -144431,7 +144441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -144731,7 +144741,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 431,
+          "line": 432,
           "sink": "rust-presentation"
         }
       ]
@@ -146001,7 +146011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -147691,7 +147701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -149446,7 +149456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -150346,7 +150356,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -150421,7 +150431,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -152291,12 +152301,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 843,
+          "line": 841,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 843,
+          "line": 841,
           "sink": "rust-presentation"
         }
       ]
@@ -153521,7 +153531,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -153836,7 +153846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -154011,7 +154021,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -154021,7 +154031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -155366,7 +155376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -156171,7 +156181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -156691,7 +156701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -158281,12 +158291,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -158316,7 +158326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -158846,7 +158856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -159586,7 +159596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -160496,7 +160506,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -160841,7 +160851,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -161091,7 +161101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -161891,7 +161901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -162606,7 +162616,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -165046,7 +165056,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 588,
+          "line": 585,
           "sink": "rust-presentation"
         }
       ]
@@ -165666,7 +165676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -165711,7 +165721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -166581,7 +166591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -168441,7 +168451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -168601,7 +168611,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -170591,7 +170601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -170676,7 +170686,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 614,
+          "line": 615,
           "sink": "rust-presentation"
         }
       ]
@@ -170686,12 +170696,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 599,
+          "line": 596,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 669,
+          "line": 666,
           "sink": "rust-presentation"
         }
       ]
@@ -170786,7 +170796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -171163,6 +171173,16 @@
           "path": "cdmw/ui/shell/problem_report_catalog.py",
           "line": 71,
           "sink": "python-data:REPORT_TOOLS"
+        }
+      ]
+    },
+    {
+      "key": "Rig Display under the gear button chooses how the bones are drawn. Connected, the default, draws lines from each bone to the next. Edit Mode still shows the game's own bones. Do not turn those, or animations come back twisted.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 975,
+          "sink": "python-return:_build_placement_texture_sections"
         }
       ]
     },
@@ -173206,7 +173226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -173781,7 +173801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -174771,7 +174791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -177001,12 +177021,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -177111,7 +177131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -177121,7 +177141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -177596,7 +177616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -178066,7 +178086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -178086,7 +178106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -178096,7 +178116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -179361,7 +179381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -180036,7 +180056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -180056,7 +180076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -181326,7 +181346,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 258,
+          "line": 255,
           "sink": "rust-presentation"
         },
         {
@@ -181456,7 +181476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -182326,7 +182346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -184266,7 +184286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -184426,7 +184446,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -184561,7 +184581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -184611,7 +184631,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 757,
+          "line": 755,
           "sink": "rust-presentation"
         }
       ]
@@ -184621,7 +184641,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 661,
+          "line": 659,
           "sink": "rust-presentation"
         }
       ]
@@ -184641,7 +184661,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 385,
+          "line": 382,
           "sink": "rust-presentation"
         }
       ]
@@ -184671,7 +184691,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 479,
+          "line": 481,
           "sink": "rust-presentation"
         }
       ]
@@ -184681,7 +184701,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1186,
+          "line": 1184,
           "sink": "rust-presentation"
         }
       ]
@@ -184726,7 +184746,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 781,
+          "line": 778,
           "sink": "rust-presentation"
         }
       ]
@@ -185846,7 +185866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185856,7 +185876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185866,7 +185886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185876,7 +185896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185886,7 +185906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185896,7 +185916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185906,7 +185926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185916,7 +185936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -185961,7 +185981,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -186036,7 +186056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -186056,12 +186076,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -186086,7 +186106,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -187006,7 +187026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -187036,7 +187056,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -187061,7 +187081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -187071,7 +187091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -187231,7 +187251,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -188936,7 +188956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -192451,7 +192471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -192776,7 +192796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -195331,7 +195351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -195576,7 +195596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -195676,7 +195696,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 406,
+          "line": 403,
           "sink": "rust-presentation"
         }
       ]
@@ -196816,7 +196836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 412,
+          "line": 413,
           "sink": "rust-presentation"
         }
       ]
@@ -197576,7 +197596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -197931,7 +197951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -198921,7 +198941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -199446,7 +199466,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -200416,7 +200436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -200891,7 +200911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -200951,7 +200971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -201071,7 +201091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -201306,7 +201326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -201351,7 +201371,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -201891,7 +201911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -201981,7 +202001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -202096,12 +202116,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -202216,7 +202236,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202256,7 +202276,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202531,7 +202551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -202931,7 +202951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202951,7 +202971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202961,7 +202981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202971,7 +202991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202981,7 +203001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -202991,7 +203011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203001,7 +203021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203011,7 +203031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203021,7 +203041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203031,7 +203051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203041,7 +203061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203106,12 +203126,12 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 376,
+          "line": 378,
           "sink": "RuntimeError"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 376,
+          "line": 378,
           "sink": "rust-presentation"
         }
       ]
@@ -203121,7 +203141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203271,7 +203291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203306,7 +203326,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 83,
+          "line": 84,
           "sink": "rust-presentation"
         }
       ]
@@ -203451,7 +203471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203586,7 +203606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -203756,7 +203776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203766,7 +203786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -203776,7 +203796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -204946,7 +204966,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 978,
+          "line": 975,
           "sink": "rust-presentation"
         }
       ]
@@ -204956,7 +204976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -205006,7 +205026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -205386,7 +205406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -207751,7 +207771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -207796,7 +207816,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 762,
+          "line": 759,
           "sink": "rust-presentation"
         }
       ]
@@ -207846,7 +207866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -213186,7 +213206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -214431,7 +214451,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 500,
+          "line": 497,
           "sink": "rust-presentation"
         }
       ]
@@ -215126,7 +215146,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 815,
+          "line": 812,
           "sink": "rust-presentation"
         },
         {
@@ -215141,17 +215161,17 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 592,
+          "line": 589,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 676,
+          "line": 673,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 680,
+          "line": 677,
           "sink": "rust-presentation"
         }
       ]
@@ -217331,7 +217351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -217371,7 +217391,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -217476,7 +217496,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 695,
+          "line": 692,
           "sink": "rust-presentation"
         }
       ]
@@ -218546,7 +218566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -218631,7 +218651,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -218751,7 +218771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -218946,7 +218966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -218976,7 +218996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -219591,7 +219611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -219776,7 +219796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -220656,7 +220676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -222496,7 +222516,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 521,
+          "line": 522,
           "sink": "rust-presentation"
         }
       ]
@@ -222506,7 +222526,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 514,
+          "line": 515,
           "sink": "rust-presentation"
         }
       ]
@@ -223401,7 +223421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -223626,7 +223646,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -223751,7 +223771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -223826,7 +223846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -224176,7 +224196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -224671,7 +224691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -225201,7 +225221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -227401,7 +227421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -228671,7 +228691,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 390,
+          "line": 387,
           "sink": "rust-presentation"
         }
       ]
@@ -230271,7 +230291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230281,7 +230301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230291,7 +230311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230351,7 +230371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
@@ -230366,7 +230386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230376,7 +230396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230396,7 +230416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -230441,7 +230461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230451,7 +230471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230491,7 +230511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -230501,7 +230521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230546,7 +230566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230606,7 +230626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -230696,7 +230716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -230746,7 +230766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230766,7 +230786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -230861,7 +230881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -230881,7 +230901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231011,7 +231031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231081,7 +231101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231141,7 +231161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231226,7 +231246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -231311,7 +231331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231321,7 +231341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231331,7 +231351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -231341,7 +231361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231706,7 +231726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231716,7 +231736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231726,7 +231746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231736,7 +231756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231746,7 +231766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231756,7 +231776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231766,7 +231786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231776,7 +231796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231786,7 +231806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231796,7 +231816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -231976,7 +231996,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -232051,7 +232071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -232221,7 +232241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -232241,7 +232261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -233211,7 +233231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -234226,7 +234246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -235216,7 +235236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -235266,7 +235286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -235526,7 +235546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -237141,7 +237161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237266,7 +237286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237296,7 +237316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237371,22 +237391,22 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -237416,7 +237436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237481,7 +237501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237536,7 +237556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -237791,7 +237811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -237956,7 +237976,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -238011,7 +238031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -238031,7 +238051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -238061,7 +238081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -238071,7 +238091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -238591,7 +238611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -238837,7 +238857,7 @@
       ]
     },
     {
-      "key": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures apply without textures cloth archive refit replacement install update blender 4.5 5.1.1 5.2 5.3.1 whole outfit compare original body clipping experimental",
+      "key": "blender bridge cdmw bridge add-on extension edit in blender send to cdmw review apply fast apply worn set test pose pull target rig reference body create new item texture sync normal map docked textures apply without textures rig display connected bones cloth archive refit replacement install update blender 4.5 5.1.1 5.2 5.3.1 whole outfit compare original body clipping experimental",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -239206,7 +239226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -239831,7 +239851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -241111,12 +241131,12 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -241166,7 +241186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -241241,7 +241261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -241446,7 +241466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -241506,7 +241526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -241836,7 +241856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242296,7 +242316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242306,7 +242326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -242436,7 +242456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -243116,7 +243136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -243291,7 +243311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -244036,7 +244056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -244871,7 +244891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -245506,7 +245526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245516,7 +245536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245791,7 +245811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245941,7 +245961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -245951,7 +245971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -246036,7 +246056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -246096,7 +246116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -246166,7 +246186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -247281,7 +247301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -247301,7 +247321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247311,7 +247331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247696,7 +247716,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -247716,7 +247736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -247876,7 +247896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248026,7 +248046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -248186,7 +248206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -248246,7 +248266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -248256,7 +248276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248276,7 +248296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248306,7 +248326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -248531,7 +248551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -248896,7 +248916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -249071,7 +249091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -249081,7 +249101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -249221,7 +249241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -249516,7 +249536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -250441,7 +250461,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 372,
+          "line": 369,
           "sink": "write_package"
         },
         {
@@ -251296,7 +251316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -251306,7 +251326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -251581,7 +251601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -251881,7 +251901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -252801,7 +252821,7 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 933,
+          "line": 930,
           "sink": "python-return:state"
         },
         {
@@ -253006,7 +253026,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         },
         {
@@ -253891,7 +253911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -254056,7 +254076,7 @@
         },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -254066,7 +254086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -254096,7 +254116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -255091,7 +255111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -255996,7 +256016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -256006,7 +256026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -257011,7 +257031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -257916,7 +257936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -258431,7 +258451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -258476,7 +258496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -258531,7 +258551,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1179,
+          "line": 1177,
           "sink": "write_package"
         }
       ]
@@ -258886,7 +258906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -258896,7 +258916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -259646,7 +259666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -259776,7 +259796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -259811,7 +259831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -261302,21 +261322,6 @@
       ]
     },
     {
-      "key": "stick",
-      "origins": [
-        {
-          "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 530,
-          "sink": "write_package"
-        },
-        {
-          "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 620,
-          "sink": "write_package"
-        }
-      ]
-    },
-    {
       "key": "still lists only the head file for a face result.",
       "origins": [
         {
@@ -261736,7 +261741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -262051,7 +262056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -262891,7 +262896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -263111,7 +263116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -263466,7 +263471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -263486,7 +263491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -263496,7 +263501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -263801,7 +263806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -264296,7 +264301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -265356,7 +265361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -265376,7 +265381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1485,
+          "line": 1486,
           "sink": "python-return:_build_environment_sections"
         }
       ]
@@ -265491,7 +265496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1239,
+          "line": 1240,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -265501,7 +265506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -265511,7 +265516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1382,
+          "line": 1383,
           "sink": "python-return:_build_reference_sections"
         }
       ]
@@ -270671,7 +270676,7 @@
       "origins": [
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 982,
+          "line": 979,
           "sink": "rust-presentation"
         }
       ]
@@ -276061,22 +276066,22 @@
         },
         {
           "path": "cdmw/services/blender_bridge/controller.py",
-          "line": 559,
+          "line": 556,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1236,
+          "line": 1234,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1280,
+          "line": 1278,
           "sink": "rust-presentation"
         },
         {
           "path": "cdmw/services/blender_bridge/hub.py",
-          "line": 1339,
+          "line": 1337,
           "sink": "rust-presentation"
         },
         {
@@ -276716,7 +276721,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 625,
+          "line": 626,
           "sink": "rust-presentation"
         }
       ]
@@ -276806,7 +276811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs",
-          "line": 632,
+          "line": 633,
           "sink": "rust-presentation"
         }
       ]

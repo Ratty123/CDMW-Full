@@ -1885,6 +1885,14 @@ structure, vertex identity, Part names, influence limits) before import.
   proves that the six poses move a rig and that Rest export is unchanged. Open: the real game characters and
   real clips were not part of any recorded run. The Mesh Editor's Rig page uses the same pose table (always the
   rule-based turns there, as a display-only preview) and never sends a pose to Blender.
+- *Bone axes.* The bones of a game skeleton do not point at their children along the axis that Blender draws a bone
+  on. In a 462-bone Damiane rig taken from a user's `.blend`, imported with the bridge's pinned options, none of the 98
+  bones that have a child ends at one. Blender's importer can turn the bones (its Temperance and Fortune settings), but
+  a clip exported from such a rig keeps every joint in place and turns 451 or more of the 462 bones by up to 180
+  degrees when CDMW reads it back, because `.paa` tracks are stored relative to the bone's own axes. The add-on
+  therefore leaves the bones alone and draws the connections as custom bone shapes; the model and clip it exports are
+  byte-identical with and without them. Evidence: that rig with a made-up clip in Blender 5.3.1, and an owned-fixture
+  test in 4.5.3, 5.1.1, 5.2.3 and 5.3.1. Not checked with a creature's skeleton or in the game.
 - *Paint Weights in Blender.* The Rig page's **Paint Weights in Blender...** sends the bind-pose package with a start
   hint, and the add-on opens Weight Paint on the active bone's vertex group; anything Blender cannot do leaves the
   scene as loaded. The return goes through the usual Review and the PAC palette and 6 / 4-slot checks. Evidence:
@@ -1953,8 +1961,9 @@ Blender changed are applied, copied onto the working mesh so each Part keeps its
 
 **Status:** Experimental. Add-on 3.3.0 was tested with Blender 5.1.1 on Windows (`13e606c`) and with 4.5.3 LTS, 5.2.3 LTS
 and 5.3.1 on Linux (`e752345`): 61 tests in seven suites, most of them in a real Blender, with owned fixtures. 5.1.1, 5.2.3
-and 5.3.1 also ran one test in a visible window. Nobody has looked at the panel of add-on 3.2.0 and later on Windows. Other
-versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
+and 5.3.1 also ran one test in a visible window. Add-on 3.4.0 passed the same suites, now 64 tests, in all four versions on
+Linux only, and the window test in 5.2.3 and 5.3.1. Nobody has looked at the panel of add-on 3.2.0 and later on Windows.
+Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at

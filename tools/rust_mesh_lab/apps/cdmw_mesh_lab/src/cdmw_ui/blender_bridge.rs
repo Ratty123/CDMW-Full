@@ -409,6 +409,7 @@ impl LabApplication {
         if self.cdmw_blender_include_rig {
             ui.small(crate::localization::tr("Rig display:"));
             let modes = [
+                ("connected", "Connected bones"),
                 ("stick", "Stick"),
                 ("hidden", "Hidden"),
                 ("octahedral", "Octahedral"),
