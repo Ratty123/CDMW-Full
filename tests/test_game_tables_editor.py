@@ -191,6 +191,93 @@ class SimpleEntry:
         self.basename = path.rsplit('/', 1)[-1]
 
 
+def test_pac_shortcut_edits_one_tag_or_its_exact_shared_slot_and_restores(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QLineEdit, QWidget
+
+    import cdmw.ui.archive_browser.game_table_actions as actions
+    from cdmw.core.dye_material_tags import DYE_TABLE
+    from cdmw.ui.archive_browser.file_menu import file_menu_for
+    from tests.test_dye_material_tags import armor, dye_layer, edit
+
+    row = armor()
+    layer = dye_layer(row, armor("test_armor_02", index=63))
+    monkeypatch.setattr(actions, "archive_table_layers", lambda *args, **kwargs: [layer])
+
+    class Browser(actions.ArchiveGameTableActionsMixin, QWidget):
+        def __init__(self):
+            super().__init__()
+            self.shell = _Shell()
+            self.archive_package_root_edit = QLineEdit(str(tmp_path))
+
+        def _archive_entry_supports_family_context_actions(self, entry):
+            return False
+
+    browser = Browser()
+    try:
+        entry = SimpleEntry(row.model_path)
+        entry.extension = ".pac"
+        action = next(item for item in file_menu_for(browser, entry).open if item.text == "Edit Dye Materials...")
+        assert "not been tested in game" in action.tooltip
+        action.run()
+        dialog = browser._game_table_dialog
+        editor = dialog.editor
+        assert dialog.windowTitle() == "Edit Dye Materials"
+        # The model's first channel is ready to change.
+        assert editor._selected_value()[1] is editor._selected_row().values[0]
+        assert editor.loaded_table() == DYE_TABLE and not editor.is_experimental()
+        assert editor.rows.rowCount() == 1 and editor._selected_row().key == row.key
+        assert editor.values.rowCount() == 4 and dialog.panel.bulk_frame.isHidden()
+        editor.values.selectRow(0)
+        assert editor.value.isHidden() and not editor.dye_choice.isHidden()
+        assert editor.dye_choice.currentText() == "Cloth"
+        assert not editor.shared_slot.isHidden() and not editor.shared_slot.isChecked()
+        assert "Slot 7" in editor.values.item(0, 0).text()
+        assert "Shared slot" in editor.values.item(0, 3).text()
+        editor.dye_choice.setCurrentText("Leather")
+        editor.set.click()
+        assert editor.edits() == (edit(row, 0, "leather"),)
+        assert editor.pending.item(0, 3).text() == "Leather" and dialog.write.isEnabled()
+        assert editor.values.item(0, 2).text() == "Leather"
+        assert "Mixed materials" in editor.values.item(0, 3).text()
+        assert "Mixed materials" in editor.values.item(3, 3).text()
+        editor.restore.click()
+        assert not editor.edits() and editor.dye_choice.currentText() == "Cloth"
+        editor.shared_slot.setChecked(True)
+        editor.dye_choice.setCurrentText("Metal")
+        editor.set.click()
+        assert set(editor.edits()) == {edit(row, 0, "metal"), edit(row, 3, "metal")}
+        assert editor.values.item(0, 3).text() == "Shared slot"
+        assert not editor.shared_slot.isChecked()
+        editor.values.selectRow(2)
+        # Nothing moves in the row of controls when a channel shares its slot with no other.
+        assert not editor.shared_slot.isHidden() and not editor.shared_slot.isEnabled()
+        assert "Property 19" in editor.values.item(2, 0).text()
+        editor.dye_choice.setCurrentText("Cloth")
+        editor.set.click()
+        editor.values.selectRow(0)
+        editor.shared_slot.setChecked(True)
+        editor.restore.click()
+        assert editor.edits() == (edit(row, 2, "cloth"),)
+        browser._open_game_table_editor(SimpleEntry("character/other/test_armor.pac"))
+        assert editor.rows.rowCount() == 0 and not editor.set.isEnabled()
+        assert "No matching dye record" in editor.message.text()
+        assert editor.edits() == (edit(row, 2, "cloth"),)
+        # The empty list says so itself, once, and its button leads on.
+        assert not editor.no_rows.panel.isHidden() and editor.message.isHidden()
+        assert not editor.dye_choice.isHidden() and not editor.dye_choice.isEnabled()
+        editor.no_rows.panel.button.click()
+        assert editor.rows.rowCount() == 2
+        assert editor.no_rows.panel.isHidden() and not editor.message.isHidden()
+        editor.search.setText("inner strap")
+        assert editor.rows.rowCount() == 2
+        editor.set_index(actions.load_table_index("inventory", layers()))
+        assert editor.dye_choice.isHidden() and not editor.value.isHidden()
+        assert dialog.windowTitle() == "Edit Game Table Values"
+    finally:
+        browser.close()
+        browser.deleteLater()
+
+
 # -- many changes at once (Speed & Prefabs' Game tables page) --------------------------------
 
 

@@ -3409,7 +3409,7 @@
       "write": "constrained",
       "priority": "medium",
       "archive_files": 212,
-      "evidence": "On 1.0.0.4084 the closed schemas cover 138 shipped tables across 207 base and DLC pairs. They decode 480,105 of 480,130 rows, including all 30 inventory and 1,881 faction node rows. Inventory move prompts and faction operation names use LocalStringInfo keys. StringInfo has a separate reader. Archive Browser previews decoded fields. Supported fixed-width fields and nested members such as bag sizes, drop chances and level experience can be changed in place and exported as a DMM mod.",
+      "evidence": "On 1.0.0.4084 the closed schemas cover 138 shipped tables across 207 base and DLC pairs. They decode 480,105 of 480,130 rows, including all 30 inventory and 1,881 faction node rows. Inventory move prompts and faction operation names use LocalStringInfo keys. StringInfo has a separate reader. Archive Browser previews decoded fields. Supported fixed-width fields and nested members such as bag sizes, drop chances and level experience can be changed in place and exported as a DMM mod. On 1.0.0.4090, editing active cloth, leather and metal tags in PartPrefabDyeSlotInfo preserved the dye slots.",
       "remaining": "BitmapPosition and DyeingColorPalleteInfo have no closed row schema. The reader refuses 25 rows with unqualified condition variants. The new text keys, character stats and quest rewards remain read-only. DMM edits require a base row. Field units and gameplay effects still need in-game verification."
     },
     {
@@ -3455,7 +3455,7 @@
       "write": "constrained",
       "priority": "low",
       "archive_files": 277,
-      "evidence": "Indexed row directories for gamedata/binarystaticinfo__ tables. On 1.0.0.4084 parse_pabgh_table resolves all 212 nonempty base and DLC directories against their bodies, including composite keys. The remaining 65 headers contain zero counts. Archive Browser lists the rows.",
+      "evidence": "Indexed row directories for gamedata/binarystaticinfo__ tables. On 1.0.0.4084 parse_pabgh_table resolves all 212 nonempty base and DLC directories against their bodies, including composite keys. The remaining 65 headers contain zero counts. Archive Browser lists the rows. Dye material edits update row sizes and offsets when the tags change length.",
       "remaining": "Create New Item rewrites only the tables its compact schema owns; archive overlay writes stay disabled for compact indexes."
     },
     {

@@ -9,6 +9,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Added
 
+- **Browse Archives** — Right-click an existing armor model and choose **Edit Dye Materials...** to switch active tags between Cloth, Leather and Metal without changing dye slots or textures. Edit a single channel or the tags sharing its slot for the same model property. Dye shop behavior is unverified.
 - **Blender Bridge** draws a rig with its bones connected: lines go from each bone to the next, so arms, legs and spine are easy to follow. **Connected** is the new default of **Rig Display**, next to **Stick**, **Hidden** and **Octahedral**; in **Mesh Editor**'s Blender menu it is called **Connected bones**. Only the drawing changes. Edit Mode still shows the game's own bones, and what you send back stays the same. **Install / Update Bridge in Blender** installs add-on 3.4.0. AI connections (experimental) can switch the rig display too.
 
 ### Fixed
