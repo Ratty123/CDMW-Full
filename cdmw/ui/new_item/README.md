@@ -2258,7 +2258,9 @@ CDMW preserves verified cloth bindings and per-vertex jiggle, including its wind
 setting. If jiggle also names a physics profile without cloth guide bindings,
 CDMW stops before applying the draft. With neither cloth nor jiggle vertices,
 CDMW clears unused simulation settings on the copy and reports this in the plan.
-Check the result in game before distributing it.
+A material that names an external physics file (`_physicsFileName`) is refused,
+even with painted cloth, and so is cloth whose profile file is missing from the
+game archives. Check the result in game before distributing it.
 
 The experimental MCP server exposes the same workflow through `new_item_model`.
 After `new_item_pick`, use the `component` action if needed. Call
