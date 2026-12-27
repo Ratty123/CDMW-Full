@@ -57,7 +57,7 @@ def _audit_collision_only(path, data, mesh, material):
         raise IndependentItemError(f'{path}: {exc}') from exc
 
 
-def audit_painted_cloth(path, mesh, material, snapshot, require):
+def audit_painted_cloth(path, mesh, material, snapshot, require, *, saved_replacement=False):
     """A cloth-painted replacement carries cloth of its own; require it to be complete.
 
     Its bindings were written for this mesh, not copied by index from the template,
@@ -68,14 +68,17 @@ def audit_painted_cloth(path, mesh, material, snapshot, require):
     the nearest template vertices stay, as they do in a DMM mod folder of the same
     item: they are a per-vertex strength, not an index into the template.
     """
-    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH, painted_cloth_parts, verify_painted_cloth
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH, verify_painted_cloth
 
     try:
-        if not painted_cloth_parts(mesh).cloth_parts:
+        check = verify_painted_cloth(mesh, material, snapshot=snapshot)
+        if not check.cloth_parts:
+            if saved_replacement:
+                raise ValueError('Saved replacement has unverified simulation bindings.')
             return  # painted in the editor, but nothing of the paint reached this model
-        # A game without the catalogue resolves no profile, which the check then says.
-        catalogue = snapshot.payload(CATALOGUE_PATH) if snapshot.has_entry(CATALOGUE_PATH) else b'<PbdConfig/>'
-        check = verify_painted_cloth(mesh, material, catalogue=catalogue)
+        if saved_replacement:
+            from cdmw.services.new_item_replacement import check_replacement_physics_file
+            check_replacement_physics_file(material)
     except (UnicodeError, ValueError) as exc:
         raise IndependentItemError(f'{path}: {exc}') from exc
     # Pinning refuses a document the game does not ship, like any unresolved dependency.
@@ -111,15 +114,16 @@ def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *,
     if data != snapshot.payload(physics):
         raise IndependentItemError('Independent packages can only copy unchanged template physics.')
     shipped, mesh, material = snapshot.payload(source), outputs[model], outputs.get(xml_path(model))
-    if saved_replacement and not cloth_painted:
+    if saved_replacement:
         # A material-only edit can leave the mesh byte-identical to stock.
-        # Verify collision and the finished PAC even in that case. Per-vertex
-        # jiggle amounts are independent of the copied rigid collision shape.
-        from cdmw.services.new_item_replacement import replacement_physics
+        # Its own cloth is verified and pinned by audit_painted_cloth even
+        # then. Only the implicit collision shape must match the source.
         try:
             validate_hkx_copy_source(data)
-            if material is None or replacement_physics(mesh, material) != (False, material):
-                raise ValueError('Saved replacement has unverified simulation bindings.')
+            if not cloth_painted:
+                from cdmw.services.new_item_replacement import replacement_physics
+                if material is None or replacement_physics(mesh, material, snapshot) != (False, material):
+                    raise ValueError('Saved replacement has unverified simulation bindings.')
         except ValueError as exc:
             raise IndependentItemError(f'{path}: {exc}') from exc
         return

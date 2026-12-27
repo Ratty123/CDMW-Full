@@ -415,6 +415,10 @@ def plan_variant_files(planner):
             material = side.get(source_xml)
             if material is None and snapshot.has_entry(source_xml):
                 material = snapshot.payload(source_xml)
+            if saved_replacement and material is None:
+                # A prepared model can reach planning without going through
+                # the draft loader. Its simulation bindings still need a PAC_XML.
+                raise ValueError(f"Missing material for {source}. Restore its PAC_XML or choose a draft with materials.")
             texture_map = {}
             dds_fallback = planner._dds_template_entry(old, planner.family.files) if hasattr(planner, "_dds_template_entry") else snapshot.entry(old)
             # The package may serialize companions in a different order. Give
@@ -445,7 +449,7 @@ def plan_variant_files(planner):
                     # Check the final bytes on package replay too. Never discard
                     # per-vertex jiggle just because this model needs no cloth.
                     from cdmw.services.new_item_replacement import replacement_physics
-                    cloth, material = replacement_physics(payload, material)
+                    cloth, material = replacement_physics(payload, material, snapshot)
                     if cloth != model.cloth_painted or (cloth and not choice.keep_template_physics):
                         raise ValueError("The replacement's cloth settings changed. Select the saved draft again.")
                 elif imported and not choice.keep_template_physics:

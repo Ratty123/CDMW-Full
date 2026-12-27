@@ -1180,6 +1180,58 @@ def test_new_item_model_uses_one_finished_replacement(new_item_page, tmp_path):
     assert mcp.ok("new_item_model", {"action": "state"})["source"] == "template"
 
 
+@pytest.mark.parametrize("new_item_page", ["independent"], indirect=True)
+def test_mcp_checks_cloth_before_swapping_and_ignores_excluded_models_on_continue(
+        new_item_page, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from cdmw.domain.mesh.replacement import ReplacementFile
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH
+    from cdmw.services.new_item_recent import recent_items, write_recent_item
+    from tests.test_new_item_cloth_check import CATALOGUE, PROFILE_DOCUMENT, SIDECAR, painted
+    from tests.test_new_item_replacement import SOURCE, game, save_replacement, xml_path
+
+    mcp, tab = new_item_page
+    controller = tab.controller
+    material = SIDECAR % b' _pbdSimulationMaterialName="Cloth_Skirt"'
+    _, controller.snapshot = game(monkeypatch, tmp_path / "cloth", files={
+        SOURCE: painted().rebuilt_data, xml_path(SOURCE): material,
+        CATALOGUE_PATH: CATALOGUE, PROFILE_DOCUMENT: b"<Profile/>"})
+    _pick_real_new_item(mcp, tab)
+    _name_real_new_item(mcp)
+    root = controller.saved_work_root
+    draft, _ = save_replacement(root, controller.snapshot, SOURCE, use_source_material=True)
+
+    def apply_saved(workspace):
+        rows = mcp.ok("new_item_model", {"action": "replacement_drafts"})["drafts"]
+        row = next(item for item in rows if item["draft_id"] == workspace.workspace_dir.name)
+        mcp.ok("new_item_model", {"action": "use_replacement", "draft_id": row["draft_id"],
+                                  "generation": row["generation"]})
+        mcp.wait_until(lambda: not controller.busy)
+        return mcp.ok("new_item_model", {"action": "state"})
+
+    assert not apply_saved(draft)["replacement_error"]
+    previous = controller.model_result
+    assert previous.cloth_painted
+    invalid, _ = save_replacement(root, controller.snapshot, SOURCE, use_source_material=True,
+                                  extra=(ReplacementFile(xml_path(SOURCE), material.replace(b"Cloth_Skirt", b"Missing")),))
+    assert "profile catalogue" in apply_saved(invalid)["replacement_error"]
+    assert controller.model_result is previous
+    binding = list(controller.current_variant_identity())
+    old_models = tab.recent_items._model_records()
+    mcp.ok("new_item_model", {"action": "component", "component": binding, "included": False})
+    tab.recent_items.flush()
+    recent, = mcp.ok("new_item_draft_file", {"action": "list"})["recent_items"]
+    assert recent["replacement_drafts"] == []
+    item, = recent_items(root)
+    write_recent_item(root, replace(item, models=old_models))
+    draft.project_path.unlink()
+    assert mcp.ok("new_item_draft_file", {"action": "continue", "recent_id": recent["recent_id"],
+                                          "replace_work": True})["loaded"]
+    state = mcp.ok("new_item_model", {"action": "state"})
+    assert not state["replacement_error"] and not state["applied"]
+    assert not next(row["included"] for row in state["components"] if row["id"] == binding)
+
+
 def test_stage4_new_item_model_uses_the_socket_and_icon_controls(new_item_page, tmp_path):
     from PIL import Image
 

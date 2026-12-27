@@ -107,10 +107,12 @@ def profile_document_paths(catalogue: bytes, profiles: Sequence[str]) -> tuple[s
     return tuple(paths)
 
 
-def verify_painted_cloth(pac: bytes, material: bytes | None, *, catalogue: bytes | None = None) -> PaintedClothCheck:
+def verify_painted_cloth(pac: bytes, material: bytes | None, *, catalogue: bytes | None = None,
+                         snapshot=None) -> PaintedClothCheck:
     """Guides, bindings and profiles of one cloth-painted model, or ValueError saying what is missing.
 
-    Without ``catalogue`` the profile names are required but not resolved.
+    With a game snapshot, read the catalogue only for a mesh with cloth.
+    Without a snapshot or catalogue the profile names are required but not resolved.
     """
     check = painted_cloth_parts(pac)
     if not check.cloth_parts:
@@ -118,6 +120,10 @@ def verify_painted_cloth(pac: bytes, material: bytes | None, *, catalogue: bytes
     if material is None:
         raise ValueError("the imported build carries no material file to give its new cloth a profile")
     profiles = cloth_part_profiles(material, check.cloth_parts)
+    if snapshot is not None:
+        # A missing game catalogue resolves no profiles. Passing None would
+        # instead request the editor's offline, names-only validation.
+        catalogue = snapshot.payload(CATALOGUE_PATH) if snapshot.has_entry(CATALOGUE_PATH) else b"<PbdConfig/>"
     paths = profile_document_paths(catalogue, [profile for _name, profile in profiles]) if catalogue is not None else ()
     return PaintedClothCheck(check.cloth_parts, check.guide_count, check.cloth_vertices, profiles, paths)
 

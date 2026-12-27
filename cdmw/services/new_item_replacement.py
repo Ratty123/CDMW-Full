@@ -153,14 +153,28 @@ def replacement_has_physics(files):
     return files.cloth_painted
 
 
-def replacement_physics(pac, material):
+def check_replacement_physics_file(material):
+    """The implicit, source-bound HKX is the only collision file we can copy."""
+    from cdmw.modding.pbd_profile_edit import ProfileXml
+
+    if any(node.attributes.get("_physicsFileName") for node in ProfileXml(material).nodes):
+        raise ValueError("This replacement names an external physics file (_physicsFileName). "
+                         "Choose a draft with self-contained jiggle or cloth without an external file.")
+
+
+def replacement_physics(pac, material, snapshot):
     """Return whether the model uses cloth and the material safe to carry with it."""
     from cdmw.modding.pac_cloth import pac_cloth_lods
     from cdmw.modding.pac_jiggle import PAC_JIGGLE_MASK, PAC_JIGGLE_OFFSET
     from cdmw.services.new_item_cloth_check import verify_painted_cloth
     from cdmw.services.new_item_skinning import strip_template_material_physics
 
-    if verify_painted_cloth(pac, material).cloth_parts:
+    check_replacement_physics_file(material)
+    check = verify_painted_cloth(pac, material, snapshot=snapshot)
+    if check.cloth_parts:
+        for path in check.profile_paths:
+            if not snapshot.has_entry(path):
+                raise ValueError(f"The cloth profile file {path} is missing. Refresh the archives or choose another profile.")
         return True, material
     # A PAC can carry jiggle without any guide vertices. Preserve its strength
     # at every LOD and its wind setting, but never guess an external binding.
@@ -314,7 +328,7 @@ def load_replacement_model(root, choice, snapshot, identity, *, shape_lods=False
                          palette_extension=extension)
     side = _material_files(snapshot, source, baseline, output)
     material = xml_path(source)
-    cloth, cleaned = replacement_physics(output.data, side[material])
+    cloth, cleaned = replacement_physics(output.data, side[material], snapshot)
     warnings = ()
     if cleaned != side[material]:
         warnings = ("The model has no cloth or jiggle vertices. Unused simulation settings were cleared from its material.",)
