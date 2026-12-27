@@ -1125,8 +1125,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         model_layout.addWidget(self.source_radio_row)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        picker_row = QHBoxLayout()
-        picker_row.setContentsMargins(0, 0, 0, 0)
+        picker_row = WrappingLayout()
         self.import_button = QPushButton("Import model…")
         self.import_button.setToolTip(
             "Replace only the selected component with a glTF, GLB, OBJ, DAE or FBX (through Blender) model, or a zip with "
@@ -1134,6 +1133,14 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         )
         self.import_button.clicked.connect(self._pick_model_file)
         picker_row.addWidget(self.import_button)
+        self.replacement_button = QPushButton("Use saved replacement…")
+        self.replacement_button.setToolTip(
+            "Experimental. Copy one finished Mesh Editor gear draft with its placement, weights and materials.")
+        self.replacement_button.clicked.connect(self._pick_replacement_draft)
+        self._replacement_lookup = self._controller.create_lookup_lane()
+        self._replacement_lookup.completed.connect(self._choose_replacement_draft)
+        self._replacement_lookup.failed.connect(lambda _key, message: self._import_failed(message))
+        picker_row.addWidget(self.replacement_button)
         self.use_template_button = QPushButton("Use template model")
         self.use_template_button.setToolTip("Export the game's own model for the selected component. An import is kept for switching back.")
         self.use_template_button.clicked.connect(lambda: self.keep_model.setChecked(True))
@@ -1142,7 +1149,6 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.use_import_button.setToolTip("Export the model already imported for the selected component.")
         self.use_import_button.clicked.connect(lambda: self.import_model.setChecked(True))
         picker_row.addWidget(self.use_import_button)
-        picker_row.addStretch(1)
         # Label/value rows: what the model is, where it comes from, how it is weighted.
         self.model_grid = QFormLayout()
         self.model_grid.setContentsMargins(0, 2, 0, 2)
@@ -1436,7 +1442,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self._controller.cancel_operation(lane)
         if keep:
             draft.surface_settings = ()
-        self.plain_pbr.setEnabled(not keep)
+        self.plain_pbr.setEnabled(not keep and not getattr(self._controller.model_result, "replacement_source", None))
         self.own_sheath.setEnabled(not keep)
         self._refresh_import_widgets()
         self._refresh_unskinned_warning()
@@ -1472,15 +1478,16 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         if self._controller.snapshot and self._controller.snapshot.sources and self._controller.snapshot.sources.static_layout:
             self.own_sheath.setVisible(False)
             self.own_sheath.setEnabled(False)
-        self.clear_button.setVisible(self._controller.model_import is not None)
+        replacement = bool(getattr(self._controller.model_result, "replacement_source", None))
         has_source = self._controller.model_import is not None
+        self.clear_button.setVisible(has_source or replacement)
         has_import = has_source or self._controller.model_result is not None
         from cdmw.services.new_item_cloth_paint import mesh_has_cloth_paint
 
         mesh = getattr(getattr(self._controller.model_import, "scene", None), "mesh", None)
         painted = mesh is not None and mesh_has_cloth_paint(mesh)
         # Painted cloth can build guides of its own, so a template without physics offers it too.
-        self.keep_physics.setVisible(has_import and (self._controller.template_has_model_physics() or painted))
+        self.keep_physics.setVisible(has_import and not replacement and (self._controller.template_has_model_physics() or painted))
         self._refresh_cloth_paint_note()
         self._sync_model_row_labels()
         if keep:
@@ -1859,7 +1866,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             and controller.draft.model_source is ModelSource.IMPORTED)
         keep = self.keep_model.isChecked()
         self.use_template_button.setVisible(not keep)
-        self.use_import_button.setVisible(keep and controller.model_import is not None)
+        self.use_import_button.setVisible(keep and (controller.model_import is not None
+                                                   or bool(getattr(controller.model_result, "replacement_source", None))))
         self.import_button.setText("Replace import…" if has_import and not keep else "Import model…")
 
     def _find_visibility_layers(self) -> None:
@@ -2128,7 +2136,6 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self._refresh_model_actions()
         self.fit_button.setText("Fit to template" if source is not None else "Reset placement")
         self.flip_texture_v.setVisible(source is not None)
-        self.clear_button.setVisible(source is not None)
         self.open_part_editor_button.setEnabled(source is not None and not self._controller.busy)
         self.use_part_editor_button.setEnabled(source is not None and not self._controller.busy)
         if source is not None and self.flip_texture_v.isChecked() != bool(source.flip_texture_v):
@@ -2165,6 +2172,11 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             head = f"Placed over {entry.basename}" if entry is not None else "Placed"
             size = len(getattr(result, "rebuilt_data", getattr(result, "pac_data", b"")) or b"")
             extras = len(tuple(getattr(result, "supplemental_file_specs", ()) or ()))
+            if getattr(result, "replacement_source", None):
+                head = "Saved replacement · " + result.replacement_source[0].rsplit("/", 1)[-1]
+                extras = len(result.side_files)
+                self.plain_pbr.setEnabled(False)
+                self.import_problem.setVisible(False)
             if source is None:
                 self.import_summary.setText(f"{head}\n{size:,} bytes · {extras} side files")
                 self.import_summary.setToolTip(head)

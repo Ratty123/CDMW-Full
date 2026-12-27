@@ -77,6 +77,56 @@ def test_json_lines_preserve_split_unicode_and_reject_oversize_duplicate_and_non
             decode_message(('{"protocol":"' + PROTOCOL + '",' + suffix + '}').encode())
 
 
+def test_saved_replacement_picker_applies_only_the_selected_draft(studio, tmp_path, monkeypatch):
+    import threading
+    from PySide6.QtWidgets import QInputDialog
+    from cdmw.services.new_item_replacement import replacement_drafts
+    from cdmw.services.new_item_variants import xml_path
+    from tests.test_new_item_replacement import SOURCE, game, save_replacement
+
+    _, tab, bridge = studio
+    controller, panel = tab.controller, tab.model_panel
+    _, controller.snapshot = game(monkeypatch, tmp_path)
+    root = controller.saved_work_root = tmp_path / "drafts"
+    first, expected = save_replacement(root, controller.snapshot, SOURCE, imported=True)
+    second, _ = save_replacement(root, controller.snapshot)
+    tab.show_step(2)
+    QApplication.processEvents()
+
+    def pick(_parent, _title, _text, labels, *_args):
+        assert len(labels) == 2
+        return next(label for label in labels if first.workspace_dir.name in label), True
+
+    with patch.object(QInputDialog, "getItem", side_effect=pick):
+        _send(bridge, panel.replacement_button, "activate")
+    assert not controller.replacement_error
+    result = controller.model_result
+    assert result.pac_data == expected and result.replacement_source[0] == SOURCE
+
+    _, preview = controller.item_preview_source()
+    stop = threading.Event()
+    assert preview.geometry(stop).total_vertices
+    staged = {}
+
+    def render(entry, dependencies, *_args, **_kwargs):
+        assert entry.path == SOURCE
+        staged.update({file.path: file.prepared_path for file in dependencies if file.prepared_path})
+        assert staged[SOURCE].read_bytes() == expected
+        assert staged[xml_path(SOURCE)].read_bytes() == result.side_files[xml_path(SOURCE)]
+        return tmp_path
+
+    with patch("cdmw.ui.new_item.template_preview_cache.build_native_template_preview", render):
+        assert preview.materials(stop, output_root=tmp_path, native_preview_core_cache_root=tmp_path) == tmp_path
+    assert all(not path.exists() for path in staged.values())
+    # A failed second selection must leave the usable model in place.
+    stale = next(row for row in replacement_drafts(root) if row.row_id == second.workspace_dir.name)
+    second.project_path.write_text("{}")
+    assert controller.start_replacement_draft(stale)
+    assert controller.replacement_error and controller.model_result is result
+    controller.reset_variants()
+    assert not controller.replacement_error
+
+
 def test_independent_output_preserves_draft_and_exports_through_rust_input(studio, tmp_path):
     import weakref
     from cdmw.services import independent_item_package as package_owner

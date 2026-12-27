@@ -226,7 +226,7 @@ class NewItemPreviewControllerMixin:
             placement=self.model_placement,
             applied=result is not None,
             preview_model=getattr(result, "preview_model", None),
-            rebuilt_data=bytes(getattr(result, "rebuilt_data", b"") or b""),
+            rebuilt_data=bytes(getattr(result, "rebuilt_data", getattr(result, "pac_data", b"")) or b""),
             snapshot=self.snapshot,
             template_key=self.draft.template_key,
             glow=glow_choice(self.draft),
@@ -265,7 +265,8 @@ class NewItemPreviewControllerMixin:
 
         from cdmw.services.mesh_workflow_service import parse_pac
 
-        data = bytes(getattr(self.model_result, "rebuilt_data", b"") or b"")
+        result = self.model_result if self.draft.model_source is ModelSource.IMPORTED else None
+        data = bytes(getattr(result, "rebuilt_data", getattr(result, "pac_data", b"")) or b"")
         if data:
             try:
                 return parse_pac(data, "imported model")
@@ -433,7 +434,37 @@ class NewItemPreviewControllerMixin:
                                 source.mesh_generation, template_token, include_character),
             )
             return token, build
-        result = self.model_result
+        result = self.model_result if self.draft.model_source is ModelSource.IMPORTED else None
+        if getattr(result, "replacement_source", None):
+            # Use the saved model's own material graph, including private DDS
+            # edits. No preview job needs a live Mesh Editor session.
+            snapshot, key = self.snapshot, self.draft.template_key
+            path, _digest = result.replacement_source
+            prefab_path, _target = self.current_variant_identity()
+
+            def geometry(stop_event):
+                from cdmw.services.mesh_workflow_service import parse_pac
+                raise_if_cancelled(stop_event)
+                return parse_pac(result.pac_data, path)
+
+            def materials(stop_event, **context):
+                from cdmw.ui.new_item.template_preview_cache import build_native_template_preview, staged_model_entries
+                if context.get("cache_only"):
+                    return None
+                if context.get("output_root") is None or context.get("native_preview_core_cache_root") is None:
+                    return geometry(stop_event)
+                payloads = {path: result.pac_data, **result.side_files}
+                with staged_model_entries(snapshot, snapshot.entry(path), payloads, stop_event) as entries:
+                    prefab = snapshot.entry(prefab_path)
+                    return build_native_template_preview(
+                        entries[0], (*entries, prefab), (prefab,), (), key, snapshot, stop_event,
+                        output_root=context["output_root"], native_preview_core_cache_root=context["native_preview_core_cache_root"],
+                        render_settings=context.get("render_settings"), cache_mode="off",
+                        fast_package_ready=context.get("fast_package_ready"),
+                        consume_native_package=context.get("consume_native_package"))
+
+            return _template_progressive_source(("replacement", id(result), key), key, geometry, materials,
+                                                include_character, character_mesh, snapshot=snapshot)
         model = getattr(result, "preview_model", None)
         if result is not None and model is not None and getattr(model, "meshes", None):
             return (
@@ -443,7 +474,7 @@ class NewItemPreviewControllerMixin:
                                                    character_mesh if include_character else None, self.draft.translucency),
             )
         if result is not None:
-            data = getattr(result, "rebuilt_data", b"")
+            data = getattr(result, "rebuilt_data", getattr(result, "pac_data", b""))
             fallback = self._template_geometry_build() if not data else None
             def build_imported(stop_event):
                 from cdmw.services.mesh_workflow_service import parse_pac

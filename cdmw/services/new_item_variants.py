@@ -131,8 +131,12 @@ def prepare_variant_models(spec, snapshot, models, scenes, *, on_log=None, on_pr
             # The contract was captured against the template's rig with this model's bones appended.
             rig = files.skeleton_edit.path
             rigs = {rig: files.skeleton_edit.apply(snapshot.payload(rig)).data}
+        source = appearance.model_path
+        if files.replacement_source:
+            from cdmw.services.new_item_replacement import replacement_base
+            source = replacement_base(snapshot, source, files.replacement_source)
         try:
-            validate_variant_rig(snapshot, appearance.model_path, files.pac_data, prefab_path=appearance.prefab_path,
+            validate_variant_rig(snapshot, source, files.pac_data, prefab_path=appearance.prefab_path,
                                  palette_extension=files.palette_extension, rigs=rigs)
         except _SkinPaletteBoundsError:
             source = getattr(scenes.get(appearance.identity), "mesh", None)
@@ -158,6 +162,20 @@ def prepare_variant_models(spec, snapshot, models, scenes, *, on_log=None, on_pr
     return result
 
 
+def variant_skeleton(snapshot, target_path, original):
+    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
+
+    by_path, by_basename = snapshot.archive_index_maps()
+    selected, _report = resolve_skeleton_for_model(
+        snapshot.entry(target_path), archive_entries_by_normalized_path=by_path,
+        archive_entries_by_basename=by_basename, pac_data=original,
+        read_entry_data=lambda entry: snapshot.payload(entry.path),
+    )
+    if selected is None:
+        raise ValueError("The selected variant's skeleton is missing or ambiguous.")
+    return selected
+
+
 def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", palette_extension=None, rigs=None):
     """Preserve an exact attachment or require the target's actual skin palette.
 
@@ -165,7 +183,6 @@ def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", pale
     shipped rig with appended bones). The import's palette may then add those
     bones after the template's own palette, and nothing else.
     """
-    from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
     from cdmw.modding.mesh_parser import parse_pac, resolve_pac_bone_palette
     from cdmw.modding.skeleton_parser import parse_pab
     from cdmw.services.new_item_template_model import is_placed_template
@@ -194,14 +211,7 @@ def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", pale
         # the discarded accessory weights do not give the import a body rig.
         if _has_exact_socket_attachment(snapshot.payload(prefab_path), target_path):
             return "rigid prefab attachment"
-    by_path, by_basename = snapshot.archive_index_maps()
-    selected, _report = resolve_skeleton_for_model(
-        snapshot.entry(target_path), archive_entries_by_normalized_path=by_path,
-        archive_entries_by_basename=by_basename, pac_data=original,
-        read_entry_data=lambda entry: snapshot.payload(entry.path),
-    )
-    if selected is None:
-        raise ValueError("The selected variant's skeleton is missing or ambiguous.")
+    selected = variant_skeleton(snapshot, target_path, original)
     shipped = snapshot.payload(selected.path)
     edited = (rigs or {}).get(str(selected.path).replace("\\", "/").lower())
     skeleton = parse_pab(shipped if edited is None else edited, selected.path)
@@ -365,6 +375,14 @@ def plan_variant_files(planner):
             imported = choice is not None and choice.custom_model
             if imported and model is None:
                 raise ValueError(f"No applied model for {old}")
+            # The template owns the prefab slot and allocated names. A saved
+            # replacement owns the mesh binding, sidecar and implicit physics.
+            source = old
+            if model is not None and model.replacement_source:
+                from cdmw.services.new_item_replacement import replacement_base
+                if not imported or model.skeleton_edit is not None:
+                    raise ValueError("A replacement draft needs its own unmodified source rig.")
+                source = replacement_base(snapshot, old, model.replacement_source)
             if imported:
                 imported_pac_by_old[old.casefold()] = new
             if model is not None:
@@ -375,9 +393,9 @@ def plan_variant_files(planner):
                 from cdmw.services.new_item_skinning import strip_template_vertex_physics
                 payload = strip_template_vertex_physics(payload)
                 planner.summary.append(f"  {old}: template cloth and jiggle bindings removed from every LOD.")
-            planner.add(snapshot.entry(old),new,payload,f"Variant model: {new}")
+            planner.add(snapshot.entry(source),new,payload,f"Variant model: {new}")
             written.append(new)
-            source_xml, new_xml = xml_path(old),xml_path(new)
+            source_xml, new_xml = xml_path(source),xml_path(new)
             side = dict(model.side_files) if model is not None else {}
             material = side.get(source_xml)
             if material is None and snapshot.has_entry(source_xml):
@@ -387,9 +405,15 @@ def plan_variant_files(planner):
             for index,(path,data) in enumerate(side.items()):
                 if not path.lower().endswith(".dds"):
                     continue
-                target = str(PurePosixPath(path).with_name(f"{stem}_t{index}.dds"))
-                if planner.independent:
+                if model.replacement_source:
+                    # Preserve normal, mask and other DDS suffixes that select
+                    # the texture registry's header tag when DMM packs the item.
+                    from cdmw.services.new_item_resource_copies import private_texture_path
+                    target = private_texture_path(stem, path)
+                elif planner.independent:
                     target = str(PurePosixPath(path.replace("\\", "/").lower()).with_name(f"{stem}_t{index}.dds"))
+                else:
+                    target = str(PurePosixPath(path).with_name(f"{stem}_t{index}.dds"))
                 planner.add(snapshot.entry(path) if snapshot.has_entry(path) else dds_fallback,target,data,f"Variant texture: {target}")
                 texture_map[path] = target
                 written.append(target)
@@ -439,7 +463,7 @@ def plan_variant_files(planner):
                 written.append(new_xml)
             elif choice is not None and choice.dyes:
                 raise ValueError("Dye authoring requires a complete model material file.")
-            physics = old.replace("character/model/","character/bin__/meshphysics/").removesuffix(".pac")+".hkx"
+            physics = source.replace("character/model/","character/bin__/meshphysics/").removesuffix(".pac")+".hkx"
             if snapshot.has_entry(physics):
                 target = str(PurePosixPath(physics).with_name(stem+".hkx"))
                 if imported and not choice.keep_template_physics:
@@ -453,6 +477,7 @@ def plan_variant_files(planner):
                     planner.add(snapshot.entry(physics),target,collision,f"Variant physics: {target}")
                     written.append(target)
             manifest.append({"prefab_path":part.prefab_path,"model_path":old,"output_model":new,
+                             **({"replacement_source": source} if model is not None and model.replacement_source else {}),
                              "appearance":"custom model" if imported else "owned template copy",
                              "companion":choice is None,"material_route":model.material_route if model else "template"})
         target = part.record.cloned(new_stem).prefab_path

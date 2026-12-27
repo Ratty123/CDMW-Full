@@ -147,6 +147,8 @@ class ModelFiles:
     #: A finished model from an item package: the appearance already written into its
     #: files (see `_baked_key`), which planning never applies again.
     baked_appearance: object = None
+    #: A finished replacement retains its game PAC and fingerprint across package replays.
+    replacement_source: tuple[str, str] | None = None
 
 
 def _baked_key(translucency, surface_settings, shader_controls, glow, material_route) -> tuple:
@@ -179,6 +181,10 @@ def require_baked_appearance(files: "ModelFiles", translucency, surface_settings
     """Refuse appearance edits a finished package model cannot take without its source."""
 
     if files.baked_appearance != _baked_key(translucency, surface_settings, shader_controls, glow, material_route):
+        if files.replacement_source:
+            raise NewItemPlanError(
+                f"{label} uses a finished replacement. Change its materials in Mesh Editor, "
+                "finish the draft and select it again.")
         raise NewItemPlanError(
             f"{label} uses the finished model from the item package, which already has its material route, "
             "glow, translucency, surface and shader settings written in. Import the source model again in "

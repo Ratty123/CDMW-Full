@@ -1802,7 +1802,7 @@
     {
       "id": "new_item.model",
       "area": "Create New Item",
-      "what": "Import a model, select components, place it, and set its skin weights, sockets, body visibility, dyes and icon",
+      "what": "Import a model or copy a saved gear replacement (experimental), select components, place it, and set its skin weights, sockets, body visibility, dyes and icon",
       "class": "edit",
       "tool": "new_item.model"
     },

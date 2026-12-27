@@ -23,7 +23,7 @@ DMM mod packages.
 - **[Model Library](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-model-library)** — Preview local or catalogue models and send them to Create New Item.
 
 **Make**
-- **[Create New Item](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-create-new-item)** — Create equipment from templates or imported models as DMM mods or `.cdmw` packages.
+- **[Create New Item](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-create-new-item)** — Create equipment from templates, imported models or [saved Mesh Editor replacements](cdmw/ui/new_item/README.md#use-a-saved-gear-replacement-experimental) (experimental) as DMM mods or `.cdmw` packages.
 - **[Mesh Editor](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mesh-editor)** — Edit meshes, materials, textures, UVs, cloth/physics, hair, and body refits. [Replace an existing model with its imported PBR textures](cdmw/ui/mesh_editor/README.md#materials-and-diagnostics) or [apply a PAC reshape at every viewing distance](cdmw/ui/mesh_editor/README.md#apply-shape-edits-to-all-lods) (experimental). Export OBJ, FBX or GLB and import OBJ, FBX, DAE, glTF or GLB.
 - **[Textures](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-textures)** — Edit layered textures, replace files in bulk, recolour, upscale, and export DDS.
 - **[Item Icons](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-item-icons)** — Prepare item icons and build compatible replacement packages.

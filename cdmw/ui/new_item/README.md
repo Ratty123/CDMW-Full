@@ -25,6 +25,7 @@ for game updates** are hidden in current builds. The passages about them describ
 - [Output review and Mod Management](#output-review-and-mod-management)
 - [Visual Effects workspace](#visual-effects-workspace)
 - [Model and Placement workflow](#model-and-placement-workflow)
+  - [Use a saved gear replacement (experimental)](#use-a-saved-gear-replacement-experimental)
 - [Edit, export, and reopen](#edit-export-and-reopen)
 - [Mod manager exports](#mod-manager-exports)
 - [Archive boundaries and recovery](#archive-boundaries-and-recovery)
@@ -2214,6 +2215,43 @@ Apply placement remains visible. Distribution's Item groups list fills its page 
 scrolls internally. Checkable section headers such as Glow and Translucency use the
 theme's visible indicator states, including OLED Black, consistently with ordinary
 checkboxes and radio buttons.
+
+### Use a saved gear replacement (experimental)
+
+Use this when a gear replacement already fits in game. Each selection copies the
+finished model for **one included component**. The template supplies the item
+settings and prefab slot. The draft supplies the mesh, placement, bone weights,
+bone palette, materials and saved DDS maps. CDMW checks the rig against the
+draft's original game model, so its palette can differ from the template's.
+
+1. In Mesh Editor, finish and save a single gear PAC with **Import Replacement**.
+   An existing finished draft is ready to use. You can close Mesh Editor.
+2. Start a new item, choose a template and name the item. In **Model & Placement**,
+   select a component for the same wearer and slot, in the same game model folder
+   as the draft's original PAC.
+3. Choose **Use saved replacement…** and select the draft by name and game path.
+   Check the preview. Placement and weights are already applied. To change the
+   fit or materials, edit the draft in Mesh Editor, finish it and select it again.
+4. Build and review the plan. Save a new `.cdmw` package or export a DMM mod.
+   Start a separate item for each piece you want to equip independently.
+
+The original gear and saved draft stay unchanged. The package carries the prepared
+model and gives its edited assets private paths. It still needs compatible game
+assets. If a source file or dependency changed, refresh the archives and update
+the replacement against the current game files. If the draft changed while the
+picker was open, reopen the picker. This workflow excludes multi-file projects,
+hair and refit projects, separate Texture Editor or PBR Paint edits, and companions
+other than the model's PAC_XML and DDS maps. Normal physics and export checks apply.
+
+The experimental MCP server exposes the same workflow through `new_item_model`.
+After `new_item_pick`, use the `component` action if needed. Call
+`{"action":"replacement_drafts"}` and pass one returned `draft_id` and
+`generation` to `use_replacement`. Poll `state` until `busy` is false. Check
+that `replacement_error` is empty, `applied` is true and `replacement_source`
+contains the expected game path and SHA-256. A failed selection leaves the
+previous model in place. Use `new_item_plan` with `action=refresh` and
+`mode=independent`, then `new_item_draft_file` with `action=save_package` and
+a new `.cdmw` path.
 
 ### Quick turn, fitting and Apply placement
 

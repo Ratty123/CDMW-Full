@@ -2,15 +2,34 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.preview_rendering_service import (
     find_native_preview_core_binary,
     render_settings_to_native_preview_core_dict,
 )
+
+
+@contextmanager
+def staged_model_entries(snapshot, target, payloads, stop_event):
+    """Keep authored PAC, material and texture bytes available for one Preview Core job."""
+    with TemporaryDirectory(prefix="cdmw-item-preview-") as directory:
+        prepared = []
+        for ordinal, (path, data) in enumerate(payloads.items()):
+            raise_if_cancelled(stop_event)
+            local = Path(directory) / f"{ordinal}{Path(path).suffix}"
+            local.write_bytes(data)
+            entry = snapshot.entry(path) if snapshot.has_entry(path) else target
+            prepared.append(replace(entry, path=path, orig_size=len(data), prepared_path=local,
+                                    prepared_size=len(data), prepared_sha256=hashlib.sha256(data).hexdigest(),
+                                    prepared_note="New Item model preview"))
+        yield tuple(prepared)
 
 
 def _file_stamp(path: Path) -> tuple[str, int, int]:
@@ -73,8 +92,6 @@ def build_native_template_preview(
         # The geometry worker probes before starting either preview stage. A cold
         # dependency lookup belongs to the material worker, not this cache probe.
         return None
-
-    from dataclasses import replace
 
     from cdmw.models import clamp_model_preview_render_settings
     from cdmw.services.mesh_rust_preview_cache import (

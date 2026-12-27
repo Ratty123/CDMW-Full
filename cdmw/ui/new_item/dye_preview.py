@@ -1,8 +1,6 @@
 """Worker-owned dye preview from the same material transformation used by export."""
 from dataclasses import replace
 import hashlib
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.new_item.spec import MaterialRoute
@@ -66,7 +64,7 @@ def variant_dye_preview_source(controller):
         return parse_pac(payload,choice.model_path)
 
     def materials(stop_event,**context):
-        from cdmw.ui.new_item.template_preview_cache import build_native_template_preview
+        from cdmw.ui.new_item.template_preview_cache import build_native_template_preview, staged_model_entries
         raise_if_cancelled(stop_event)
         if context.get("output_root") is None or context.get("native_preview_core_cache_root") is None:
             raise ValueError("Dye-material preview requires the resident Preview Core.")
@@ -76,6 +74,8 @@ def variant_dye_preview_source(controller):
         if row is None:
             raise ValueError("This variant has no decoded dye preset.")
         payloads = dict(files.side_files)
+        if files.replacement_source:
+            payloads[material_path] = payloads.pop(xml_path(files.replacement_source[0]))
         payloads[choice.model_path] = files.pac_data
         masks = {}
         for ordinal,assignment in enumerate(choice.dyes or ()):
@@ -93,15 +93,7 @@ def variant_dye_preview_source(controller):
         payloads[material_path] = material
         body,header = prepare_dye_preview_table(index,row,parts)
         payloads[index.pair.payload_entry.path],payloads[index.pair.header_entry.path] = body,header
-        with TemporaryDirectory(prefix="cdmw-dye-preview-") as directory:
-            prepared = []
-            for ordinal,(path,data) in enumerate(payloads.items()):
-                raise_if_cancelled(stop_event)
-                local = Path(directory)/f"{ordinal}{Path(path).suffix}"
-                local.write_bytes(data)
-                entry = snapshot.entry(path) if snapshot.has_entry(path) else target
-                prepared.append(replace(entry,path=path,orig_size=len(data),prepared_path=local,prepared_size=len(data),
-                                        prepared_sha256=hashlib.sha256(data).hexdigest(),prepared_note="New Item dye preview"))
+        with staged_model_entries(snapshot, target, payloads, stop_event) as prepared:
             primary = next(value for value in prepared if value.path==choice.model_path)
             prefab = snapshot.entry(choice.prefab_path)
             consume = None

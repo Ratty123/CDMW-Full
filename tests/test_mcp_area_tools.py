@@ -1118,6 +1118,54 @@ def test_stage4_new_item_pick_keeps_the_template_until_the_choices_may_go(new_it
     assert not controller.draft.grid_values and not controller.draft.explicit_item_groups
 
 
+@pytest.mark.parametrize("new_item_page", ["independent"], indirect=True)
+def test_new_item_model_uses_one_finished_replacement(new_item_page, tmp_path):
+    from tests.test_new_item_replacement import save_replacement
+    from tests.test_new_item_service import PAC
+
+    mcp, tab = new_item_page
+    _pick_real_new_item(mcp, tab)
+    _name_real_new_item(mcp)
+    controller = tab.controller
+    controller.saved_work_root = tmp_path / "drafts"
+    assert mcp.ok("new_item_model", {"action": "replacement_drafts"})["drafts"] == []
+    draft, expected = save_replacement(controller.saved_work_root, controller.snapshot)
+    row, = mcp.ok("new_item_model", {"action": "replacement_drafts"})["drafts"]
+    assert row["model_path"] == PAC
+    args = {"action": "use_replacement", "draft_id": row["draft_id"], "generation": row["generation"]}
+    assert "changed" in mcp.error("new_item_model", dict(args, generation="bad"))["message"]
+    assert controller.model_result is None
+    mcp.ok("new_item_model", args)
+    mcp.wait_until(lambda: not controller.busy)
+    state = mcp.ok("new_item_model", {"action": "state"})
+    assert not state["replacement_error"]
+    assert state["applied"] and state["replacement_source"][0] == PAC
+    assert controller.model_result.pac_data == expected
+    models, scenes, owners = controller.variant_plan_inputs()
+    assert list(models) == [controller.current_variant_identity()] and not owners
+    assert tab.model_panel.replacement_button.isEnabled()
+    assert "Saved replacement" in tab.model_panel.import_summary.text()
+    assert mcp.ok("new_item_plan", {"action": "refresh", "mode": "independent"})["current"]
+    package = tmp_path / "replacement.cdmw"
+    assert mcp.ok("new_item_draft_file", {"action": "save_package", "path": str(package)})["started"]
+    mcp.wait_until(lambda: not controller.busy)
+    assert package.is_file()
+    from cdmw.services.independent_item_package import read_package, unpack_recipe
+    _, _, variants, _ = unpack_recipe(read_package(package))
+    assert variants[controller.current_variant_identity()].pac_data == expected
+    # Continuing the package must not open the author's original draft.
+    draft.project_path.unlink()
+    packages = mcp.ok("new_item_draft_file", {"action": "list"})["packages"]
+    row = next(item for item in packages if Path(item["package_path"]) == package)
+    assert mcp.ok("new_item_draft_file", {"action": "continue", "row_id": row["id"],
+                                          "replace_work": True})["loaded"]
+    assert controller.model_result.pac_data == expected
+    assert mcp.ok("new_item_plan", {"action": "refresh", "mode": "independent"})["current"]
+    mcp.ok("new_item_model", {"action": "discard_import"})
+    assert controller.model_result is None
+    assert mcp.ok("new_item_model", {"action": "state"})["source"] == "template"
+
+
 def test_stage4_new_item_model_uses_the_socket_and_icon_controls(new_item_page, tmp_path):
     from PIL import Image
 

@@ -161,7 +161,7 @@ def audit_references(plan, snapshot, *, stop_event=None):
             origins.update(original for originals in source_paths.values() for original in originals)
             for variant in plan.manifest.get('variants', ()):
                 if variant.get('model_path'):
-                    origins.add(xml_path(variant['model_path'].lower()))
+                    origins.add(xml_path(variant.get('replacement_source', variant['model_path']).lower()))
             stock_names = frozenset().union(*(stock_material_names(snapshot.payload(origin))
                                               for origin in sorted(origins)
                                               if origin.endswith('.pac_xml') and snapshot.has_entry(origin)))
@@ -196,12 +196,19 @@ def audit_references(plan, snapshot, *, stop_event=None):
 
     family = snapshot.family(plan.spec.template_key)
     mesh_bindings = {}
+    extensions = {}
     if any(path.endswith('.pac') for path in outputs):
         if plan.spec.variants is not None:
             for variant in plan.manifest.get('variants', ()):
                 if 'output_model' in variant:
-                    mesh_bindings.setdefault(variant['output_model'].lower(), []).append(
-                        (variant['model_path'].lower(), variant['prefab_path'].lower()))
+                    owned = variant['output_model'].lower()
+                    source = variant.get('replacement_source', variant['model_path']).lower()
+                    mesh_bindings.setdefault(owned, []).append((source, variant['prefab_path'].lower()))
+                    if 'replacement_source' in variant and plan.independent_inputs is not None:
+                        identity = variant['prefab_path'].casefold(), variant['model_path'].casefold()
+                        model = plan.independent_inputs[1].get(identity)
+                        if model is not None:
+                            extensions[owned] = model.palette_extension
         else:
             for role, original, target in family.renamed(plan.spec.stem):
                 if target in outputs:
@@ -387,7 +394,8 @@ def audit_references(plan, snapshot, *, stop_event=None):
                 for target, prefab in bindings:
                     source_paths.setdefault(path, set()).add(target)
                     try:
-                        validate_variant_rig(snapshot, target, data, prefab_path=prefab, rigs=rigs)
+                        validate_variant_rig(snapshot, target, data, prefab_path=prefab, rigs=rigs,
+                                             palette_extension=extensions.get(path))
                     except ValueError as exc:
                         raise IndependentItemError(f'Incompatible owned mesh {path}: {exc}') from exc
                 if path in painted_models:

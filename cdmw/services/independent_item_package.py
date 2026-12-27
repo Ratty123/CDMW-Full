@@ -459,6 +459,8 @@ def from_plan(plan, identity, *, title=None, stop_event=None):
             return None
         result = {"pac": blob(value.pac_data), "side_files": {virtual_path(path.lower()): blob(data) for path, data in value.side_files.items()},
                   "material_route": value.material_route}
+        if value.replacement_source is not None:
+            result["replacement_source"] = list(value.replacement_source)
         if value.skeleton_edit is not None:
             result["skeleton_edit"] = value.skeleton_edit.to_dict()
         if getattr(value, "palette_extension", None) is not None:
@@ -656,7 +658,7 @@ def _recipe_values(package):
     def model(raw):
         if raw is None:
             return None
-        if (not isinstance(raw, dict) or set(raw) - {"skeleton_edit", "cloth_painted", "palette_extension"} != {"pac", "side_files", "material_route"}
+        if (not isinstance(raw, dict) or set(raw) - {"skeleton_edit", "cloth_painted", "palette_extension", "replacement_source"} != {"pac", "side_files", "material_route"}
                 or not isinstance(raw["side_files"], dict) or not isinstance(raw["material_route"], str)
                 or raw.get("cloth_painted", True) is not True):
             raise IndependentItemError("Invalid prepared model.")
@@ -682,9 +684,24 @@ def _recipe_values(package):
                 palette_extension = PacPaletteExtension.from_dict(raw["palette_extension"])
             except (ValueError, TypeError) as exc:
                 raise IndependentItemError(f"Invalid prepared palette extension: {exc}") from exc
+        source = None
+        if "replacement_source" in raw:
+            from cdmw.services.new_item_variants import xml_path
+
+            binding = raw["replacement_source"]
+            if (not isinstance(binding, list) or len(binding) != 2 or not isinstance(binding[1], str)
+                    or not _HASH.fullmatch(binding[1]) or not virtual_path(binding[0]).endswith(".pac")
+                    or not binding[0].startswith("character/model/") or skeleton_edit is not None
+                    or package.dependencies.get(binding[0]) != binding[1]
+                    or {path for path in side if not path.endswith(".dds")} != {xml_path(binding[0])}):
+                raise IndependentItemError("Invalid replacement draft binding.")
+            source = tuple(binding)
         return ModelFiles(blob(raw["pac"]), side, raw["material_route"], skeleton_edit=skeleton_edit,
+                          replacement_source=source,
                           palette_extension=palette_extension, cloth_painted="cloth_painted" in raw)
     primary = model(value["model"])
+    if primary is not None and primary.replacement_source:
+        raise IndependentItemError("A replacement draft needs an exact gear component.")
     variants = {}
     if not isinstance(value["variants"], list) or len(value["variants"]) > 128:
         raise IndependentItemError("Invalid prepared variants.")
@@ -695,6 +712,9 @@ def _recipe_values(package):
         if key in variants:
             raise IndependentItemError("Duplicate prepared variant binding.")
         variants[key] = model(row["model"])
+        if variants[key] is not None and variants[key].replacement_source:
+            if not any(choice.custom_model and choice.identity == key for choice in spec.variants or ()):
+                raise IndependentItemError("The replacement draft has no matching custom gear component.")
     icon = None if value["icon"] is None else blob(value["icon"])
     return spec, primary, variants, icon, used
 

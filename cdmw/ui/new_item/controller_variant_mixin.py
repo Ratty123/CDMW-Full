@@ -23,6 +23,57 @@ class VariantModelState:
 
 
 class NewItemVariantControllerMixin:
+    replacement_error = ""
+
+    def start_replacement_draft(self, choice):
+        """Publish the complete model atomically, only to the component that requested it."""
+        from cdmw.services.new_item_planning import baked_model_files
+        from cdmw.services.new_item_replacement import load_replacement_model, replacement_has_physics
+
+        identity = self.current_variant_identity()
+        if not identity or not self.component_included(identity):
+            raise ValueError("Choose a template and select an included gear component first.")
+        snapshot, root = self.snapshot, self.saved_work_root
+        key, revision = self.draft.template_key, self._draft_revision
+        self.replacement_error = ""
+
+        def task(log, stop):
+            log(f"Reading saved replacement {choice.name}...")
+            # A failed selection must not add its dependencies to the next package.
+            files = load_replacement_model(root, choice, snapshot.discovery_view(), identity, stop_event=stop)
+            return files, replacement_has_physics(files)
+
+        def failed(message):
+            self.replacement_error = f"Could not use the saved replacement. {message}"
+            self.status_message.emit(self.replacement_error, True)
+            self.model_import_failed.emit(self.replacement_error)
+
+        def done(prepared):
+            files, keep_physics = prepared
+            if (self.snapshot is not snapshot or key != self.draft.template_key
+                    or revision != self._draft_revision or self.current_variant_identity() != identity):
+                failed("The item changed while loading. Select the draft again.")
+                return
+            previous = self.model_import
+            appearance = VariantAppearance(*identity, custom_model=True, material_route=files.material_route,
+                                           keep_template_physics=keep_physics, body_visibility=self.draft.body_visibility)
+            result = baked_model_files(files, None, (), (), glow=None, material_route=appearance.material_route)
+            state = VariantModelState(appearance, result=result)
+            self._variant_states[identity] = state
+            self._active_variant = identity
+            self._load_variant_state(state)
+            self.draft.texture_overrides = ()
+            self.invalidate_plan()
+            self.variant_changed.emit(identity)
+            self.model_import_changed.emit(None)
+            self.model_changed.emit(result)
+            self.model_placement_changed.emit(self.model_placement)
+            self._cleanup_model_source(previous)
+            self.status_message.emit(f"Applied {choice.name}. Build the plan to review the new item.", False)
+
+        return self._run("replacement_draft", task, done, failed,
+                         on_cancel=lambda: failed("Loading was cancelled. The previous model is unchanged."))
+
     def variant_choices(self):
         if self.snapshot is None or self.draft.template_key is None:
             return ()
@@ -152,6 +203,7 @@ class NewItemVariantControllerMixin:
 
     def _load_variant_state(self, state):
         """Make one binding's stored state the editable draft (no signals)."""
+        self.replacement_error = ""
         self.model_import,self.model_result,self.model_entry,self.model_scene = state.source,state.result,state.entry,state.scene
         self.model_placement = state.placement
         self.draft.model_source = ModelSource.IMPORTED if state.appearance.custom_model else ModelSource.TEMPLATE
@@ -401,6 +453,7 @@ class NewItemVariantControllerMixin:
             value.source is source for value in (*self._variant_states.values(), *self._hidden_restore.values()))
 
     def reset_variants(self):
+        self.replacement_error = ""
         sources = {id(value.source):value.source for value in (*self._variant_states.values(), *self._hidden_restore.values())
                    if value.source is not None}
         self._variant_states.clear()

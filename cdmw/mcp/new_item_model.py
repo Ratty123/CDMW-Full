@@ -24,7 +24,7 @@ _SLOT = object_schema({"material_key": INT, "amount": INT}, ["material_key", "am
 _ACTIONS = (
     "state", "import", "library", "installed_reference", "component", "placement", "apply_placement", "fit",
     "discard_import", "source", "icon", "skinning", "sockets", "body_visibility", "find_layers", "load_dyes",
-    "dye", "remove_dye", "transparency", "paint",
+    "dye", "remove_dye", "transparency", "paint", "replacement_drafts", "use_replacement",
 )
 
 
@@ -61,6 +61,8 @@ def _state(page):
                        for row in panel.components.rows()],
         "placement": json_value(controller.model_placement), "can_apply": panel.apply_button.isEnabled(),
         "applied": controller.model_result is not None, "status": panel.apply_status.plain_text(),
+        "replacement_source": json_value(getattr(controller.model_result, "replacement_source", None)),
+        "replacement_error": getattr(controller, "replacement_error", ""),
         "body_visibility": json_value(controller.draft.body_visibility),
         "layers": [item.data(Qt.ItemDataRole.UserRole) for item in _list_items(layers)],
         "socket_slots": json_value(controller.draft.socket_slots),
@@ -426,6 +428,21 @@ def _model(call):
         return _installed_reference(call)
     if action == "state":
         return context.ui_call(lambda: _state(workflow(context)))
+    if action in ("replacement_drafts", "use_replacement"):
+        from cdmw.services.new_item_replacement import replacement_drafts
+        root = context.ui_call(lambda: workflow(context).controller.saved_work_root)
+        try:
+            choices = replacement_drafts(root)
+        except (ValueError, OSError) as exc:
+            raise ToolError(UNAVAILABLE, str(exc)) from None
+        if action == "replacement_drafts":
+            return {"drafts": [{"draft_id": item.row_id, "name": item.name, "model_path": item.path,
+                                "generation": item.generation} for item in choices]}
+        required(a, "draft_id", "generation")
+        selected = next((item for item in choices if item.row_id == a["draft_id"]
+                         and item.generation == a["generation"]), None)
+        if selected is None:
+            raise ToolError(UNAVAILABLE, "Draft missing or changed. List replacement_drafts again.")
     answers = {}
     if action == "import":
         required(a, "path")
@@ -435,7 +452,10 @@ def _model(call):
         page = workflow(context)
         idle(page)
         panel = page.model_panel
-        if action == "import":
+        if action == "use_replacement":
+            if not page.controller.start_replacement_draft(selected):
+                raise ValueError("Wait for the current model operation to finish.")
+        elif action == "import":
             if "policy" in a:
                 set_control(panel.import_skin_policy, a["policy"])
             _click(panel.import_button)
@@ -496,8 +516,11 @@ def model_tool():
         description="Import a path, send a Model Library row, list/load an installed character mod fitting "
                     "reference (installed_reference), choose components and skin weights, enter placement, and "
                     "edit sockets, body visibility, dyes, icons and transparency. Paint uses mask pixel "
-                    "coordinates and applies the stroke. State reports the active model operation.",
+                    "coordinates and applies the stroke. Experimental gear drafts: list replacement_drafts, "
+                    "then use_replacement with draft_id and generation on the selected component. "
+                    "Poll state until idle and check replacement_error and replacement_source.",
         input_schema=action_schema(_ACTIONS, {
+            "draft_id": TEXT, "generation": TEXT,
             "path": PATH, "row": _INDEX, "policy": choice("preserve", "transfer", "reduce", "fold"),
             "dmm_folder": PATH, "mod": TEXT, "query": TEXT, "model_path": TEXT,
             "component": {"type": "array", "items": TEXT, "minItems": 2, "maxItems": 2}, "included": BOOL,
@@ -512,6 +535,6 @@ def model_tool():
             "points": {"type": "array", "items": _POINT, "minItems": 1, "maxItems": 512},
             "value": INT, "brush_size": INT, "hardness": INT, "opacity": INT,
         }, default="state"),
-        effect=EDIT, effect_of=lambda call: READ if call.arguments["action"] == "state" else EDIT,
+        effect=EDIT, effect_of=lambda call: READ if call.arguments["action"] in ("state", "replacement_drafts") else EDIT,
         route="ui:ModelPanel,SocketEditor,TransparencyPaintDialog", handler=_model, runs_on=ON_CALL,
     )

@@ -160,6 +160,33 @@ class ModelPanelPreviewMixin:
         self.capture_inline_button.setEnabled(False)
         self.preview.show(build, token=token, framing_key=framing_key)
 
+    def _pick_replacement_draft(self) -> None:
+        from cdmw.services.new_item_replacement import replacement_drafts
+
+        controller = self._controller
+        root = controller.saved_work_root
+        self._replacement_lookup.request(controller.current_variant_identity(),
+                                         lambda stop: replacement_drafts(root, stop_event=stop))
+
+    def _choose_replacement_draft(self, identity, choices) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        controller = self._controller
+        if controller.busy or controller.current_variant_identity() != identity:
+            return
+        if not choices:
+            self._import_failed("No finished single-piece gear replacements found. "
+                                "Use Import Replacement in Mesh Editor, then Finish and save the draft.")
+            return
+        labels = [f"{item.name} — {item.path} ({item.row_id})" for item in choices]
+        label, ok = QInputDialog.getItem(self, "Use saved replacement (experimental)",
+            "Replace the selected component with a copy of this draft", labels, 0, False)
+        if ok and controller.current_variant_identity() == identity:
+            try:
+                controller.start_replacement_draft(choices[labels.index(label)])
+            except ValueError as exc:
+                self._import_failed(str(exc))
+
     def _pick_model_file(self) -> None:
         settings = app_settings()
         start_dir = str(settings.value(IMPORT_DIR_SETTING, "") or "")
@@ -196,6 +223,9 @@ class ModelPanelPreviewMixin:
         imported = self._controller.draft.model_source is ModelSource.IMPORTED
         self.apply_button.setVisible(imported and self._controller.model_import is not None)
         self.apply_status.setToolTip("")
+        if imported and getattr(self._controller.model_result, "replacement_source", None):
+            self.apply_status.set_note("Saved replacement applied. Placement and skin weights are fixed.", OK)
+            return
         if not imported or self._controller.model_import is None:
             self.apply_status.set_note("Included in Build plan." if self._controller.draft.template_key else "", None)
             self.apply_status.setToolTip("Template edits are included when you build the plan.")
@@ -293,7 +323,7 @@ class ModelPanelPreviewMixin:
         self._showing_unskinned_warning = False
         text = str(message or "The model could not be read.")
         # Keep or Reduce refuses a rig that does not fit the template's skeleton.
-        bones = self.import_skin_policy.currentData() != "transfer" and any(
+        bones = text != getattr(self._controller, "replacement_error", "") and self.import_skin_policy.currentData() != "transfer" and any(
             word in text for word in ("bone", "rig", "skeleton", "palette"))
         if bones:
             self.import_problem_note.set_note(
@@ -321,6 +351,8 @@ class ModelPanelPreviewMixin:
 
         owned = self._controller.draft.template_key is None or self._controller.template_primary_entry() is not None
         self.import_button.setEnabled(owned and not self._controller.busy)
+        self.replacement_button.setEnabled(owned and self._controller.draft.template_key is not None
+                                           and not self._controller.busy)
         self.add_bones_button.setEnabled(owned)
         self.export_rig_button.setEnabled(owned)
 
@@ -332,6 +364,7 @@ class ModelPanelPreviewMixin:
         lane = getattr(self._controller, "_lane", "")
         for widget in (
             self.import_button,
+            self.replacement_button,
             self.installed_model_button,
             self.clear_reference_button,
             self.apply_button,
@@ -348,7 +381,7 @@ class ModelPanelPreviewMixin:
         self.clear_reference_button.setEnabled(not busy and self._controller.installed_reference is not None)
         self.skinning_button.setEnabled(bool(not busy and source is not None and source.skinning_target
             and source.mesh_generation == source.skinning_generation))
-        model_busy = bool(busy) and lane in {"model_import", "model_apply", "model_part_edit", "model_skinning", "model_hide", "transparency_mask"}
+        model_busy = bool(busy) and lane in {"model_import", "replacement_draft", "model_apply", "model_part_edit", "model_skinning", "model_hide", "transparency_mask"}
         self._set_placement_visible(self._has_model() or model_busy)
         self.operation_banner.setVisible(model_busy or self._preview_busy)
         self.operation_spinner.set_running(model_busy or self._preview_busy)
@@ -359,7 +392,9 @@ class ModelPanelPreviewMixin:
             self.busy_bar.setVisible(True)
         elif not self._preview_busy:
             self.busy_bar.setVisible(False)
-        if busy and lane == "model_import":
+        if busy and lane == "replacement_draft":
+            self.operation_label.setText("Rebuilding the saved replacement…")
+        elif busy and lane == "model_import":
             self.model_status.set_note("Reading the model file...", EDIT)
             self.operation_label.setText("Reading the model file…")
         elif busy and lane == "model_apply":
@@ -383,7 +418,7 @@ class ModelPanelPreviewMixin:
             self._refresh_apply_status()
 
     def _operation_progress(self, lane: str, current: int, total: int, detail: str) -> None:
-        if str(lane) not in {"model_import", "model_apply", "model_part_edit", "model_skinning", "model_hide", "transparency_mask"}:
+        if str(lane) not in {"model_import", "replacement_draft", "model_apply", "model_part_edit", "model_skinning", "model_hide", "transparency_mask"}:
             return
         self.operation_label.setText(str(detail or "Working…"))
         self.operation_label.setToolTip(self.operation_label.text())
@@ -424,6 +459,8 @@ class ModelPanelPreviewMixin:
 
     def _refresh_placement_enabled(self) -> None:
         ready = (bool(getattr(self.preview, "showing_placement", False)) and not self._controller.busy
+                 and not (self._controller.draft.model_source is ModelSource.IMPORTED
+                          and getattr(self._controller.model_result, "replacement_source", None))
                  and not getattr(self, "_preview_stale", False))
         self.placement_group.setEnabled(ready)
         self.placement_actions.setEnabled(ready)
