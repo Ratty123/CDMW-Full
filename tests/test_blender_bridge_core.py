@@ -626,7 +626,7 @@ def test_browse_and_hub_status_messages_round_trip_and_validate():
 
 
 def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
-    assert protocol.ADDON_VERSION == "3.3.0"
+    assert protocol.ADDON_VERSION == "3.4.0"
     assert "all" in protocol.BROWSE_CATEGORIES
     assert {"game_file", "dmm_mod", "live_preview"} <= set(protocol.EXPORT_MODES)
 
@@ -751,7 +751,7 @@ def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypa
 def test_preview_protocol_validation_and_weights_omitted_check(tmp_path) -> None:
     png = tmp_path / "preview.png"
     png.write_bytes(b"PNG")
-    assert protocol.RIG_DISPLAY_MODES == ("stick", "hidden", "octahedral")
+    assert protocol.RIG_DISPLAY_MODES == ("connected", "stick", "hidden", "octahedral")
 
     valid_req = protocol.make_message(
         protocol.TO_CDMW,

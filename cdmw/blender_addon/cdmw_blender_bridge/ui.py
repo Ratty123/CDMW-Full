@@ -19,7 +19,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools, session
-from .core import checks, registry
+from .core import checks, protocol, registry
 from .core.names import SLOT_LABELS, body_label, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
 from .i18n import TEXT_CONTEXT, tr
@@ -335,7 +335,7 @@ def _pull_options(state) -> dict:
             "load_textures": False,
             "load_skeleton": True,
             "load_poses": True,
-            "rig_display": "stick",
+            "rig_display": protocol.DEFAULT_RIG_DISPLAY,
             "material_preview": False,
             "attach_selected_rig": False,
             "share_rig": True,
@@ -347,7 +347,7 @@ def _pull_options(state) -> dict:
         "texture_max_dimension": texture_limit(getattr(state, "texture_max_dimension", 0)) if load_tex else 0,
         "load_skeleton": load_skel,
         "load_poses": bool(getattr(state, "load_poses", True)) and load_skel,
-        "rig_display": str(getattr(state, "rig_display", "stick") or "stick"),
+        "rig_display": protocol.rig_display_mode(getattr(state, "rig_display", "")),
         "material_preview": bool(getattr(state, "auto_material_preview", True)) and load_tex,
         "attach_selected_rig": bool(state.attach_selected_rig),
         "share_rig": bool(getattr(state, "share_rig", True)),
@@ -633,9 +633,10 @@ def _on_search_index_changed(self, _context) -> None:
 def _on_rig_display_changed(self, _context) -> None:
     """The setting covers the rigs already in the scene as well as the next import."""
 
-    for obj in bpy.data.objects:
+    worn = {part.find_armature() for part in blender_io.tagged_parts()}
+    for obj in list(bpy.data.objects):
         if getattr(obj, "type", "") == "ARMATURE" and not obj.get("cdmw_reference") and (
-            obj.get("cdmw_rig") or obj.get("cdmw_link_id")
+            obj.get("cdmw_rig") or obj.get("cdmw_link_id") or obj in worn
         ):
             if self.rig_display == "hidden":
                 blender_io.configure_imported_armatures([obj], rig_display="hidden")
@@ -830,11 +831,14 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     rig_display: EnumProperty(
         name=tr("Rig Display"),
         items=[
-            ("stick", tr("Stick"), tr("Thin stick bones (recommended)")),
-            ("hidden", tr("Hidden"), tr("Hide armature in viewport while keeping weights")),
-            ("octahedral", tr("Octahedral"), tr("Blender default octahedral bones")),
+            # The numbers are what a saved .blend holds, so they stay as they were.
+            ("connected", tr("Connected"),
+             tr("Lines from each bone to the next (recommended). Edit Mode shows the game's own bones"), 3),
+            ("stick", tr("Stick"), tr("Thin sticks along the game's bone axes"), 0),
+            ("hidden", tr("Hidden"), tr("Hide armature in viewport while keeping weights"), 1),
+            ("octahedral", tr("Octahedral"), tr("Blender default octahedral bones"), 2),
         ],
-        default="stick",
+        default=protocol.DEFAULT_RIG_DISPLAY,
         update=_on_rig_display_changed,
         translation_context=TEXT_CONTEXT,
     )
@@ -1680,10 +1684,11 @@ class CDMW_OT_rig_display(bpy.types.Operator):
     mode: EnumProperty(
         items=[
             ("toggle_hide", tr("Show or Hide"), ""),
+            ("connected", tr("Connected"), ""),
             ("stick", tr("Stick"), ""),
             ("octahedral", tr("Octahedral"), ""),
         ],
-        default="stick",
+        default=protocol.DEFAULT_RIG_DISPLAY,
     )
 
     def execute(self, context):
@@ -1700,6 +1705,9 @@ class CDMW_OT_rig_display(bpy.types.Operator):
         if self.mode == "toggle_hide":
             hidden = blender_io.toggle_rig_visibility(armature)
             self.report({"INFO"}, tr("Rig hidden.") if hidden else tr("Rig shown."))
+        elif self.mode == "connected":
+            blender_io.set_rig_display_type(armature, "CONNECTED")
+            self.report({"INFO"}, tr("Rig display set to Connected."))
         elif self.mode == "octahedral":
             blender_io.set_rig_display_type(armature, "OCTAHEDRAL")
             self.report({"INFO"}, tr("Rig display set to Octahedral."))

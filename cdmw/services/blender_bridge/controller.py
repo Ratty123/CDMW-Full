@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import DEFAULT_RIG_DISPLAY, rig_display_mode
 from cdmw.domain.mesh.blender_bridge import (
     LINK_LABELS,
     SYNC_LABELS,
@@ -130,22 +131,18 @@ class BlenderBridgeController:
             "include_textures": False,
             "include_rig": True,
             "include_poses": True,
-            "rig_display": "stick",
+            "rig_display": DEFAULT_RIG_DISPLAY,
             "material_preview": False,
             "pieces": [],
         }
 
     @staticmethod
     def _normalize_send_options(args: Mapping[str, Any]) -> dict[str, Any]:
-        from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import RIG_DISPLAY_MODES
         from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
 
         include_textures = bool(args.get("include_textures", False))
         include_rig = bool(args.get("include_rig", True))
         include_poses = bool(args.get("include_poses", True)) and include_rig
-        rig_display = str(args.get("rig_display", "stick") or "stick").strip().lower()
-        if rig_display not in RIG_DISPLAY_MODES:
-            rig_display = "stick"
         material_preview = bool(args.get("material_preview", True)) and include_textures
         raw_pieces = args.get("pieces")
         pieces = (
@@ -158,7 +155,7 @@ class BlenderBridgeController:
             "texture_max_dimension": texture_limit(args.get("texture_max_dimension")) if include_textures else 0,
             "include_rig": include_rig,
             "include_poses": include_poses,
-            "rig_display": rig_display,
+            "rig_display": rig_display_mode(args.get("rig_display")),
             "material_preview": material_preview,
             "pieces": pieces,
         }

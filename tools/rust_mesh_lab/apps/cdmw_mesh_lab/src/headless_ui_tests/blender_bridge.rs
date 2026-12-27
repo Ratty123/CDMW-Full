@@ -311,7 +311,7 @@ fn send_options_presets_and_rig_display_shape_edit_in_blender_arguments() -> Tes
             "include_textures": false,
             "include_rig": false,
             "include_poses": false,
-            "rig_display": "stick",
+            "rig_display": "connected",
             "material_preview": false,
         }))
     );
@@ -388,7 +388,7 @@ fn textures_default_to_off_and_can_be_opted_in() -> TestResult {
             "include_textures": false,
             "include_rig": true,
             "include_poses": true,
-            "rig_display": "stick",
+            "rig_display": "connected",
             "material_preview": false,
         }))
     );
@@ -403,7 +403,7 @@ fn textures_default_to_off_and_can_be_opted_in() -> TestResult {
             "include_textures": true,
             "include_rig": true,
             "include_poses": true,
-            "rig_display": "stick",
+            "rig_display": "connected",
             "material_preview": true,
         }))
     );

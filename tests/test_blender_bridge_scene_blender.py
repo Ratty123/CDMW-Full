@@ -178,6 +178,144 @@ def test_a_rig_is_shared_only_when_every_bone_matches(tmp_path):
     """)
 
 
+def test_connected_bones_are_drawn_to_their_children_and_change_nothing_real(tmp_path):
+    in_blender(tmp_path, """
+        import math
+        from mathutils import Matrix, Vector
+
+        # Bones that point sideways, as the game's do, with a body that forks and a face full of end bones.
+        rig = rig_with("Hip")
+        bpy.ops.object.mode_set(mode="EDIT")
+        def add(name, parent, *head):
+            bone = rig.data.edit_bones.new(name)
+            bone.head, bone.tail = head, (head[0] + 0.1, head[1], head[2])
+            bone.parent = rig.data.edit_bones[parent]
+        add("Same Place", "Hip", 0, 0, 0)
+        add("Spine", "Same Place", 0, 0, 1)
+        for side, x in (("L", 0.3), ("R", -0.3)):
+            add(f"{side} Arm", "Spine", x, 0, 1.5)
+            add(f"{side} Hand", f"{side} Arm", 3 * x, 0, 1.5)
+        add("Spine Helper", "Spine", 0, 0.2, 1.2)
+        add("Head", "Spine", 0, 0, 1.8)
+        for number in range(6):
+            add(f"Face {number}", "Head", number / 50, 0, 1.9)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        worn = grid("Shirt", cdmw_part_index=0, cdmw_asset_id="a", cdmw_link_id="x")
+        worn.vertex_groups.new(name="Spine").add(range(25), 1.0, "REPLACE")
+        worn.modifiers.new("Armature", "ARMATURE").object = rig
+        worn.parent = rig
+        own = bpy.data.objects.new("Artist's shape", bpy.data.meshes.new("Artist's shape"))
+        rig.pose.bones["L Hand"].custom_shape = own
+
+        def files(tag):
+            rig.animation_data_clear()
+            rig.pose.bones["Spine"].rotation_mode = "QUATERNION"
+            for frame, turn in ((0, 0.0), (10, 0.5)):
+                rig.pose.bones["Spine"].rotation_quaternion = (math.cos(turn), math.sin(turn), 0, 0)
+                rig.pose.bones["Spine"].keyframe_insert("rotation_quaternion", frame=frame)
+            bpy.context.scene.frame_set(0)
+            model, clip = Path(folder) / f"{tag}-model.glb", Path(folder) / f"{tag}-clip.glb"
+            blender_io.export_parts([worn], model)
+            blender_io.export_animation([rig], clip)
+            return model.read_bytes(), clip.read_bytes()
+
+        from pathlib import Path
+        rest = {bone.name: (bone.matrix_local.copy(), bone.length) for bone in rig.data.bones}
+        before = files("stick")
+        objects, meshes = len(bpy.data.objects), len(bpy.data.meshes)
+        blender_io.set_rig_display_type(rig, "CONNECTED")
+        assert bone_shapes.is_connected(rig)
+        assert {bone.name: (bone.matrix_local.copy(), bone.length) for bone in rig.data.bones} == rest
+        assert files("connected") == before, "the drawing got into what goes back to CDMW"
+
+        # In any pose, a line ends where the child bone starts.
+        bpy.context.scene.frame_set(10)
+        rig.pose.bones["L Arm"].matrix_basis = Matrix.Rotation(0.7, 4, "Y")
+        bpy.context.view_layer.update()
+        def ends(name):
+            bone = rig.pose.bones[name]
+            assert not bone.use_custom_shape_bone_size
+            shape = bone.custom_shape.data
+            assert len(shape.vertices[0].co) == 3 and shape.vertices[0].co.length == 0
+            return [bone.matrix @ vertex.co for vertex in shape.vertices[1:]]
+        def reaches(name, *children):
+            found = ends(name)
+            return len(found) == len(children) and all(
+                (point - rig.pose.bones[child].head).length < 1e-5 for point, child in zip(found, children))
+        assert reaches("Same Place", "Spine")
+        assert reaches("Spine", "L Arm", "R Arm", "Head"), "it goes on through these, not through its helper"
+        assert reaches("L Arm", "L Hand") and reaches("R Arm", "R Hand")
+
+        # Bones without a line share one small mark, and a shape the artist chose stays.
+        marks = {rig.pose.bones[name].custom_shape for name in ("Hip", "Head", "R Hand", "Spine Helper", "Face 3")}
+        assert len(marks) == 1 and max(marks.pop().dimensions) < 0.05
+        assert rig.pose.bones["L Hand"].custom_shape == own
+
+        # Nothing takes the shapes for the artist's meshes.
+        shapes = [obj for obj in bpy.data.objects if obj.get(bone_shapes.KEY)]
+        assert shapes and not any(obj.name in bpy.context.scene.objects for obj in shapes)
+        pieces.refresh(force=True)
+        assert not any(set(row.parts) & {obj.name for obj in shapes} for row in pieces.rows())
+        assert not set(blender_io.user_models("x")) & set(shapes)
+
+        # Choosing it again does not pile shapes up; the other displays take them away.
+        blender_io.set_rig_display_type(rig, "CONNECTED")
+        assert len([obj for obj in bpy.data.objects if obj.get(bone_shapes.KEY)]) == len(shapes)
+        blender_io.configure_imported_armatures([rig], rig_display="hidden")
+        assert rig.hide_get() and bone_shapes.is_connected(rig)
+        blender_io.toggle_rig_visibility(rig)
+        assert not rig.hide_get()
+        for display in ("OCTAHEDRAL", "STICK"):
+            blender_io.set_rig_display_type(rig, "CONNECTED")
+            blender_io.set_rig_display_type(rig, display)
+            assert rig.data.display_type == display and not bone_shapes.is_connected(rig)
+            assert (len(bpy.data.objects), len(bpy.data.meshes)) == (objects, meshes)
+            assert rig.pose.bones["L Hand"].custom_shape == own
+            assert rig.pose.bones["Spine"].use_custom_shape_bone_size
+        blender_io.set_rig_display_type(rig, "CONNECTED")
+        blender_io.remove_objects([rig])
+        assert len(bpy.data.objects) == objects - 1 and len(bpy.data.meshes) == meshes
+    """, folder=str(tmp_path))
+
+
+def test_every_rig_that_arrives_is_drawn_as_chosen(tmp_path, cdmw, monkeypatch):
+    # A CDMW from before 3.4 does not know Connected and answers with sticks; the choice made in Blender counts.
+    monkeypatch.setattr("cdmw.services.blender_bridge.hub.rig_display_mode", lambda _value: "stick")
+    in_blender(tmp_path, """
+        def shapes():
+            return [obj for obj in bpy.data.objects if obj.get(bone_shapes.KEY)]
+        def used():
+            return {bone.custom_shape for rig in rigs() for bone in rig.pose.bones} - {None}
+
+        state = bpy.context.scene.cdmw_bridge
+        assert state.rig_display == "connected"
+        pull(UPPER); pull(LOWER)
+        assert len(rigs()) == 1 and bone_shapes.is_connected(rigs()[0])
+        assert set(shapes()) == used(), "the rig of the second piece left its shapes behind"
+        pieces.refresh(force=True)
+        assert [row.kind for row in pieces.rows()] == ["game", "game"], [row.label for row in pieces.rows()]
+        assert hub.own_models() == []
+
+        # The choice reaches a rig from Edit in Blender too, which only its pieces give away.
+        del rigs()[0]["cdmw_rig"]
+        state.rig_display = "octahedral"
+        assert rigs()[0].data.display_type == "OCTAHEDRAL" and not shapes()
+        rigs()[0]["cdmw_rig"] = True
+
+        # A character's body follows the same choice.
+        for obj in [*parts(), *rigs()]:
+            blender_io.remove_objects([obj])
+        hub.pull_rig("Kliff 1_phm")
+        wait(lambda: not hub.batch_status()["active"])
+        assert hub.last_error == "" and [rig.data.display_type for rig in rigs()] == ["OCTAHEDRAL"] and not shapes()
+
+        # The numbers a saved .blend holds still mean the same.
+        items = state.bl_rna.properties["rig_display"].enum_items
+        assert {item.identifier: item.value for item in items} == {
+            "stick": 0, "hidden": 1, "octahedral": 2, "connected": 3}
+    """, hub=cdmw, UPPER=UPPER, LOWER=LOWER)
+
+
 def test_an_outfit_arrives_piece_by_piece_under_its_item_names(tmp_path, cdmw):
     in_blender(tmp_path, """
         hub.request_search("outfit", "solas", category="sets")
@@ -203,8 +341,9 @@ def test_an_ai_connection_reads_adds_compares_and_restores(tmp_path, cdmw):
         ("report", {}), ("add", {"path": UPPER, "load_textures": False}), ("report", {}), ("fit", {}),
         ("add", {"path": "Kliff", "kind": "body"}), ("report", {}), ("fit", {"poses": True}),
         ("show", {"original": True, "clipping": True}), ("show", {"original": False, "clipping": False}),
-        ("restore", {}), ("restore", {"piece": "nothing"}), ("show", {}), ("add", {}),
+        ("show", {"rig_display": "octahedral"}), ("restore", {}), ("restore", {"piece": "nothing"}), ("show", {}), ("add", {}),
         ("add", {"path": UPPER, "on_existing": "merge"}), ("add", {"path": "Nobody", "kind": "body"}),
+        ("show", {"rig_display": "dotted"}),
     ]
     answers, waiting = [], {}
 
@@ -243,7 +382,7 @@ def test_an_ai_connection_reads_adds_compares_and_restores(tmp_path, cdmw):
     from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import SCENE_ACTIONS
 
     assert {action for action, _arguments in steps} == set(SCENE_ACTIONS)
-    empty, added, one, fit, body_added, two, posed, shown, hidden, restored, *refused = answers
+    empty, added, one, fit, body_added, two, posed, shown, hidden, drawn, restored, *refused = answers
     assert empty["result"]["pieces"] == [] and empty["result"]["bodies"] == []
     assert added["ok"] and [piece["source_path"] for piece in one["result"]["pieces"]] == [UPPER]
     assert fit["result"]["pieces"][0]["moved"] == 1 and "Add Kliff" in fit["result"]["note"]
@@ -251,8 +390,10 @@ def test_an_ai_connection_reads_adds_compares_and_restores(tmp_path, cdmw):
     assert "body_points_through" in posed["result"] and set(posed["result"]["by_pose"]) == set(two["result"]["poses"])
     assert shown["result"]["original_shown"]["shown"] and shown["result"]["clipping_shown"]
     assert not hidden["result"]["original_shown"]["shown"] and not hidden["result"]["clipping_shown"]
+    assert empty["result"]["rig_display"] == "connected"
+    assert drawn["result"] == {"rig_display": "octahedral"}
     assert restored["result"]["meshes"] == 1
-    assert len(refused) == 5 and all(not answer["ok"] and answer["error"] for answer in refused), refused
+    assert len(refused) == 6 and all(not answer["ok"] and answer["error"] for answer in refused), refused
 
 
 # -- fixes --------------------------------------------------------------------------------

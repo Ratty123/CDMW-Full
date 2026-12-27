@@ -323,18 +323,21 @@ def test_real_blender_stick_rig_display_and_geometry_only_preserves_cloth_and_pr
     raw, mesh = _cloth_mesh()
     offsets = _lod0_offsets(raw)
 
-    # 1. Default rig_display='stick' sets STICK and keeps armature visible.
+    # 1. rig_display='stick' sets STICK, draws the real bones and keeps armature visible.
     link_stick, _ = publish_link(tmp_path / "ws_stick", mesh, original_data=raw, extras={"send_options": {"rig_display": "stick"}})
     facts_stick = run_driver(
         tmp_path / "blender_stick",
         blender,
-        [{"do": "armature_state"}],
+        [{"do": "armature_state"}, {"do": "rig_display", "mode": "octahedral"}, {"do": "armature_state"}],
         link_root=link_stick.root,
         link_id=link_stick.link_id,
     )
     assert facts_stick["armatures"]
     assert facts_stick["armatures"][0]["display_type"] == "STICK"
     assert facts_stick["armatures"][0]["hide_viewport"] is False
+    assert facts_stick["armatures"][0]["connected"] is False
+    # Rig Display in Blender reaches the rig of a mesh that Edit in Blender opened.
+    assert facts_stick["armatures"][1]["display_type"] == "OCTAHEDRAL"
 
     # 2. Geometry-only round-trip omits weights on send and preserves cloth + weights on rebuild.
     from cdmw.modding.mesh_parser import parse_pac
