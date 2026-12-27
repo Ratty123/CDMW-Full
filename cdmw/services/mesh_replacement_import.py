@@ -231,6 +231,14 @@ def _suggest_import_targets(target, source, chosen):
     return tuple(suggested)
 
 
+def _triangle_indices(faces):
+    """Compare connectivity even when the importer renumbers vertices, as OBJ can do."""
+    numbers = {}
+    for face in faces:
+        for index in face:
+            yield numbers.setdefault(index, len(numbers))
+
+
 def _is_edited_copy(part, original):
     """Whether an imported part is the game part itself, edited elsewhere and brought back.
 
@@ -239,8 +247,13 @@ def _is_edited_copy(part, original):
     """
     if not part.vertices or not original.vertices:
         return False
-    if len(part.faces) == len(original.faces):
-        return True
+    # Equal counts alone can match an unrelated rigid part. Look for the same
+    # shared corners. With isolated triangles we need position evidence instead.
+    if (len(part.faces) == len(original.faces)
+            and len(part.vertices) == len(original.vertices) < 3 * len(part.faces)):
+        if part.faces == original.faces or all(a == b for a, b in zip(
+                _triangle_indices(part.faces), _triangle_indices(original.faces), strict=True)):
+            return True
     import numpy as np
     from cdmw.domain.mesh.weight_transfer import nearest_point_indices
 
@@ -372,7 +385,7 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
                                     apply_revision=snapshot.mesh_revision, mapping_id=token, cloth_target_ids=cloth_targets,
                                     returned_cloth_ids=_returned_cloth_parts(
-                                        source.mesh, suggested, mesh, indices, state, cloth_targets),
+                                        source.mesh, suggested, mesh, indices, state, cloth_targets.intersection(chosen)),
                                     skin=skin, skin_snapshot=skin_snapshot, raw_mesh=raw_mesh,
                                     skin_policy=skin_policy if skin.rigged else "", skin_notes=skin_notes,
                                     source_label=chosen_file.name if chosen_file is not None else "",

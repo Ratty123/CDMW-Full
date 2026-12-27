@@ -59595,7 +59595,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC submesh {submesh_index} LOD skin-weight lineage is out of range.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/mesh_skinning.py": 339
+      "cdmw/modding/mesh_skinning.py": 354
     }
   },
   {
@@ -59611,7 +59611,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC submesh {submesh_index} has incomplete skin-weight rows.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_skinning.py": 279
+      "cdmw/modding/mesh_skinning.py": 272
     }
   },
   {
@@ -59619,7 +59619,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC submesh {submesh_index} skin weights require the proven 40-byte vertex layout; found stride {original.source_vertex_stride}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_skinning.py": 283
+      "cdmw/modding/mesh_skinning.py": 276
     }
   },
   {
@@ -59627,7 +59627,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC submesh {submesh_index} skin-weight layout is unsupported or unproven.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/mesh_skinning.py": 281
+      "cdmw/modding/mesh_skinning.py": 274
     }
   },
   {
@@ -85192,7 +85192,7 @@ MESSAGE_REFERENCE = [
     "message": "An FBX is read with Blender, and no Blender is chosen yet. Choose blender.exe once (Import Replacement asks for it with an FBX, as does Create New Item's Model step), or give an OBJ, DAE, glTF or GLB file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 206
+      "cdmw/automation/authoring_commands.py": 209
     }
   },
   {
@@ -87041,7 +87041,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose how to handle the imported weights. {skin.summary}",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 295
+      "cdmw/automation/authoring_commands.py": 302
     }
   },
   {
@@ -89270,7 +89270,7 @@ MESSAGE_REFERENCE = [
     "message": "Each per-part material choice must be original, existing, or imported.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 277
+      "cdmw/automation/authoring_commands.py": 284
     }
   },
   {
@@ -90314,7 +90314,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the full path of an existing OBJ, DAE, glTF, GLB or FBX file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 199
+      "cdmw/automation/authoring_commands.py": 202
     }
   },
   {
@@ -90322,7 +90322,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the full path of an existing picture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 494
+      "cdmw/automation/authoring_commands.py": 501
     }
   },
   {
@@ -93310,7 +93310,7 @@ MESSAGE_REFERENCE = [
     "message": "New painting is not open; open it first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 374
+      "cdmw/automation/authoring_commands.py": 381
     }
   },
   {
@@ -93622,7 +93622,7 @@ MESSAGE_REFERENCE = [
     "message": "No frame {wanted} is offered.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 489
+      "cdmw/automation/authoring_commands.py": 496
     }
   },
   {
@@ -93695,7 +93695,7 @@ MESSAGE_REFERENCE = [
     "message": "No language {language}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 510
+      "cdmw/automation/authoring_commands.py": 517
     }
   },
   {
@@ -93807,7 +93807,7 @@ MESSAGE_REFERENCE = [
     "message": "No replacement model waits in the mapping step; import one first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 248
+      "cdmw/automation/authoring_commands.py": 253
     }
   },
   {
@@ -94978,7 +94978,7 @@ MESSAGE_REFERENCE = [
     "message": "Painting index {select_idx} is out of range.",
     "recovery": "limits",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 470
+      "cdmw/automation/authoring_commands.py": 477
     }
   },
   {
@@ -94986,7 +94986,7 @@ MESSAGE_REFERENCE = [
     "message": "Painting remove index {raw_remove} is out of range.",
     "recovery": "limits",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 477
+      "cdmw/automation/authoring_commands.py": 484
     }
   },
   {
@@ -95251,6 +95251,14 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/ui/tools/dmm_mounted_mods_page.py": 1803
+    }
+  },
+  {
+    "area": "other",
+    "message": "Preserve cloth must be enabled or disabled.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/automation/authoring_commands.py": 272
     }
   },
   {
@@ -98335,7 +98343,7 @@ MESSAGE_REFERENCE = [
     "message": "The fit is fill or whole.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 499
+      "cdmw/automation/authoring_commands.py": 506
     }
   },
   {
@@ -98407,7 +98415,7 @@ MESSAGE_REFERENCE = [
     "message": "The frames are not read yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 461
+      "cdmw/automation/authoring_commands.py": 468
     }
   },
   {
@@ -98904,7 +98912,7 @@ MESSAGE_REFERENCE = [
     "message": "The materials are original, existing, or imported.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 257
+      "cdmw/automation/authoring_commands.py": 262
     }
   },
   {
@@ -99301,7 +99309,7 @@ MESSAGE_REFERENCE = [
     "message": "The painting dialog is busy (reading the frames or building).",
     "recovery": "locked",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 459
+      "cdmw/automation/authoring_commands.py": 466
     }
   },
   {
@@ -99765,7 +99773,7 @@ MESSAGE_REFERENCE = [
     "message": "The scope is entire, or selected with the part ids.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 212
+      "cdmw/automation/authoring_commands.py": 215
     }
   },
   {
@@ -100166,7 +100174,7 @@ MESSAGE_REFERENCE = [
     "message": "The view is front or 3d.",
     "recovery": "internal",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 516
+      "cdmw/automation/authoring_commands.py": 523
     }
   },
   {
@@ -105410,7 +105418,7 @@ MESSAGE_REFERENCE = [
     "message": "mod_name cannot be empty.",
     "recovery": "empty",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 513
+      "cdmw/automation/authoring_commands.py": 520
     }
   },
   {
@@ -105963,7 +105971,7 @@ MESSAGE_REFERENCE = [
     "message": "part_materials must be a list or mapping of original, existing, or imported.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 289
+      "cdmw/automation/authoring_commands.py": 296
     }
   },
   {
@@ -106730,7 +106738,7 @@ MESSAGE_REFERENCE = [
     "message": "texts must map language codes to {name, description}.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 504
+      "cdmw/automation/authoring_commands.py": 511
     }
   },
   {
@@ -106738,7 +106746,7 @@ MESSAGE_REFERENCE = [
     "message": "texts[{language}] must be an object with name/description.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/authoring_commands.py": 507
+      "cdmw/automation/authoring_commands.py": 514
     }
   },
   {
@@ -113474,7 +113482,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender created neutral_bone because some vertices have zero bone weight, so it cannot be added to this model's bone list. Weight every vertex to game bones in Blender and export again.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 407
+      "cdmw/services/mesh_replacement_import.py": 420
     }
   },
   {
@@ -113644,7 +113652,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a target part for every imported part before applying replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 522
+      "cdmw/services/mesh_replacement_import.py": 535
     }
   },
   {
@@ -113652,7 +113660,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an OBJ, DAE, glTF, GLB or FBX replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 275
+      "cdmw/services/mesh_replacement_import.py": 288
     }
   },
   {
@@ -113677,7 +113685,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose how to handle the imported weights. {skin.summary}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 437
+      "cdmw/services/mesh_replacement_import.py": 450
     }
   },
   {
@@ -113685,7 +113693,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose original, existing, or imported materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 507,
+      "cdmw/services/mesh_replacement_import.py": 520,
       "cdmw/services/mesh_rust_replacement.py": 510
     }
   },
@@ -113702,7 +113710,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose valid parts to include in the mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 711
+      "cdmw/services/mesh_replacement_import.py": 724
     }
   },
   {
@@ -114424,7 +114432,7 @@ MESSAGE_REFERENCE = [
     "message": "FBX import needs a working folder for its converted copy.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 281
+      "cdmw/services/mesh_replacement_import.py": 294
     }
   },
   {
@@ -114472,7 +114480,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit to Original cannot tell the size of the original here. Move and scale the import by hand.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 744
+      "cdmw/services/mesh_replacement_import.py": 757
     }
   },
   {
@@ -114480,7 +114488,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit to Original works on parts that an import replaced. Move a joined part by hand.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 727
+      "cdmw/services/mesh_replacement_import.py": 740
     }
   },
   {
@@ -114712,7 +114720,7 @@ MESSAGE_REFERENCE = [
     "message": "Import a replacement before adjusting its placement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 721
+      "cdmw/services/mesh_replacement_import.py": 734
     }
   },
   {
@@ -114808,7 +114816,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials require a complete prepared material and texture bundle.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 516
+      "cdmw/services/mesh_replacement_import.py": 529
     }
   },
   {
@@ -115577,7 +115585,7 @@ MESSAGE_REFERENCE = [
     "message": "Map skinned and unskinned imported parts to separate game parts to preserve authored skin weights.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 548
+      "cdmw/services/mesh_replacement_import.py": 561
     }
   },
   {
@@ -115833,7 +115841,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing imported {role} texture: {texture_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 347
+      "cdmw/services/mesh_replacement_import.py": 360
     }
   },
   {
@@ -116602,7 +116610,7 @@ MESSAGE_REFERENCE = [
     "message": "Not in this model's game skeleton, so they cannot be added: {', '.join(foreign)}. Choose Move to Parent Bones, or weight to game bones only.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 411
+      "cdmw/services/mesh_replacement_import.py": 424
     }
   },
   {
@@ -116988,7 +116996,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepare an existing-bone palette experiment from the original source-coordinate session.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 289
+      "cdmw/services/mesh_replacement_import.py": 302
     }
   },
   {
@@ -117630,7 +117638,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_replacement_draft.py": 247,
-      "cdmw/services/mesh_replacement_import.py": 753
+      "cdmw/services/mesh_replacement_import.py": 766
     }
   },
   {
@@ -118275,7 +118283,7 @@ MESSAGE_REFERENCE = [
     "message": "The imported model has no editable triangle geometry.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 321
+      "cdmw/services/mesh_replacement_import.py": 334
     }
   },
   {
@@ -118339,7 +118347,7 @@ MESSAGE_REFERENCE = [
     "message": "The mesh changed since this import. Import again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 688
+      "cdmw/services/mesh_replacement_import.py": 701
     }
   },
   {
@@ -118491,7 +118499,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected replacement parts are no longer available.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 295
+      "cdmw/services/mesh_replacement_import.py": 308
     }
   },
   {
@@ -118499,7 +118507,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected target cannot encode imported skin weights in a proven PAC layout.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 546
+      "cdmw/services/mesh_replacement_import.py": 559
     }
   },
   {
@@ -118611,7 +118619,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's bone list cannot be extended: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 420
+      "cdmw/services/mesh_replacement_import.py": 433
     }
   },
   {
@@ -118619,7 +118627,7 @@ MESSAGE_REFERENCE = [
     "message": "This older replacement draft has no saved import normals. Import the model again before using Reset Placement or Fit to Original.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 751
+      "cdmw/services/mesh_replacement_import.py": 764
     }
   },
   {
@@ -119059,7 +119067,7 @@ MESSAGE_REFERENCE = [
     "message": "Vertices were added or removed after the import. Undo that before you reset the placement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 749
+      "cdmw/services/mesh_replacement_import.py": 762
     }
   },
   {
@@ -119115,7 +119123,7 @@ MESSAGE_REFERENCE = [
     "message": "With Imported Materials, each game part takes one imported part. Choose another target for the others, or use Original Materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 580
+      "cdmw/services/mesh_replacement_import.py": 593
     }
   },
   {
@@ -120314,7 +120322,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is left out of the mod, so there is nothing to add to. Replace it instead, or tick Include first.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_replacement_import.py": 533
+      "cdmw/services/mesh_replacement_import.py": 546
     }
   },
   {
@@ -129000,7 +129008,7 @@ SOURCE_COVERAGE = {
   "cdmw/app/startup_splash.py": {},
   "cdmw/automation/__init__.py": {},
   "cdmw/automation/authoring_commands.py": {
-    "raise": 30,
+    "raise": 31,
     "report": 4
   },
   "cdmw/automation/bridge.py": {

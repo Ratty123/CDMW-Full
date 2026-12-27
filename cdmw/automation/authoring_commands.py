@@ -154,11 +154,13 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
         return state
     pending = getattr(session, "pending_replacement", None)
     if pending is not None:
-        from cdmw.services.mesh_rust_replacement import existing_material_status, new_part_reason
+        from cdmw.services.mesh_rust_replacement import _bridge_import, existing_material_status, new_part_reason
 
         # The mapping step, read from the prepared import itself: the panel's full state
         # parses the original model again for its material notes.
         skin = getattr(pending, "skin", None)
+        default_targets = [key or pending.target_part_ids[0] for key in pending.suggested_targets]
+        required = _bridge_import(session, pending)
         state.update({"available": True, "pending": {
             "token": pending.token,
             "source": pending.label,
@@ -168,7 +170,8 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
             # The target parts that move with cloth, and whether Apply keeps that by default.
             "cloth_targets": [key for key in pending.target_part_ids
                               if key in getattr(pending, "cloth_target_ids", ())],
-            "keeps_cloth": _returns_cloth(pending, pending.suggested_targets),
+            "cloth_required": required,
+            "keeps_cloth": _returns_cloth(pending, default_targets, required=required),
             "rigged": bool(getattr(skin, "rigged", False)),
             # The weights choices the mapping step offers a rigged model, as the helper shows them.
             "weights": skin.payload() if getattr(skin, "rigged", False) else {"rigged": False},
@@ -220,10 +223,12 @@ def replacement_import(window, args: dict) -> dict[str, object]:
     return {"sent": sent, "busy": False}
 
 
-def _returns_cloth(pending, targets) -> bool:
+def _returns_cloth(pending, targets, *, required=False) -> bool:
     """The panel's own default: cloth stays when every cloth part it replaces came back edited."""
 
     cloth = getattr(pending, "cloth_target_ids", ())
+    if required:
+        return any(target in cloth for target in targets)
     replaced = [(key, target) for key, target in zip(getattr(pending, "returned_cloth_ids", ()), targets)
                 if target in cloth]
     return bool(replaced) and all(key == target for key, target in replaced)
@@ -263,6 +268,8 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
         arguments["new_parts"] = True
     if not add_to_part and set(targets) & set(getattr(pending, "cloth_target_ids", ())):
         preserve_cloth = args.get("preserve_cloth")
+        if preserve_cloth is not None and type(preserve_cloth) is not bool:
+            raise ValueError("Preserve cloth must be enabled or disabled.")
         if preserve_cloth is None:
             preserve_cloth = not new_parts and _returns_cloth(pending, targets)
         if preserve_cloth:

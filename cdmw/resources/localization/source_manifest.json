@@ -11296,7 +11296,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 447,
+          "line": 460,
           "sink": "python-return:pending_skin_source"
         }
       ]
@@ -25251,7 +25251,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 407,
+          "line": 420,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -26781,7 +26781,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 414,
+          "line": 427,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -40311,7 +40311,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 503,
+          "line": 535,
           "sink": "ValueError"
         }
       ]
@@ -40671,7 +40671,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 275,
+          "line": 288,
           "sink": "ValueError"
         }
       ]
@@ -41441,7 +41441,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 437,
+          "line": 450,
           "sink": "ValueError"
         }
       ]
@@ -41626,12 +41626,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 488,
+          "line": 520,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 493,
+          "line": 525,
           "sink": "ValueError"
         },
         {
@@ -42591,7 +42591,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 690,
+          "line": 724,
           "sink": "ValueError"
         }
       ]
@@ -73996,7 +73996,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 281,
+          "line": 294,
           "sink": "ValueError"
         }
       ]
@@ -78436,7 +78436,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 723,
+          "line": 757,
           "sink": "ValueError"
         }
       ]
@@ -78446,7 +78446,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 706,
+          "line": 740,
           "sink": "ValueError"
         },
         {
@@ -91421,7 +91421,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 700,
+          "line": 734,
           "sink": "ValueError"
         }
       ]
@@ -92136,7 +92136,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 497,
+          "line": 529,
           "sink": "ValueError"
         }
       ]
@@ -109061,7 +109061,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 529,
+          "line": 561,
           "sink": "ValueError"
         }
       ]
@@ -116376,7 +116376,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 347,
+          "line": 360,
           "sink": "ValueError"
         }
       ]
@@ -130221,7 +130221,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 411,
+          "line": 424,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -147851,7 +147851,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 289,
+          "line": 302,
           "sink": "ValueError"
         }
       ]
@@ -164971,12 +164971,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 654,
+          "line": 688,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 671,
+          "line": 705,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -165221,12 +165221,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 272,
+          "line": 285,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 368,
+          "line": 381,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -174916,7 +174916,7 @@
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 732,
+          "line": 766,
           "sink": "ValueError"
         }
       ]
@@ -207641,7 +207641,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 321,
+          "line": 334,
           "sink": "ValueError"
         }
       ]
@@ -208326,12 +208326,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 658,
+          "line": 692,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 667,
+          "line": 701,
           "sink": "ValueError"
         }
       ]
@@ -211046,7 +211046,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 295,
+          "line": 308,
           "sink": "ValueError"
         }
       ]
@@ -211096,7 +211096,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 527,
+          "line": 559,
           "sink": "ValueError"
         }
       ]
@@ -214801,7 +214801,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 420,
+          "line": 433,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -214926,7 +214926,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 730,
+          "line": 764,
           "sink": "ValueError"
         }
       ]
@@ -227311,7 +227311,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 728,
+          "line": 762,
           "sink": "ValueError"
         }
       ]
@@ -232461,7 +232461,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 561,
+          "line": 593,
           "sink": "ValueError"
         }
       ]
@@ -270791,7 +270791,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 514,
+          "line": 546,
           "sink": "ValueError"
         },
         {

@@ -21,7 +21,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Finish Edit** in **Mesh Editor** no longer reports a failure after your edit was saved. This happened with models that have hundreds of doubled faces, such as the fur of St. Halssius Priest's Cloak, after a return from Blender or an import.
 - An OBJ file can keep the cloth physics of the part it replaces. Before, **Apply** could refuse it with a message about "one to four skeletal influences".
-- Replacing a part that moves with cloth is more than ten times faster. On the same cloak, **Apply** took 7 minutes and now takes about half a minute. Places you did not move in Blender keep their exact cloth settings.
+- Replacing a part that moves with cloth is faster. In a local test on the same cloak, **Apply** took about half a minute instead of 7 minutes. Vertices you did not move in Blender keep their cloth bindings.
+- Importing a reshaped part now keeps bone weights that already fit the game's byte format. Previously, saving could shift a few counts between bones.
 - **Rig Display** in Blender now also changes the rig of a mesh you opened with **Edit in Blender**, and applies to the bodies of **Kliff**, **Damiane** and **Oongka** and to animations that bring their own rig.
 
 ## [0.12.0-alpha.17] - 2026-12-25

@@ -502,3 +502,26 @@ def test_apply_keeps_cloth_as_the_panel_would(monkeypatch, args, returned, keeps
     monkeypatch.setattr(authoring_commands, "_send", lambda _tab, _name, arguments: sent.append(arguments) or True)
     authoring_commands.replacement_apply(object(), args)
     assert sent[0].get("preserve_cloth", False) is keeps
+
+
+def test_replacement_state_reports_default_mapping_and_mandatory_bridge_transfer(monkeypatch):
+    from cdmw.services import mesh_rust_replacement
+
+    pending = SimpleNamespace(token="t", label="cape.glb", source=SimpleNamespace(
+        mesh=SimpleNamespace(submeshes=[SimpleNamespace(name="cape")])),
+        target_part_ids=("cape",), suggested_targets=("",), material_error="", new_part_reason="",
+        cloth_target_ids=frozenset({"cape"}), returned_cloth_ids=("cape",))
+    session = SimpleNamespace(pending_replacement=pending, pending_hair_import_token="")
+    tab = SimpleNamespace(standalone_rust_authoring_session=session)
+    monkeypatch.setattr(authoring_commands, "_shown_editor", lambda _window: tab)
+    monkeypatch.setattr(mesh_rust_replacement, "existing_material_status", lambda _pending: {})
+    state = authoring_commands.replacement_state(object(), {})["pending"]
+    assert state["cloth_targets"] == ["cape"] and state["keeps_cloth"] and not state["cloth_required"]
+    monkeypatch.setattr(authoring_commands, "_ready_editor", lambda _window: tab)
+    with pytest.raises(ValueError, match="Preserve cloth"):
+        authoring_commands.replacement_apply(object(), {"preserve_cloth": "false"})
+    pending.returned_cloth_ids = ("",)
+    assert not authoring_commands.replacement_state(object(), {})["pending"]["keeps_cloth"]
+    session.blender_bridge = SimpleNamespace(handoff_token=pending.token)
+    state = authoring_commands.replacement_state(object(), {})["pending"]
+    assert state["cloth_required"] and state["keeps_cloth"]

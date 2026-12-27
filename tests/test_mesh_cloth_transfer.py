@@ -314,6 +314,8 @@ def test_an_applied_transfer_is_built_once_and_reused_by_the_editor_and_finish(t
     ("o a\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nv .5 .5 0\nf 1 2 5\nf 2 4 5\nf 4 3 5\nf 3 1 5\n", True),
     # Another model that only lies close to the part.
     ("o a\nv .1 .1 .01\nv .9 .1 .01\nv .1 .9 .01\nf 1 2 3\n", False),
+    # Same counts, different triangles and positions.
+    ("o a\nv .1 .1 .01\nv .9 .1 .01\nv .1 .9 .01\nv .9 .9 .01\nf 1 2 4\nf 1 4 3\n", False),
 ])
 def test_only_an_edited_copy_of_the_part_starts_with_its_cloth(tmp_path, monkeypatch, model, returned):
     with _session(tmp_path, monkeypatch, _source()) as (host, archive):
