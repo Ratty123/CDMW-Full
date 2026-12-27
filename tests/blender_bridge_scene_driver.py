@@ -25,7 +25,7 @@ import cdmw_blender_bridge  # noqa: E402
 cdmw_blender_bridge.register()
 
 from cdmw_blender_bridge import (  # noqa: E402
-    autofix, blender_io, clipping, originals, pieces, poses, rig_tools, session, shared_rig,
+    autofix, blender_io, bone_shapes, clipping, originals, pieces, poses, rig_tools, session, shared_rig,
 )
 
 hub = None
@@ -109,7 +109,7 @@ if job["link_root"]:
     wait(lambda: hub.state == "connected" and hub.archives_loaded)
 
 names = {
-    "autofix": autofix, "blender_io": blender_io, "bpy": bpy, "clipping": clipping, "grid": grid, "hub": hub,
+    "autofix": autofix, "blender_io": blender_io, "bone_shapes": bone_shapes, "bpy": bpy, "clipping": clipping, "grid": grid, "hub": hub,
     "originals": originals, "parts": parts, "pieces": pieces, "points": points, "poses": poses, "pull": pull,
     "rig_tools": rig_tools, "rig_with": rig_with, "rigs": rigs, "select": select, "shared_rig": shared_rig,
     "wait": wait, **job["names"],

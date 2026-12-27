@@ -294,12 +294,20 @@ def act(action):
         cdmw_side.send(action["type"], body)
     elif kind == "goodbye":
         state["session"].goodbye()
+    elif kind == "rig_display":
+        import cdmw_blender_bridge
+
+        cdmw_blender_bridge.register()
+        bpy.context.scene.cdmw_bridge.rig_display = action["mode"]
     elif kind == "armature_state":
+        from cdmw_blender_bridge import bone_shapes
+
         report.setdefault("armatures", []).extend(
             {
                 "name": o.name,
                 "display_type": str(getattr(o.data, "display_type", "")),
                 "hide_viewport": bool(o.hide_viewport),
+                "connected": bone_shapes.is_connected(o),
             }
             for o in bpy.data.objects
             if o.type == "ARMATURE"

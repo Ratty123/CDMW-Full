@@ -16,7 +16,8 @@ from typing import Any, Iterable, Mapping
 
 import bpy
 
-from .core import checks, features, glb_verify
+from . import bone_shapes
+from .core import checks, features, glb_verify, protocol
 from .core.names import slot_name
 from .i18n import tr
 
@@ -183,19 +184,27 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
     return tagged
 
 
-def configure_imported_armatures(objects: Iterable, rig_display: str = "stick") -> int:
-    """Apply clean viewport display settings on imported armatures (default `stick`)."""
+def _draw_rig(armature, mode: str) -> None:
+    """Draw the bones of `armature` connected, as sticks or as octahedrons."""
 
-    mode = str(rig_display or "stick").strip().lower()
-    if mode not in {"stick", "hidden", "octahedral"}:
-        mode = "stick"
+    data = getattr(armature, "data", None)
+    if data is not None and hasattr(data, "display_type"):
+        data.display_type = "OCTAHEDRAL" if mode == "octahedral" else "STICK"
+    if mode in {"stick", "octahedral"}:
+        bone_shapes.clear(armature)
+    else:
+        bone_shapes.connect(armature)
+
+
+def configure_imported_armatures(objects: Iterable, rig_display: str = protocol.DEFAULT_RIG_DISPLAY) -> int:
+    """Draw imported armatures the chosen way. A hidden one is connected when it is shown again."""
+
+    mode = protocol.rig_display_mode(rig_display)
     count = 0
     for obj in objects:
         if getattr(obj, "type", "") != "ARMATURE":
             continue
-        data = getattr(obj, "data", None)
-        if data is not None and hasattr(data, "display_type"):
-            data.display_type = "OCTAHEDRAL" if mode == "octahedral" else "STICK"
+        _draw_rig(obj, mode)
         if mode == "hidden":
             try:
                 obj.hide_set(True)
@@ -256,13 +265,14 @@ def toggle_rig_visibility(armature) -> bool:
 
 
 def set_rig_display_type(armature, display_type: str) -> str:
-    """Set `armature.data.display_type` (`STICK` or `OCTAHEDRAL`) and unhide it."""
+    """Draw `armature` as `CONNECTED`, `STICK` or `OCTAHEDRAL` and unhide it."""
 
     if armature is None or getattr(armature, "type", "") != "ARMATURE":
         return ""
-    value = "OCTAHEDRAL" if str(display_type).upper() == "OCTAHEDRAL" else "STICK"
-    if getattr(armature, "data", None) is not None:
-        armature.data.display_type = value
+    value = str(display_type).upper()
+    if value not in {"CONNECTED", "OCTAHEDRAL"}:
+        value = "STICK"
+    _draw_rig(armature, value.lower())
     try:
         armature.hide_set(False)
     except Exception:  # noqa: BLE001
@@ -377,7 +387,7 @@ def _activate_collection(collection) -> None:
 
 
 def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[str, Any], *, link_id: str,
-               generation: int, root_subcollection: str = "", rig_display: str = "stick",
+               generation: int, root_subcollection: str = "", rig_display: str = protocol.DEFAULT_RIG_DISPLAY,
                image_hashes: dict[int, str] | None = None) -> list:
     """Import one package GLB; each piece gets its own collection under `CDMW/`."""
 
@@ -422,7 +432,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     return created
 
 
-def fuse_character_armatures(objects: Iterable, character_name: str, *, rig_display: str = "stick"):
+def fuse_character_armatures(objects: Iterable, character_name: str, *, rig_display: str = protocol.DEFAULT_RIG_DISPLAY):
     """Merge per-piece imported GLB armatures onto one shared character rig."""
 
     all_objs = list(objects)
@@ -455,6 +465,7 @@ def fuse_character_armatures(objects: Iterable, character_name: str, *, rig_disp
             bpy.data.objects.remove(extra, do_unlink=True)
         except Exception:  # noqa: BLE001
             pass
+    bone_shapes.sweep()
     return primary
 
 
@@ -486,10 +497,11 @@ def attach_meshes_to_armature(imported_objects: Iterable, target_armature) -> in
             bpy.data.objects.remove(extra, do_unlink=True)
         except Exception:  # noqa: BLE001
             pass
+    bone_shapes.sweep()
     return attached
 
 
-def load_rig(glb_path: Path | str, *, target: str = "", rig_display: str = "stick") -> list:
+def load_rig(glb_path: Path | str, *, target: str = "", rig_display: str = protocol.DEFAULT_RIG_DISPLAY) -> list:
     """A pulled rig: its armature is selectable (`CDMW Rig`), its body a non-selectable reference.
 
     Asking for the same rig again refreshes the body instead of stacking a second one.
@@ -656,7 +668,8 @@ def take_off_clip(objects: Iterable) -> None:
     remove_objects(alone)
 
 
-def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int) -> list:
+def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int,
+                          rig_display: str = protocol.DEFAULT_RIG_DISPLAY) -> list:
     """Play a pulled `.paa` clip on the rig in the scene, or bring in its own rig when none fits."""
 
     asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
@@ -667,7 +680,7 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
         rig["cdmw_link_id"] = link_id
         rig["cdmw_generation"] = int(generation)
     else:
-        loaded = _file_animation(created, package, link_id=link_id, generation=generation)
+        loaded = _file_animation(created, package, link_id=link_id, generation=generation, rig_display=rig_display)
         for obj in loaded:
             obj["cdmw_asset_id"] = asset_id
     for obj in loaded:
@@ -680,7 +693,7 @@ def load_pulled_animation(glb_path: Path | str, package: Mapping[str, Any], *, l
 
 
 def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id: str, generation: int,
-                   rig_display: str = "stick") -> list:
+                   rig_display: str = protocol.DEFAULT_RIG_DISPLAY) -> list:
     """Open a clip from the Clip Editor, on the rig it already has here when it was sent before."""
 
     created, rig = _play_clip(glb_path, package, link_id=link_id)
@@ -693,7 +706,7 @@ def load_animation(glb_path: Path | str, package: Mapping[str, Any], *, link_id:
 
 
 def _file_animation(created: list, package: Mapping[str, Any], *, link_id: str, generation: int,
-                    rig_display: str = "stick") -> list:
+                    rig_display: str = protocol.DEFAULT_RIG_DISPLAY) -> list:
     """Tag a clip's own rig, put it in ``CDMW/<clip>`` and make it the active object."""
 
     stem = str(package.get("clip_name") or package.get("source") or "Animation")
@@ -757,6 +770,7 @@ def remove_objects(objects: Iterable) -> None:
         bpy.data.objects.remove(obj, do_unlink=True)
         if data is not None and data.users == 0:
             bpy.data.meshes.remove(data)
+    bone_shapes.sweep()
 
 
 class SceneBefore:

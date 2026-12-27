@@ -1,6 +1,6 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (version 3.3.0). Blender loads it as an
+The Blender side of CDMW's Blender Bridge (version 3.4.0). Blender loads it as an
 extension (`cdmw_blender_bridge/blender_manifest.toml`: id `cdmw_blender_bridge`, name
 "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
@@ -44,6 +44,13 @@ Undo step. Pieces whose skeletons match bone for bone hang on one shared rig
 still sent against the package it was made from. When CDMW sends an edited mesh anew
 (**Update Blender instead**), deleted parts come back and the panel says that your
 changes were replaced; Undo returns them.
+
+**Rig Display** (`bone_shapes.py`) is **Connected** by default: each bone is drawn as lines to
+the child bones the skeleton goes on through. A game bone does not point at its child, and
+turning it would change the axes that `.paa` clips are stored in, so the lines are custom bone
+shapes and the bones stay as they are. The shapes are in no scene and are not exported. Edit
+Mode does not draw custom shapes and shows the real bones. A shape you gave a bone yourself
+stays. **Stick**, **Octahedral** and **Hidden** are the other choices.
 
 A piece counts as edited when its shape, faces, weights, UVs, shape keys, modifiers or
 position change, or when one of its parts is deleted.
@@ -115,7 +122,7 @@ Undo step as the mesh.
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.3.0)
+  blender_manifest.toml   extension manifest (version 3.4.0)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, scene options, operators, browse window, File menus
@@ -125,6 +132,7 @@ cdmw_blender_bridge/
   remote.py               the few commands an AI connection may send (experimental)
   blender_io.py           glTF import/export with pinned options; tags; rig attach; undo steps
   shared_rig.py           one armature for pieces with the same skeleton
+  bone_shapes.py          the Connected rig display: lines from each bone to the next
   originals.py            the untouched mesh of each piece: show it, measure against it, go back
   clipping.py             where the body comes through the clothes
   previews.py             live textured preview cache (`bpy.utils.previews`) from CDMW

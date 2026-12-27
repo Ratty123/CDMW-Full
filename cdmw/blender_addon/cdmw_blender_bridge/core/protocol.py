@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
 PROTOCOL_VERSION = 1
-ADDON_VERSION = "3.3.0"
+ADDON_VERSION = "3.4.0"
 #: Largest control message either side accepts, in bytes.
 MAX_MESSAGE_BYTES = 256 * 1024
 #: Largest payload file (GLB, PNG, package.json) either side reads, in bytes.
@@ -42,7 +42,9 @@ BROWSE_CATEGORIES = ("all", "sets", "outfits", "weapons", "hair", "characters", 
 SCENE_ACTIONS = ("report", "fit", "add", "show", "restore")
 SCENE_CAPABILITY = "scene_commands_v1"
 EXPORT_MODES = frozenset({"dmm_mod", "game_file", "live_preview"})
-RIG_DISPLAY_MODES = ("stick", "hidden", "octahedral")
+#: How the rig is drawn. "connected" is a drawing only; the bones keep the axes of the game.
+RIG_DISPLAY_MODES = ("connected", "stick", "hidden", "octahedral")
+DEFAULT_RIG_DISPLAY = "connected"
 
 #: Return routes a `return_ready` message may name.
 RETURN_ROUTES = ("edit", "replacement", "new_item", "animation")
@@ -61,6 +63,13 @@ HEARTBEAT_STALE_SECONDS = 10.0
 
 _LINK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}-[0-9a-f]{8}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def rig_display_mode(value: object) -> str:
+    """`value` as one of the rig display modes; anything unknown is the default."""
+
+    mode = str(value or "").strip().lower()
+    return mode if mode in RIG_DISPLAY_MODES else DEFAULT_RIG_DISPLAY
 
 
 class ProtocolError(ValueError):

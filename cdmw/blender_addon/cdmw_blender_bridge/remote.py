@@ -12,6 +12,7 @@ import bpy
 
 from . import blender_io, clipping, originals, pieces, poses, ui
 from .core.names import STARTER_BODIES
+from .core.protocol import RIG_DISPLAY_MODES
 
 _ON_EXISTING = ("keep", "replace", "copy")
 
@@ -58,6 +59,7 @@ def report(session, _arguments: Mapping[str, Any]) -> dict[str, Any]:
     pieces.refresh(force=True)
     batch = session.batch_status()
     chosen = pieces.selected()
+    state = getattr(bpy.context.scene, "cdmw_bridge", None)
     return {
         "pieces": [_piece(row) for row in pieces.rows()],
         "selected": chosen.key if chosen is not None else "",
@@ -69,6 +71,7 @@ def report(session, _arguments: Mapping[str, Any]) -> dict[str, Any]:
         "error": session.last_error,
         "notice": session.notice,
         "clipping_shown": clipping.is_on(),
+        "rig_display": str(getattr(state, "rig_display", "")),
     }
 
 
@@ -140,7 +143,7 @@ def add(session, arguments: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def show(session, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """Switch the see-through original of a piece, or the marks where the body comes through."""
+    """Switch the see-through original of a piece, the marks where the body comes through, or how rigs are drawn."""
 
     answer: dict[str, Any] = {}
     if arguments.get("original") is not None:
@@ -160,8 +163,15 @@ def show(session, arguments: Mapping[str, Any]) -> dict[str, Any]:
         else:
             clipping.turn_off()
         answer["clipping_shown"] = clipping.is_on()
+    if arguments.get("rig_display") is not None:
+        mode = str(arguments["rig_display"])
+        state = getattr(bpy.context.scene, "cdmw_bridge", None)
+        if mode not in RIG_DISPLAY_MODES or state is None:
+            raise CommandError(f"rig_display is one of {', '.join(RIG_DISPLAY_MODES)}.")
+        state.rig_display = mode
+        answer["rig_display"] = state.rig_display
     if not answer:
-        raise CommandError("Say what to show or hide: original, clipping or both.")
+        raise CommandError("Say what to show or hide: original, clipping or rig_display.")
     return answer
 
 

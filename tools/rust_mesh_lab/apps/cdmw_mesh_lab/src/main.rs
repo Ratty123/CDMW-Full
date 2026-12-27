@@ -3070,7 +3070,7 @@ impl LabApplication {
             cdmw_blender_include_textures: false,
             cdmw_blender_include_rig: true,
             cdmw_blender_include_poses: true,
-            cdmw_blender_rig_display: "stick".to_owned(),
+            cdmw_blender_rig_display: "connected".to_owned(),
             cdmw_blender_material_preview: true,
             cdmw_blender_excluded_pieces: std::collections::BTreeSet::new(),
             cdmw_refit_batch: Value::Null,

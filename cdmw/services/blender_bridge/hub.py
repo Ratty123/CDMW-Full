@@ -12,6 +12,8 @@ import time
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Mapping, Sequence
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import rig_display_mode
+
 from . import launcher
 from .link import CdmwLink, pid_alive, prune_stale_bridge_links
 from .package import write_package
@@ -497,9 +499,7 @@ class BlenderBridgeHub:
         load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
-        rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()
-        if rig_display not in {"stick", "hidden", "octahedral"}:
-            rig_display = "stick"
+        rig_display = rig_display_mode(opts.get("rig_display"))
         extras: dict[str, Any] = {
             "kind": "pulled_mesh",
             "append": True,
@@ -590,9 +590,7 @@ class BlenderBridgeHub:
         load_textures = bool(opts.get("load_textures", False))
         load_skeleton = bool(opts.get("load_skeleton", True))
         load_poses = bool(opts.get("load_poses", True)) and load_skeleton
-        rig_display = str(opts.get("rig_display", "stick") or "stick").strip().lower()
-        if rig_display not in {"stick", "hidden", "octahedral"}:
-            rig_display = "stick"
+        rig_display = rig_display_mode(opts.get("rig_display"))
         extras: dict[str, Any] = {
             "kind": "pulled_character",
             "append": True,
