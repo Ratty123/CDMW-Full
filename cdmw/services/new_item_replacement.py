@@ -34,6 +34,7 @@ def replacement_drafts(root, *, stop_event=None):
         MESH_JIGGLE_PROJECT_FORMAT, MESH_REPLACEMENT_PROJECT_FORMAT,
     )
 
+    raise_if_cancelled(stop_event)
     if not root:
         raise ValueError("Open Create New Item in a workspace with saved Mesh Editor drafts.")
     root = Path(root).resolve()
@@ -122,25 +123,55 @@ def _check_dependencies(snapshot, source, original, baseline, state, stop_event)
 
 def _check_separate_edits(workspace):
     from cdmw.services.mesh_draft_textures import MANIFEST_NAME, TEXTURES_FOLDER
-    from cdmw.services.mesh_pbr_paint_edit import EDIT_DIRNAME
+    from cdmw.services.mesh_pbr_paint_edit import COMPONENT_FILENAME, EDIT_DIRNAME
+    from cdmw.services.mesh_pbr_paint_output import PBR_OVERRIDES_DIRNAME, _MANIFEST_FILENAME
+
+    def has_entries(path, key, kind):
+        try:
+            data = json.loads(filesystem_path(path).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError):
+            return True  # Never copy a model when the saved edits cannot be accounted for.
+        return not isinstance(data, dict) or not isinstance(data.get(key), kind) or bool(data[key])
 
     for folder in (workspace, workspace / Path(PROJECT_RELATIVE_PATH).parent):
-        textures = filesystem_path(folder / TEXTURES_FOLDER / MANIFEST_NAME)
-        manifest = json.loads(textures.read_text(encoding="utf-8")) if textures.is_file() else {}
-        if (not isinstance(manifest, dict) or manifest.get("textures")
-                or any(filesystem_path(folder / EDIT_DIRNAME).glob("edit-*.json"))):
+        paint = filesystem_path(folder / EDIT_DIRNAME)
+        if (has_entries(folder / TEXTURES_FOLDER / MANIFEST_NAME, "textures", dict)
+                or has_entries(folder / PBR_OVERRIDES_DIRNAME / _MANIFEST_FILENAME, "overrides", list)
+                or (paint / COMPONENT_FILENAME).exists() or any(paint.glob("edit-*.json"))):
             raise ValueError("Separate Texture Editor or PBR Paint layers cannot be copied. "
                              "Choose a draft with its material maps saved in the replacement.")
 
 
 def replacement_has_physics(files):
-    """Keep authored simulation. Otherwise use the normal collision-only import path."""
-    from cdmw.services.new_item_skinning import strip_template_material_physics, strip_template_vertex_physics
-    from cdmw.services.new_item_variants import xml_path
+    """Only verified bindings to cloth guides need the template simulation path.
 
-    material = files.side_files[xml_path(files.replacement_source[0])]
-    return (strip_template_vertex_physics(files.pac_data) != files.pac_data
-            or strip_template_material_physics(material) != material)
+    Jiggle strength lives in the saved vertex records. It needs no guide
+    indices and does not limit skeletal weights to four influences.
+    """
+    return files.cloth_painted
+
+
+def replacement_physics(pac, material):
+    """Return whether the model uses cloth and the material safe to carry with it."""
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+    from cdmw.modding.pac_jiggle import PAC_JIGGLE_MASK, PAC_JIGGLE_OFFSET
+    from cdmw.services.new_item_cloth_check import verify_painted_cloth
+    from cdmw.services.new_item_skinning import strip_template_material_physics
+
+    if verify_painted_cloth(pac, material).cloth_parts:
+        return True, material
+    # A PAC can carry jiggle without any guide vertices. Preserve its strength
+    # at every LOD and its wind setting, but never guess an external binding.
+    jiggle = any(pac[offset + PAC_JIGGLE_OFFSET] & PAC_JIGGLE_MASK != PAC_JIGGLE_MASK
+                 for level in pac_cloth_lods(pac) for part in level.submeshes
+                 for offset in part.source_vertex_offsets)
+    cleaned = strip_template_material_physics(material, keep_jiggle=jiggle)
+    if jiggle and cleaned != material:
+        raise ValueError("This replacement combines jiggle with a physics profile but has no cloth guide bindings. "
+                         "Choose a draft with self-contained jiggle or verified cloth.")
+    return False, cleaned
 
 
 def _material_files(snapshot, source, baseline, output):
@@ -171,6 +202,46 @@ def _material_files(snapshot, source, baseline, output):
     return side
 
 
+def _game_skeleton(snapshot, source):
+    from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.new_item_variants import variant_skeleton
+
+    rig = variant_skeleton(snapshot, source, snapshot.payload(source))
+    return parse_pab(snapshot.payload(rig.path), rig.path)
+
+
+def _game_palette_extension(snapshot, choice, base_pac, skeleton, extension):
+    """Rebuild the complete append-only contract against the shipped model.
+
+    An edit pass records only the slots it added to its own starting PAC.
+    Earlier slots must be proved from that verified baseline and the game PAB.
+    """
+    from cdmw.modding.mesh_parser import decoded_pac_bone_palette
+    from cdmw.modding.pac_palette_extension import extend_pac_palette
+
+    shipped = snapshot.payload(choice.path)
+    inherited = ()
+    if choice.edit_pass > 1 and choice.digest != choice.game_digest:
+        before = decoded_pac_bone_palette(shipped)
+        after = decoded_pac_bone_palette(base_pac)
+        if before and after and before != after:
+            if after[:len(before)] != before:
+                raise ValueError("The previous edit pass changed the original bone slots. Choose a draft that only appends bones.")
+            inherited = after[len(before):]
+    if not inherited and (extension is None or extension.target_sha256 == choice.game_digest):
+        return extension
+    if skeleton is None:
+        skeleton = _game_skeleton(snapshot, choice.path)
+    names = {bone.name_hash: bone.name for bone in skeleton.bones}
+    if any(slot not in names for slot in inherited):
+        raise ValueError("A bone from the previous edit pass is missing from the game skeleton. Refresh the draft in Mesh Editor.")
+    appended = tuple(names[slot] for slot in inherited) + (extension.appended_names if extension else ())
+    # The existing extension writer verifies unique names and hashes, the
+    # skeleton signature, and the complete original slot order at every LOD.
+    _, contract = extend_pac_palette(shipped, skeleton, appended)
+    return contract
+
+
 def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None):
     """Rebuild from private mesh objects without opening an editor session or saving the draft."""
     from cdmw.modding.mesh_totals import refresh_mesh_totals
@@ -179,7 +250,6 @@ def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None)
     from cdmw.services.mesh_lod_output import with_repaired_pac_lods
     from cdmw.services.mesh_replacement_output import prepare_replacement_output
     from cdmw.services.mesh_service_state import MeshExportSnapshot
-    from cdmw.services.new_item_cloth_check import verify_painted_cloth
     from cdmw.services.new_item_planning import ModelFiles
     from cdmw.services.new_item_variants import validate_variant_rig, xml_path
 
@@ -218,26 +288,26 @@ def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None)
         from cdmw.modding.pac_part_extension import extended_pac
         original = extended_pac(base_pac, state.part_extension)
     _check_dependencies(snapshot, source, base_pac, baseline, state, stop_event)
+    skeleton = None
     if state.palette_extension is not None:
-        from cdmw.modding.skeleton_parser import parse_pab
-        from cdmw.services.new_item_variants import variant_skeleton
-        rig = variant_skeleton(snapshot, source, snapshot.payload(source))
-        mesh.interchange_skeleton = parse_pab(snapshot.payload(rig.path), rig.path)
+        skeleton = mesh.interchange_skeleton = _game_skeleton(snapshot, source)
     refresh_mesh_totals(mesh)
     captured = MeshExportSnapshot("item-replacement", loaded.get("mesh_revision", 0), 0, 0, (), mesh, None,
                                   original, replacement_state=state)
+    raise_if_cancelled(stop_event)
     output = prepare_replacement_output(captured)
+    raise_if_cancelled(stop_event)
     output, _ = with_repaired_pac_lods(original, output, output.report)
     raise_if_cancelled(stop_event)
-    extension = state.palette_extension
-    if extension and extension.target_sha256 != choice.game_digest:
-        # Mesh Editor extended a previous edit pass or added sections first.
-        # The package validates against the shipped PAC before either operation.
-        from cdmw.modding.pac_palette_extension import extend_pac_palette
-        _, extension = extend_pac_palette(snapshot.payload(source), mesh.interchange_skeleton, extension.appended_names)
+    extension = _game_palette_extension(snapshot, choice, base_pac, skeleton, state.palette_extension)
     validate_variant_rig(snapshot, source, output.data, prefab_path=prefab, palette_extension=extension)
     side = _material_files(snapshot, source, baseline, output)
-    cloth = verify_painted_cloth(output.data, side[xml_path(source)])
+    material = xml_path(source)
+    cloth, cleaned = replacement_physics(output.data, side[material])
+    warnings = ()
+    if cleaned != side[material]:
+        warnings = ("The model has no cloth or jiggle vertices. Unused simulation settings were cleared from its material.",)
+        side[material] = cleaned
     return ModelFiles(output.data, side, "builder", notes=(f"Saved replacement {choice.name} ({source})",),
-                      cloth_painted=bool(cloth.cloth_parts),
+                      cloth_painted=cloth, warnings=warnings,
                       palette_extension=extension, replacement_source=binding)

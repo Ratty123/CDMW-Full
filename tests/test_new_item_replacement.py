@@ -13,7 +13,9 @@ from cdmw.modding.mesh_native_core import (
 )
 from cdmw.modding.mesh_parser import parse_pac
 from cdmw.modding.skeleton_parser import parse_pab
-from cdmw.services.independent_item_package import from_plan, read_package, recipe_plan, unpack_recipe, write_package
+from cdmw.services.independent_item_package import (
+    from_plan, package_bytes, read_package, recipe_plan, unpack_recipe, write_package,
+)
 from cdmw.services.mesh_layer_project_service import save_mesh_layer_project
 from cdmw.services.mesh_replacement_import import compose_import, initial_replacement_state, mesh_with_part_ids, prepare_import
 from cdmw.services.mesh_replacement_output import prepare_replacement_output
@@ -22,19 +24,22 @@ from cdmw.services.mesh_service_state import MeshExportSnapshot
 from cdmw.services.new_item_replacement import load_replacement_model, replacement_drafts
 from cdmw.services.new_item_variants import validate_variant_rig, xml_path
 from tests.test_archive_overlay_manager import shop_spec
+from tests.test_independent_item_physics import collision  # noqa: F401 - pytest fixture
 from tests.test_independent_items import imported_game
 from tests.test_mesh_replacement_imported_skinning import source_glb
-from tests.test_new_item_added_bones import PAB_PATH, palette_rig
+from tests.test_new_item_added_bones import CAPE_RIG, PAB_PATH, palette_rig
 from tests.test_new_item_service import PAC, PAC_XML, STEM, TEMPLATE, _fake_dds
 from tests.test_new_item_variant_authoring import selections
 from tests.test_pac_cloth_guide_builder import guide_free_pac
 
 SOURCE = PAC.replace(STEM, "source_gear")
 MAP = "character/texture/1_pc/edited_d.dds"
+STOCK_MAP = f"character/texture/1_pc/{STEM}_d.dds"
+SOURCE_HKX = SOURCE.replace("character/model/", "character/bin__/meshphysics/").removesuffix(".pac") + ".hkx"
 
 
 def save_replacement(root, snapshot, path=PAC, *, imported=False, extra=(), bones=(), dependencies=(),
-                     previous=None, request=None):
+                     previous=None, request=None, use_source_material=False, jiggle=None, new_part=False):
     if not find_native_mesh_core_binary():
         pytest.skip("Saving a real draft needs the Mesh Editor native core")
     original = previous or snapshot.payload(path)
@@ -43,7 +48,18 @@ def save_replacement(root, snapshot, path=PAC, *, imported=False, extra=(), bone
     ensure_session_draft_workspace(plan, original)
     mesh = parse_pac(original, path)
     captured = MeshExportSnapshot("test", 1, 0, 0, (), mesh, None, original)
-    if imported:
+    if new_part:
+        from cdmw.services.mesh_new_parts import with_new_parts
+        from tests.test_mesh_new_parts import PLATE
+
+        obj = root / "plate.obj"
+        obj.write_text(PLATE)
+        pending = prepare_import(captured, obj, dependencies=dependencies)
+        pending, targets = with_new_parts(pending, [pending.target_part_ids[0]])
+        mesh, state = compose_import(pending, targets)
+        captured = pending.snapshot
+        obj.unlink()
+    elif imported:
         mesh.interchange_skeleton = parse_pab(snapshot.payload(PAB_PATH), PAB_PATH)
         glb = source_glb(root, names=(bones[0] if bones else "bone5", "bone2"))
         pending = prepare_import(captured, glb, palette_extension_bones=bones)
@@ -52,9 +68,11 @@ def save_replacement(root, snapshot, path=PAC, *, imported=False, extra=(), bone
     else:
         state = initial_replacement_state(captured)
         mesh = mesh_with_part_ids(captured, state)
-    material = snapshot.payload(PAC_XML).replace(f"character/texture/1_pc/{STEM}_d.dds".encode(), MAP.encode())
-    edits = () if previous else (ReplacementFile(xml_path(path), material), ReplacementFile(MAP, _fake_dds()))
-    state = replace(state, dependencies=dependencies, companion_files=(*edits, *extra))
+    if jiggle is not None:
+        state = replace(state, parts=(replace(state.parts[0], jiggle=jiggle), *state.parts[1:]))
+    material = snapshot.payload(PAC_XML).replace(STOCK_MAP.encode(), MAP.encode())
+    edits = () if previous or use_source_material else (ReplacementFile(xml_path(path), material), ReplacementFile(MAP, _fake_dds()))
+    state = replace(state, dependencies=state.dependencies if new_part else dependencies, companion_files=(*edits, *extra))
     expected = prepare_replacement_output(replace(captured, mesh=mesh, replacement_state=state)).data
     sid = uuid4().hex
     assert open_native_mesh_editor_session(mesh, sid)
@@ -67,11 +85,12 @@ def save_replacement(root, snapshot, path=PAC, *, imported=False, extra=(), bone
     return plan, expected
 
 
-def game(monkeypatch, root, rig=None, *, normal=None):
+def game(monkeypatch, root, rig=None, *, normal=None, files=None):
     import tests.test_new_item_provenance as provenance
     original = provenance.current_files
     monkeypatch.setattr(provenance, "current_files",
-                        lambda: {**original(), SOURCE: guide_free_pac(parts=2), PAB_PATH: rig or palette_rig()})
+                        lambda: {**original(), SOURCE: guide_free_pac(parts=2), PAB_PATH: rig or palette_rig(),
+                                 **(files or {})})
     return imported_game(root, dangling_texture=normal)
 
 
@@ -102,6 +121,20 @@ def test_draft_rebuild_and_independent_package_keep_the_source_rig(tmp_path, mon
     from cdmw.domain.new_item.independent import IndependentItemError
     with pytest.raises(IndependentItemError, match="replacement draft binding"):
         unpack_recipe(replace(package, dependencies={**package.dependencies, SOURCE: "0" * 64}))
+    # Even a package that renamed all the pins and sidecars consistently
+    # cannot bind a model from a different wearer's folder when reopening it.
+    other_path = "character/model/1_pc/2_phw/armor/01_ub/other_wearer.pac"
+    recipe = json.loads(json.dumps(package.recipe))
+    prepared = recipe["variants"][0]["model"]
+    prepared["replacement_source"][0] = other_path
+    prepared["side_files"][xml_path(other_path)] = prepared["side_files"].pop(xml_path(SOURCE))
+    dependencies = dict(package.dependencies)
+    dependencies[other_path] = dependencies.pop(SOURCE)
+    tampered = replace(package, recipe=recipe, dependencies=dependencies)
+    with pytest.raises(IndependentItemError, match="replacement draft binding"):
+        unpack_recipe(tampered)
+    with pytest.raises(IndependentItemError, match="replacement draft binding"):
+        read_package(package_bytes(tampered))
     for result in (plan, recipe_plan(package, snapshot).plan):
         outputs = {request.path: bytes(request.payload_data) for request in result.additions}
         assert not {SOURCE, PAC, PAC_XML, MAP, PAB_PATH} & outputs.keys()
@@ -129,7 +162,6 @@ def test_draft_rebuild_and_independent_package_keep_the_source_rig(tmp_path, mon
 def test_draft_extended_game_palette_survives_package_and_dmm(tmp_path, monkeypatch):
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_format import parse_archive_pamt
-    from tests.test_new_item_added_bones import CAPE_RIG
 
     normal = "character/texture/1_pc/edited_n.dds"
     service, snapshot = game(monkeypatch, tmp_path, CAPE_RIG.apply(palette_rig()).data, normal=normal)
@@ -240,15 +272,228 @@ def test_unsupported_draft_companions_are_never_silently_dropped(tmp_path):
         load_replacement_model(root, choice, snapshot, selections(snapshot)[0].identity)
 
 
-def test_separate_texture_layers_are_reported_before_copying(tmp_path):
-    from cdmw.services.mesh_draft_textures import MANIFEST_NAME, TEXTURES_FOLDER
+@pytest.mark.parametrize("kind", ["texture", "bad_texture", "paint", "component", "baked", "bad_baked"])
+def test_separate_texture_layers_are_reported_before_copying(tmp_path, kind):
+    import numpy as np
+    from cdmw.services.mesh_pbr_paint_output import BakedPbrMaterialOverride, save_baked_pbr_overrides
 
     _, snapshot = imported_game(tmp_path)
     root = tmp_path / "drafts"
     draft, _ = save_replacement(root, snapshot)
     choice, = replacement_drafts(root)
-    edits = draft.workspace_dir / TEXTURES_FOLDER / MANIFEST_NAME
-    edits.parent.mkdir()
-    edits.write_text(json.dumps({"textures": {MAP: {"in_place": True}}}))
-    with pytest.raises(ValueError, match="Texture Editor"):
+    if kind == "baked":
+        image = np.full((4, 4, 4), 255, dtype=np.uint8)
+        edits = save_baked_pbr_overrides(draft.workspace_dir, {0: BakedPbrMaterialOverride(
+            0, "part", "material", 4, image, image)})
+    else:
+        path, data = {
+            "texture": ("textures/manifest.json", json.dumps({"textures": {MAP: {"in_place": True}}})),
+            "bad_texture": ("textures/manifest.json", "{"),
+            "paint": ("pbr_paint_edit/edit-0000.json", "{}"),
+            "component": ("pbr_paint_edit/component.json", "{}"),
+            "bad_baked": ("pbr_paint_overrides/overrides.json", "{"),
+        }[kind]
+        edits = draft.workspace_dir / path
+        edits.parent.mkdir()
+        edits.write_text(data)
+    before = edits.read_bytes()
+    with pytest.raises(ValueError, match="Texture Editor or PBR Paint"):
         load_replacement_model(root, choice, snapshot, selections(snapshot)[0].identity)
+    assert edits.read_bytes() == before
+
+
+def test_multi_file_draft_is_not_a_single_piece_candidate(tmp_path):
+    _, snapshot = imported_game(tmp_path)
+    root = tmp_path / "drafts"
+    save_replacement(root, snapshot, request=MeshDraftRequest(target_paths=(PAC, SOURCE)))
+    assert replacement_drafts(root) == ()
+
+
+def _plans(service, snapshot, root):
+    from cdmw.services.new_item_replacement import replacement_has_physics
+
+    choice, = replacement_drafts(root)
+    target = next(row for row in selections(snapshot) if row.model_path == PAC)
+    model = load_replacement_model(root, choice, snapshot, target.identity)
+    variant = replace(target, custom_model=True, material_route=model.material_route,
+                      keep_template_physics=replacement_has_physics(model))
+    spec = replace(shop_spec("SavedGear"), model_source=ModelSource.IMPORTED, variants=(variant,))
+    models = {target.identity: model}
+    dmm = service.plan(spec, snapshot, variant_models=models)
+    portable = service.plan(spec, snapshot, variant_models=models, capture_independent=True)
+    replay = recipe_plan(from_plan(portable, uuid4().hex), snapshot).plan
+    return model, dmm, replay
+
+
+def _source_material():
+    from tests.test_pac_xml_standard_material import HEAD, STANDARD_SHADER, TAIL, texture, wrapper
+
+    params = texture('_baseColorTexture', '0', STOCK_MAP, 0)
+    return (HEAD + wrapper("guide0", STANDARD_SHADER, params, 1)
+            + wrapper("guide1", STANDARD_SHADER, params, 2) + TAIL).encode()
+
+
+@pytest.mark.parametrize("second", [(), ("Cape_01",)])
+def test_second_pass_rebuilds_all_palette_extensions_against_the_game(tmp_path, monkeypatch, second):
+    from cdmw.services.pab_skeleton_edit_service import PabAppendEdit
+
+    edits = (*CAPE_RIG.add_bones, PabAppendEdit("bone0", "Cape_01", position=(7., 0., 0.)))
+    rig = replace(CAPE_RIG, add_bones=edits).apply(palette_rig()).data
+    service, snapshot = game(monkeypatch, tmp_path, rig, files={xml_path(SOURCE): _source_material()})
+    _, previous = save_replacement(tmp_path / "first", snapshot, SOURCE, imported=True, bones=("Cape_00",),
+                                   use_source_material=True)
+    digest = hashlib.sha256(snapshot.payload(SOURCE)).hexdigest()
+    request = MeshDraftRequest(edit_pass=2, game_source_sha256=digest)
+    root = tmp_path / "second"
+    _, expected = save_replacement(root, snapshot, SOURCE, previous=previous, request=request,
+                                   imported=bool(second), bones=second)
+    model, dmm, replay = _plans(service, snapshot, root)
+    assert model.palette_extension.target_sha256 == digest
+    assert model.palette_extension.appended_names == ("Cape_00", *second)
+    assert (9 if second else 8) in parse_pac(expected, SOURCE).submeshes[0].bone_indices[0]
+    for plan in (dmm, replay):
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".pac")] == [expected]
+        assert not any(patch.entry.path == PAB_PATH for patch in plan.patches)
+
+
+@pytest.mark.parametrize("reordered", [False, True])
+def test_later_pass_rejects_non_append_or_unknown_bone_slots(tmp_path, monkeypatch, reordered):
+    from tests.test_pac_cloth_guide_builder import PALETTE
+
+    _, snapshot = game(monkeypatch, tmp_path)
+    digest = hashlib.sha256(snapshot.payload(SOURCE)).hexdigest()
+    request = MeshDraftRequest(edit_pass=2, game_source_sha256=digest)
+    invalid = tuple(reversed(PALETTE)) if reordered else (*PALETTE, 0x12345678)
+    root = tmp_path / "drafts"
+    save_replacement(root, snapshot, SOURCE, previous=guide_free_pac(parts=2, palette=invalid), request=request)
+    choice, = replacement_drafts(root)
+    target = next(row for row in selections(snapshot) if row.model_path == PAC)
+    with pytest.raises(ValueError, match="original bone slots" if reordered else "missing from the game skeleton"):
+        load_replacement_model(root, choice, snapshot, target.identity)
+
+
+def test_added_part_and_its_material_survive_planning_and_replay(tmp_path, monkeypatch):
+    material = ReplacementFile(xml_path(SOURCE), _source_material())
+    service, snapshot = game(monkeypatch, tmp_path, files={material.path: material.data})
+    root = tmp_path / "drafts"
+    _, expected = save_replacement(root, snapshot, SOURCE, new_part=True, use_source_material=True,
+                                   dependencies=(material,))
+    model, dmm, replay = _plans(service, snapshot, root)
+    assert [part.name for part in parse_pac(model.pac_data, SOURCE).submeshes] == ["guide0", "guide1", "Leg_Plate"]
+    for plan in (dmm, replay):
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".pac")] == [expected]
+        xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
+        assert b'_subMeshName="leg_plate"' in xml  # PAC_XML stores the case-folded wrapper name.
+    assert snapshot.payload(material.path) == material.data
+
+
+def test_edited_stock_dds_gets_private_paths_in_package_and_loose_dmm(tmp_path, monkeypatch):
+    from cdmw.core.pathc_format import with_stored_mip_sizes
+
+    service, snapshot = game(monkeypatch, tmp_path, files={xml_path(SOURCE): _source_material()})
+    stock, edited = snapshot.payload(STOCK_MAP), _fake_dds(16, 16)
+    assert stock != edited
+    root = tmp_path / "drafts"
+    save_replacement(root, snapshot, SOURCE, imported=True, use_source_material=True,
+                     extra=(ReplacementFile(STOCK_MAP, edited),))
+    model, dmm, replay = _plans(service, snapshot, root)
+    for plan in (dmm, replay):
+        files = {a.path: a.payload_data for a in plan.additions}
+        assert not {SOURCE, STOCK_MAP, xml_path(SOURCE)} & files.keys()
+        assert not any(patch.entry.path == STOCK_MAP for patch in plan.patches)
+        path, = [path for path in files if path.endswith(".dds")]
+        assert files[path] == edited
+        xml, = [files[name] for name in files if name.endswith(".pac_xml")]
+        assert path.encode() in xml and STOCK_MAP.encode() not in xml
+    folder = tmp_path / "dmm"
+    service.export_loose(dmm, folder, manager="DMM", loose_files=True)
+    texture, = list(folder.rglob("*.dds"))
+    # DMM needs uncompressed mip sizes in the loose file's header.
+    assert texture.read_bytes() == with_stored_mip_sizes(edited) and not (folder / STOCK_MAP).exists()
+    sidecar, = list(folder.rglob("*.pac_xml"))
+    assert texture.name.encode() in sidecar.read_bytes()
+    mesh, = list(folder.rglob("*.pac"))
+    assert mesh.read_bytes() == model.pac_data and not (folder / SOURCE).exists()
+    assert snapshot.payload(STOCK_MAP) == stock
+
+
+def test_verified_cloth_keeps_its_guides_and_profile_in_both_outputs(tmp_path, monkeypatch):
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH, verify_painted_cloth
+    from tests.test_new_item_cloth_check import CATALOGUE, PROFILE_DOCUMENT, SIDECAR, painted
+
+    material = SIDECAR % b' _pbdSimulationMaterialName="Cloth_Skirt"'
+    service, snapshot = game(monkeypatch, tmp_path, files={
+        SOURCE: painted().rebuilt_data, xml_path(SOURCE): material,
+        CATALOGUE_PATH: CATALOGUE, PROFILE_DOCUMENT: b"<Profile/>"})
+    root = tmp_path / "drafts"
+    _, expected = save_replacement(root, snapshot, SOURCE, use_source_material=True)
+    model, dmm, replay = _plans(service, snapshot, root)
+    assert model.cloth_painted
+    for plan in (dmm, replay):
+        assert plan.spec.variants[0].keep_template_physics
+        pac, = [a.payload_data for a in plan.additions if a.path.endswith(".pac")]
+        xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
+        assert pac == expected
+        assert verify_painted_cloth(pac, xml, catalogue=CATALOGUE).profile_paths == (PROFILE_DOCUMENT,)
+
+
+@pytest.mark.parametrize("six", [False, True])
+def test_unused_profile_keeps_collision_and_all_skeletal_weights(tmp_path, monkeypatch, collision, six):
+    from tests.test_new_item_armour_import import _with_influences_at_lod
+
+    pac = guide_free_pac(parts=2)
+    if six:
+        pac = _with_influences_at_lod(pac, 6, 0)
+    material = _source_material().replace(b'_jiggleWindWeight="0"', b'_pbdSimulationMaterialName="TestCloth"')
+    service, snapshot = game(monkeypatch, tmp_path, files={
+        SOURCE: pac, SOURCE_HKX: collision, xml_path(SOURCE): material})
+    root = tmp_path / "drafts"
+    _, expected = save_replacement(root, snapshot, SOURCE, imported=not six, use_source_material=True)
+    model, dmm, replay = _plans(service, snapshot, root)
+    assert not model.cloth_painted and model.warnings
+    if six:
+        assert len(parse_pac(expected, SOURCE).submeshes[0].bone_indices[0]) == 6
+    for plan in (dmm, replay):
+        assert not plan.spec.variants[0].keep_template_physics
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".hkx")] == [collision]
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".pac")] == [expected]
+        xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
+        assert b"TestCloth" not in xml
+    assert snapshot.payload(xml_path(SOURCE)) == material
+
+
+@pytest.mark.parametrize("external_profile, influences", [(False, 4), (False, 6), (True, 4)])
+def test_saved_jiggle_keeps_vertex_strength_and_wind_or_refuses_ambiguous_binding(
+        tmp_path, monkeypatch, collision, external_profile, influences):
+    from cdmw.domain.mesh.jiggle import PacJiggleRule
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+    from cdmw.services.mesh_layer_project_service import MESH_JIGGLE_PROJECT_FORMAT
+    from tests.test_new_item_armour_import import _with_influences_at_lod
+
+    pac = bytearray(_with_influences_at_lod(guide_free_pac(parts=2), influences, 0))
+    for level in pac_cloth_lods(bytes(pac)):
+        for offset in level.submeshes[0].source_vertex_offsets:
+            pac[offset + 38] = 0xf0
+    wind = b'_jiggleWindWeight="0.5"'
+    material = _source_material().replace(b'_jiggleWindWeight="0"', wind)
+    if external_profile:
+        material = material.replace(wind, wind + b' _physicsFileName="custom.hkx"')
+    service, snapshot = game(monkeypatch, tmp_path, files={
+        SOURCE: bytes(pac), SOURCE_HKX: collision, xml_path(SOURCE): material})
+    root = tmp_path / "drafts"
+    draft, expected = save_replacement(root, snapshot, SOURCE, use_source_material=True, jiggle=PacJiggleRule(retained=0.5))
+    assert json.loads(draft.project_path.read_text())["format"] == MESH_JIGGLE_PROJECT_FORMAT
+    assert expected != bytes(pac)
+    if external_profile:
+        with pytest.raises(ValueError, match="self-contained jiggle"):
+            _plans(service, snapshot, root)
+        return
+    model, dmm, replay = _plans(service, snapshot, root)
+    assert not model.cloth_painted
+    assert len(parse_pac(expected, SOURCE).submeshes[0].bone_indices[0]) == influences
+    for plan in (dmm, replay):
+        assert not plan.spec.variants[0].keep_template_physics
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".hkx")] == [collision]
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".pac")] == [expected]
+        xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
+        assert wind in xml

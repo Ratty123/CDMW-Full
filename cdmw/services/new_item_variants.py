@@ -378,7 +378,8 @@ def plan_variant_files(planner):
             # The template owns the prefab slot and allocated names. A saved
             # replacement owns the mesh binding, sidecar and implicit physics.
             source = old
-            if model is not None and model.replacement_source:
+            saved_replacement = model is not None and model.replacement_source is not None
+            if saved_replacement:
                 from cdmw.services.new_item_replacement import replacement_base
                 if not imported or model.skeleton_edit is not None:
                     raise ValueError("A replacement draft needs its own unmodified source rig.")
@@ -389,7 +390,7 @@ def plan_variant_files(planner):
                 planner.summary.extend(f"  {old}: {note}" for note in model.notes)
                 planner.warnings.extend(f"{old}: {warning}" for warning in model.warnings)
             payload = model.pac_data if model is not None else snapshot.payload(old)
-            if imported and not choice.keep_template_physics:
+            if imported and not choice.keep_template_physics and not saved_replacement:
                 from cdmw.services.new_item_skinning import strip_template_vertex_physics
                 payload = strip_template_vertex_physics(payload)
                 planner.summary.append(f"  {old}: template cloth and jiggle bindings removed from every LOD.")
@@ -423,7 +424,14 @@ def plan_variant_files(planner):
                     from cdmw.services.new_item_cloth_guides import CATALOGUE_PATH, assign_cloth_profile
                     catalogue = snapshot.payload(CATALOGUE_PATH) if snapshot.has_entry(CATALOGUE_PATH) else None
                     material = assign_cloth_profile(material, cloth_profile[0], cloth_profile[1], catalogue=catalogue)
-                if imported and not choice.keep_template_physics:
+                if saved_replacement:
+                    # Check the final bytes on package replay too. Never discard
+                    # per-vertex jiggle just because this model needs no cloth.
+                    from cdmw.services.new_item_replacement import replacement_physics
+                    cloth, material = replacement_physics(payload, material)
+                    if cloth != model.cloth_painted or (cloth and not choice.keep_template_physics):
+                        raise ValueError("The replacement's cloth settings changed. Select the saved draft again.")
+                elif imported and not choice.keep_template_physics:
                     from cdmw.services.new_item_skinning import strip_template_material_physics
                     material = strip_template_material_physics(material)
                 if planner.independent:
@@ -477,7 +485,7 @@ def plan_variant_files(planner):
                     planner.add(snapshot.entry(physics),target,collision,f"Variant physics: {target}")
                     written.append(target)
             manifest.append({"prefab_path":part.prefab_path,"model_path":old,"output_model":new,
-                             **({"replacement_source": source} if model is not None and model.replacement_source else {}),
+                             **({"replacement_source": source} if saved_replacement else {}),
                              "appearance":"custom model" if imported else "owned template copy",
                              "companion":choice is None,"material_route":model.material_route if model else "template"})
         target = part.record.cloned(new_stem).prefab_path

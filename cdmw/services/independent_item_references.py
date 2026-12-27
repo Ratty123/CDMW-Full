@@ -196,19 +196,20 @@ def audit_references(plan, snapshot, *, stop_event=None):
 
     family = snapshot.family(plan.spec.template_key)
     mesh_bindings = {}
-    extensions = {}
+    # Every saved replacement owns its simulation, even when it did not
+    # append any bones and therefore has no palette extension.
+    replacement_extensions = {}
     if any(path.endswith('.pac') for path in outputs):
         if plan.spec.variants is not None:
             for variant in plan.manifest.get('variants', ()):
                 if 'output_model' in variant:
                     owned = variant['output_model'].lower()
-                    source = variant.get('replacement_source', variant['model_path']).lower()
-                    mesh_bindings.setdefault(owned, []).append((source, variant['prefab_path'].lower()))
-                    if 'replacement_source' in variant and plan.independent_inputs is not None:
+                    mesh_source = variant.get('replacement_source', variant['model_path']).lower()
+                    mesh_bindings.setdefault(owned, []).append((mesh_source, variant['prefab_path'].lower()))
+                    if 'replacement_source' in variant:
                         identity = variant['prefab_path'].casefold(), variant['model_path'].casefold()
-                        model = plan.independent_inputs[1].get(identity)
-                        if model is not None:
-                            extensions[owned] = model.palette_extension
+                        model = plan.independent_inputs[1].get(identity) if plan.independent_inputs is not None else None
+                        replacement_extensions[owned] = model.palette_extension if model is not None else None
         else:
             for role, original, target in family.renamed(plan.spec.stem):
                 if target in outputs:
@@ -325,7 +326,8 @@ def audit_references(plan, snapshot, *, stop_event=None):
                     lambda raw: require(raw, role='authoring-validation',
                                         evidence='Unchanged template physics and mesh binding validation'),
                     stop_event=stop_event,
-                    cloth_painted=model_path in painted_models, placed_template=model_path in placed_models)
+                    cloth_painted=model_path in painted_models, placed_template=model_path in placed_models,
+                    saved_replacement=model_path in replacement_extensions)
                 metadata[path][2] = 'unchanged-template-physics-copy'
                 unresolved.add(f'Private physics outgoing runtime references and lifetime remain unverified: {path}')
             else:
@@ -395,7 +397,7 @@ def audit_references(plan, snapshot, *, stop_event=None):
                     source_paths.setdefault(path, set()).add(target)
                     try:
                         validate_variant_rig(snapshot, target, data, prefab_path=prefab, rigs=rigs,
-                                             palette_extension=extensions.get(path))
+                                             palette_extension=replacement_extensions.get(path))
                     except ValueError as exc:
                         raise IndependentItemError(f'Incompatible owned mesh {path}: {exc}') from exc
                 if path in painted_models:

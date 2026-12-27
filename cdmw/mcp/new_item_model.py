@@ -432,7 +432,7 @@ def _model(call):
         from cdmw.services.new_item_replacement import replacement_drafts
         root = context.ui_call(lambda: workflow(context).controller.saved_work_root)
         try:
-            choices = replacement_drafts(root)
+            choices = replacement_drafts(root, stop_event=call.cancel_event)
         except (ValueError, OSError) as exc:
             raise ToolError(UNAVAILABLE, str(exc)) from None
         if action == "replacement_drafts":

@@ -85,7 +85,7 @@ def audit_painted_cloth(path, mesh, material, snapshot, require):
 
 
 def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *, stop_event=None, cloth_painted=False,
-                       placed_template=False):
+                       placed_template=False, saved_replacement=False):
     """Keep the original physics graph together; a new mesh gets only its collision shape.
 
     ``cloth_painted`` marks a replacement whose cloth was painted for it. That cloth is
@@ -111,6 +111,18 @@ def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *,
     if data != snapshot.payload(physics):
         raise IndependentItemError('Independent packages can only copy unchanged template physics.')
     shipped, mesh, material = snapshot.payload(source), outputs[model], outputs.get(xml_path(model))
+    if saved_replacement and not cloth_painted:
+        # A material-only edit can leave the mesh byte-identical to stock.
+        # Verify collision and the finished PAC even in that case. Per-vertex
+        # jiggle amounts are independent of the copied rigid collision shape.
+        from cdmw.services.new_item_replacement import replacement_physics
+        try:
+            validate_hkx_copy_source(data)
+            if material is None or replacement_physics(mesh, material) != (False, material):
+                raise ValueError('Saved replacement has unverified simulation bindings.')
+        except ValueError as exc:
+            raise IndependentItemError(f'{path}: {exc}') from exc
+        return
     replaced = mesh != shipped
     if replaced and placed_template and is_placed_template(shipped, mesh):
         # It still has its own cloth, so it is held to the rule for an unchanged one below.

@@ -2240,8 +2240,16 @@ model and gives its edited assets private paths. It still needs compatible game
 assets. If a source file or dependency changed, refresh the archives and update
 the replacement against the current game files. If the draft changed while the
 picker was open, reopen the picker. This workflow excludes multi-file projects,
-hair and refit projects, separate Texture Editor or PBR Paint edits, and companions
-other than the model's PAC_XML and DDS maps. Normal physics and export checks apply.
+hair and refit projects, separate Texture Editor or PBR Paint edits (including
+baked overrides), and companions other than the model's PAC_XML and DDS maps.
+
+Later edit passes can keep bones appended in earlier passes. The original bone
+slots must stay in order and each added bone must exist on the game skeleton.
+CDMW preserves verified cloth bindings and per-vertex jiggle, including its wind
+setting. If jiggle also names a physics profile without cloth guide bindings,
+CDMW stops before applying the draft. With neither cloth nor jiggle vertices,
+CDMW clears unused simulation settings on the copy and reports this in the plan.
+Check the result in game before distributing it.
 
 The experimental MCP server exposes the same workflow through `new_item_model`.
 After `new_item_pick`, use the `component` action if needed. Call
@@ -3065,10 +3073,10 @@ way are not shown in the preview and have not been checked in game.
 (`MeshImportPreviewResult`) carries the paint report in `cloth_paint_report` and the
 profile choice in `cloth_profile_edit`; `model_files_from_import` turns them into
 `ModelFiles.cloth_painted` and `ModelFiles.cloth_profile`, and the planner writes the
-profile into the material sidecar of the cloth parts. An item package (`.cdmw`)
-refuses template cloth, jiggle or simulation assignments on a replacement mesh,
-because those were copied by index from the template. A cloth-painted model is the
-exception: the audit in `cdmw/services/independent_item_references.py` learns which
+profile into the material sidecar of the cloth parts. For ordinary model imports,
+an item package (`.cdmw`) refuses inherited template cloth, jiggle or simulation
+assignments copied by index from the template. For a cloth-painted model, the
+audit in `cdmw/services/independent_item_references.py` learns which
 output models were painted from the plan's own inputs and checks them with
 `cdmw/services/new_item_cloth_check.py` instead. Every cloth vertex of every LOD must
 name guides the PAC holds, each cloth part's material owner must name a cloth

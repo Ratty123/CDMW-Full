@@ -81,6 +81,23 @@ def test_graph_separates_compiled_resource_edges_from_retained_authoring_inputs(
     assert reordered == graph
 
 
+def test_variant_mesh_does_not_inherit_the_templates_authoring_edges(tmp_path):
+    from tests.test_new_item_variant_authoring import selections
+
+    service, snapshot = imported_game(tmp_path)
+    target = next(row for row in selections(snapshot) if row.model_path == PAC)
+    spec = replace(shop_spec('VariantEdges'), model_source=ModelSource.IMPORTED,
+                   variants=(replace(target, custom_model=True),))
+    model = ModelFiles(imported_pac(100), {PAC_XML: snapshot.payload(PAC_XML)})
+    plan = service.plan(spec, snapshot, variant_models={target.identity: model}, capture_independent=True)
+    graph = plan.reference_assessment
+    assert {e.source for e in graph.edges if e.role == 'authoring-root'} == {f'template:{spec.template_key}'}
+    meshes = [resource for resource in graph.resources if resource.path.endswith('.pac')]
+    assert meshes
+    for mesh in meshes:
+        assert not any(path.endswith(('.prefab', '.sockets.xml', '.hkx', '.dds')) for path in mesh.outgoing_references)
+
+
 def test_unknown_borrowed_boundaries_keep_source_closure_guards(tmp_path):
     plan, _snapshot = imported_plan(tmp_path)
     graph = plan.reference_assessment

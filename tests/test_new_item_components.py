@@ -349,6 +349,38 @@ def test_item_package_leaves_out_components_but_keeps_the_shared_cut_rules(studi
         package_plan()
 
 
+@pytest.mark.parametrize("operation", ["switch", "discard"])
+def test_superseded_replacement_stops_without_an_error_on_the_new_selection(studio, monkeypatch, operation):
+    from unittest.mock import Mock
+
+    _, _, controller = studio
+    main, other = identity(controller, MAIN), identity(controller, ACC)
+    controller.select_variant(main)
+    errors = []
+    controller.model_import_failed.connect(errors.append)
+    pending = {}
+    worker = Mock()
+
+    def hold(lane, task, done, failed, *, on_cancel):
+        monkeypatch.setattr(controller, "_lane", lane)
+        monkeypatch.setattr(controller, "_worker", worker)
+        pending.update(done=done, failed=failed, cancel=on_cancel)
+        return True
+
+    monkeypatch.setattr(controller, "_run", hold)
+    assert controller.start_replacement_draft(SimpleNamespace(name="unfinished"))
+    if operation == "switch":
+        controller.select_variant(other)
+    else:
+        controller.discard_model()
+    worker.stop.assert_called_once_with()
+    pending["cancel"]()
+    pending["failed"]("late failure")
+    pending["done"]((ModelFiles(b"late result", material_route="builder"), False))
+    assert controller.current_variant_identity() == (other if operation == "switch" else main)
+    assert controller.model_result is None and not controller.replacement_error and not errors
+
+
 def test_an_import_finishing_after_another_row_is_selected_stays_with_its_row(studio, tmp_path, monkeypatch):
     from copy import deepcopy
     from PIL import Image

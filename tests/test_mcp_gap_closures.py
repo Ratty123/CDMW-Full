@@ -225,6 +225,19 @@ def test_textures_choose_archive_review_items_and_independent_package(monkeypatc
     assert res["lines"] == ["ok"]
 
 
+@pytest.mark.parametrize("action", ["replacement_drafts", "use_replacement"])
+def test_new_item_replacement_discovery_observes_mcp_cancellation(monkeypatch, tmp_path, action):
+    from cdmw.domain.cancellation import RunCancelled
+
+    page = SimpleNamespace(controller=SimpleNamespace(saved_work_root=tmp_path))
+    monkeypatch.setattr("cdmw.mcp.new_item_model.workflow", lambda _ctx: page)
+    tool = _tool("new_item.model")
+    call = ToolCall(tool, {"action": action}, _ctx())
+    call.cancel_event.set()
+    with pytest.raises(RunCancelled):
+        tool.handler(call)
+
+
 def test_new_item_installed_reference_and_placement_carry_rows(monkeypatch, tmp_path: Path) -> None:
     fake_mod = SimpleNamespace(identifier="mod-1", title="Body Outfit", enabled=True, mounted=True)
     fake_lib = SimpleNamespace(root=tmp_path, mods=(fake_mod,))

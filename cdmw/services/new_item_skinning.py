@@ -57,12 +57,14 @@ def template_collision_copy(planner, path):
     return data
 
 
-def strip_template_material_physics(data):
+def strip_template_material_physics(data, *, keep_jiggle=False):
     """Clear inherited simulation assignments without changing authored materials."""
     from cdmw.modding.pbd_profile_edit import ProfileXml
 
     document = ProfileXml(data)
-    defaults = {"_pbdSimulationMaterialName": "", "_physicsFileName": "", "_jiggleWindWeight": "0"}
+    defaults = {"_pbdSimulationMaterialName": "", "_physicsFileName": ""}
+    if not keep_jiggle:
+        defaults["_jiggleWindWeight"] = "0"
     edits = [document.attribute_edit(node, name, value) for node in document.nodes
              for name, value in defaults.items() if name in node.attributes and node.attributes[name] != value]
     return document.apply(edits) if edits else data

@@ -43,17 +43,23 @@ class NewItemVariantControllerMixin:
             files = load_replacement_model(root, choice, snapshot.discovery_view(), identity, stop_event=stop)
             return files, replacement_has_physics(files)
 
+        def current():
+            return (self.snapshot is snapshot and key == self.draft.template_key
+                    and revision == self._draft_revision and self.current_variant_identity() == identity)
+
         def failed(message):
+            # Cancellation, errors and completion can all arrive after a
+            # component switch or Discard. None belongs to the new selection.
+            if not current():
+                return
             self.replacement_error = f"Could not use the saved replacement. {message}"
             self.status_message.emit(self.replacement_error, True)
             self.model_import_failed.emit(self.replacement_error)
 
         def done(prepared):
-            files, keep_physics = prepared
-            if (self.snapshot is not snapshot or key != self.draft.template_key
-                    or revision != self._draft_revision or self.current_variant_identity() != identity):
-                failed("The item changed while loading. Select the draft again.")
+            if not current():
                 return
+            files, keep_physics = prepared
             previous = self.model_import
             appearance = VariantAppearance(*identity, custom_model=True, material_route=files.material_route,
                                            keep_template_physics=keep_physics, body_visibility=self.draft.body_visibility)
@@ -183,7 +189,8 @@ class NewItemVariantControllerMixin:
         if identity == self._active_variant:
             return
         old = self.current_variant_identity()
-        if self._lane in {"model_apply","model_part_edit","model_skinning","model_hide","authoring-index","plan","transparency_mask","texture map"}:
+        if self._lane in {"model_apply", "model_part_edit", "model_skinning", "model_hide", "replacement_draft",
+                          "authoring-index", "plan", "transparency_mask", "texture map"}:
             self.cancel_operation(self._lane)
         self._capture_variant(old)
         self.variant_about_to_change.emit(old)

@@ -713,6 +713,8 @@ def _recipe_values(package):
             raise IndependentItemError("Duplicate prepared variant binding.")
         variants[key] = model(row["model"])
         if variants[key] is not None and variants[key].replacement_source:
+            if PurePosixPath(variants[key].replacement_source[0]).parent != PurePosixPath(key[1]).parent:
+                raise IndependentItemError("Invalid replacement draft binding.")
             if not any(choice.custom_model and choice.identity == key for choice in spec.variants or ()):
                 raise IndependentItemError("The replacement draft has no matching custom gear component.")
     icon = None if value["icon"] is None else blob(value["icon"])
