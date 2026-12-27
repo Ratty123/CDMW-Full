@@ -75,10 +75,13 @@ CREATE_NEW_ITEM_SECTION = {
       <li>Choose Use saved replacement… and pick the draft by name and game path.</li>
       <li>Check the preview, choose Build plan and review it, then save a .cdmw package or export a DMM mod.</li>
     </ol>
+    <p>If you chose Apply shape edits to all LODs when you built the replacement, tick it in the Use saved replacement window. It is experimental and starts off. It needs a shape edit on a model with several LODs and unchanged topology.</p>
+    <p>Recent items remembers the saved draft and the LOD choice for each component. If you change or remove the draft, select a finished draft again. To continue without the local draft, open the exported .cdmw package.</p>
     <p>Placement and weights are already applied and cannot be changed here. To change the fit or the materials, edit the draft in Mesh Editor, finish it and select it again. Start a separate item for each piece you want to equip on its own.</p>
     <p>Not supported: multi-file, Hair Tools and Morph &amp; Refit projects, separate Texture Editor or PBR Paint edits (including baked overrides), and companion files other than the model's PAC_XML and DDS maps.</p>
     <p>Later edit passes can keep bones added in earlier passes, as long as the original bone slots stay in order and every added bone exists on the game skeleton. Verified cloth bindings and per-vertex jiggle, including its wind setting, are kept. CDMW refuses a draft whose jiggle also names a physics profile but has no cloth guide bindings. If a draft has neither cloth nor jiggle vertices, unused simulation settings are cleared on the copy and the plan says so. Check the result in game before you share it.</p>
-    <p>AI connections (experimental) can do the same with new_item_model: replacement_drafts lists the drafts and use_replacement applies one.</p>
+    <p>AI connections (experimental) can do the same with new_item_model: replacement_drafts lists the drafts and use_replacement applies one. Set shape_lods to true to apply shape edits to all LODs.</p>
+    <p>AI connections (experimental) can also restore Recent items: the list action of new_item_draft_file shows each item's saved drafts, and continue with its recent_id reloads them. Check new_item_model state for replacement errors.</p>
     <h4>Stats, Perks &amp; Prices</h4>
     <p>Compare raw values with the template before changing them. Price and enhancement data are separate from visual appearance. Advanced stats, extra levels and bonuses are experimental; a number accepted by the editor is not proof that the game interprets it as intended.</p>
     <p>The tabs sit beside a live summary of the item's raw values; it does not judge balance. <b>Advanced</b> at the end of the row shows the last three; a draft that uses one shows them by itself.</p>
