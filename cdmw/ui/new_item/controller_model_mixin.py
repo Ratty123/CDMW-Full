@@ -1171,6 +1171,7 @@ class NewItemModelControllerMixin:
     def discard_model(self) -> None:
         """Drop the imported model, its placement and any result: back to the template's model."""
         from cdmw.domain.mesh.emission import GlowAnimation
+        self._replacement_request = None
         if self._lane in {"model_import", "model_apply", "model_part_edit", "model_editor", "model_skinning",
                           "model_hide", "replacement_draft", "texture map"}:
             self.cancel_operation(self._lane)

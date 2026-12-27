@@ -63,6 +63,46 @@ def test_owned_template_materials_copy_supported_dds_without_supplied_texture_bl
     assert not graph.reference_closure_complete
 
 
+def test_private_copy_retries_a_registry_collision_and_replays_its_exact_source(tmp_path, collision):
+    from cdmw.core.pathc_format import register_dds
+    from cdmw.services.independent_item_package import read_package, recipe_plan
+    from cdmw.services.new_item_resource_copies import private_texture_path
+
+    service, snapshot = physics_game(tmp_path, collision)
+    target = next(row for row in selections(snapshot) if row.model_path == PAC)
+    spec = replace(shop_spec("PrivateCollision"), variants=(target,))
+    clean = service.plan(spec, snapshot, capture_independent=True)
+    first = private_texture_path(clean.spec.stem, TEXTURE)
+    assert first in clean.new_paths
+    # A PATHC key can already be claimed even with no archive entry of that name.
+    snapshot.pathc = register_dds(snapshot.pathc, first, snapshot.payload(TEXTURE))
+    plan = service.plan(spec, snapshot, capture_independent=True)
+    replay = recipe_plan(read_package(package_bytes(from_plan(plan, uuid4().hex))), snapshot).plan
+    second = private_texture_path(clean.spec.stem, TEXTURE, attempt=1)
+    for result in (plan, replay):
+        assert second in result.manifest["texture_registry"] and first not in result.new_paths
+        assert result.loose_files[second] == snapshot.payload(TEXTURE)
+        assert any(second in texture_paths(row.payload_data) for row in result.additions if row.path.endswith(".pac_xml"))
+        row = next(resource for resource in result.reference_assessment.resources if resource.path == second)
+        assert row.source_paths == (TEXTURE,)
+    assert snapshot.pathc.find(first) is not None and snapshot.pathc.find(second) is None
+
+
+def test_private_name_respects_dlc_and_other_outputs_and_keeps_map_kind(tmp_path, collision):
+    from cdmw.core.pathc_format import pathc_checksum, register_dds
+    from cdmw.services.new_item_resource_copies import allocate_texture_path, private_texture_path
+
+    _service, snapshot = physics_game(tmp_path, collision)
+    source = TEXTURE.removesuffix("_d.dds") + "_mg.dds"
+    first, second, third = (private_texture_path(STEM, source, attempt=n) for n in range(3))
+    snapshot.dlc_pathcs = (register_dds(snapshot.pathc, first, snapshot.payload(TEXTURE)),)
+    planner = _Planner(shop_spec("PrivateCollision"), snapshot, None, None, None, None)
+    planner.add(snapshot.entry(TEXTURE), second, snapshot.payload(TEXTURE), "Already allocated")
+    assert pathc_checksum(second) in planner.texture_checksums
+    assert allocate_texture_path(planner, STEM, source) == third
+    assert third.endswith("_mg.dds")
+
+
 def test_ordinary_material_authoring_keeps_existing_borrowed_texture_behavior(tmp_path, collision):
     service, snapshot = physics_game(tmp_path, collision)
     selected = next(row for row in selections(snapshot) if row.model_path == PAC)

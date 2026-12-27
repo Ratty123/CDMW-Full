@@ -242,7 +242,7 @@ def _game_palette_extension(snapshot, choice, base_pac, skeleton, extension):
     return contract
 
 
-def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None):
+def load_replacement_model(root, choice, snapshot, identity, *, shape_lods=False, stop_event=None):
     """Rebuild from private mesh objects without opening an editor session or saving the draft."""
     from cdmw.modding.mesh_totals import refresh_mesh_totals
     from cdmw.modding.mesh_parser import parse_pac
@@ -297,10 +297,21 @@ def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None)
     raise_if_cancelled(stop_event)
     output = prepare_replacement_output(captured)
     raise_if_cancelled(stop_event)
+    if shape_lods:
+        # Like Build Mod, this is a per-export choice, never stored on a mesh
+        # draft. Run the same topology checks before repairing damaged levels.
+        from dataclasses import replace
+        from cdmw.services.mesh_lod_output import with_pac_lod_shape
+        captured = replace(captured, base_mesh=parse_pac(original, source))
+        try:
+            output, _ = with_pac_lod_shape(captured, output, output.report, stop_event=stop_event)
+        except ValueError as exc:
+            raise ValueError(f"{exc} Turn off Apply shape edits to all LODs and select the draft again.") from exc
     output, _ = with_repaired_pac_lods(original, output, output.report)
     raise_if_cancelled(stop_event)
     extension = _game_palette_extension(snapshot, choice, base_pac, skeleton, state.palette_extension)
-    validate_variant_rig(snapshot, source, output.data, prefab_path=prefab, palette_extension=extension)
+    validate_variant_rig(snapshot, source, output.data, prefab_path=prefab, attachment_path=target,
+                         palette_extension=extension)
     side = _material_files(snapshot, source, baseline, output)
     material = xml_path(source)
     cloth, cleaned = replacement_physics(output.data, side[material])
@@ -310,4 +321,5 @@ def load_replacement_model(root, choice, snapshot, identity, *, stop_event=None)
         side[material] = cleaned
     return ModelFiles(output.data, side, "builder", notes=(f"Saved replacement {choice.name} ({source})",),
                       cloth_painted=cloth, warnings=warnings,
-                      palette_extension=extension, replacement_source=binding)
+                      palette_extension=extension, replacement_source=binding,
+                      replacement_draft=choice, shape_lods=shape_lods)

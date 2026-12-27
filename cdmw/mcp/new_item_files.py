@@ -130,6 +130,11 @@ def _load(call, *, package):
         page = previous["page"]
         if page._pending_package is launch:
             return None
+        if launch.recent is not None:
+            if page.controller._lane == "replacement_draft":
+                return None
+            if page.controller.replacement_error:
+                raise ToolError(UNAVAILABLE, page.controller.replacement_error)
         draft = page.controller.draft
         loaded = (draft is not previous["draft"] and draft.template_key == launch.draft.template_key
                   and draft.internal_name == launch.draft.internal_name
@@ -276,7 +281,12 @@ def _files(call):
             return {"packages": read_item_package_index(root), "recent_items": [
                 {"recent_id": item.item_id, "title": item.title, "template_key": item.template_key,
                  "template": item.template_name, "saved": saved_text(item.saved_at),
-                 "models": [model["path"] for model in item.models]} for item in recent_items(root)]}
+                 "models": [model["path"] for model in item.models],
+                 "replacement_drafts": [{"draft_id": model["replacement"]["row_id"],
+                                         "generation": model["replacement"]["generation"],
+                                         "shape_lods": model.get("shape_lods", False)}
+                                        for model in item.models if model.get("replacement")]}
+                for item in recent_items(root)]}
         if action in ("save_package", "update_package"):
             return _write_package(call, update=action == "update_package")
         if action in ("merge", "update"):
@@ -318,7 +328,8 @@ def draft_file_tool():
                     "Update an existing item package with its identity, check a mod for game updates, or "
                     "check and merge mod folders. Standalone settings omit imported model assets. 'list' also gives the "
                     "recent items CDMW kept by itself; 'continue' with 'recent_id' opens one and imports its model "
-                    "files again, and 'forget' with 'recent_id' takes one off the list for good. When load or "
+                    "files again or reloads its exact saved replacement drafts. Check new_item_model state for "
+                    "replacement errors. 'forget' with 'recent_id' takes one off the list for good. When load or "
                     "continue would replace an item being worked on, the page asks and keeps it unless "
                     "'replace_work' is true; use that only when the user agrees.",
         input_schema=action_schema(_ACTIONS, {

@@ -137,6 +137,7 @@ def prepare_variant_models(spec, snapshot, models, scenes, *, on_log=None, on_pr
             source = replacement_base(snapshot, source, files.replacement_source)
         try:
             validate_variant_rig(snapshot, source, files.pac_data, prefab_path=appearance.prefab_path,
+                                 attachment_path=appearance.model_path if files.replacement_source else None,
                                  palette_extension=files.palette_extension, rigs=rigs)
         except _SkinPaletteBoundsError:
             source = getattr(scenes.get(appearance.identity), "mesh", None)
@@ -176,9 +177,12 @@ def variant_skeleton(snapshot, target_path, original):
     return selected
 
 
-def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", palette_extension=None, rigs=None):
+def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", attachment_path=None,
+                         palette_extension=None, rigs=None):
     """Preserve an exact attachment or require the target's actual skin palette.
 
+    For a finished draft, ``target_path`` is its original PAC. In this case
+    ``attachment_path`` is the template PAC occupying the selected prefab slot.
     ``rigs`` maps a PAB path to the skeleton the item ships in its place (the
     shipped rig with appended bones). The import's palette may then add those
     bones after the template's own palette, and nothing else.
@@ -209,7 +213,7 @@ def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", pale
         # A socket-attached weapon can contain weighted accessories without a
         # character PAB. A rigid replacement keeps the selected prefab's slot;
         # the discarded accessory weights do not give the import a body rig.
-        if _has_exact_socket_attachment(snapshot.payload(prefab_path), target_path):
+        if _has_exact_socket_attachment(snapshot.payload(prefab_path), attachment_path or target_path):
             return "rigid prefab attachment"
     selected = variant_skeleton(snapshot, target_path, original)
     shipped = snapshot.payload(selected.path)
@@ -221,7 +225,17 @@ def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", pale
     output_palette = resolve_pac_bone_palette(payload, skeleton)
     if palette_extension is not None:
         from cdmw.modding.pac_palette_extension import validate_palette_extension
-        validate_palette_extension(original, payload, skeleton, palette_extension)
+        contract_rig = skeleton
+        if attachment_path is not None and edited is not None:
+            # A saved draft was weighted against the game rig. Another item
+            # component may append bones, but it cannot alter a single source
+            # record or change the slots the draft's palette resolves to.
+            from cdmw.modding.skeleton_writer import appended_bones, read_pab_document
+            appended_bones(read_pab_document(shipped, selected.path), read_pab_document(edited, selected.path))
+            contract_rig = parse_pab(shipped, selected.path)
+            if resolve_pac_bone_palette(payload, contract_rig) != output_palette:
+                raise ValueError("The item changes a saved replacement's bone bindings.")
+        validate_palette_extension(original, payload, contract_rig, palette_extension)
     elif edited is not None:
         shipped_count = len(parse_pab(shipped, selected.path).bones)
         if (tuple(output_palette[:len(palette)]) != tuple(palette)
@@ -403,14 +417,17 @@ def plan_variant_files(planner):
                 material = snapshot.payload(source_xml)
             texture_map = {}
             dds_fallback = planner._dds_template_entry(old, planner.family.files) if hasattr(planner, "_dds_template_entry") else snapshot.entry(old)
-            for index,(path,data) in enumerate(side.items()):
+            # The package may serialize companions in a different order. Give
+            # competing registry keys the same winner when rebuilding a draft.
+            side_items = sorted(side.items()) if saved_replacement else side.items()
+            for index,(path,data) in enumerate(side_items):
                 if not path.lower().endswith(".dds"):
                     continue
                 if model.replacement_source:
                     # Preserve normal, mask and other DDS suffixes that select
                     # the texture registry's header tag when DMM packs the item.
-                    from cdmw.services.new_item_resource_copies import private_texture_path
-                    target = private_texture_path(stem, path)
+                    from cdmw.services.new_item_resource_copies import allocate_texture_path
+                    target = allocate_texture_path(planner, stem, path)
                 elif planner.independent:
                     target = str(PurePosixPath(path.replace("\\", "/").lower()).with_name(f"{stem}_t{index}.dds"))
                 else:

@@ -96,7 +96,7 @@ def apply_texture_overrides(
     from cdmw.core.shader_texture_store import read_texture
     from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
     from cdmw.services.new_item_planning import NewItemPlanError
-    from cdmw.services.new_item_resource_copies import private_texture_path
+    from cdmw.services.new_item_resource_copies import allocate_texture_path
 
     text, source_format = decode_pac_xml_payload(bytes(payload))
     rows = {(_fold(row.material), row.parameter): row for row in material_texture_rows(text)}
@@ -132,7 +132,7 @@ def apply_texture_overrides(
             raise NewItemPlanError(f"The replacement {parameter} for {material} is not a usable DDS: {exc}") from exc
         target = added.get((key, digest))
         if target is None:
-            target = private_texture_path(f"{planner.new_stem}_t{len(added):02d}", row.path)
+            target = allocate_texture_path(planner, f"{planner.new_stem}_t{len(added):02d}", row.path)
             template_path = row.path if planner.snapshot.has_entry(row.path) else pre_rename.get(row.path.replace("\\", "/").casefold(), "")
             if template_path and planner.snapshot.has_entry(template_path):
                 template_entry = planner.snapshot.entry(template_path)

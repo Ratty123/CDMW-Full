@@ -3,20 +3,44 @@ from hashlib import sha256
 from pathlib import PurePosixPath
 
 from cdmw.core.pac_xml_references import parse_pac_xml_references
-from cdmw.core.pathc_format import PathcError, validate_dds_payload
+from cdmw.core.pathc_format import PathcError, pathc_checksum, validate_dds_payload
 
 
-def private_texture_path(stem, source_path):
+def private_texture_path(stem, source_path, *, attempt=0):
     """A stable item-owned destination for one exact stock texture pathname."""
     from cdmw.core.pathc_format import _TAG_BY_SUFFIX
 
     source_path = source_path.replace("\\", "/").lower()
-    name = sha256(source_path.encode("utf-8")).hexdigest()[:16]
+    seed = source_path if not attempt else f"{source_path}|{attempt}"
+    name = sha256(seed.encode("utf-8")).hexdigest()[:16]
     # The game's texture registry, and DMM building it, tell a normal map or mask from a
     # colour texture by the name's last suffix; a copy keeps its source's.
     suffix = PurePosixPath(source_path).stem.rsplit("_", 1)[-1] if "_" in PurePosixPath(source_path).stem else ""
     kind = f"_{suffix}" if suffix in _TAG_BY_SUFFIX else ""
     return str(PurePosixPath(source_path).with_name(f"{stem}_r{name}{kind}.dds"))
+
+
+def available_texture_path(snapshot, stem, source, occupied, *, outputs=()):
+    """Keep the original private name unless its archive path or PATHC key is taken.
+
+    The registry has one row per checksum, including its opaque collision rows.
+    During audit the candidate itself can be in the compiled outputs. All other
+    names in the plan still reserve their checksums, as they did at allocation.
+    """
+    tables = (snapshot.pathc, *snapshot.dlc_pathcs)
+    for attempt in range(1000):
+        target = private_texture_path(stem, source, attempt=attempt)
+        key = pathc_checksum(target)
+        if key in occupied and target not in outputs:
+            continue
+        if snapshot.has_entry(target) or any(t is not None and t.index_of(key) is not None for t in tables):
+            continue
+        return target
+    raise ValueError(f"Could not allocate a private texture name for {source}. Choose another item stem.")
+
+
+def allocate_texture_path(planner, stem, source):
+    return available_texture_path(planner.snapshot, stem, source, planner.texture_checksums)
 
 
 def check_owned_resource_budget(planner, size):
@@ -97,7 +121,6 @@ def copy_material_textures(planner, material, replacements, stock=None):
         entry = planner.snapshot.entry(source)
         target = planner.private_texture_copies.get(source)
         if target is None:
-            target = virtual_path(private_texture_path(planner.new_stem, source))
             check_owned_resource_budget(planner, max(0, int(entry.orig_size)))
             data = planner.snapshot.payload(source)
             try:
@@ -108,6 +131,7 @@ def copy_material_textures(planner, material, replacements, stock=None):
                 # material while keeping the original attribute bytes intact.
                 skipped.add(source)
                 continue
+            target = virtual_path(allocate_texture_path(planner, planner.new_stem, source))
             planner.add(entry, target, data, f"Private template texture: {target}")
             planner.private_texture_copies[source] = target
             written.append(target)

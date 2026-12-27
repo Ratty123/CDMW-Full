@@ -66,6 +66,129 @@ def test_an_unfinished_item_is_there_after_closing(studio, tmp_path):
     assert [kept.title for kept in recent_items(tmp_path / "saved")] == ["Ice Sword"], "the opened item stays one entry"
 
 
+def test_recent_gear_reopens_the_exact_saved_generation_and_forgets_older_imports(studio, tmp_path, monkeypatch):
+    from cdmw.services.new_item_replacement import replacement_drafts
+    from tests.test_new_item_replacement import SOURCE, game, save_replacement
+
+    controller, keeper = studio()
+    _, controller.snapshot = game(monkeypatch, tmp_path / "fixture")
+    root = controller.saved_work_root
+    draft, _ = save_replacement(root, controller.snapshot, SOURCE, sculpt=True)
+    choice, = replacement_drafts(root)
+    keeper._models = ({"binding": list(controller.current_variant_identity()), "path": "old.glb"},)
+    name_it(controller, "Recent Gear")
+    assert controller.start_replacement_draft(choice, shape_lods=True)
+    assert not controller.replacement_error
+    expected = controller.model_result.pac_data
+    keeper.flush()
+    item, = recent_items(root)
+    record, = item.models
+    assert record["path"] == SOURCE and record["replacement"]["generation"] == choice.generation
+
+    again, second = studio()
+    again.snapshot = controller.snapshot
+    launch = second.launch(item)
+    again.restore_continued_item(launch)
+    second.opened(launch)
+    assert again.model_result.pac_data == expected and again.model_result.shape_lods
+    assert again.variant_plan_inputs()[0][again.current_variant_identity()].pac_data == expected
+
+    draft.project_path.unlink()
+    again.restore_continued_item(launch)
+    second.opened(launch)
+    assert again.model_result is None and "changed or is unavailable" in again.replacement_error
+    name_it(again, "Edited after save went missing")
+    second.flush()
+    retry, = recent_items(root)
+    assert retry.models == item.models
+    assert second.launch(retry).draft.display_names["eng"] == retry.title
+    again.discard_model()
+    assert second._model_records() == ()
+
+
+def test_recent_gear_restores_all_bindings_without_mixing_their_lod_choices(studio, tmp_path, monkeypatch):
+    from cdmw.services.new_item_replacement import replacement_drafts
+    from tests.test_new_item_replacement import PAC, SOURCE, game, save_replacement, selections
+
+    controller, keeper = studio()
+    _, controller.snapshot = game(monkeypatch, tmp_path / "fixture")
+    root = controller.saved_work_root
+    save_replacement(root, controller.snapshot, SOURCE, sculpt=True)
+    choice, = replacement_drafts(root)
+    left, right = (row.identity for row in selections(controller.snapshot) if row.model_path == PAC)
+    name_it(controller, "Two pieces")
+    for binding in (left, right):
+        controller.select_variant(binding)
+        assert controller.start_replacement_draft(choice, shape_lods=binding == right)
+    before = controller.variant_plan_inputs()[0]
+    assert before[left].pac_data != before[right].pac_data
+    keeper.flush()
+    item, = recent_items(root)
+    assert len(item.models) == 2
+    launch = keeper.launch(item)
+    controller.restore_continued_item(launch)
+    keeper.opened(launch)
+    after = controller.variant_plan_inputs()[0]
+    assert {key: value.pac_data for key, value in after.items()} == {key: value.pac_data for key, value in before.items()}
+
+
+def test_recent_package_without_a_local_save_keeps_settings_and_never_opens_a_game_path(studio, monkeypatch):
+    from cdmw.services.new_item_planning import ModelFiles
+
+    controller, keeper = studio()
+    name_it(controller, "Package with no local draft")
+    controller.draft.model_source = ModelSource.IMPORTED
+    controller.model_result = ModelFiles(b"prepared", replacement_source=("model.pac", "1" * 64))
+    controller.invalidate_plan()
+    keeper.flush()
+    item, = recent_items(controller.saved_work_root)
+    assert item.models[0]["replacement"] is None
+    monkeypatch.setattr(controller, "start_model_import", lambda _path: pytest.fail("tried to import game PAC"))
+    launch = keeper.launch(item)
+    controller.restore_continued_item(launch)
+    keeper.opened(launch)
+    assert controller.draft.display_names["eng"] == item.title
+    assert controller.model_result is None and ".cdmw" in controller.said[-1]
+
+
+@pytest.mark.parametrize("discard", [False, True])
+def test_recent_file_import_waits_for_the_other_components_replacement(studio, monkeypatch, discard):
+    from dataclasses import asdict, replace
+    from cdmw.services.new_item_replacement import ReplacementDraft
+    from tests.test_new_item_variant_authoring import selections
+
+    controller, keeper = studio()
+    left, right = (replace(row, custom_model=True) for row in selections(controller.snapshot)[:2])
+    draft = replace(controller.draft, variants=(left, right), model_source=ModelSource.IMPORTED)
+    choice = ReplacementDraft("saved", "Cape", "cape.pac", "1" * 64, "2" * 64, "1" * 64, 1)
+    item = RecentItem("d" * 32, "Mixed", 1001295, "Sword", 1.0, encode_draft(draft), (
+        {"binding": list(left.identity), "path": "sword.glb"},
+        {"binding": list(right.identity), "path": choice.path, "replacement": asdict(choice)},
+    ))
+    launch = keeper.launch(item)
+    controller.restore_continued_item(launch)
+    imports = []
+
+    def hold(requests, *, restoring):
+        assert restoring and requests == {right.identity: (choice, False)}
+        controller._replacement_request = object()
+        controller._thread = object()
+        return True
+
+    monkeypatch.setattr(controller, "_load_replacements", hold)
+    monkeypatch.setattr(keeper, "_import_again", lambda model, _saved: imports.append(model["path"]))
+    try:
+        keeper.opened(launch)
+        assert not imports
+        if discard:
+            controller.discard_model()
+    finally:
+        controller._thread = None
+    controller.busy_changed.emit(False)
+    controller.busy_changed.emit(False)
+    assert imports == ([] if discard else ["sword.glb"])
+
+
 def test_another_template_starts_another_entry(studio, tmp_path):
     controller, keeper = studio()
     name_it(controller, "First")

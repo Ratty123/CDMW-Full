@@ -2230,13 +2230,22 @@ draft's original game model, so its palette can differ from the template's.
    select a component for the same wearer and slot, in the same game model folder
    as the draft's original PAC.
 3. Choose **Use saved replacement…** and select the draft by name and game path.
+   If you tested the replacement with **Apply shape edits to all LODs**, enable
+   it here too. This is a per-export choice in Mesh Editor. It starts off and
+   requires a shape edit on a multi-LOD PAC with unchanged topology.
    Check the preview. Placement and weights are already applied. To change the
    fit or materials, edit the draft in Mesh Editor, finish it and select it again.
 4. Build and review the plan. Save a new `.cdmw` package or export a DMM mod.
    Start a separate item for each piece you want to equip independently.
 
+**Recent items** remembers the selected save and LOD choice for each component.
+If you change or remove the save, select a finished draft again. To continue
+without the local save, open the exported `.cdmw` package.
+
 The original gear and saved draft stay unchanged. The package carries the prepared
-model and gives its edited assets private paths. It still needs compatible game
+model and gives its edited assets private paths. If a private texture name
+collides with a game or DLC registry key, CDMW picks another stable name and
+keeps the texture type. The package still needs compatible game
 assets. If a source file or dependency changed, refresh the archives and update
 the replacement against the current game files. If the draft changed while the
 picker was open, reopen the picker. This workflow excludes multi-file projects,
@@ -2254,12 +2263,14 @@ Check the result in game before distributing it.
 The experimental MCP server exposes the same workflow through `new_item_model`.
 After `new_item_pick`, use the `component` action if needed. Call
 `{"action":"replacement_drafts"}` and pass one returned `draft_id` and
-`generation` to `use_replacement`. Poll `state` until `busy` is false. Check
+`generation` to `use_replacement`. Set `shape_lods` to `true` for the optional
+shape transfer. Poll `state` until `busy` is false. Check
 that `replacement_error` is empty, `applied` is true and `replacement_source`
 contains the expected game path and SHA-256. A failed selection leaves the
 previous model in place. Use `new_item_plan` with `action=refresh` and
 `mode=independent`, then `new_item_draft_file` with `action=save_package` and
-a new `.cdmw` path.
+a new `.cdmw` path. Its `list` action also shows the `replacement_drafts` for
+each recent item. Use `continue` with that item's `recent_id` to reload them.
 
 ### Quick turn, fitting and Apply placement
 

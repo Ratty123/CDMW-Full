@@ -68,6 +68,18 @@ def test_rigid_weapon_import_uses_its_exact_prefab_attachment():
     assert validate_variant_rig(snapshot, MODEL, _pac(), prefab_path=PREFAB) == "rigid prefab attachment"
 
 
+def test_rigid_replacement_uses_the_selected_weapon_socket_without_relaxing_ordinary_imports():
+    selected = MODEL.replace("test.pac", "other.pac")
+    snapshot = _snapshot(prefab_model=selected)
+    assert validate_variant_rig(snapshot, MODEL, _pac(), prefab_path=PREFAB,
+                                attachment_path=selected) == "rigid prefab attachment"
+    for wrong in (None, MODEL, selected.replace("other.pac", "missing.pac")):
+        with pytest.raises(ValueError, match="skeleton"):
+            validate_variant_rig(snapshot, MODEL, _pac(), prefab_path=PREFAB, attachment_path=wrong)
+    with pytest.raises(ValueError, match="skeleton"):
+        validate_variant_rig(snapshot, MODEL, _pac(attachment_slot=1), prefab_path=PREFAB, attachment_path=selected)
+
+
 def test_has_exact_socket_attachment_matches_secondary_resource_pac():
     from tests.test_archive_relationships import ArchiveRelationshipTests
     from cdmw.services.new_item_variants import _has_exact_socket_attachment

@@ -25,9 +25,9 @@ def store(tmp_path, monkeypatch):
 def _planner(existing=()):
     added = []
     entries = {path.lower() for path in existing}
-    snapshot = SimpleNamespace(has_entry=lambda path: path.lower() in entries,
+    snapshot = SimpleNamespace(has_entry=lambda path: path.lower() in entries, pathc=None, dlc_pathcs=(),
                                entry=lambda path: SimpleNamespace(path=path))
-    planner = SimpleNamespace(new_stem="cd_phm_02_sword_9003", snapshot=snapshot,
+    planner = SimpleNamespace(new_stem="cd_phm_02_sword_9003", snapshot=snapshot, texture_checksums=set(),
                               add=lambda entry, path, data, what: added.append((entry.path, path, bytes(data))))
     return planner, added
 

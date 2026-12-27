@@ -1140,7 +1140,20 @@ def test_new_item_model_uses_one_finished_replacement(new_item_page, tmp_path):
     state = mcp.ok("new_item_model", {"action": "state"})
     assert not state["replacement_error"]
     assert state["applied"] and state["replacement_source"][0] == PAC
-    assert controller.model_result.pac_data == expected
+    assert state["shape_lods"] is False and controller.model_result.pac_data == expected
+    previous = controller.model_result
+    mcp.ok("new_item_model", dict(args, shape_lods=True))
+    mcp.wait_until(lambda: not controller.busy)
+    assert "unchanged topology" in mcp.ok("new_item_model", {"action": "state"})["replacement_error"]
+    assert controller.model_result is previous
+    tab.recent_items.flush()
+    recent, = mcp.ok("new_item_draft_file", {"action": "list"})["recent_items"]
+    assert recent["replacement_drafts"] == [{"draft_id": row["draft_id"], "generation": row["generation"],
+                                            "shape_lods": False}]
+    resume = {"action": "continue", "recent_id": recent["recent_id"], "replace_work": True}
+    assert mcp.ok("new_item_draft_file", resume)["loaded"]
+    mcp.wait_until(lambda: not controller.busy)
+    assert controller.model_result.pac_data == expected and not controller.replacement_error
     models, scenes, owners = controller.variant_plan_inputs()
     assert list(models) == [controller.current_variant_identity()] and not owners
     assert tab.model_panel.replacement_button.isEnabled()
@@ -1155,6 +1168,7 @@ def test_new_item_model_uses_one_finished_replacement(new_item_page, tmp_path):
     assert variants[controller.current_variant_identity()].pac_data == expected
     # Continuing the package must not open the author's original draft.
     draft.project_path.unlink()
+    assert "unavailable" in mcp.error("new_item_draft_file", resume)["message"]
     packages = mcp.ok("new_item_draft_file", {"action": "list"})["packages"]
     row = next(item for item in packages if Path(item["package_path"]) == package)
     assert mcp.ok("new_item_draft_file", {"action": "continue", "row_id": row["id"],

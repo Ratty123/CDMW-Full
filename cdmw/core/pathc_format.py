@@ -183,7 +183,7 @@ class PathcTable:
     filenames: bytes
 
     def index_of(self, checksum: int) -> Optional[int]:
-        at = bisect_left([entry.checksum for entry in self.entries], int(checksum))
+        at = bisect_left(self.entries, int(checksum), key=lambda entry: entry.checksum)
         if at < len(self.entries) and self.entries[at].checksum == int(checksum):
             return at
         return None

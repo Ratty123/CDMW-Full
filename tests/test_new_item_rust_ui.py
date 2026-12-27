@@ -77,9 +77,10 @@ def test_json_lines_preserve_split_unicode_and_reject_oversize_duplicate_and_non
             decode_message(('{"protocol":"' + PROTOCOL + '",' + suffix + '}').encode())
 
 
-def test_saved_replacement_picker_applies_only_the_selected_draft(studio, tmp_path, monkeypatch):
+@pytest.mark.parametrize("shape_lods", [False, True])
+def test_saved_replacement_picker_applies_only_the_selected_draft(studio, tmp_path, monkeypatch, shape_lods):
     import threading
-    from PySide6.QtWidgets import QInputDialog
+    from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog
     from cdmw.services.new_item_replacement import replacement_drafts
     from cdmw.services.new_item_variants import xml_path
     from tests.test_new_item_replacement import SOURCE, game, save_replacement
@@ -88,16 +89,23 @@ def test_saved_replacement_picker_applies_only_the_selected_draft(studio, tmp_pa
     controller, panel = tab.controller, tab.model_panel
     _, controller.snapshot = game(monkeypatch, tmp_path)
     root = controller.saved_work_root = tmp_path / "drafts"
-    first, expected = save_replacement(root, controller.snapshot, SOURCE, imported=True)
+    first, expected = save_replacement(root, controller.snapshot, SOURCE, imported=not shape_lods, sculpt=shape_lods)
+    if shape_lods:
+        from cdmw.modding.pac_lod_shape import transfer_pac_lod_positions
+        expected, _ = transfer_pac_lod_positions(controller.snapshot.payload(SOURCE), expected)
     second, _ = save_replacement(root, controller.snapshot)
     tab.show_step(2)
     QApplication.processEvents()
 
-    def pick(_parent, _title, _text, labels, *_args):
-        assert len(labels) == 2
-        return next(label for label in labels if first.workspace_dir.name in label), True
+    def pick(dialog):
+        combo = dialog.findChild(QComboBox)
+        assert combo.count() == 2
+        assert not dialog.findChild(QCheckBox).isChecked()
+        dialog.findChild(QCheckBox).setChecked(shape_lods)
+        combo.setCurrentIndex(next(i for i in range(2) if first.workspace_dir.name in combo.itemText(i)))
+        return QDialog.DialogCode.Accepted
 
-    with patch.object(QInputDialog, "getItem", side_effect=pick):
+    with patch.object(QDialog, "exec", pick):
         _send(bridge, panel.replacement_button, "activate")
     assert not controller.replacement_error
     result = controller.model_result

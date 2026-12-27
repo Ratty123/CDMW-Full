@@ -62,6 +62,8 @@ def _state(page):
         "placement": json_value(controller.model_placement), "can_apply": panel.apply_button.isEnabled(),
         "applied": controller.model_result is not None, "status": panel.apply_status.plain_text(),
         "replacement_source": json_value(getattr(controller.model_result, "replacement_source", None)),
+        "shape_lods": (controller.model_result.shape_lods
+                       if getattr(controller.model_result, "replacement_draft", None) else None),
         "replacement_error": getattr(controller, "replacement_error", ""),
         "body_visibility": json_value(controller.draft.body_visibility),
         "layers": [item.data(Qt.ItemDataRole.UserRole) for item in _list_items(layers)],
@@ -453,7 +455,7 @@ def _model(call):
         idle(page)
         panel = page.model_panel
         if action == "use_replacement":
-            if not page.controller.start_replacement_draft(selected):
+            if not page.controller.start_replacement_draft(selected, shape_lods=a.get("shape_lods", False)):
                 raise ValueError("Wait for the current model operation to finish.")
         elif action == "import":
             if "policy" in a:
@@ -518,9 +520,10 @@ def model_tool():
                     "edit sockets, body visibility, dyes, icons and transparency. Paint uses mask pixel "
                     "coordinates and applies the stroke. Experimental gear drafts: list replacement_drafts, "
                     "then use_replacement with draft_id and generation on the selected component. "
+                    "Set shape_lods to apply shape edits to all LODs for unchanged topology. "
                     "Poll state until idle and check replacement_error and replacement_source.",
         input_schema=action_schema(_ACTIONS, {
-            "draft_id": TEXT, "generation": TEXT,
+            "draft_id": TEXT, "generation": TEXT, "shape_lods": BOOL,
             "path": PATH, "row": _INDEX, "policy": choice("preserve", "transfer", "reduce", "fold"),
             "dmm_folder": PATH, "mod": TEXT, "query": TEXT, "model_path": TEXT,
             "component": {"type": "array", "items": TEXT, "minItems": 2, "maxItems": 2}, "included": BOOL,

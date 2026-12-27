@@ -169,7 +169,7 @@ class ModelPanelPreviewMixin:
                                          lambda stop: replacement_drafts(root, stop_event=stop))
 
     def _choose_replacement_draft(self, identity, choices) -> None:
-        from PySide6.QtWidgets import QInputDialog
+        from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
         controller = self._controller
         if controller.busy or controller.current_variant_identity() != identity:
@@ -178,12 +178,32 @@ class ModelPanelPreviewMixin:
             self._import_failed("No finished single-piece gear replacements found. "
                                 "Use Import Replacement in Mesh Editor, then Finish and save the draft.")
             return
-        labels = [f"{item.name} — {item.path} ({item.row_id})" for item in choices]
-        label, ok = QInputDialog.getItem(self, "Use saved replacement (experimental)",
-            "Replace the selected component with a copy of this draft", labels, 0, False)
-        if ok and controller.current_variant_identity() == identity:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Use saved replacement (experimental)")
+        layout = QVBoxLayout(dialog)
+        label = QLabel("Replace the selected component with a copy of this draft")
+        layout.addWidget(label)
+        drafts = QComboBox()
+        drafts.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        drafts.setMinimumContentsLength(50)
+        drafts.addItems([f"{item.name} — {item.path} ({item.row_id})" for item in choices])
+        drafts.setToolTip(drafts.currentText())
+        drafts.currentTextChanged.connect(drafts.setToolTip)
+        label.setBuddy(drafts)
+        layout.addWidget(drafts)
+        shape = QCheckBox("Apply shape edits to all LODs (experimental)")
+        shape.setToolTip("Use this if you chose it in Mesh Editor. Requires an unchanged mesh topology.")
+        layout.addWidget(shape)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        accepted = dialog.exec()
+        selected, shape_lods = drafts.currentIndex(), shape.isChecked()
+        dialog.deleteLater()
+        if accepted and selected >= 0 and controller.current_variant_identity() == identity:
             try:
-                controller.start_replacement_draft(choices[labels.index(label)])
+                controller.start_replacement_draft(choices[selected], shape_lods=shape_lods)
             except ValueError as exc:
                 self._import_failed(str(exc))
 

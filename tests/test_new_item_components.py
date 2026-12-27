@@ -349,8 +349,8 @@ def test_item_package_leaves_out_components_but_keeps_the_shared_cut_rules(studi
         package_plan()
 
 
-@pytest.mark.parametrize("operation", ["switch", "discard"])
-def test_superseded_replacement_stops_without_an_error_on_the_new_selection(studio, monkeypatch, operation):
+@pytest.mark.parametrize("operation", ["switch", "discard", "edit"])
+def test_replacement_load_reports_an_intervening_edit_only_on_the_original_component(studio, monkeypatch, operation):
     from unittest.mock import Mock
 
     _, _, controller = studio
@@ -369,6 +369,14 @@ def test_superseded_replacement_stops_without_an_error_on_the_new_selection(stud
 
     monkeypatch.setattr(controller, "_run", hold)
     assert controller.start_replacement_draft(SimpleNamespace(name="unfinished"))
+    if operation == "edit":
+        controller.draft.internal_name = "EditedDuringLoad"
+        controller.invalidate_plan()
+        pending["done"]({main: ModelFiles(b"late result", material_route="builder")})
+        assert controller.model_result is None and errors == [controller.replacement_error]
+        assert "item changed while loading" in controller.replacement_error
+        assert controller.draft.internal_name == "EditedDuringLoad"
+        return
     if operation == "switch":
         controller.select_variant(other)
     else:
@@ -376,7 +384,7 @@ def test_superseded_replacement_stops_without_an_error_on_the_new_selection(stud
     worker.stop.assert_called_once_with()
     pending["cancel"]()
     pending["failed"]("late failure")
-    pending["done"]((ModelFiles(b"late result", material_route="builder"), False))
+    pending["done"]({main: ModelFiles(b"late result", material_route="builder")})
     assert controller.current_variant_identity() == (other if operation == "switch" else main)
     assert controller.model_result is None and not controller.replacement_error and not errors
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -95,17 +95,30 @@ class RecentItemsKeeper(QObject):
     def _model_records(self) -> tuple[Mapping[str, object], ...]:
         controller = self._controller
         active = controller.current_variant_identity()
-        found = {active: (controller.model_import, controller.model_placement)}
+        found = {active: (controller.model_import, controller.model_placement, controller.model_result,
+                          controller.draft.model_source is ModelSource.IMPORTED)}
         for identity, state in controller._variant_states.items():
             if identity != active:
-                found[identity] = (state.source, state.placement)
-        records = tuple({
-            "binding": list(identity) if identity else [], "path": str(source.chosen_path),
-            "bake": _numbers(source.bake), "placement": _numbers(placement),
-            "applied": source.applied == (source.bake, placement),
-        } for identity, (source, placement) in found.items() if source is not None)
-        # Opened again and not imported yet: the files are still the ones to import.
-        return records or self._models
+                found[identity] = (state.source, state.placement, state.result, state.appearance.custom_model)
+        pending = {tuple(model["binding"]): model for model in self._models}
+        records = []
+        for identity, (source, placement, result, imported) in found.items():
+            binding = list(identity or ())
+            if getattr(result, "replacement_source", None):
+                if not imported:
+                    continue
+                choice = result.replacement_draft
+                records.append({"binding": binding, "path": result.replacement_source[0],
+                                "replacement": asdict(choice) if choice else None, "shape_lods": result.shape_lods})
+            elif source is not None:
+                records.append({"binding": binding, "path": str(source.chosen_path),
+                                "bake": _numbers(source.bake), "placement": _numbers(placement),
+                                "applied": source.applied == (source.bake, placement)})
+            elif imported and result is None and tuple(binding) in pending:
+                # Only this still-pending component may reuse its old file.
+                records.append(pending[tuple(binding)])
+        self._models = tuple(records)
+        return self._models
 
     def _save(self) -> None:
         try:
@@ -138,6 +151,10 @@ class RecentItemsKeeper(QObject):
 
     def launch(self, item: RecentItem) -> ItemPackageLaunch:
         draft = decode_draft(item.draft_bytes)
+        for model in item.models:
+            if model.get("replacement") and not any(
+                    row.identity == tuple(model["binding"]) and row.custom_model for row in draft.variants or ()):
+                raise ValueError("This recent item's replacement is incomplete. Select the saved draft again.")
         return ItemPackageLaunch(None, draft.independent_identity, item.title, draft, from_saved_draft=True, recent=item)
 
     def opened(self, launch: ItemPackageLaunch) -> None:
@@ -150,11 +167,47 @@ class RecentItemsKeeper(QObject):
         self._item_id, self._models = item.item_id, item.models
         controller = self._controller
         active = controller.current_variant_identity()
-        waiting = [model for model in item.models if active is None or tuple(model["binding"]) in ((), tuple(active))]
-        for model in item.models:
+        from cdmw.services.new_item_replacement import ReplacementDraft
+        replacements = {tuple(model["binding"]): (ReplacementDraft(**model["replacement"]), model.get("shape_lods", False))
+                        for model in item.models if model.get("replacement")}
+        packaged = {tuple(model["binding"]) for model in item.models
+                    if "replacement" in model and model["replacement"] is None}
+        if packaged:
+            # A continued package carries final PAC bytes, never a link to a
+            # local draft. Do not treat its game path as a model to import.
+            message = "A model came from a finished package. Open its .cdmw file to restore that model."
+            if active in packaged:
+                self._without_model(message)
+            else:
+                controller.status_message.emit(message, True)
+        imports = [model for model in item.models if "replacement" not in model]
+        waiting = [model for model in imports if active is None or tuple(model["binding"]) in ((), tuple(active))]
+        for model in imports:
             if model not in waiting:
                 controller.log_message.emit(f"Import {Path(model['path']).name} again for "
                                             f"{str(model['binding'][1]).rsplit('/', 1)[-1]}: select that component on step 3.")
+        if replacements:
+            if not controller._load_replacements(replacements, restoring=True):
+                controller.replacement_error = "Wait for the current model operation to finish and reopen the item."
+                controller.status_message.emit(controller.replacement_error, True)
+                return
+            if not waiting or active in replacements or controller.replacement_error:
+                return
+            # A different component uses a file. Start that import only once
+            # the saved replacements have finished and the worker is free.
+            if controller.busy:
+                request = controller._replacement_request
+
+                def when_ready(busy):
+                    if busy:
+                        return
+                    controller.busy_changed.disconnect(when_ready)
+                    if (controller._replacement_request is request and self._item_id == item.item_id
+                            and controller.current_variant_identity() == active
+                            and not controller.replacement_error and not controller._shutdown_requested):
+                        self._import_again(waiting[0], replace(launch.draft))
+                controller.busy_changed.connect(when_ready)
+                return
         if waiting:
             self._import_again(waiting[0], replace(launch.draft))
         elif controller.draft.model_source is ModelSource.IMPORTED:

@@ -30,7 +30,7 @@ class RecentItem:
     template_name: str
     saved_at: float
     draft_bytes: bytes
-    #: ``{"binding", "path", "bake", "placement", "applied"}`` for each model read from a file
+    #: A file and its placement, or an exact saved replacement and its LOD choice, per binding.
     models: tuple[Mapping[str, object], ...] = ()
 
 
@@ -59,9 +59,24 @@ def _read(path: Path) -> RecentItem | None:
         payload = json.loads(path.read_text(encoding="utf-8"))
         if payload["format"] != RECENT_FORMAT:
             return None
+        models = tuple(dict(model) for model in payload["models"])
+        seen = set()
+        for model in models:
+            binding = model["binding"]
+            if (not isinstance(model["path"], str) or not isinstance(binding, list) or len(binding) not in (0, 2)
+                    or not all(isinstance(part, str) for part in binding) or tuple(binding) in seen):
+                return None
+            seen.add(tuple(binding))
+            if model.get("replacement") is not None:
+                from cdmw.services.new_item_replacement import ReplacementDraft
+
+                choice = ReplacementDraft(**model["replacement"])
+                if (not binding or choice.path != model["path"] or type(model.get("shape_lods", False)) is not bool
+                        or not isinstance(choice.row_id, str) or not isinstance(choice.generation, str)):
+                    return None
         return RecentItem(path.stem, str(payload["title"]), int(payload["template_key"]), str(payload["template_name"]),
                           float(payload["saved_at"]), json.dumps(payload["draft"]).encode("utf-8"),
-                          tuple(dict(model) for model in payload["models"]))
+                          models)
     except (OSError, KeyError, TypeError, ValueError):
         return None
 

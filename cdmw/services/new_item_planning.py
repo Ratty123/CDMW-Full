@@ -19,7 +19,10 @@ import re
 import threading
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+if TYPE_CHECKING:
+    from cdmw.services.new_item_replacement import ReplacementDraft
 
 from cdmw.core.item_icon_addition import NewItemIcon, icon_string_for_stem
 from cdmw.core.item_icon_registry import ICON_REGISTRY_PATH, IconRegistryError, add_icon_texture
@@ -149,6 +152,9 @@ class ModelFiles:
     baked_appearance: object = None
     #: A finished replacement retains its game PAC and fingerprint across package replays.
     replacement_source: tuple[str, str] | None = None
+    #: Local Recent items can rebuild this exact save. Portable recipes only need the finished bytes.
+    replacement_draft: ReplacementDraft | None = field(default=None, repr=False, compare=False)
+    shape_lods: bool = False
 
 
 def _baked_key(translucency, surface_settings, shader_controls, glow, material_route) -> tuple:
@@ -223,6 +229,7 @@ class _Planner(EffectPlanningMixin):
     independent: bool = False
     owned_resource_bytes: int = 0
     private_texture_copies: Dict[str, str] = field(default_factory=dict)
+    texture_checksums: set[int] = field(default_factory=set)
     #: new prefab path -> the template prefab it was copied from
     prefab_copies: Dict[str, str] = field(default_factory=dict)
     #: The template's own parts that only a DLC part-prefab table holds; the item copies
@@ -303,6 +310,9 @@ class _Planner(EffectPlanningMixin):
             from cdmw.services.new_item_resource_copies import check_owned_resource_budget
             check_owned_resource_budget(self, len(payload))
         self.additions.append(ArchiveAddRequest.from_template(template_entry, path, payload))
+        if path.lower().endswith(".dds"):
+            from cdmw.core.pathc_format import pathc_checksum
+            self.texture_checksums.add(pathc_checksum(path))
         if path.lower().endswith(".prefab") and template_entry.path.lower().endswith(".prefab"):
             self.prefab_copies[path] = template_entry.path
         if self.independent:

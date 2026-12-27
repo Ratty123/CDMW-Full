@@ -196,8 +196,8 @@ def audit_references(plan, snapshot, *, stop_event=None):
 
     family = snapshot.family(plan.spec.template_key)
     mesh_bindings = {}
-    # Every saved replacement owns its simulation, even when it did not
-    # append any bones and therefore has no palette extension.
+    # Keep the prefab's attachment separate from the replacement's skin source.
+    replacement_slots = {}
     replacement_extensions = {}
     if any(path.endswith('.pac') for path in outputs):
         if plan.spec.variants is not None:
@@ -208,6 +208,7 @@ def audit_references(plan, snapshot, *, stop_event=None):
                     mesh_bindings.setdefault(owned, []).append((mesh_source, variant['prefab_path'].lower()))
                     if 'replacement_source' in variant:
                         identity = variant['prefab_path'].casefold(), variant['model_path'].casefold()
+                        replacement_slots[owned] = identity[1]
                         model = plan.independent_inputs[1].get(identity) if plan.independent_inputs is not None else None
                         replacement_extensions[owned] = model.palette_extension if model is not None else None
         else:
@@ -327,7 +328,7 @@ def audit_references(plan, snapshot, *, stop_event=None):
                                         evidence='Unchanged template physics and mesh binding validation'),
                     stop_event=stop_event,
                     cloth_painted=model_path in painted_models, placed_template=model_path in placed_models,
-                    saved_replacement=model_path in replacement_extensions)
+                    saved_replacement=model_path in replacement_slots)
                 metadata[path][2] = 'unchanged-template-physics-copy'
                 unresolved.add(f'Private physics outgoing runtime references and lifetime remain unverified: {path}')
             else:
@@ -397,6 +398,7 @@ def audit_references(plan, snapshot, *, stop_event=None):
                     source_paths.setdefault(path, set()).add(target)
                     try:
                         validate_variant_rig(snapshot, target, data, prefab_path=prefab, rigs=rigs,
+                                             attachment_path=replacement_slots.get(path),
                                              palette_extension=replacement_extensions.get(path))
                     except ValueError as exc:
                         raise IndependentItemError(f'Incompatible owned mesh {path}: {exc}') from exc
@@ -452,12 +454,14 @@ def audit_references(plan, snapshot, *, stop_event=None):
     # supplied by a package. Imported replacements can intentionally differ.
     exact_texture_copies = set()
     if plan.spec.stem:
-        from cdmw.services.new_item_resource_copies import private_texture_path
+        from cdmw.core.pathc_format import pathc_checksum
+        from cdmw.services.new_item_resource_copies import available_texture_path
+        textures = {pathc_checksum(path) for path in outputs if path.endswith('.dds')}
         for original, checksum in source_digests.items():
             raise_if_cancelled(stop_event)
             if not original.endswith('.dds') or not checksum:
                 continue
-            target = private_texture_path(plan.spec.stem, original)
+            target = available_texture_path(snapshot, plan.spec.stem, original, textures, outputs=outputs)
             if target in outputs and metadata[target][1] == checksum:
                 source_paths.setdefault(target, set()).add(original)
                 exact_texture_copies.add(target)

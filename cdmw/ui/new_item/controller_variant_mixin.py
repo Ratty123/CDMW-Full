@@ -24,28 +24,41 @@ class VariantModelState:
 
 class NewItemVariantControllerMixin:
     replacement_error = ""
+    _replacement_request = None
 
-    def start_replacement_draft(self, choice):
+    def start_replacement_draft(self, choice, *, shape_lods=False):
         """Publish the complete model atomically, only to the component that requested it."""
-        from cdmw.services.new_item_planning import baked_model_files
-        from cdmw.services.new_item_replacement import load_replacement_model, replacement_has_physics
-
         identity = self.current_variant_identity()
         if not identity or not self.component_included(identity):
             raise ValueError("Choose a template and select an included gear component first.")
+        return self._load_replacements({identity: (choice, shape_lods)}, restoring=False)
+
+    def _load_replacements(self, requests, *, restoring):
+        """Resolve local saves on the worker, including every saved component of a recent item."""
+        from cdmw.services.new_item_planning import baked_model_files
+        from cdmw.services.new_item_replacement import load_replacement_model, replacement_has_physics
+
+        if self.busy:
+            return False
+        identity = self.current_variant_identity()
         snapshot, root = self.snapshot, self.saved_work_root
         key, revision = self.draft.template_key, self._draft_revision
+        request = self._replacement_request = object()
         self.replacement_error = ""
 
         def task(log, stop):
-            log(f"Reading saved replacement {choice.name}...")
             # A failed selection must not add its dependencies to the next package.
-            files = load_replacement_model(root, choice, snapshot.discovery_view(), identity, stop_event=stop)
-            return files, replacement_has_physics(files)
+            view = snapshot.discovery_view()
+            results = {}
+            for binding, (choice, shape_lods) in requests.items():
+                log(f"Reading saved replacement {choice.name}...")
+                files = load_replacement_model(root, choice, view, binding, shape_lods=shape_lods, stop_event=stop)
+                results[binding] = baked_model_files(files, None, (), (), glow=None, material_route=files.material_route)
+            return results
 
         def current():
-            return (self.snapshot is snapshot and key == self.draft.template_key
-                    and revision == self._draft_revision and self.current_variant_identity() == identity)
+            return (self._replacement_request is request and self.snapshot is snapshot
+                    and key == self.draft.template_key and self.current_variant_identity() == identity)
 
         def failed(message):
             # Cancellation, errors and completion can all arrive after a
@@ -59,11 +72,25 @@ class NewItemVariantControllerMixin:
         def done(prepared):
             if not current():
                 return
-            files, keep_physics = prepared
+            if revision != self._draft_revision:
+                failed("The item changed while loading. Select the draft again.")
+                return
+            if restoring:
+                # The saved item already owns its appearance, dye selections
+                # and visibility settings. Only its local model bytes are absent.
+                for binding, result in prepared.items():
+                    self._variant_states[binding].result = result
+                if identity in prepared:
+                    self.model_result = prepared[identity]
+                self.invalidate_plan()
+                self.variant_changed.emit(identity)
+                self.model_changed.emit(self.model_result)
+                return
+            result = prepared[identity]
             previous = self.model_import
-            appearance = VariantAppearance(*identity, custom_model=True, material_route=files.material_route,
-                                           keep_template_physics=keep_physics, body_visibility=self.draft.body_visibility)
-            result = baked_model_files(files, None, (), (), glow=None, material_route=appearance.material_route)
+            appearance = VariantAppearance(*identity, custom_model=True, material_route=result.material_route,
+                                           keep_template_physics=replacement_has_physics(result),
+                                           body_visibility=self.draft.body_visibility)
             state = VariantModelState(appearance, result=result)
             self._variant_states[identity] = state
             self._active_variant = identity
@@ -75,7 +102,7 @@ class NewItemVariantControllerMixin:
             self.model_changed.emit(result)
             self.model_placement_changed.emit(self.model_placement)
             self._cleanup_model_source(previous)
-            self.status_message.emit(f"Applied {choice.name}. Build the plan to review the new item.", False)
+            self.status_message.emit(f"Applied {requests[identity][0].name}. Build the plan to review the new item.", False)
 
         return self._run("replacement_draft", task, done, failed,
                          on_cancel=lambda: failed("Loading was cancelled. The previous model is unchanged."))
@@ -118,7 +145,11 @@ class NewItemVariantControllerMixin:
             # even when the new file has the same path or material names.
             appearance = replace(appearance,dyes=())
             dyes_edited = False
-        appearance = replace(appearance,custom_model=self.draft.model_source is ModelSource.IMPORTED and (self.model_import is not None or self.model_result is not None),
+        # Recent items restore the binding before its model is available. Keep
+        # it required on failure until the user discards or replaces it.
+        custom = self.draft.model_source is ModelSource.IMPORTED and (
+            self.model_import is not None or self.model_result is not None or appearance.custom_model)
+        appearance = replace(appearance,custom_model=custom,
                              material_route=self.draft.material_route.value,keep_template_physics=self.draft.keep_template_physics,
                              glow_parts=tuple(self.draft.glow_parts),glow_color=tuple(self.draft.glow_color),
                              glow_intensity=self.draft.glow_intensity,glow_animation=self.draft.glow_animation,glow_rgb=self.draft.glow_rgb,translucency=self.draft.translucency,shader_controls=self.draft.shader_controls,
@@ -189,6 +220,7 @@ class NewItemVariantControllerMixin:
         if identity == self._active_variant:
             return
         old = self.current_variant_identity()
+        self._replacement_request = None
         if self._lane in {"model_apply", "model_part_edit", "model_skinning", "model_hide", "replacement_draft",
                           "authoring-index", "plan", "transparency_mask", "texture map"}:
             self.cancel_operation(self._lane)
@@ -460,6 +492,7 @@ class NewItemVariantControllerMixin:
             value.source is source for value in (*self._variant_states.values(), *self._hidden_restore.values()))
 
     def reset_variants(self):
+        self._replacement_request = None
         self.replacement_error = ""
         sources = {id(value.source):value.source for value in (*self._variant_states.values(), *self._hidden_restore.values())
                    if value.source is not None}
