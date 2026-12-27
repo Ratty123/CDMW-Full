@@ -25,6 +25,7 @@ from typing import Mapping
 
 from cdmw.core._compact_static_schema import READERS, TABLE_READERS
 from cdmw.core.compact_static import read_compact_layout
+from cdmw.core.dye_material_tags import DYE_TABLE
 from cdmw.core.new_item_record import Cursor, RecordError
 from cdmw.core.structured_binary_editor import parse_pabgh_table
 
@@ -42,12 +43,13 @@ class StaticTableError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class FieldRule:
-    """A fixed-width field or nested member that may be rewritten in place.
+    """A typed field or nested member.
 
     `kind` is "uint", "int" (two's complement), "bool", "float32", or "raw" for an
     experimental value whose number type the schema does not name (a 4-byte read may be
     an integer, a float or a hash). `sentinels` are stored values that stand for "none"
-    or "no limit"; bulk arithmetic leaves them alone.
+    or "no limit"; bulk arithmetic leaves them alone. A "dye_tag" is a choice ID
+    with width zero, handled separately from in-place scalar edits.
     """
 
     kind: str
@@ -229,7 +231,7 @@ EDITABLE_MEMBERS: Mapping[str, Mapping[tuple[str, str], FieldRule]] = MappingPro
 
 
 def editable_kinds() -> frozenset[str]:
-    return frozenset(EDITABLE_FIELDS) | frozenset(EDITABLE_MEMBERS)
+    return frozenset(EDITABLE_FIELDS) | frozenset(EDITABLE_MEMBERS) | {DYE_TABLE}
 
 
 # --------------------------------------------------------------------------- experimental scalars

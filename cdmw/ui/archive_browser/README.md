@@ -922,11 +922,23 @@ the preview header, or **Tools > Structured Data > Edit Game Table Values...**) 
 and disabled with a tooltip explaining why. The dialog hosts `GameTablesEditor` with
 `full_editor=True` and `GameTableEditPanel` with `general_bulk=True`:
 
-- **Curated vs All safe values (Experimental):** The 18 curated tables (`editable_kinds()`)
+- **Curated vs All safe values (Experimental):** The curated tables (`editable_kinds()`)
   open with friendly field labels and typed units; checking **All safe values (Experimental)**
   unlocks every proven fixed-width scalar across all 140 `DECODED_TABLES` (`proven_scalar_rules`),
-  and opening any of the other 122 decoded tables enables that mode automatically. Primary
+  and opening any of the other decoded tables enables that mode automatically. Primary
   keys, string keys, array counts, variant discriminants, and reference/ID fields stay locked.
+- **Dye materials** opens from a model's **Edit Dye Materials...** command or
+  `partprefabdyeslotinfo`. The shortcut matches the exact PAC path. Clear the filter to
+  search by model, part or key. Select an active channel, choose **Cloth**, **Leather** or
+  **Metal**, and click **Set value**. Slot IDs are the stored zero-based numbers.
+  **All tags in this slot** applies Set or Restore to active tags sharing this slot and
+  model property, including other parts hidden by a field filter. Defaults and explicit
+  overrides are independent. Inactive channels, empty tags and other material names
+  remain untouched. Mixed tags on one slot are flagged. The dye shop effect is unverified.
+  This constrained choice is the only variable-length edit. It uses the prefab dye codec
+  and updates directory offsets and sizes. It never writes textures, model files or slot
+  assignments. Recipes use exact part, property, slot and channel paths and Set only
+  (0 = cloth, 1 = leather, 2 = metal). Numeric bulk operations exclude these choices.
 - **Inspector & raw values:** Rows display localized `.paloc` display names (`load_table_display_names`)
   beside internal names and keys, with **Show more (+500)** for large tables, a field filter,
   **Show read-only fields** for decoded context, and an **Unsigned int / Signed int / Float**
@@ -943,7 +955,7 @@ and disabled with a tooltip explaining why. The dialog hosts `GameTablesEditor` 
   `gamedata/binarystaticinfo__/bin/` in a chosen folder (`write_loose_table_edits`).
 
 `services/game_table_edits.py` reads the base and DLC copies the item-data rules choose
-and composes the base copy DMM needs: rows the base supplies are edited in place, rows
+and composes the base copy DMM needs. Base scalars are edited in place, rows
 the DLC replaces carry their DLC version with the edit, and rows only the DLC has are
 listed as `DLC Only` and locked. A folder this editor did not write is never replaced,
 PAMT/PAZ in the game folder are never touched, and units and in-game effect of edited

@@ -214,6 +214,8 @@ def bulk_field_choices(index) -> tuple[BulkFieldChoice, ...]:
     seen: dict[str, BulkFieldChoice] = {}
     for row in index.rows:
         for val in row.values:
+            if val.rule.kind == "dye_tag":
+                continue  # An exact part/channel choice never participates in numeric bulk edits.
             if isinstance(val.target, str):
                 key = f"field:{val.target}"
                 if key not in seen:

@@ -193,6 +193,8 @@ def apply_operation(operation: Operation, current, rule: FieldRule) -> Operation
     """The stored value `operation` gives `current` under `rule`; see the module docstring."""
 
     is_float = rule.kind == "float32"
+    if rule.kind == "dye_tag" and (operation.op != "set" or type(operation.value) is not int):
+        raise OperationError("Dye materials require Set with a material choice.")
     if operation.op == "set":
         target = operation.value
         if not is_float:
@@ -415,6 +417,8 @@ def _compile_rule(recipe: Recipe, rule: Rule, view: TableView, by_key, state):
             field_rule = value.rule
             if field_rule is None:
                 raise _RuleError(f"{_label(rule.target)} is not an editable value of {view.table}.")
+            if field_rule.kind == "dye_tag" and (selector.kind != "row" or rule.target != value.target):
+                raise _RuleError("Dye material edits require an exact model, part and channel.")
             if field_rule.experimental and not recipe.experimental_scalars:
                 raise _RuleError(f"{_label(rule.target)} is an experimental value; the recipe must set "
                                  "experimental_scalars to change it.")

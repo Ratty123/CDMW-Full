@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from cdmw.core.dye_material_tags import DYE_TABLE, MATERIALS, is_tag_target, tag_label, tag_scope
 from cdmw.core.static_table_records import DECODED_TABLES, TableFieldEdit, editable_kinds
 from cdmw.domain.game_tables.value_codec import (
     RAW_MODES_BY_WIDTH,
@@ -26,12 +27,14 @@ from cdmw.domain.game_tables.value_codec import (
     interpret_raw,
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
-from cdmw.ui.new_item.ui_kit import EDIT, tone_color
+from cdmw.ui.new_item.ui_kit import EDIT, WARN, tone_color
 from cdmw.ui.table_coherence import fit_resizable_columns
 
 ROW_LIMIT = 500
 PENDING_DISPLAY_LIMIT = 500
 _KEY_ROLE = Qt.UserRole
+NO_DYE_ROW_TEXT = "No matching dye record. Clear the filter to browse other models."
+NO_DYE_TAG_TEXT = "This model has no active cloth, leather or metal tags."
 
 
 class _CardFrame(QFrame):
@@ -58,6 +61,7 @@ NEW_ITEM_TABLES = ("characterinfo", "dropsetinfo", "gameplayvariableinfo", "inve
 
 def table_names(*, include_speed: bool = True, include_all_decoded: bool = False) -> dict[str, str]:
     names = {
+        DYE_TABLE: translate_active_ui_text("Dye materials"),
         "characterinfo": translate_active_ui_text("Characters and NPCs"),
         "dropsetinfo": translate_active_ui_text("Drop sets (loot)"),
         "gameplayvariableinfo": translate_active_ui_text("Gameplay switches"),
@@ -149,12 +153,26 @@ def _group_names() -> dict[str, str]:
 
 
 def value_label(target, owner: str = "") -> str:
+    if is_tag_target(target):
+        return tag_label(target, owner, slot=translate_active_ui_text("Slot"),
+                         default=translate_active_ui_text("Default"), prop=translate_active_ui_text("Property"))
     fields = _field_names()
     if isinstance(target, str):
         return fields.get(target, target)
     position = " ".join(str(part + 1) for part in target if isinstance(part, int))
     group = _group_names().get(owner, owner)
     return f"{group} {position}: {fields.get(target[-1], target[-1])}"
+
+
+def _material_name(choice: int) -> str:
+    return (translate_active_ui_text("Cloth"), translate_active_ui_text("Leather"),
+            translate_active_ui_text("Metal"))[choice]
+
+
+def _same_slot(row, value):
+    """Only explicit tags sharing this slot in this model's exact default/override binding."""
+    return tuple(other for other in row.values if other.rule.kind == "dye_tag"
+                 and tag_scope(other.target) == tag_scope(value.target))
 
 
 def parse_value(rule, text: str):
@@ -179,6 +197,31 @@ def parse_value(rule, text: str):
     if not rule.minimum <= value <= rule.maximum:
         raise ValueError(f"{int(rule.minimum):,} to {int(rule.maximum):,}")
     return value
+
+
+class _EmptyList(QObject):
+    """An empty state over a list that has no rows; the list itself stays as it is."""
+
+    def __init__(self, table: QTableWidget, sentence: str, clear_filter) -> None:
+        from cdmw.ui.empty_states import ActionEmptyState
+
+        super().__init__(table)
+        self._viewport = table.viewport()
+        self.panel = ActionEmptyState(sentence, "Clear Filters", run=clear_filter, icon="search",
+                                      parent=self._viewport)
+        # The window's one coloured button is Write DMM Mod.
+        self.panel.button.setProperty("primaryAction", False)
+        self.panel.hide()
+        self._viewport.installEventFilter(self)
+
+    def show_when(self, empty: bool) -> None:
+        self.panel.setGeometry(self._viewport.rect())
+        self.panel.setVisible(empty)
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt override
+        if event.type() == QEvent.Type.Resize:
+            self.panel.setGeometry(self._viewport.rect())
+        return False
 
 
 class GameTablesEditor(QWidget):
@@ -220,6 +263,9 @@ class GameTablesEditor(QWidget):
         self.raw_mode_combo = None
         self.raw_preview_label = None
         self.show_more_rows = None
+        #: What stands over the rows, or over a model's values, when the dye table has none to show.
+        self.no_rows = None
+        self.no_values = None
         layout = QVBoxLayout(self)
         if side_by_side:
             layout.setContentsMargins(0, 0, 0, 0)
@@ -231,6 +277,7 @@ class GameTablesEditor(QWidget):
         intro.setToolTip("Only values whose storage is proven on every shipped row are offered.")
         layout.addWidget(intro)
         self.intro = intro
+        self._standard_intro = intro.text()
 
         self.top_bar = QWidget()
         top = QHBoxLayout(self.top_bar)
@@ -312,6 +359,20 @@ class GameTablesEditor(QWidget):
         if full_editor:
             self.value.textChanged.connect(self._update_raw_preview)
         edit.addWidget(self.value, 1)
+        self.dye_choice = None
+        if include_speed or full_editor:
+            self.dye_choice = QComboBox()
+            self.dye_choice.setObjectName("dyeMaterialChoice")
+            self.dye_choice.setPlaceholderText("Select a value above")
+            for choice in range(len(MATERIALS)):
+                self.dye_choice.addItem(_material_name(choice), choice)
+            self.dye_choice.hide()
+            edit.addWidget(self.dye_choice, 1)
+            self.shared_slot = QCheckBox("All tags in this slot")
+            self.shared_slot.setToolTip("Include the other tags in this slot for the same model and property only.")
+            self.shared_slot.toggled.connect(self._update_controls)
+            self.shared_slot.hide()
+            edit.addWidget(self.shared_slot)
         self.set = QPushButton("Set value")
         self.set.clicked.connect(self._set_value)
         edit.addWidget(self.set)
@@ -411,6 +472,9 @@ class GameTablesEditor(QWidget):
             self.values.setProperty("fitRows", True)
             self.pending.setProperty("fitRows", True)
             layout.addWidget(splitter, 1)
+            if full_editor:
+                self.no_rows = _EmptyList(self.rows, NO_DYE_ROW_TEXT, self.search.clear)
+                self.no_values = _EmptyList(self.values, NO_DYE_TAG_TEXT, self.search.clear)
         else:
             # Stacked, each with its own stretch: Create New Item's Rust view gives a table room
             # only as a stretched child of a column; side by side in a row both collapse to a line.
@@ -494,7 +558,15 @@ class GameTablesEditor(QWidget):
         previous_table = self._index.table if self._index is not None else ""
         if index.table != previous_table:
             self._row_display_limit = ROW_LIMIT
+            if previous_table == DYE_TABLE and self.search.text().lower().endswith(".pac"):
+                self.search.clear()
         self._index = index
+        if index.table == DYE_TABLE:
+            self.intro.setText(translate_active_ui_text(
+                "Choose a material for an active dye channel. Slot numbers stay unchanged. "
+                "Mixed materials in one slot are untested in game."))
+        elif previous_table == DYE_TABLE:
+            self.intro.setText(translate_active_ui_text(self._standard_intro))
         self._row_by_key = {row.key: row for row in index.rows}
         changed_labels = False
         for edit in self._edits.values():
@@ -626,12 +698,26 @@ class GameTablesEditor(QWidget):
         needle = self.search.text().strip().casefold()
         if not needle:
             return tuple(self._index.rows)
+        if self._index.table == DYE_TABLE:
+            needle = needle.replace("\\", "/")
+            if needle.endswith(".pac") and "/" in needle:
+                # The shortcut must never land on a similarly named variant.
+                return tuple(row for row in self._index.rows if row.model_path.casefold() == needle)
+            return tuple(row for row in self._index.rows if needle in row.model_path.casefold()
+                         or needle in row.name.casefold() or needle == str(row.key)
+                         or any(needle in val.owner.casefold() for val in row.values))
         return tuple(
             row for row in self._index.rows
             if needle in row.name.casefold()
             or needle in str(getattr(row, "display_name", "") or "").casefold()
             or needle == str(row.key)
         )
+
+    def filter_rows_now(self, text: str) -> None:
+        """A programmatic selection needs its results before the next button press."""
+        self.search.setText(text)
+        if self._search_timer.isActive():
+            self._fill_rows()
 
     def clear_index(self) -> None:
         self._search_timer.stop()
@@ -684,6 +770,8 @@ class GameTablesEditor(QWidget):
                 else:
                     name_text = row.name
                 name_item = QTableWidgetItem(name_text)
+                if self._index.table == DYE_TABLE:
+                    name_item.setToolTip(row.model_path)
                 if display and row.name and display != row.name:
                     name_item.setToolTip(f"{display}\nInternal: {row.name}\nKey: {row.key}")
                 self.rows.setItem(position, 1, name_item)
@@ -708,7 +796,17 @@ class GameTablesEditor(QWidget):
         if len(matches) > len(shown):
             self.message.setText(f"Showing the first {len(shown):,} of {len(matches):,} matching rows; "
                                  "type more of a name to narrow them.")
+        elif self._index.table == DYE_TABLE:
+            if not matches:
+                self.message.setText(NO_DYE_ROW_TEXT)
+            elif len(matches) == 1:
+                self.rows.selectRow(0)
+                self.message.setText("" if matches[0].values else NO_DYE_TAG_TEXT)
+            else:
+                self.message.setText(f"{len(matches):,} rows loaded.")
         self._fill_values()
+        if self._index.table == DYE_TABLE and len(matches) == 1 and not self.values.selectedItems():
+            self.values.selectRow(0)  # One model: its first channel is ready to change.
         self.rows_changed.emit(len(matches))
 
     def request_open_in_game_tables(self) -> bool:
@@ -737,6 +835,7 @@ class GameTablesEditor(QWidget):
             items = self.values.selectedItems()
             kept = self.values.item(items[0].row(), 0).data(_KEY_ROLE) if items else None
         self._shown_key = None if row is None else row.key
+        self._show_empty_states(row)
         field_needle = self.field_search.text().strip().casefold() if self.field_search is not None else ""
         show_readonly = bool(self._full_editor and self.show_readonly_toggle is not None
                              and self.show_readonly_toggle.isChecked())
@@ -745,6 +844,7 @@ class GameTablesEditor(QWidget):
         try:
             self.values.setRowCount(0)
             if row is None:
+                self._value_selected()
                 return
             editable_rows: list[tuple[int, object, str]] = []
             for position, value in enumerate(row.values):
@@ -752,6 +852,8 @@ class GameTablesEditor(QWidget):
                 label = value_label(value.target, owner) if owner or isinstance(value.target, str) else value.label
                 if field_needle:
                     hay = f"{label} {value.target} {owner} {value.rule.note}".casefold()
+                    if value.rule.kind == "dye_tag":
+                        hay += " " + _material_name(value.value).casefold()
                     if field_needle not in hay:
                         continue
                 editable_rows.append((position, value, label))
@@ -765,14 +867,25 @@ class GameTablesEditor(QWidget):
                             continue
                     readonly_rows.append(ro)
 
+            slot_materials = {}
+            if self._index.table == DYE_TABLE:
+                # Count the whole model. A field filter must not hide a mixed slot.
+                for tag in row.values:
+                    if tag.rule.kind == "dye_tag":
+                        pending = self._edits.get((DYE_TABLE, row.key, tag.target))
+                        slot_materials.setdefault(tag_scope(tag.target), []).append((pending or tag).value)
             self.values.setRowCount(len(editable_rows) + len(readonly_rows))
             muted = QBrush(self.palette().color(self.palette().ColorRole.PlaceholderText))
             selected_line = None
             for line, (position, value, label) in enumerate(editable_rows):
                 name = QTableWidgetItem(label)
+                if value.rule.kind == "dye_tag":
+                    name.setToolTip(label)
                 name.setData(_KEY_ROLE, position)
                 self.values.setItem(line, 0, name)
-                if self._full_editor and value.rule.kind == "raw":
+                if value.rule.kind == "dye_tag":
+                    current_text = _material_name(value.value)
+                elif self._full_editor and value.rule.kind == "raw":
                     raw_mode = self._raw_modes.get(self._raw_mode_key(value), "uint")
                     current_text = format_raw_value(int(value.value), value.rule.width, mode=raw_mode)
                 else:
@@ -781,6 +894,8 @@ class GameTablesEditor(QWidget):
                 pending = self._edits.get((self._index.table, row.key, value.target))
                 if pending is None:
                     pending_text = ""
+                elif value.rule.kind == "dye_tag":
+                    pending_text = _material_name(pending.value)
                 elif self._full_editor and value.rule.kind == "raw":
                     raw_mode = self._raw_modes.get(self._raw_mode_key(value), "uint")
                     pending_text = format_raw_value(int(pending.value), value.rule.width, mode=raw_mode)
@@ -792,7 +907,19 @@ class GameTablesEditor(QWidget):
                     changed.setForeground(QBrush(QColor(tone_color(EDIT))))
                     self.values.item(line, 1).setForeground(muted)
                 self.values.setItem(line, 2, changed)
-                self.values.setItem(line, 3, QTableWidgetItem(value.rule.note))
+                note = value.rule.note
+                if value.rule.kind == "dye_tag":
+                    materials = slot_materials[tag_scope(value.target)]
+                    note = translate_active_ui_text("Shared slot") if len(materials) > 1 else ""
+                    mixed = len(set(materials)) > 1
+                    if mixed:
+                        note = translate_active_ui_text("Mixed materials in this slot")
+                about = QTableWidgetItem(note)
+                if value.rule.kind == "dye_tag":
+                    about.setToolTip(note)
+                    if mixed:
+                        about.setForeground(QBrush(QColor(tone_color(WARN))))
+                self.values.setItem(line, 3, about)
                 if kept is not None and position == kept:
                     selected_line = line
 
@@ -815,6 +942,18 @@ class GameTablesEditor(QWidget):
             self.values.blockSignals(False)
             self.values.setUpdatesEnabled(True)
         self._value_selected()
+
+    def _show_empty_states(self, row) -> None:
+        """Say why the dye table shows nothing, in the list that is empty, and not a second time below it."""
+
+        if self.no_rows is None:
+            return
+        dye = self._index is not None and self._index.table == DYE_TABLE
+        no_rows = dye and self.rows.rowCount() == 0
+        no_values = dye and row is not None and not row.values
+        self.no_rows.show_when(no_rows)
+        self.no_values.show_when(no_values)
+        self.message.setVisible(not (no_rows or no_values))
 
     def _selected_value(self):
         row = self._selected_row()
@@ -899,10 +1038,22 @@ class GameTablesEditor(QWidget):
     def _value_selected(self) -> None:
         row, value = self._selected_value()
         self._populate_raw_modes(row, value)
+        dye = value is not None and value.rule.kind == "dye_tag"
+        if self.dye_choice is not None:
+            # The dye table keeps its controls in place while the selection moves; what does not apply is switched off.
+            dye_controls = dye or (value is None and self._index is not None and self._index.table == DYE_TABLE)
+            self.value.setVisible(not dye_controls)
+            self.dye_choice.setVisible(dye_controls)
+            self.shared_slot.setChecked(False)
+            self.shared_slot.setVisible(dye_controls)
+            if not dye:
+                self.dye_choice.setCurrentIndex(-1)
         if value is not None:
             pending = self._edits.get((self._index.table, row.key, value.target))
             shown_val = pending.value if pending is not None else value.value
-            if (self._full_editor and value.rule.kind == "raw"
+            if dye:
+                self.dye_choice.setCurrentIndex(self.dye_choice.findData(shown_val))
+            elif (self._full_editor and value.rule.kind == "raw"
                     and self.raw_mode_combo is not None and not self.raw_mode_combo.isHidden()):
                 mode = self._current_raw_mode(value.rule)
                 self.value.setText(format_number(interpret_raw(int(shown_val), value.rule.width, mode)))
@@ -919,6 +1070,9 @@ class GameTablesEditor(QWidget):
             return
         if not row.editable:
             self.message.setText("This row exists only in the DLC copy; a DMM mod cannot change it.")
+            return
+        if value.rule.kind == "dye_tag":
+            self._change_tags(row, value, self.dye_choice.currentData())
             return
         try:
             if (self._full_editor and value.rule.kind == "raw"
@@ -941,9 +1095,25 @@ class GameTablesEditor(QWidget):
         self.message.setText("")
         self._changed()
 
+    def _change_tags(self, row, value, choice=None) -> None:
+        targets = _same_slot(row, value) if self.shared_slot.isChecked() else (value,)
+        changes, labels, owners, remove = [], {}, {}, []
+        for tag in targets:
+            key = (DYE_TABLE, row.key, tag.target)
+            if choice is None or choice == tag.value:
+                remove.append(key)
+            else:
+                changes.append(TableFieldEdit(*key, choice))
+                labels[key] = f"{row.name} ({row.key})"
+                owners[key] = tag.owner
+        self.merge_edits(changes, labels, owners, remove)
+
     def _restore_value(self) -> None:
         row, value = self._selected_value()
         if value is not None:
+            if value.rule.kind == "dye_tag":
+                self._change_tags(row, value)
+                return
             self._edits.pop((self._index.table, row.key, value.target), None)
             if (self._full_editor and value.rule.kind == "raw"
                     and self.raw_mode_combo is not None and not self.raw_mode_combo.isHidden()):
@@ -980,7 +1150,9 @@ class GameTablesEditor(QWidget):
                 self.pending.setItem(position, 0, table)
                 self.pending.setItem(position, 1, QTableWidgetItem(self._labels.get(key, str(edit.key))))
                 self.pending.setItem(position, 2, QTableWidgetItem(value_label(edit.target, self._owner(edit))))
-                new_value = QTableWidgetItem(str(edit.value))
+                text = (_material_name(edit.value) if edit.table == DYE_TABLE and is_tag_target(edit.target)
+                        else str(edit.value))
+                new_value = QTableWidgetItem(text)
                 new_value.setForeground(QBrush(QColor(tone_color(EDIT))))
                 self.pending.setItem(position, 3, new_value)
             fit_resizable_columns(self.pending)
@@ -1012,8 +1184,14 @@ class GameTablesEditor(QWidget):
         row, value = self._selected_value()
         usable = value is not None and row is not None and row.editable
         self.value.setEnabled(usable)
+        if self.dye_choice is not None:
+            self.dye_choice.setEnabled(usable)
+            self.shared_slot.setEnabled(usable and value.rule.kind == "dye_tag" and len(_same_slot(row, value)) > 1)
         self.set.setEnabled(usable)
-        self.restore.setEnabled(usable and (self._index.table, row.key, value.target) in self._edits)
+        targets = (_same_slot(row, value) if usable and value.rule.kind == "dye_tag"
+                   and self.shared_slot.isChecked() else (value,))
+        self.restore.setEnabled(usable and any((self._index.table, row.key, target.target) in self._edits
+                                               for target in targets))
         self.remove.setEnabled(bool(self._edits))
 
 

@@ -80,6 +80,18 @@ def test_path_list_export_is_translated_in_every_manual(wiki_pages):
             assert translated.split(". ")[0] in page
 
 
+def test_dye_material_guidance_uses_the_localized_controls_in_every_manual(wiki_pages):
+    from cdmw.ui.localization_catalogs_v2 import load_builtin_catalog
+
+    for language in BUILTIN_LANGUAGES:
+        translations = load_builtin_catalog(language.code)["translations"]
+        page = wiki_pages[page_slug("Archive-Browser", language.code) + ".md"].replace("**", "")
+        for label in ("Edit Dye Materials...", "All tags in this slot"):
+            assert language.code == "en" or translations[label] != label
+            assert translations[label] in page
+        assert translations["Leather"] in page and ".pac" in page
+
+
 def test_archive_glb_export_guidance_is_translated_in_every_manual(wiki_pages):
     from cdmw.ui.localization_catalogs_v2 import load_builtin_catalog
 

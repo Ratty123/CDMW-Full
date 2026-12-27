@@ -74,6 +74,32 @@ def browse(tmp_path, app, monkeypatch):
     _flush_requested_settings_syncs()
 
 
+def test_dye_materials_use_names_and_only_change_the_selected_tag(browse, monkeypatch):
+    import cdmw.ui.archive_browser.game_table_actions as actions
+    from cdmw.core.dye_material_tags import DYE_TABLE
+    from tests.test_dye_material_tags import armor, dye_layer, edit
+
+    client, browser, _, _ = browse
+    row = armor()
+    monkeypatch.setattr(actions, "archive_table_layers", lambda *args, **kwargs: [dye_layer(row)])
+    client.ok("tables.editor_edit", action="open", table=DYE_TABLE)
+    state = client.ok("tables.editor_state", row=row.key)
+    assert state["values"][0]["current"] == "cloth"
+    assert state["values"][0]["choices"] == ["cloth", "leather", "metal"]
+    state = client.ok("tables.editor_edit", action="set", row=row.key, value=0, new_value="Metal")
+    assert state["values"][0]["in_this_mod"] == state["changes"][0]["value"] == "metal"
+    wrong = client.call("tables.editor_edit", action="set", row=row.key, value=0, new_value="fur")
+    assert wrong["error"]["code"] == "invalid_arguments"
+    assert browser._game_table_dialog.editor.edits() == (edit(row, 0, "metal"),)
+    client.ok("tables.editor_edit", action="open", path=row.model_path)
+    state = client.ok("tables.editor_state", query=row.model_path)
+    assert [(line["row"], line["model"]) for line in state["rows"]] == [(row.key, row.model_path)]
+    client.ok("tables.editor_edit", action="set", row=row.key, value=0, new_value="leather", same_slot=True)
+    assert set(browser._game_table_dialog.editor.edits()) == {edit(row, 0, "leather"), edit(row, 3, "leather")}
+    client.ok("tables.editor_edit", action="restore", row=row.key, value=0, same_slot=True)
+    assert not browser._game_table_dialog.editor.edits()
+
+
 def test_open_read_set_and_write_a_table_through_the_dialog(browse) -> None:
     client, browser, written, dmm = browse
     assert client.ok("tables.editor_state")["open"] is False

@@ -213,6 +213,8 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._edit_archive_structured_binary_sidecar(e)),
     ContextCommand("edit_game_table", "Edit Game Table Values...", "edit", _game_table,
                    lambda b, e: b._open_game_table_editor(e)),
+    ContextCommand("edit_dye_materials", "Edit Dye Materials...", "edit", _only(".pac"),
+                   lambda b, e: b._open_game_table_editor(e)),
     ContextCommand("edit_material_values", "Edit Material Values...", "edit", _material_sidecar,
                    lambda b, e: b._open_material_sidecar_editor(e)),
     ContextCommand("export_wav", "Export WAV...", "output", _audio_export,

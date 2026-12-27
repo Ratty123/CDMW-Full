@@ -3133,6 +3133,30 @@ carries the DLC's 31,229 bytes with only the edited two bytes changed. Archive B
 into DMM mod folders. It is byte-level evidence only: field units, gameplay effects and game
 acceptance of an edited table are untested.
 
+**Existing equipment dye materials** (27 December 2026, Unreleased changes
+on CDMW `6f3c7278e`). On game build `1.0.0.4090`, the installed
+`PartPrefabDyeSlotInfo` base table contained 1,703 model records. The three
+`PartModelPropertyDyeInfo._tag` strings are separate from the three
+`PartSubMeshDyeData._dyeSlotNo` bytes. Across defaults and property overrides,
+11,385 active channels had a `cloth`, `leather` or `metal` tag. An active slot
+can also have an empty tag, and some inactive channels contain a tag. Both
+cases stay untouched. Multiple parts can share a slot. No two nonempty
+default tags on a shared slot in the same model differed in this sample.
+
+Browse Archives' **Edit Dye Materials...** uses the
+[dye row codec](../cdmw/core/partprefab_dye_table.py) and
+[tag editor](../cdmw/core/dye_material_tags.py) to rewrite only selected tags.
+The directory reflects any change in string length. In-memory edits and
+restoration across all eligible bindings preserved the slot numbers. In a
+separate export for `cd_phm_00_ub_0054_06`, switching six shared tags from
+metal to leather increased the body by 12 bytes. The loose files and DMM
+archive read back identically, and reopening the recipe reproduced the
+edited table. All 20,865 slot entries and the other 1,702 rows were unchanged.
+The [regression tests](../tests/test_dye_material_tags.py) cover the codec,
+the DMM package on owned data and an opt-in installed-table check.
+The dye shop's choice of material, especially with differing tags on one
+slot, still needs in-game verification.
+
 Historical game observations establish acceptance of selected appended item/string
 records and shop substitutions. They do not establish arbitrary table rewrites.
 Later virtual-item observations are narrower experiments described in

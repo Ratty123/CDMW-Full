@@ -5,6 +5,12 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Added
+
+- **Browse Archives** — Right-click an existing armor model and choose **Edit Dye Materials...** to switch active tags between Cloth, Leather and Metal without changing dye slots or textures. Edit a single channel or the tags sharing its slot for the same model property. Dye shop behavior is unverified.
+
 ## [0.12.0-alpha.17] - 2026-12-25
 
 ### Highlights

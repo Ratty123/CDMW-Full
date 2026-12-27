@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 from pathlib import Path
 
+from cdmw.core.dye_material_tags import DYE_TABLE, MATERIALS, is_tag_target
 from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, REFUSED, UNAVAILABLE, ToolError
 from cdmw.mcp.names import EDIT, OUTPUT, READ
 from cdmw.mcp.rail_actions import BOOL, PATH, ROW, TEXT, choices, page, press, required, tool, ui, window
@@ -91,6 +92,11 @@ def _values(editor, row) -> list[dict[str, object]]:
         entry = {"value": position, "label": label, "current": value.value, "about": value.rule.note}
         if pending is not None:
             entry["in_this_mod"] = pending.value
+        if value.rule.kind == "dye_tag":
+            entry["choices"] = list(MATERIALS)
+            entry["current"] = MATERIALS[value.value]
+            if pending is not None:
+                entry["in_this_mod"] = MATERIALS[pending.value]
         values.append(entry)
     return values
 
@@ -112,7 +118,9 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
         "mod_name": dialog.mod_name.text(), "can_write": dialog.write.isEnabled(),
         "tables": tables,
         "changes": [{"change": position, "table": edit.table, "table_name": names.get(edit.table, edit.table),
-                     "row": edit.key, "target": str(edit.target), "value": edit.value}
+                     "row": edit.key, "target": str(edit.target),
+                     "value": MATERIALS[edit.value] if edit.table == DYE_TABLE and is_tag_target(edit.target)
+                     else edit.value}
                     for position, edit in enumerate(editor.edits()[:CHANGES])],
         "change_count": len(editor.edits()),
     }
@@ -132,6 +140,7 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
         if not query
         or query in row.name.casefold()
         or query in str(getattr(row, "display_name", "") or "").casefold()
+        or query in getattr(row, "model_path", "").casefold()
         or query == str(row.key)
     ]
     offset = int(arguments.get("offset") or 0)
@@ -141,6 +150,7 @@ def _state(archive, arguments=None, *, tab=None) -> dict[str, object]:
             "row": row.key,
             "name": row.name,
             **({"display_name": row.display_name} if getattr(row, "display_name", "") else {}),
+            **({"model": row.model_path} if getattr(row, "model_path", "") else {}),
             "copy": "DLC" if "." in row.layer else "Base",
             "can_change": bool(row.editable),
             "values": len(row.values),
@@ -187,7 +197,7 @@ def _show_speed_table(call, tab, args) -> None:
 def _show_row(editor, key) -> None:
     """Select the row on the dialog as a user does: filter by its key, then click it."""
 
-    editor.search.setText(str(key))
+    editor.filter_rows_now(str(key))
     for position in range(editor.rows.rowCount()):
         if editor.rows.item(position, 0).data(_key_role()) == key:
             editor.rows.selectRow(position)
@@ -215,10 +225,13 @@ def _open(archive, args) -> None:
     from cdmw.ui.archive_browser.game_table_actions import table_kind
 
     path = str(args.get("path") or "")
-    table = table_kind(path) if path else str(args.get("table") or "")
+    if path.lower().endswith(".pac"):
+        table = DYE_TABLE  # as Edit Dye Materials on that model
+    else:
+        table = table_kind(path) if path else str(args.get("table") or "")
     if not table:
         raise ToolError(INVALID_ARGUMENTS, "Give the table, or the archive path of a .staticinfobody or "
-                                           ".staticinfoheader file.")
+                                           ".staticinfoheader file, or of a .pac model for its dye materials.")
     if table not in _editable():
         raise ToolError(REFUSED, f"CDMW has no proven values to edit in the {table} table.",
                         {"tables": sorted(_editable())})
@@ -270,11 +283,24 @@ def _edit(call):
             raise ToolError(UNAVAILABLE, "Load a table first.")
         row = _row(index, required(args, "row"))
         _show_row(editor, row.key)
-        _show_value(editor, row, required(args, "value"))
+        position = required(args, "value")
+        _show_value(editor, row, position)
+        dye = row.values[position].rule.kind == "dye_tag"
+        if dye:
+            editor.shared_slot.setChecked(bool(args.get("same_slot")) and editor.shared_slot.isEnabled())
+        elif args.get("same_slot"):
+            raise ToolError(INVALID_ARGUMENTS, "same_slot applies to dye materials only.")
         if action == "set":
             if not row.editable:
                 raise ToolError(REFUSED, "This row exists only in the DLC copy; a DMM mod cannot change it.")
-            editor.value.setText(str(required(args, "new_value")))
+            text = str(required(args, "new_value"))
+            if dye:
+                material = text.strip().lower()
+                if material not in MATERIALS:
+                    raise ToolError(INVALID_ARGUMENTS, "Choose cloth, leather or metal.")
+                editor.dye_choice.setCurrentIndex(editor.dye_choice.findData(MATERIALS.index(material)))
+            else:
+                editor.value.setText(text)
             press(editor.set)
             if editor.message.text().startswith("Enter a value from"):
                 raise ToolError(INVALID_ARGUMENTS, editor.message.text())
@@ -740,7 +766,8 @@ def game_table_tools():
              runs_on=ON_WORKER, paged="changes"),
         tool("tables.editor_state", READ,
              "Read Browse Archives' Edit Game Table Values dialog: the loaded table, its rows in pages (query "
-             "filters by name or key), one row's values with row, and the changes in this mod. where "
+             "filters by name, key or, for dye materials, model path), one row's values with row, and the "
+             "changes in this mod. Dye materials (experimental) are the partprefabdyeslotinfo table. where "
              "speed_prefabs reads the legacy speed tables panel instead (legacy compatibility route, experimental).",
              "ui:GameTableEditDialog", _read,
              {"query": TEXT, "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500},
@@ -749,7 +776,9 @@ def game_table_tools():
              "Work Edit Game Table Values: open it on a table (table, or path of a .staticinfobody file), load "
              "another table, set a value (row, value, new_value) or restore it, remove a change, or name the "
              "mod; clear removes every change. The dialog's own range checks apply; DLC-only rows cannot "
-             "change. where speed_prefabs works the legacy speed tables panel instead (legacy compatibility route, "
+             "change. Dye materials (experimental, not tested in game): open with path of a .pac model shows its "
+             "dye channels, new_value is cloth, leather or metal, and same_slot sets or restores every tag of that "
+             "slot for the same model and property. where speed_prefabs works the legacy speed tables panel instead (legacy compatibility route, "
              "experimental): open and load show the panel on aimovespeedinfo or gimmickinfo, and scale "
              "multiplies one speed value (choice: move, turn or push) by factor on every row that query "
              "matches, adding the changes to the mod; the game's value is multiplied, so 1 takes them back, "
@@ -759,7 +788,7 @@ def game_table_tools():
              {"action": choices("open", "load", "set", "restore", "remove", "clear", "scale", "name"),
               "table": TEXT, "path": PATH,
               "row": _KEY, "value": ROW, "new_value": {"type": ["string", "number"]}, "change": ROW,
-              "name": TEXT, "query": TEXT, "choice": {"type": "string", "enum": ["move", "turn", "push"]},
+              "same_slot": BOOL, "name": TEXT, "query": TEXT, "choice": {"type": "string", "enum": ["move", "turn", "push"]},
               "factor": {"type": "number", "minimum": 0.01, "maximum": 100}, "confirm": BOOL, "where": _WHERE},
              ("action",)),
         tool("tables.editor_write", OUTPUT,

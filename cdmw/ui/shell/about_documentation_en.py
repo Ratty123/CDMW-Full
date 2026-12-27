@@ -584,7 +584,10 @@ class AboutDocumentationEnglishMixin:
                   <li>Select a value, type the new value and click Set value, or use Bulk edit (Set, Multiply or Add with optional Min and Max) and click Add to mod to queue matching rows at once.</li>
                   <li>Name the mod and click Write DMM Mod…, then enable it in DMM and click Mount. Use Open Existing Mod… to reload a table mod you wrote earlier, or Export Loose Files… to save the edited table files to a folder.</li>
                 </ol>
-                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Mod Management can merge compatible mods and update them after a game update. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
+                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Mod Management can merge compatible mods and update them after a game update. Drop chances are in millionths. A value of 1,000,000 means every time. Only fixed-width values and supported dye tags can change. DLC-only rows are locked for DMM compatibility. These edits are untested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
+                <h4>Edit Dye Materials...</h4>
+                <p>Right-click an existing armor model (.pac). Choose Edit Dye Materials... and select a part and RGB channel. Choose Cloth, Leather or Metal, then click Set value. Slot numbers and textures stay unchanged.</p>
+                <p>Select All tags in this slot to change active tags on the same model and property together. Edit overrides separately. Use Restore value to undo a change or Write DMM Mod… to export. The dye shop result is unverified.</p>
                 <h4>Replace sounds and edit sound banks</h4>
                 <ol>
                   <li>To replace a sound, right-click a <code>.wem</code> and choose <b>Import WAV as Loose Mod</b>, or right-click a <code>.bnk</code> and choose <b>Replace Embedded Sound as Loose Mod</b> to pick one of the sounds it carries.</li>

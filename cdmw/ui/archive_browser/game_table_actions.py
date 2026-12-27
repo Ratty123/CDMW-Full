@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
+from cdmw.core.dye_material_tags import DYE_TABLE
 from cdmw.core.static_table_records import DECODED_TABLES, editable_kinds
 from cdmw.domain.game_tables.value_codec import (
     BULK_OPS,
@@ -232,6 +233,7 @@ class GameTableEditPanel(QWidget):
 
     def _build_general_bulk_bar(self) -> None:
         frame = QFrame()
+        self.bulk_frame = frame
         frame.setObjectName("tableGeneralBulkFrame")
         frame.setFrameShape(QFrame.Shape.StyledPanel)
         outer = QVBoxLayout(frame)
@@ -324,6 +326,7 @@ class GameTableEditPanel(QWidget):
             self.bulk_field.clear()
             for choice in bulk_field_choices(index):
                 self.bulk_field.addItem(choice.label, choice)
+            self.bulk_frame.setVisible(table != DYE_TABLE or self.bulk_field.count() > 0)
             self.bulk_field.blockSignals(False)
             self._on_bulk_field_changed()
         else:
@@ -463,6 +466,12 @@ class GameTableEditDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        self.editor.rows_changed.connect(lambda _count: self.name_window(self.editor.loaded_table()))
+
+    def name_window(self, table: str) -> None:
+        """The title says what the window was opened for."""
+
+        self.setWindowTitle("Edit Dye Materials" if table == DYE_TABLE else "Edit Game Table Values")
 
     def _fit_to_screen(self) -> None:
         screen = self.screen() if hasattr(self, "screen") else None
@@ -602,7 +611,8 @@ class ArchiveGameTableActionsMixin:
         dialog.sync_ui_font(ui_font, data_font)
 
     def _open_game_table_editor(self, entry: ArchiveEntry) -> None:
-        table = table_kind(entry.path)
+        model = entry.path.replace("\\", "/") if entry.path.lower().endswith(".pac") else ""
+        table = DYE_TABLE if model else table_kind(entry.path)
         if table not in DECODED_TABLES:
             self.shell.set_status_message(f"{entry.basename} has no closed record schema CDMW can edit safely yet.", error=True)
             return
@@ -613,10 +623,16 @@ class ArchiveGameTableActionsMixin:
             self._game_table_dialog = dialog
         dialog._closed = False
         self._sync_game_table_dialog_fonts(dialog)
+        dialog.name_window(table)
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
         explicit_exp = True if table not in editable_kinds() else None
+        if model or dialog.editor.search.text().lower().endswith(".pac"):
+            dialog.editor.filter_rows_now(model)
+        if model:
+            explicit_exp = False
+            dialog.editor.field_search.clear()
         self._show_game_table(dialog, table, experimental=explicit_exp)
 
     def _attach_game_table_panel(self, panel) -> None:

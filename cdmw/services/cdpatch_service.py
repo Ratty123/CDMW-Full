@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.dye_material_tags import DYE_TABLE
 from cdmw.core.static_table_records import (
     DECODED_TABLES,
     StaticTableError,
@@ -63,6 +64,7 @@ from cdmw.services.game_table_edits import (
     archive_table_layers,
     compose_table_edits,
     composed_files,
+    dye_material_values,
     write_table_edit_mod,
 )
 
@@ -161,6 +163,16 @@ def table_view(table: str, layers: Sequence[TableLayer], *, experimental: bool =
             values.extend(ValueView(member.target, member.owner, member.value,
                                     None if (member.owner, member.target[-1]) in extra else member.rule)
                           for member in record.members)
+            if table == DYE_TABLE:
+                try:
+                    values.extend(ValueView(tag.target, tag.owner, tag.value, tag.rule)
+                                  for tag in dye_material_values(layer, record))
+                except ValueError:
+                    if layer.is_base:
+                        base_keys.add(record.key)
+                    refused.add(record.key)
+                    rows.pop(record.key, None)
+                    continue
             if on_record is not None:
                 on_record(layer, record)
             if layer.is_base:

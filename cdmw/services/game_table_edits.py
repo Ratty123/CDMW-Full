@@ -20,6 +20,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.dye_material_tags import (
+    DYE_TABLE, MATERIALS, apply_material_tags, is_tag_target, material_tags, tag_label,
+)
+from cdmw.core.partprefab_dye_table import parse_prefab_dye_row
 from cdmw.core.static_table_records import (
     DECODED_TABLES,
     EDITABLE_FIELDS,
@@ -45,6 +49,7 @@ CDMW_GENERATOR = "Crimson Desert Mod Workbench"
 GENERATOR = f"{CDMW_GENERATOR} - game table editor"
 
 TABLE_LABELS = {
+    DYE_TABLE: "Dye materials",
     "characterinfo": "Characters and NPCs",
     "dropsetinfo": "Drop sets (loot)",
     "gameplayvariableinfo": "Gameplay switches",
@@ -172,6 +177,8 @@ class EditableRow:
     display_name: str = ""
     #: Non-editable top-level fields decoded for context when `include_readonly=True`.
     readonly_fields: tuple[ReadOnlyField, ...] = ()
+    #: Exact PAC identity for opening a dye row from Browse Archives.
+    model_path: str = ""
 
     @property
     def editable(self) -> bool:
@@ -194,6 +201,8 @@ def target_label(target: str | tuple, owner: str = "") -> str:
 
     if isinstance(target, str):
         return FIELD_LABELS.get(target, target)
+    if is_tag_target(target):
+        return tag_label(target, owner)
     indexes = [part for part in target if isinstance(part, int)]
     group = MEMBER_GROUPS.get(owner, owner or "Entry")
     position = " ".join(str(index + 1) for index in indexes)
@@ -220,6 +229,18 @@ def _format_readonly_field(field) -> ReadOnlyField:
         display=display,
         note="Read-only (locked identifier/reference or structure)",
     )
+
+
+_DYE_RULE = FieldRule("dye_tag", 0, 0, len(MATERIALS) - 1, "Dye material only. Slot numbers stay unchanged.")
+
+
+def dye_material_values(layer: TableLayer, record) -> tuple[EditableValue, ...]:
+    """The editor and recipe compiler must agree on every selectable part and override."""
+    indexed = any(field.name == "_staticInfoIndex" for field in record.fields)
+    row = parse_prefab_dye_row(layer.body[record.start:record.end], name=record.name,
+                               key_layout="indexed" if indexed else "named")
+    return tuple(EditableValue(tag.target, tag_label(tag.target, tag.name), tag.value, _DYE_RULE, tag.name)
+                 for tag in material_tags(row))
 
 
 def load_table_index(table: str, layers: Sequence[TableLayer], *,
@@ -261,6 +282,13 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
                           for member in record.members)
             if layer.is_base:
                 base_keys.add(record.key)
+            if table == DYE_TABLE:
+                try:
+                    values.extend(dye_material_values(layer, record))
+                except ValueError:
+                    refused.add(record.key)
+                    rows.pop(record.key, None)
+                    continue
             localized = str(display_names.get(record.key) or "").strip() if display_names else ""
             if localized == record.name:
                 localized = ""
@@ -277,6 +305,7 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
                 record.key in base_keys,
                 localized,
                 readonly,
+                record.field("_meshFileName").value if table == DYE_TABLE else "",
             )
     ordered = tuple(sorted(rows.values(), key=lambda row: ((row.display_name or row.name).casefold(),
                                                            row.name.casefold(), row.key)))
@@ -287,9 +316,9 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
                         experimental: bool = False) -> TableLayer:
     """The base copy of `table` with `edits` applied (`experimental`: see `load_table_index`).
 
-    A row the base copy supplies is edited in place. A row a DLC copy replaces is edited
-    in the DLC's version and that whole row is put in the base copy: DMM turns a changed
-    base row into a whole-row edit of the DLC's row, so starting from the base version
+    Base scalars are edited in place. Dye tags can also resize their rows and directory.
+    An overridden row is edited in the DLC's version and that whole row is put in
+    the base copy. DMM replaces the entire DLC row, so starting from the base version
     would drop what the DLC changed there. A row only a DLC copy has cannot reach DMM.
     """
 
@@ -331,14 +360,30 @@ def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterabl
             by_dlc.setdefault(layer.stem, {})[(edit.key, edit.target)] = edit.value
     header, body = base.header, base.body
     field_rules, member_rules = table_rules(table, experimental=experimental)
+
+    def apply_layer(layer, values):
+        # Scalar offsets refer to the original rows. Resolve variable-length dye
+        # bindings on the result, before moving an effective DLC row into the base.
+        tags, scalars = {}, values
+        if table == DYE_TABLE:
+            tags = {key: value for key, value in values.items() if is_tag_target(key[1])}
+            scalars = {key: value for key, value in values.items() if key not in tags}
+        if scalars:
+            result = apply_field_edits(table, layer.header, layer.body, scalars,
+                                       field_rules=field_rules, member_rules=member_rules)
+            layer = replace(layer, header=result.header, body=result.body)
+        if tags:
+            updated_header, updated_body = apply_material_tags(layer.header, layer.body, tags)
+            layer = replace(layer, header=updated_header, body=updated_body)
+        return layer
+
     try:
         if in_base:
-            result = apply_field_edits(table, header, body, in_base, field_rules=field_rules, member_rules=member_rules)
+            result = apply_layer(base, in_base)
             header, body = result.header, result.body
         for stem, values in by_dlc.items():
             layer = next(item for item in layers if item.stem == stem)
-            edited = apply_field_edits(table, layer.header, layer.body, values, field_rules=field_rules,
-                                       member_rules=member_rules)
+            edited = apply_layer(layer, values)
             directory = parse_pabgh_table(edited.header, payload=edited.body)
             spans = {row.row_id: (row, start, end) for row, start, end in directory.row_spans(len(edited.body))}
             for key in sorted({key for key, _target in values}):
@@ -365,7 +410,8 @@ def group_edits(edits: Iterable[TableFieldEdit]) -> dict[str, list[TableFieldEdi
 
 
 def describe_edit(edit: TableFieldEdit, owner: str = "") -> str:
-    return f"{table_label(edit.table)} row {edit.key}, {target_label(edit.target, owner)} = {edit.value}"
+    value = MATERIALS[edit.value] if edit.table == DYE_TABLE and is_tag_target(edit.target) else edit.value
+    return f"{table_label(edit.table)} row {edit.key}, {target_label(edit.target, owner)} = {value}"
 
 
 def archive_table_layers(
@@ -480,7 +526,7 @@ def write_table_edit_mod(
 ) -> TableModResult:
     """Write `composed` ({game path: (archive entry, bytes)}) as a DMM mod folder under `parent`.
 
-    Only the edited base table bodies are written; their row directories are unchanged.
+    The edited base table bodies and their corresponding row directories are written.
     The archive is read back before the folder is published. `manifest_extra` adds keys to
     the root `manifest.json` (it cannot replace the keys this writer sets); `stage_hook`
     receives the staged folder just before it is published.
@@ -597,6 +643,8 @@ def edits_require_experimental(edits: Iterable[TableFieldEdit]) -> bool:
 
     curated = editable_kinds()
     for edit in edits:
+        if edit.table == DYE_TABLE and is_tag_target(edit.target):
+            continue
         if edit.table not in curated:
             return True
         if isinstance(edit.target, str):
@@ -891,6 +939,9 @@ def read_table_edit_mod(
             else:
                 raise TableEditError(f"Invalid field target {raw_target!r} in table_edits.")
             value = item.get("value")
+            if table == DYE_TABLE and isinstance(target, tuple) and (
+                    not is_tag_target(target) or type(value) is not int or not 0 <= value < len(MATERIALS)):
+                raise TableEditError("Invalid dye material edit in table_edits.")
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise TableEditError(f"Invalid field value {value!r} in table_edits.")
             edits.append(TableFieldEdit(table, key, target, value))

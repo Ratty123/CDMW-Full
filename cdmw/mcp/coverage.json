@@ -370,6 +370,10 @@
       "tool": "app.run_command",
       "class": "edit"
     },
+    "browse.edit_dye_materials": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
     "browse.edit_game_table": {
       "tool": "app.run_command",
       "class": "edit"
@@ -4444,6 +4448,10 @@
       "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Action Chart (Experimental)...",
       "command": "browse.edit_action_chart",
       "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Dye Materials...",
+      "command": "browse.edit_dye_materials"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Game Table Values...",
