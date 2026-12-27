@@ -10,7 +10,7 @@ import pytest
 from cdmw.domain.mesh.cloth import PacClothRule
 from cdmw.modding.mesh_parser import _decode_pac_skin_influences
 from cdmw.modding.pac_cloth import apply_pac_cloth_rules, pac_cloth_binding, pac_cloth_lods
-from cdmw.modding.pac_cloth_transfer import _interpolate, transfer_pac_cloth_bindings
+from cdmw.modding.pac_cloth_transfer import _interpolate, _project, transfer_pac_cloth_bindings
 from cdmw.modding.pac_cloth_guides import decode_pac_cloth_guides
 from cdmw.models import ArchiveEntry
 from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
@@ -194,8 +194,35 @@ def test_replacement_interpolates_cloth_at_every_lod_and_preserves_undo_draft_an
         assert host.authoritative_service.rebuild_result_from_snapshot(final)[0].data == output
 
 
+def test_weights_taken_from_the_original_fit_the_four_bones_of_a_cloth_vertex(tmp_path, monkeypatch):
+    """A model without a rig, such as an OBJ, takes weights that mix six bones between two vertices."""
+    source = bytearray(_source())
+    for level in pac_cloth_lods(source):
+        for i, offset in enumerate(level.submeshes[0].source_vertex_offsets):
+            a, b, c, d = (0, 1, 2, 3) if i < 2 else (2, 3, 4, 5)
+            struct.pack_into("<I", source, offset + 20, 0xC0000000 | a | b << 10 | c << 20)
+            word = struct.unpack_from("<I", source, offset + 24)[0]
+            struct.pack_into("<I", source, offset + 24, word & 0xFFFFFC00 | d)
+            source[offset + 28:offset + 32] = bytes((100, 80, 50, 25))
+    source = bytes(source)
+    with _editor(tmp_path, monkeypatch, source) as (host, args):
+        command(host, "replacement_apply", args)
+        output = shadow_output(host)
+        for before, after in zip(pac_cloth_lods(source), pac_cloth_lods(output), strict=True):
+            part = after.submeshes[0]
+            for position, offset in zip(part.vertices, part.source_vertex_offsets, strict=True):
+                influences = _decode_pac_skin_influences(output, offset)
+                if abs(position[0] - .5) < .001:
+                    assert len(influences[0]) == 4 and sum(influences[1]) == pytest.approx(1.0)
+                    assert pac_cloth_binding(output, offset) is not None
+                else:
+                    corner = before.submeshes[0].source_vertex_offsets[round(position[0]) + 2 * round(position[1])]
+                    assert influences == _decode_pac_skin_influences(source, corner)
+        host.finish(_request(host, "finish_request", 62))
+
+
 @pytest.mark.parametrize("source,lift,reason", [
-    (_source, 1, "too far"),
+    (_source, 1, "too far.*turn off Transfer original cloth bindings"),
     (cloth_fixture, 0, "readable original guide mesh"),
 ])
 def test_failed_transfer_preserves_original_and_pending_import(tmp_path, monkeypatch, source, lift, reason):
@@ -250,3 +277,54 @@ def test_layers_that_touch_and_follow_different_guides_do_not_refuse_the_model()
     assert _project(part, bindings, part.vertices, "Cape") == bindings
     third = _project(part, bindings, [*part.vertices, (0.0, 0.0, 0.0)], "Cape")[2]
     assert third[0] == 0 and set(third[1][:2]) == {1, 2} and sorted(third[2]) == [0, 0, 127, 128]
+
+
+def test_unmoved_vertices_of_a_returned_file_keep_their_own_bindings():
+    """GLB and Blender store single precision, so no returned position equals the PAC's own.
+    Where two layers touch, the nearest surface is a coin toss between their guides."""
+    import numpy as np
+
+    corners = [(.1, .1, .3), (.7, .1, .3), (.1, .7, .3)]
+    part = SimpleNamespace(vertices=corners * 2, faces=[(0, 1, 2), (5, 4, 3)])
+    bindings = [(10, (i, 0, 0, 0), (255, 0, 0, 0)) for i in range(3)] + [None] * 3
+    returned = [tuple(row) for row in np.asarray(part.vertices, dtype=np.float32).astype(float).tolist()]
+    assert not set(returned) & set(corners)
+    assert _project(part, bindings, returned, "cape") == bindings
+    moved = _project(part, bindings, [(.4, .1, .3)], "cape")[0]
+    assert moved is not None and set(moved[1][:2]) == {0, 1}
+
+
+def test_an_applied_transfer_is_built_once_and_reused_by_the_editor_and_finish(tmp_path, monkeypatch):
+    from cdmw.modding import pac_cloth_transfer
+
+    calls, transfer = [], pac_cloth_transfer.transfer_pac_cloth_bindings
+    monkeypatch.setattr(pac_cloth_transfer, "transfer_pac_cloth_bindings",
+                        lambda *args, **kwargs: calls.append(1) or transfer(*args, **kwargs))
+    with _editor(tmp_path, monkeypatch, _source()) as (host, args):
+        response = command(host, "replacement_apply", args)
+        assert response["state"]["cloth"]["parts"][0]["lod_counts"] == [4, 4, 4]
+        host.finish(_request(host, "finish_request", 62))
+        assert len(calls) == 1
+
+
+@pytest.mark.parametrize("model,returned", [
+    # The part's own triangles, reshaped.
+    ("o a\nv 0 0 .2\nv 1.2 0 0\nv 0 1 .1\nv 1 1.3 0\nf 1 2 3\nf 2 4 3\n", True),
+    # Cut and extended: most vertices stay where they were.
+    ("o a\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nv .5 .5 0\nf 1 2 5\nf 2 4 5\nf 4 3 5\nf 3 1 5\n", True),
+    # Another model that only lies close to the part.
+    ("o a\nv .1 .1 .01\nv .9 .1 .01\nv .1 .9 .01\nf 1 2 3\n", False),
+])
+def test_only_an_edited_copy_of_the_part_starts_with_its_cloth(tmp_path, monkeypatch, model, returned):
+    with _session(tmp_path, monkeypatch, _source()) as (host, archive):
+        (tmp_path / "new.obj").write_text(model)
+        key = host.state_payload()["replacement"]["parts"][0]["id"]
+
+        def choose():
+            return command(host, "replacement_choose", {"scope": "selected", "part_ids": [key],
+                "source_path": str(tmp_path / "new.obj"), **archive})["state"]["replacement"]["pending"]["sources"]
+
+        assert [row["cloth_target"] for row in choose()] == [key if returned else ""]
+        # Once an import made the part rigid it has no moving cloth to keep.
+        command(host, "replacement_apply", {"materials": "original", "targets": [key]})
+        assert [row["cloth_target"] for row in choose()] == [""]

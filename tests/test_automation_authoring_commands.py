@@ -480,3 +480,25 @@ def test_the_editor_learns_from_the_helper_s_hello_whether_it_takes_cdmw_command
     finally:
         tab.deleteLater()
         _APP.processEvents()
+
+
+@pytest.mark.parametrize("args,returned,keeps", [
+    ({}, "cape", True),
+    ({}, "", False),
+    ({"preserve_cloth": False}, "cape", False),
+    ({"preserve_cloth": True}, "", True),
+    ({"new_parts": True}, "cape", False),
+    ({"new_parts": True, "preserve_cloth": True}, "cape", True),
+    ({"add_to_part": True, "preserve_cloth": True}, "cape", False),
+    ({"targets": ["belt", "belt"], "preserve_cloth": True}, "cape", False),
+])
+def test_apply_keeps_cloth_as_the_panel_would(monkeypatch, args, returned, keeps):
+    pending = SimpleNamespace(token="t", target_part_ids=("belt", "cape"), suggested_targets=("belt", "cape"),
+                              cloth_target_ids=frozenset({"cape"}), returned_cloth_ids=("", returned))
+    tab = SimpleNamespace(standalone_rust_authoring_session=SimpleNamespace(pending_replacement=pending))
+    sent = []
+    monkeypatch.setattr(authoring_commands, "_ready_editor", lambda _window: tab)
+    monkeypatch.setattr(authoring_commands, "_editor_busy", lambda _tab: False)
+    monkeypatch.setattr(authoring_commands, "_send", lambda _tab, _name, arguments: sent.append(arguments) or True)
+    authoring_commands.replacement_apply(object(), args)
+    assert sent[0].get("preserve_cloth", False) is keeps

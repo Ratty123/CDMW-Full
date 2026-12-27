@@ -1593,8 +1593,9 @@ def mesh_tools() -> list[Tool]:
         Tool(name="mesh.replacement_state", family="mesh", title="Import Replacement state",
              description="Import Replacement in the shown document: whether it is offered and why not, the "
                          "parts, and the imported model waiting in the mapping step with its parts, the "
-                         "suggested targets, Existing Game Materials bindings, the weights choices, and why it "
-                         "cannot be added as new parts (new_part_reason, empty when it can).",
+                         "suggested targets, Existing Game Materials bindings, the weights choices, why it "
+                         "cannot be added as new parts (new_part_reason, empty when it can), which targets move "
+                         "with cloth (cloth_targets) and whether Apply keeps that cloth by default (keeps_cloth).",
              input_schema=object_schema(), effect=READ, route="service:mesh_rust_replacement.replacement_ui_state",
              handler=_replacement("replacement_state"), runs_on=ON_UI),
         Tool(name="mesh.replacement_import", family="mesh", title="Import Replacement",
@@ -1650,7 +1651,10 @@ def mesh_tools() -> list[Tool]:
                          "material and cloth, and the model joins them. With 'new_parts' (experimental, .pac "
                          "only) every game part stays and each imported part becomes a part of its own, with its "
                          "own material; its target is the game part it starts as a copy of, and several can name "
-                         "the same one. One "
+                         "the same one. 'preserve_cloth' (experimental, .pac only) moves the original part's cloth "
+                         "bindings onto the model, or drops them when false; by default they are kept only for a "
+                         "cloth part that was exported, edited and brought back (keeps_cloth in "
+                         "mesh_replacement_state). One "
                          "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},
@@ -1669,6 +1673,9 @@ def mesh_tools() -> list[Tool]:
                                          "new_parts": {"type": "boolean", "default": False,
                                                        "description": "Add the model as new parts beside the "
                                                                       "game's own; not with add_to_part."},
+                                         "preserve_cloth": {"type": "boolean",
+                                                            "description": "Transfer original cloth bindings. Only "
+                                                                           "for a target listed in cloth_targets."},
                                          "weights": {"type": "string", "enum": ["preserve", "reduce", "fold",
                                                                                 "extend", "transfer"]}}),
              effect=EDIT, route="helper:cdmw_command replacement_apply",

@@ -27,9 +27,13 @@ def authored_cloth_source(authoring, session):
     if cached is None or cached[0] != key:
         from cdmw.services.mesh_replacement_output import prepare_replacement_output
         snapshot = authoring.shadow_service.capture_export_snapshot(authoring.shadow_session_id)
-        base = replace(state, parts=tuple(replace(p, cloth=None) for p in state.parts))
         try:
-            output = prepare_replacement_output(replace(snapshot, replacement_state=base))
+            if any(p.cloth is not None for p in state.parts):
+                base = replace(state, parts=tuple(replace(p, cloth=None) for p in state.parts))
+                output = prepare_replacement_output(replace(snapshot, replacement_state=base))
+            else:
+                # Without an influence rule this is the output the change was just proved with.
+                output = authoring.shadow_service._replacement_output_for_snapshot(snapshot)
             authoring.cloth_guide_output_cache = (key, output.data, pac_cloth_lods(output.data)[0].submeshes,
                                                   output.guide_report)
         except ValueError as exc:

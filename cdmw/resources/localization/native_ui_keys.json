@@ -3808,6 +3808,7 @@
   "{value_0} Parts",
   "{value_0} Parts selected",
   "{value_0} Parts · not assigned yet",
+  "{value_0} To import it without the original cloth physics, turn off Transfer original cloth bindings.",
   "{value_0} archive matches{value_1}",
   "{value_0} bones have independent preview settings.",
   "{value_0} bones · {value_1} roots · depth {value_2} · {value_3} overlay segments",

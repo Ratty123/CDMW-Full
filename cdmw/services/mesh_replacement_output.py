@@ -168,6 +168,10 @@ def _replacement_lower_lods(original_target, prepared, state):
     return levels
 
 
+class ClothTransferError(ValueError):
+    """The original cloth bindings do not fit the replacement."""
+
+
 def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
     state = snapshot.replacement_state
     if state is None:
@@ -363,8 +367,11 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             transfers[part.target_index] = positions, shown.faces, part.kept_vertices
     if transfers:
         from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings
-        data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
-                                           appearance=state.neutral_appearance)
+        try:
+            data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
+                                               appearance=state.neutral_appearance)
+        except ValueError as exc:
+            raise ClothTransferError(str(exc)) from exc
     guide_rules = {part.target_index: part.cloth_guides for part in state.parts
                    if part.included and part.cloth_guides is not None}
     guide_report = None

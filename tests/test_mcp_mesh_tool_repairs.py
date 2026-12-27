@@ -532,6 +532,11 @@ def test_adding_to_a_part_and_combining_parts_are_offered_as_experimental() -> N
     assert "'add_to_part' (experimental" in apply.description
     assert apply.input_schema["properties"]["new_parts"]["default"] is False
     assert "'new_parts' (experimental" in apply.description
+    # No default: left out, Apply takes the panel's own.
+    assert apply.input_schema["properties"]["preserve_cloth"]["type"] == "boolean"
+    assert "default" not in apply.input_schema["properties"]["preserve_cloth"]
+    assert "'preserve_cloth' (experimental" in apply.description
+    assert "keeps_cloth" in tools["mesh.replacement_state"].description
     combine = tools["mesh.part_options"]
     assert "combine (experimental" in combine.description and "combine {keep, part_ids" in combine.description
 

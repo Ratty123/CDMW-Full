@@ -1295,6 +1295,23 @@ OBJ face regions with different materials appear as separate source parts even
 when they belong to the same object. Material assignments continue across OBJ
 object/group boundaries until the file specifies another material.
 
+### Cloth of a replaced part
+
+**Transfer original cloth bindings** gives an imported model the cloth bindings of the PAC
+part it replaces. Every stored LOD is read from the original's own surface at that LOD: a
+vertex that did not move keeps its binding, any other takes it from the nearest point. The
+guide mesh itself does not change.
+
+It starts on when each replaced part that moves with cloth came back as an edited copy of
+itself: with as many triangles as before, or with at least half of its vertices in place.
+A new model starts with it off, because the original's guides would pull it towards the
+original shape; the panel then says that the part becomes plain skeletal mesh. Returns from
+Blender always transfer. A model without a rig, such as an OBJ, takes its weights from the
+original's surface; its cloth vertices keep the four strongest bones, which is all their
+records hold. Weights the model brings itself are never trimmed. When the shape does not fit the original cloth, Apply stops, names
+the reason and changes nothing. `mesh.replacement_apply` takes the same choice as
+`preserve_cloth` (experimental).
+
 ### Coordinates and source validation
 
 Unskinned imports preserve decoded coordinates: no automatic scaling, alignment or

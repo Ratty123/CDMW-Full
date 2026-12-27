@@ -95,7 +95,10 @@ def replacement_ui_state(authoring):
             "new_part_reason": new_part_reason(authoring, pending),
             # ``material`` lets the mapping step apply the same helper rule as Apply.
             "sources": [{"name": part.name or f"Source {index}", "material": str(part.material or part.name),
-                         "target": pending.suggested_targets[index]}
+                         "target": pending.suggested_targets[index],
+                         # The moving cloth part this one is an edited copy of: replacing it keeps
+                         # the cloth unless the user turns that off.
+                         "cloth_target": pending.returned_cloth_ids[index] if pending.returned_cloth_ids else ""}
                         for index, part in enumerate(pending.source.mesh.submeshes)],
             "materials": imported_material_status(pending),
             "weights": pending.skin.payload() if pending.skin is not None else {"rigged": False},
@@ -628,8 +631,15 @@ def run_replacement_command(authoring, command, args, stop_event):
             # Import custom hair mesh converts only once the mapping is applied.
             from cdmw.services.mesh_rust_hair import converted_hair_state
             hair_state, label = converted_hair_state(snapshot.hair_state.payload), "Import custom hair mesh"
-        result = commit_replacement(service, snapshot, mesh, state, label=label, stop_event=stop_event,
-                                    hair_state=hair_state, texture_batch=args.get("_bridge_texture_batch", ()))
+        from cdmw.services.mesh_replacement_output import ClothTransferError
+        try:
+            result = commit_replacement(service, snapshot, mesh, state, label=label, stop_event=stop_event,
+                                        hair_state=hair_state, texture_batch=args.get("_bridge_texture_batch", ()))
+        except ClothTransferError as exc:
+            if from_bridge:  # its cloth transfer cannot be turned off
+                raise
+            raise ValueError(f"{exc} To import it without the original cloth physics, turn off "
+                             "Transfer original cloth bindings.") from exc
         authoring.pending_replacement = None
         authoring.pending_hair_import_token = ""
         authoring.replacement_weight_notes = tuple(dict.fromkeys(skin_notes))

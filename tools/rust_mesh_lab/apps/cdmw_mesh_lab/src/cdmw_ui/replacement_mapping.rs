@@ -161,8 +161,11 @@ pub(super) struct Mapping {
     pub(super) names: Vec<String>,
     target_names: Vec<String>,
     swap: bool,
-    cloth: bool,
+    /// The user's own choice; until then a returned cloth part keeps its cloth.
+    cloth: Option<bool>,
     cloth_required: bool,
+    /// The moving cloth part each imported part is an edited copy of, or empty.
+    returned_cloth: Vec<String>,
     /// Unless they replace their game parts, any number may share one.
     pub(super) mode: ImportMode,
 }
@@ -202,8 +205,12 @@ impl Mapping {
             swap: data
                 .get_temp::<bool>(id.with("swap"))
                 .unwrap_or(sources.len() <= targets.len()),
-            cloth: data.get_temp::<bool>(id.with("cloth")).unwrap_or(false),
+            cloth: data.get_temp::<bool>(id.with("cloth")),
             cloth_required,
+            returned_cloth: sources
+                .iter()
+                .map(|source| source["cloth_target"].as_str().unwrap_or("").to_owned())
+                .collect(),
             mode: ImportMode::Replace,
         })
     }
@@ -220,7 +227,26 @@ impl Mapping {
     }
 
     pub(super) fn transfers_cloth(&self, targets: &[Value]) -> bool {
-        self.covers_cloth(targets) && (self.cloth_required || self.cloth)
+        self.covers_cloth(targets) && self.keeps_cloth(targets)
+    }
+
+    /// A model of the user's own would be pulled towards the original's cloth guides, so
+    /// only parts that were exported, edited and brought back start with their cloth kept.
+    fn keeps_cloth(&self, targets: &[Value]) -> bool {
+        self.cloth_required
+            || self.cloth.unwrap_or_else(|| {
+                self.mode == ImportMode::Replace
+                    && self
+                        .returned_cloth
+                        .iter()
+                        .zip(&self.choices)
+                        .all(|(returned, choice)| {
+                            returned == choice
+                                || !targets.iter().any(|target| {
+                                    target["cloth"] == true && target["id"] == *choice
+                                })
+                        })
+            })
     }
 
     pub(super) fn draw(&mut self, ui: &mut Ui, sources: &[Value], targets: &[Value]) {
@@ -289,16 +315,22 @@ impl Mapping {
                 ));
         }
         if self.mode != ImportMode::Add && self.covers_cloth(targets) {
-            let mut transfer = self.cloth || self.cloth_required;
-            ui.add_enabled(
-                !self.cloth_required,
-                crate::look::tick(&mut transfer, tr("Transfer original cloth bindings")),
-            )
-            .on_hover_text(tr(
-                "Uses the original cloth surface at each LOD. Incompatible geometry will stop Apply.",
-            ));
-            if !self.cloth_required {
-                self.cloth = transfer;
+            let mut transfer = self.keeps_cloth(targets);
+            let answer = ui
+                .add_enabled(
+                    !self.cloth_required,
+                    crate::look::tick(&mut transfer, tr("Transfer original cloth bindings")),
+                )
+                .on_hover_text(tr(
+                    "Uses the original cloth surface at each LOD. Incompatible geometry will stop Apply.",
+                ));
+            if answer.changed() {
+                self.cloth = Some(transfer);
+            }
+            if !transfer && replaces {
+                ui.small(tr(
+                    "The replaced Parts become plain skeletal mesh until you bind cloth again under Cloth.",
+                ));
             }
         }
     }
@@ -307,7 +339,9 @@ impl Mapping {
         ui.ctx().data_mut(|data| {
             data.insert_temp(self.id, self.choices.clone());
             data.insert_temp(self.id.with("swap"), self.swap);
-            data.insert_temp(self.id.with("cloth"), self.cloth);
+            if let Some(cloth) = self.cloth {
+                data.insert_temp(self.id.with("cloth"), cloth);
+            }
         });
     }
 }

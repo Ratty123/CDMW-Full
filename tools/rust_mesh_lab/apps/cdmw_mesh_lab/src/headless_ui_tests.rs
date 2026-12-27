@@ -6507,6 +6507,55 @@ fn integrated_replacement_swaps_targets_and_keeps_settings_on_retry() -> TestRes
 }
 
 #[test]
+fn integrated_replacement_keeps_the_cloth_of_a_part_that_came_back_edited() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Plate", "included": true},
+        {"index": 1, "id": "b", "name": "Cape", "included": true, "cloth": true}
+    ]);
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts,
+        "pending": {"token": "first", "mapping_id": "first", "source": "cloak.glb",
+            "targets": parts, "sources": [
+                {"name": "Plate", "target": "a", "cloth_target": ""},
+                {"name": "Cape", "target": "b", "cloth_target": "b"}
+            ], "materials": {"error": "", "textures": 1}}
+    });
+    ui.settle_layout();
+    let warning =
+        "The replaced Parts become plain skeletal mesh until you bind cloth again under Cloth.";
+    let keeps = |ui: &mut HeadlessUi| -> Result<bool, Box<dyn std::error::Error>> {
+        Ok(ui
+            .actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| {
+                matches!(action,
+                    UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                        if arguments["preserve_cloth"] == true)
+            }))
+    };
+    assert!(ui.label_rect(warning).is_none());
+    assert!(keeps(&mut ui)?);
+    // Turned off, the panel says what is lost before Apply, and a retry keeps the choice.
+    ui.click("Transfer original cloth bindings")?;
+    ui.application.cdmw_state["replacement"]["pending"]["token"] = json!("retry");
+    ui.settle_layout();
+    assert!(ui.label_rect(warning).is_some());
+    assert!(!keeps(&mut ui)?);
+    // Another model in the same place starts without the original's cloth.
+    let pending = &mut ui.application.cdmw_state["replacement"]["pending"];
+    pending["mapping_id"] = json!("other");
+    pending["sources"][1]["cloth_target"] = json!("");
+    ui.settle_layout();
+    assert!(ui.label_rect(warning).is_some());
+    assert!(!keeps(&mut ui)?);
+    Ok(())
+}
+
+#[test]
 fn integrated_replacement_mapping_explains_scope_and_part_destinations() -> TestResult {
     for entire_mesh in [true, false] {
         let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(

@@ -16,6 +16,9 @@ from cdmw.core.helper_progress import bind_helper_progress_callback, format_help
 from cdmw.modding.mesh_native_dispatch import last_native_mesh_core_job_stall
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, _canonical_json_bytes
 
+#: The largest payload sent inline: room for the envelope under Rust's 256 KiB control-line cap.
+_INLINE_PAYLOAD_BYTES = 192 * 1024
+
 
 def _path_is_reparse_point(path: Path) -> bool:
     attributes = int(getattr(path.lstat(), "st_file_attributes", 0) or 0)
@@ -376,7 +379,11 @@ class MeshRustProtocolWorker(QObject):
                 "base_revision": self._response_revision(),
                 "process_generation": int(self.protocol_event.get("process_generation", 0) or 0),
                 "ok": True,
-                "payload": self._prepare_control_payload(payload),
+                "payload": (
+                    self._accepted_finish_payload(payload)
+                    if finish_accepted
+                    else self._prepare_control_payload(payload)
+                ),
             }
             self.completed.emit(
                 self.worker_request_id,
@@ -457,10 +464,24 @@ class MeshRustProtocolWorker(QObject):
         # Keep their bounded pages inline rather than sharing the command file.
         if self.protocol_event.get("event") == "vertex_inspect":
             return payload
-        # Reserve space for the envelope beneath Rust's 256 KiB control-line cap.
-        if len(_canonical_json_bytes(payload)) <= 192 * 1024:
+        if len(_canonical_json_bytes(payload)) <= _INLINE_PAYLOAD_BYTES:
             return payload
         return self.session.stage_control_payload(payload)
+
+    @staticmethod
+    def _accepted_finish_payload(payload: dict[str, object]) -> dict[str, object]:
+        """The reply of a Finish that CDMW has committed, always small enough to send inline.
+
+        That Finish closed its session, so nothing can be staged in it any more. Its
+        reply must not fail either: the editor would report the saved work as rejected.
+        """
+
+        try:
+            if len(_canonical_json_bytes(payload)) <= _INLINE_PAYLOAD_BYTES:
+                return payload
+        except (TypeError, ValueError):
+            pass
+        return {key: payload[key] for key in ("status", "authoritative_revision") if key in payload}
 
     def _response_revision(self) -> int:
         if self.session.closed:

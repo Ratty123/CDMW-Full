@@ -8,6 +8,7 @@ import struct
 from typing import Mapping, Sequence
 
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
+from cdmw.domain.mesh.weight_transfer import nearest_point_indices
 
 from .logging import get_logger
 from .mesh_builder_common import _align_submesh_order_like_original, _compute_bbox
@@ -280,7 +281,8 @@ def _choose_pac_donor_indices(orig_sm: SubMesh, new_sm: SubMesh) -> list[int]:
         else []
     )
     donor_indices: list[int] = []
-    donor_positions = None
+    unmatched: list[int] = []
+    np = _np_module()
     for vertex_index, new_pos in enumerate(new_sm.vertices):
         if vertex_index < len(sidecar_source_map):
             mapped_index = int(sidecar_source_map[vertex_index])
@@ -294,15 +296,9 @@ def _choose_pac_donor_indices(orig_sm: SubMesh, new_sm: SubMesh) -> list[int]:
             donor_indices.append(exact_hits[0])
             continue
 
-        np = _np_module()
         if np is not None:
-            if donor_positions is None:
-                donor_positions = np.asarray(orig_sm.vertices, dtype=np.float64)
-            delta = donor_positions - new_pos
-            # Match scalar arithmetic and first-index tie handling. Keep memory
-            # proportional to the donor mesh, never all source/target pairs.
-            distances = delta[:, 0] * delta[:, 0] + delta[:, 1] * delta[:, 1] + delta[:, 2] * delta[:, 2]
-            donor_indices.append(int(np.argmin(distances)))
+            unmatched.append(vertex_index)
+            donor_indices.append(0)
             continue
 
         best_idx = 0
@@ -317,6 +313,11 @@ def _choose_pac_donor_indices(orig_sm: SubMesh, new_sm: SubMesh) -> list[int]:
                 best_idx = orig_idx
         donor_indices.append(best_idx)
 
+    if unmatched:
+        # The scalar arithmetic and first-index ties of the loop above, for all of them together.
+        nearest = nearest_point_indices([new_sm.vertices[index] for index in unmatched], orig_sm.vertices)
+        for vertex_index, donor_index in zip(unmatched, nearest, strict=True):
+            donor_indices[vertex_index] = donor_index
     return donor_indices
 
 

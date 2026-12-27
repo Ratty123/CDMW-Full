@@ -83,6 +83,8 @@ class PendingMeshReplacement:
     apply_revision: int = field(kw_only=True)
     mapping_id: str = field(kw_only=True)
     cloth_target_ids: frozenset[str] = field(kw_only=True)
+    # For each imported part, the moving cloth part it is an edited copy of, or "".
+    returned_cloth_ids: tuple[str, ...] = field(default=(), kw_only=True)
     source_files: tuple[tuple[str, str], ...] = ()
     material_source_files: tuple[tuple[str, str], ...] = ()
     material_error: str = ""
@@ -229,6 +231,37 @@ def _suggest_import_targets(target, source, chosen):
     return tuple(suggested)
 
 
+def _is_edited_copy(part, original):
+    """Whether an imported part is the game part itself, edited elsewhere and brought back.
+
+    It keeps its triangles however far it was reshaped, and most of its vertices when it
+    was cut or extended. Lying close to the part proves nothing: a new model does too.
+    """
+    if not part.vertices or not original.vertices:
+        return False
+    if len(part.faces) == len(original.faces):
+        return True
+    import numpy as np
+    from cdmw.domain.mesh.weight_transfer import nearest_point_indices
+
+    sample = np.asarray(part.vertices[::max(1, len(part.vertices) // 512)], dtype=np.float64)
+    nearest = np.asarray(original.vertices, dtype=np.float64)[nearest_point_indices(sample, original.vertices)]
+    # OBJ text and single precision move a vertex by less than this.
+    return 2 * int((np.abs(sample - nearest).max(axis=1) <= 1e-5).sum()) >= len(sample)
+
+
+def _returned_cloth_parts(source, suggested, mesh, indices, state, cloth_targets):
+    from cdmw.services.mesh_part_joining import moves_with_cloth
+
+    moving = [part.part_id for part in state.parts
+              if part.part_id in cloth_targets and moves_with_cloth(part, cloth_targets)]
+    return tuple(
+        next((key for key in sorted(moving, key=lambda key: key != suggestion)
+              if _is_edited_copy(part, mesh.submeshes[indices[key]])), "")
+        for part, suggestion in zip(source.submeshes, suggested, strict=True)
+    )
+
+
 def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependencies=(), stop_event=None,
                    palette_extension_bones=(), blender=None, work_dir=None):
     """Run on the managed protocol worker. The existing session is untouched.
@@ -338,6 +371,8 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
     pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, suggested, token,
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
                                     apply_revision=snapshot.mesh_revision, mapping_id=token, cloth_target_ids=cloth_targets,
+                                    returned_cloth_ids=_returned_cloth_parts(
+                                        source.mesh, suggested, mesh, indices, state, cloth_targets),
                                     skin=skin, skin_snapshot=skin_snapshot, raw_mesh=raw_mesh,
                                     skin_policy=skin_policy if skin.rigged else "", skin_notes=skin_notes,
                                     source_label=chosen_file.name if chosen_file is not None else "",
@@ -435,6 +470,25 @@ def _pac_parts_with_cloth_bindings(data: bytes, *, strict=False) -> frozenset[in
         if any(data[offset + 39] & 63 != 63 and any(data[offset + 32:offset + 36])
                for level in levels for offset in level.submeshes[index].source_vertex_offsets)
     )
+
+
+def _limit_cloth_weights(part, data, index, appearance):
+    """Keep the four strongest bones of each cloth vertex: its PAC record holds no more.
+
+    Only for weights CDMW took from the original's surface, where they mix up to six.
+    Weights the model brought are refused instead (``transfer_pac_cloth_bindings``).
+    """
+    from cdmw.domain.mesh.rig_weight_ops import CLOTH_SLOT_CAPACITY, normalize_row
+    from cdmw.modding.pac_cloth_transfer import cloth_bound_vertices
+
+    wide = {vertex for vertex, row in enumerate(part.bone_weights)
+            if sum(weight > 0 for weight in row) > CLOTH_SLOT_CAPACITY}
+    if not wide:
+        return
+    bones, weights = list(part.bone_indices), list(part.bone_weights)
+    for vertex in cloth_bound_vertices(data, index, part.vertices, wide, appearance=appearance):
+        bones[vertex], weights[vertex] = normalize_row(bones[vertex], weights[vertex], CLOTH_SLOT_CAPACITY)
+    part.bone_indices, part.bone_weights = bones, weights
 
 
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
@@ -561,6 +615,10 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         ensure_final_target_skin_weights(imported, skin_donor,
                                          target_index=binding.target_index,
                                          summary=None if has_authored_weights else skin_notes)
+        transfer_cloth = preserve_cloth and binding.part_id in pending.cloth_target_ids
+        if transfer_cloth and not has_authored_weights and not add_to_part:
+            _limit_cloth_weights(imported, pending.snapshot.original_data, binding.target_index,
+                                 base_state.neutral_appearance)
         if add_to_part:
             candidate.submeshes[index], joined = join_onto(
                 binding, donor, [imported], original=target_skin_ref, cloth_target_ids=pending.cloth_target_ids,
@@ -573,8 +631,6 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         if part_choice == "existing":
             existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
         cloth_rule = binding.cloth
-        inherited = binding.part_id in pending.cloth_target_ids
-        transfer_cloth = inherited and preserve_cloth
         if transfer_cloth:
             # A previous rigid import mutes inherited cloth after output rebuild.
             # An explicit transfer replaces that default, keeping custom influence.
@@ -585,7 +641,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
                     f"Transferred the original cloth bindings for {donor.name or binding.part_id} "
                     "from the matching surface at each stored LOD."
                 )
-        elif inherited and cloth_rule is None:
+        elif binding.part_id in pending.cloth_target_ids and cloth_rule is None:
             cloth_rule = PacClothRule(0.0)
             if skin_notes is not None:
                 skin_notes.append(
