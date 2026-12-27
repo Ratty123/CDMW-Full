@@ -406,7 +406,8 @@ def audit_references(plan, snapshot, *, stop_event=None):
                     from cdmw.services.independent_item_physics import audit_painted_cloth
                     from cdmw.services.new_item_variants import xml_path
                     # In a painted model the profile is a resource the material file names.
-                    audit_painted_cloth(path, data, outputs.get(xml_path(path)), snapshot, require)
+                    audit_painted_cloth(path, data, outputs.get(xml_path(path)), snapshot, require,
+                                        saved_replacement=path in replacement_slots)
             metadata[path][2] = 'verified-owned-mesh-rig' if owned else 'borrowed-mesh-with-sidecar'
             unresolved.add(f'Mesh skeleton, animation, and implicit physics runtime lookup remain unverified: {path}')
             from cdmw.services.new_item_variants import xml_path

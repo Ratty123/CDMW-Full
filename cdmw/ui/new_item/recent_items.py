@@ -103,6 +103,10 @@ class RecentItemsKeeper(QObject):
         pending = {tuple(model["binding"]): model for model in self._models}
         records = []
         for identity, (source, placement, result, imported) in found.items():
+            if identity in controller.draft.excluded_bindings:
+                # The live session retains this model for undo. A continued
+                # item has only the hidden placeholder for this binding.
+                continue
             binding = list(identity or ())
             if getattr(result, "replacement_source", None):
                 if not imported:
@@ -151,6 +155,11 @@ class RecentItemsKeeper(QObject):
 
     def launch(self, item: RecentItem) -> ItemPackageLaunch:
         draft = decode_draft(item.draft_bytes)
+        # Older recent files kept excluded sources. Drop them before checking
+        # saved bindings or scheduling any imports in opened().
+        if draft.excluded_bindings:
+            excluded = set(draft.excluded_bindings)
+            item = replace(item, models=tuple(model for model in item.models if tuple(model["binding"]) not in excluded))
         for model in item.models:
             if model.get("replacement") and not any(
                     row.identity == tuple(model["binding"]) and row.custom_model for row in draft.variants or ()):

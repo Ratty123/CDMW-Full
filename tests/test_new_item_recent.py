@@ -132,6 +132,50 @@ def test_recent_gear_restores_all_bindings_without_mixing_their_lod_choices(stud
     assert {key: value.pac_data for key, value in after.items()} == {key: value.pac_data for key, value in before.items()}
 
 
+@pytest.mark.parametrize("old_record, deleted", [(False, False), (True, False), (True, True)])
+def test_excluded_cloth_stays_out_of_recent_items_even_with_old_model_records(
+        studio, tmp_path, monkeypatch, old_record, deleted):
+    from dataclasses import replace
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH
+    from cdmw.services.new_item_replacement import replacement_drafts
+    from tests.test_new_item_cloth_check import CATALOGUE, PROFILE_DOCUMENT, SIDECAR, painted
+    from tests.test_new_item_replacement import SOURCE, game, save_replacement, xml_path
+
+    controller, keeper = studio()
+    _, controller.snapshot = game(monkeypatch, tmp_path / "fixture", files={
+        SOURCE: painted().rebuilt_data, xml_path(SOURCE): SIDECAR % b' _pbdSimulationMaterialName="Cloth_Skirt"',
+        CATALOGUE_PATH: CATALOGUE, PROFILE_DOCUMENT: b"<Profile/>"})
+    root = controller.saved_work_root
+    draft, _ = save_replacement(root, controller.snapshot, SOURCE, use_source_material=True)
+    choice, = replacement_drafts(root)
+    name_it(controller, "Exclude cloth")
+    binding = controller.current_variant_identity()
+    assert controller.start_replacement_draft(choice)
+    assert controller.model_result.cloth_painted and controller.draft.keep_template_physics
+    original = keeper._model_records()
+    assert controller.set_component_included(binding, False)
+    keeper.flush()
+    item, = recent_items(root)
+    if old_record:
+        # Older versions kept a source alongside the excluded placeholder.
+        item = replace(item, models=original)
+    else:
+        assert not item.models
+    assert controller.set_component_included(binding, True)
+    assert controller.model_result.cloth_painted and controller.draft.keep_template_physics
+    if deleted:
+        draft.project_path.unlink()
+    again, second = studio()
+    again.snapshot = controller.snapshot
+    launch = second.launch(item)
+    again.restore_continued_item(launch)
+    second.opened(launch)
+    assert not again.replacement_error and not again.component_included(binding)
+    assert again.model_result is None and not second._model_records()
+    assert again.set_component_included(binding, True)
+    assert again.draft.model_source is ModelSource.TEMPLATE and binding not in again.variant_plan_inputs()[0]
+
+
 def test_recent_package_without_a_local_save_keeps_settings_and_never_opens_a_game_path(studio, monkeypatch):
     from cdmw.services.new_item_planning import ModelFiles
 

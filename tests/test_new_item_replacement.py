@@ -400,7 +400,8 @@ def _plans(service, snapshot, root):
     models = {target.identity: model}
     dmm = service.plan(spec, snapshot, variant_models=models)
     portable = service.plan(spec, snapshot, variant_models=models, capture_independent=True)
-    replay = recipe_plan(from_plan(portable, uuid4().hex), snapshot).plan
+    package = read_package(package_bytes(from_plan(portable, uuid4().hex)))
+    replay = recipe_plan(package, snapshot).plan
     return model, dmm, replay
 
 
@@ -518,6 +519,98 @@ def test_verified_cloth_keeps_its_guides_and_profile_in_both_outputs(tmp_path, m
         xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
         assert pac == expected
         assert verify_painted_cloth(pac, xml, catalogue=CATALOGUE).profile_paths == (PROFILE_DOCUMENT,)
+
+
+@pytest.mark.parametrize("stage", ["load", "dmm", "package"])
+@pytest.mark.parametrize("problem, message", [
+    ("external", "_physicsFileName"),
+    ("unknown", "not in the game's profile catalogue"),
+    ("missing_material", "Missing material"),
+    ("missing_catalogue", "not in the game's profile catalogue"),
+    ("missing_document", "cloth_skirt.xml"),
+])
+def test_saved_cloth_refuses_unverified_physics_at_load_and_export(tmp_path, monkeypatch, stage, problem, message):
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH
+    from cdmw.services.new_item_planning import ModelFiles
+    from tests.test_new_item_cloth_check import CATALOGUE, PROFILE_DOCUMENT, SIDECAR, painted
+
+    mesh = painted().rebuilt_data
+    stock = SIDECAR % b' _pbdSimulationMaterialName="Cloth_Skirt"'
+    material = stock
+    if problem == "external":
+        # Even a different node from the profile owner can refer to an external file.
+        material = stock.replace(b'_subMeshName="belt"', b'_subMeshName="belt" _physicsFileName="custom.hkx"')
+    elif problem == "unknown":
+        material = stock.replace(b'Cloth_Skirt', b'NonExistent_Cloth_Profile')
+    files = {SOURCE: mesh}
+    side = {}
+    if problem != "missing_material":
+        files[xml_path(SOURCE)] = stock
+        side[xml_path(SOURCE)] = material
+    if problem != "missing_catalogue":
+        files[CATALOGUE_PATH] = CATALOGUE
+    if problem != "missing_document":
+        files[PROFILE_DOCUMENT] = b"<Profile/>"
+    service, snapshot = game(monkeypatch, tmp_path, files=files)
+    target = next(row for row in selections(snapshot) if row.model_path == PAC)
+    if stage == "load":
+        root = tmp_path / "drafts"
+        save_replacement(root, snapshot, SOURCE, use_source_material=True,
+                         extra=tuple(ReplacementFile(path, data) for path, data in side.items()))
+        choice, = replacement_drafts(root)
+        with pytest.raises(ValueError, match=message):
+            load_replacement_model(root, choice, snapshot, target.identity)
+    else:
+        # Plans also accept already-built models, including those unpacked from older packages.
+        model = ModelFiles(mesh, side, "builder", cloth_painted=True,
+                           replacement_source=(SOURCE, hashlib.sha256(mesh).hexdigest()))
+        variant = replace(target, custom_model=True, material_route="builder", keep_template_physics=True)
+        spec = replace(shop_spec("SavedCloth"), model_source=ModelSource.IMPORTED, variants=(variant,))
+        with pytest.raises(ValueError, match=message):
+            service.plan(spec, snapshot, variant_models={target.identity: model}, capture_independent=stage == "package")
+    assert snapshot.payload_or_none(xml_path(SOURCE)) == files.get(xml_path(SOURCE))
+
+
+@pytest.mark.parametrize("sculpt", [False, True])
+def test_saved_cloth_profile_edit_with_collision_is_independent_of_mesh_edits(
+        tmp_path, monkeypatch, collision, sculpt):
+    from cdmw.domain.new_item.independent import IndependentItemError
+    from cdmw.services.independent_item_references import audit_references
+    from cdmw.services.new_item_cloth_check import CATALOGUE_PATH, verify_painted_cloth
+    from tests.test_new_item_cloth_check import CATALOGUE, PROFILE_DOCUMENT, SIDECAR, painted
+
+    mesh = painted().rebuilt_data
+    stock = SIDECAR % b' _pbdSimulationMaterialName="Cloth_Skirt"'
+    edited = SIDECAR % b' _pbdSimulationMaterialName="wing" _physicsFileName=""'
+    profile = "character/descriptors/pbd/material/wing.xml"
+    service, snapshot = game(monkeypatch, tmp_path, files={
+        SOURCE: mesh, SOURCE_HKX: collision, xml_path(SOURCE): stock, CATALOGUE_PATH: CATALOGUE,
+        PROFILE_DOCUMENT: b"<Original/>", profile: b"<Alternate/>"})
+    root = tmp_path / "drafts"
+    _, expected = save_replacement(root, snapshot, SOURCE, use_source_material=True, sculpt=sculpt,
+                                   extra=(ReplacementFile(xml_path(SOURCE), edited),))
+    assert (expected != mesh) == sculpt
+    _, dmm, replay = _plans(service, snapshot, root)
+    for plan in (dmm, replay):
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".hkx")] == [collision]
+        assert [a.payload_data for a in plan.additions if a.path.endswith(".pac")] == [expected]
+        xml, = [a.payload_data for a in plan.additions if a.path.endswith(".pac_xml")]
+        assert verify_painted_cloth(expected, xml, catalogue=CATALOGUE).profile_paths == (profile,)
+    assert {CATALOGUE_PATH, profile, SOURCE_HKX} <= {r.path for r in replay.reference_assessment.resources}
+    folder = tmp_path / "dmm"
+    service.export_loose(dmm, folder, manager="DMM", loose_files=True)
+    assert [path.read_bytes() for path in folder.rglob("*.hkx")] == [collision]
+    assert [path.read_bytes() for path in folder.rglob("*.pac_xml")] == [edited]
+    assert snapshot.payload(xml_path(SOURCE)) == stock
+
+    # The independent audit must check the actual output even after a valid load.
+    for suffix, bad_data, message in (
+            (".pac_xml", edited.replace(b'_physicsFileName=""', b'_physicsFileName="custom.hkx"'), "_physicsFileName"),
+            (".hkx", collision[:-1], "unchanged template physics")):
+        changed = replace(replay, additions=tuple(
+            replace(row, payload_data=bad_data) if row.path.endswith(suffix) else row for row in replay.additions))
+        with pytest.raises(IndependentItemError, match=message):
+            audit_references(changed, snapshot)
 
 
 @pytest.mark.parametrize("six", [False, True])
