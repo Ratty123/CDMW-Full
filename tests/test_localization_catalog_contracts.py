@@ -1921,3 +1921,142 @@ def test_a_localizer_deleted_without_a_shutdown_is_no_longer_the_applications(tm
     delete(earlier)
     assert active_ui_localizer() is kept
     kept.shutdown()
+
+
+def test_manifest_propagates_wrapper_and_constructor_arguments_across_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import generate_ui_localization_manifest as generator
+
+    monkeypatch.setattr(generator, "ROOT", tmp_path)
+    monkeypatch.setattr(generator, "PYTHON_SOURCE_ROOTS", (tmp_path,))
+    (tmp_path / "view.py").write_text(
+        "def render():\n"
+        "    post('Hidden key', title='Visible heading')\n"
+        "    Panel('Hidden identifier', label='Visible caption')\n",
+        encoding="utf-8",
+    )
+    helpers = tmp_path / "wrappers.py"
+    source = (
+        "def post(token, *, title):\n"
+        "    relay(title, token)\n"
+        "def relay(label, token):\n"
+        "    post(token, title=label)\n"
+        "    setText(label)\n"
+        "class Panel:\n"
+        "    def __init__(self, key, *, label):\n"
+        "        Caption(key, label)\n"
+        "class Caption:\n"
+        "    def __init__(self, ignored, caption):\n"
+        "        post(ignored, title=caption)\n"
+    )
+    helpers.write_text(source, encoding="utf-8")
+    assert generator._scan_python() == {
+        "Visible heading": [{"path": "view.py", "line": 2, "sink": "post"}],
+        "Visible caption": [{"path": "view.py", "line": 3, "sink": "Panel"}],
+    }
+
+    # Same path, size and timestamp. Only the argument reaching the UI changed.
+    original = helpers.stat()
+    helpers.write_text(source.replace("setText(label)", "setText(token)"), encoding="utf-8")
+    os.utime(helpers, ns=(original.st_atime_ns, original.st_mtime_ns))
+    assert generator._scan_python() == {
+        "Hidden key": [{"path": "view.py", "line": 2, "sink": "post"}],
+        "Hidden identifier": [{"path": "view.py", "line": 3, "sink": "Panel"}],
+    }
+    helpers.unlink()
+    assert generator._scan_python() == {}
+
+
+def test_manifest_follows_recursive_returns_and_keeps_function_scopes_separate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import generate_ui_localization_manifest as generator
+
+    monkeypatch.setattr(generator, "ROOT", tmp_path)
+    monkeypatch.setattr(generator, "PYTHON_SOURCE_ROOTS", (tmp_path,))
+    (tmp_path / "view.py").write_text(
+        "def render():\n"
+        "    title, detail = summary()\n"
+        "    setText(f'Summary: {title} ({detail})')\n"
+        "    label = 'Outer label'\n"
+        "    def nested():\n"
+        "        label = 'Inner label'\n"
+        "        setText(label)\n"
+        "    setText(label)\n"
+        "def summary():\n"
+        "    return describe()\n"
+        "def describe():\n"
+        "    return recurse() if flag else 'Summary text'\n"
+        "def recurse():\n"
+        "    return describe() if flag else 'Detail text'\n"
+        "class Other:\n"
+        "    async def describe(self):\n"
+        "        return 'Other description'\n",
+        encoding="utf-8",
+    )
+
+    def origin(line: int, sink: str) -> list[dict[str, object]]:
+        return [{"path": "view.py", "line": line, "sink": sink}]
+
+    assert generator._scan_python() == {
+        "Summary: {value_0} ({value_1})": origin(3, "setText"),
+        "Inner label": origin(7, "setText"),
+        "Outer label": origin(8, "setText"),
+        "Summary text": origin(12, "python-return:describe"),
+        "Detail text": origin(14, "python-return:recurse"),
+        "Other description": origin(17, "python-return:describe"),
+    }
+
+
+def test_manifest_traces_aliases_without_losing_distinct_subscript_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import generate_ui_localization_manifest as generator
+
+    monkeypatch.setattr(generator, "ROOT", tmp_path)
+    monkeypatch.setattr(generator, "PYTHON_SOURCE_ROOTS", (tmp_path,))
+    (tmp_path / "view.py").write_text(
+        "def render():\n"
+        "    rows = labels()\n"
+        "    alias = rows\n"
+        "    rows = alias\n"
+        "    alias = rows[first()]\n"
+        "    alias = rows[second()]\n"
+        "    setText(alias)\n"
+        "    identifier = private()\n"
+        "    setText(lookup(identifier))\n"
+        "def labels(): return 'Row label'\n"
+        "def first(): return 'First index'\n"
+        "def second(): return 'Second index'\n"
+        "def private(): return 'Hidden identifier'\n",
+        encoding="utf-8",
+    )
+    assert set(generator._scan_python()) == {"Row label", "First index", "Second index"}
+
+
+def test_rust_localization_lexer_keeps_offsets_and_raw_string_boundaries() -> None:
+    from scripts.rust_ui_localization import Token, tokens
+
+    source = """// heading
+    draw('x', '\\n', r##"First "# label"##, "End");"""
+    items = tokens(source)
+    assert [item.text for item in items] == [
+        "draw", "(", "'x'", ",", r"'\n'", ",", 'r##"First "# label"##', ",", '"End"', ")", ";",
+    ]
+    assert all(source[item.start:item.end] == item.text for item in items)
+    begin = source.index('r##')
+    end = source.index(', "End"')
+    assert items[6] == Token(source[begin:end], begin, end, 'First "# label')
+    assert items[8].value == "End"
+    with pytest.raises(ValueError, match="Unterminated Rust raw string"):
+        tokens('draw(r##"Unclosed"#)')
+
+
+def test_accelerator_count_distinguishes_shortcuts_escapes_and_entities() -> None:
+    from scripts.validate_ui_localization_catalogs import _accelerator_count
+
+    assert _accelerator_count("Plain text") == 0
+    assert _accelerator_count("Rock && Roll &amp; &#38; &#x26; & _&") == 0
+    assert _accelerator_count("&&&Open &2 &雪 &! &_ &") == 3
+    assert _accelerator_count("&File && &Edit &amp; &View") == 3

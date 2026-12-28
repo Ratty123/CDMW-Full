@@ -113,13 +113,13 @@ def _tag_signature(text: str) -> Counter[str]:
 
 
 def _accelerator_count(text: str) -> int:
+    # Both HTML entities and Qt accelerators require an ampersand.
+    if "&" not in text:
+        return 0
     without_entities = html.unescape(_HTML_ENTITY_RE.sub("", text))
     count = 0
     index = 0
-    while index < len(without_entities):
-        if without_entities[index] != "&":
-            index += 1
-            continue
+    while (index := without_entities.find("&", index)) != -1:
         if index + 1 < len(without_entities) and without_entities[index + 1] == "&":
             index += 2
             continue
