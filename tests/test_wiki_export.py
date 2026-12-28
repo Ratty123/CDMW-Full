@@ -122,7 +122,7 @@ def test_armor_mashup_tutorial_is_translated_and_linked_from_mesh_editor(wiki_pa
             assert translations[label] in page, (language.code, label)
         assert "shoulder.glb" in page and "glTF Binary (.glb)" in page
         assert name in wiki_pages[page_slug("Mesh-Editor", language.code) + ".md"]
-    assert AboutDialog._section_category("mesh_armor_mashup") == "Mesh & Placement"
+    assert AboutDialog._section_category({"id": "mesh_armor_mashup"}) == "Mesh & Placement"
 
 
 def test_dmm_texture_registry_guidance_is_translated_in_every_manual(wiki_pages):
