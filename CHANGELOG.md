@@ -17,6 +17,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Rig Display** in Blender now also changes the rig of a mesh you opened with **Edit in Blender**, and applies to the bodies of **Kliff**, **Damiane** and **Oongka** and to animations that bring their own rig.
 
+### Docs
+
+- **Armor mashup tutorial**: a new step-by-step guide in **Help > Documentation** and the GitHub Wiki, in all 13 interface languages, takes a rigid shoulder plate from one armor, fits it over another in Blender and adds it as a **New part** (experimental, not tested in game). **Mesh Editor**'s guide links to it.
+
 ## [0.12.0-alpha.17] - 2026-12-25
 
 ### Highlights
