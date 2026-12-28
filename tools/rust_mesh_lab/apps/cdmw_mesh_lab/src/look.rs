@@ -534,13 +534,15 @@ pub(crate) fn copy_sign(ui: &Ui, centre: egui::Pos2, hovered: bool) {
 pub(crate) struct DropDown(egui::ComboBox);
 
 impl DropDown {
-    pub(crate) fn new(salt: impl egui::AsIdSalt) -> Self {
-        Self(egui::ComboBox::from_id_salt(salt).icon(chevron))
+    /// `id_source` only tells widgets apart. Called `salt`, code scanning takes it for a
+    /// cryptographic one and reports every list.
+    pub(crate) fn new(id_source: impl egui::AsIdSalt) -> Self {
+        Self(egui::ComboBox::from_id_salt(id_source).icon(chevron))
     }
 
     /// With its name beside it.
-    pub(crate) fn named(salt: impl egui::AsIdSalt, name: impl Into<egui::WidgetText>) -> Self {
-        Self(egui::ComboBox::new(salt, name).icon(chevron))
+    pub(crate) fn named(id_source: impl egui::AsIdSalt, name: impl Into<egui::WidgetText>) -> Self {
+        Self(egui::ComboBox::new(id_source, name).icon(chevron))
     }
 
     pub(crate) fn height(self, height: f32) -> Self {

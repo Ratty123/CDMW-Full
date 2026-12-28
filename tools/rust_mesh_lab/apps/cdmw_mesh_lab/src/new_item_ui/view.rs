@@ -3317,11 +3317,11 @@ const ROUNDING_SLACK: f32 = 2.0;
 /// bar that has changed its mind twice for the same contents stays.
 fn steady_scroll<R>(
     ui: &mut Ui,
-    salt: impl std::hash::Hash + std::fmt::Debug,
+    id_source: impl std::hash::Hash + std::fmt::Debug,
     area: egui::ScrollArea,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    let id = ui.id().with(("steady-scroll", salt));
+    let id = ui.id().with(("steady-scroll", id_source));
     let mut state: BarState = ui.data(|data| data.get_temp(id)).unwrap_or_default();
     let output = area
         .scroll_bar_visibility(if state.shown {

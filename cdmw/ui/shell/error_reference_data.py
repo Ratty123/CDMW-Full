@@ -50963,7 +50963,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the drawing an svg, strokes or both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 309
+      "cdmw/services/mesh_tattoo_design.py": 323
     }
   },
   {
@@ -58644,7 +58644,7 @@ MESSAGE_REFERENCE = [
     "message": "One drawing takes at most {MAX_STROKES} strokes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 311
+      "cdmw/services/mesh_tattoo_design.py": 325
     }
   },
   {
@@ -65611,7 +65611,7 @@ MESSAGE_REFERENCE = [
     "message": "Stroke {number} needs a colour like #1a1a1a and a strength from 0 to 1.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 337
+      "cdmw/services/mesh_tattoo_design.py": 351
     }
   },
   {
@@ -66450,7 +66450,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG could not be drawn.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 320
+      "cdmw/services/mesh_tattoo_design.py": 334
     }
   },
   {
@@ -66458,7 +66458,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG is empty.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 98
+      "cdmw/services/mesh_tattoo_design.py": 112
     }
   },
   {
@@ -66466,7 +66466,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG is not well formed: {error}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 110
+      "cdmw/services/mesh_tattoo_design.py": 124
     }
   },
   {
@@ -66474,7 +66474,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG is too long.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 100
+      "cdmw/services/mesh_tattoo_design.py": 114
     }
   },
   {
@@ -66482,7 +66482,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG uses another file or web address, which CDMW does not open.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 127
+      "cdmw/services/mesh_tattoo_design.py": 141
     }
   },
   {
@@ -66490,7 +66490,7 @@ MESSAGE_REFERENCE = [
     "message": "The SVG uses another file. Put that picture into the SVG, or import it as its own design.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 122
+      "cdmw/services/mesh_tattoo_design.py": 136
     }
   },
   {
@@ -66882,7 +66882,7 @@ MESSAGE_REFERENCE = [
     "message": "The canvas must be {MIN_CANVAS} to {MAX_CANVAS} pixels on each side.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 306
+      "cdmw/services/mesh_tattoo_design.py": 320
     }
   },
   {
@@ -67130,7 +67130,7 @@ MESSAGE_REFERENCE = [
     "message": "The drawing must be an SVG.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 112
+      "cdmw/services/mesh_tattoo_design.py": 126
     }
   },
   {
@@ -68534,7 +68534,7 @@ MESSAGE_REFERENCE = [
     "message": "These strokes are too long to draw at once.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 326
+      "cdmw/services/mesh_tattoo_design.py": 340
     }
   },
   {
@@ -68703,7 +68703,7 @@ MESSAGE_REFERENCE = [
     "message": "This SVG declares entities, which CDMW does not read. Save it as a plain SVG first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 102
+      "cdmw/services/mesh_tattoo_design.py": 116
     }
   },
   {
@@ -84015,7 +84015,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} lies far outside the canvas.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 233
+      "cdmw/services/mesh_tattoo_design.py": 247
     }
   },
   {
@@ -84031,7 +84031,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} must be numbers.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 177
+      "cdmw/services/mesh_tattoo_design.py": 191
     }
   },
   {
@@ -84039,7 +84039,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} needs 1 to {MAX_STROKE_POINTS} points of [x, y].",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 231
+      "cdmw/services/mesh_tattoo_design.py": 245
     }
   },
   {
@@ -84047,7 +84047,7 @@ MESSAGE_REFERENCE = [
     "message": "{what}'s taper must be from 0 to 1, or two such numbers: its start and its end.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 262
+      "cdmw/services/mesh_tattoo_design.py": 276
     }
   },
   {
@@ -84055,7 +84055,7 @@ MESSAGE_REFERENCE = [
     "message": "{what}'s width must be from 0 to {MAX_CANVAS}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 242
+      "cdmw/services/mesh_tattoo_design.py": 256
     }
   },
   {
@@ -84063,7 +84063,7 @@ MESSAGE_REFERENCE = [
     "message": "{what}'s width must be one number, or one for each point.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_tattoo_design.py": 239
+      "cdmw/services/mesh_tattoo_design.py": 253
     }
   },
   {

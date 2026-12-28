@@ -28,6 +28,8 @@ _MAX_SAMPLES = 400_000
 _NOT_DRAWN = frozenset(("textPath", "foreignObject", "script", "animate", "animateTransform", "animateMotion", "set",
                         "tref"))
 _URL_RE = re.compile(r"url\(\s*['\"]?\s*(?!#)", re.IGNORECASE)
+_SVG_ROOT_RE = re.compile(r"<(?:\w+:)?svg[\s>/]")
+_SPACE_RE = re.compile(r"\s*")
 
 
 class TattooDesignError(ValueError):
@@ -86,6 +88,18 @@ def _clips_as_masks(root: ElementTree.Element) -> None:
                 node.set("fill-rule", node.attrib.pop("clip-rule"))
 
 
+def _after_comments(text: str) -> int:
+    """Where the text goes on after the comments it opens with, found in one pass."""
+
+    at = 0
+    while text.startswith("<!--", at):
+        end = text.find("-->", at + 4)
+        if end < 0:
+            break
+        at = _SPACE_RE.match(text, end + 3).end()
+    return at
+
+
 def read_svg(text: str, width: int, height: int) -> tuple[bytes, tuple[float, float], tuple[str, ...]]:
     """A checked SVG ready to be drawn, its size, and notes on what will be missing.
 
@@ -102,7 +116,7 @@ def read_svg(text: str, width: int, height: int) -> tuple[bytes, tuple[float, fl
         raise TattooDesignError("This SVG declares entities, which CDMW does not read. Save it as a plain SVG first.")
     text = re.sub(r"<!DOCTYPE[^>\[]*(\[[^\]]*\]\s*)?>", "", text, count=1, flags=re.IGNORECASE)
     text = re.sub(r"\A\s*<\?xml.*?\?>", "", text, flags=re.DOTALL).strip()
-    if not re.match(r"(<!--.*?-->\s*)*<(\w+:)?svg[\s>/]", text, flags=re.DOTALL):
+    if not _SVG_ROOT_RE.match(text, _after_comments(text)):
         text = (f'<svg xmlns="{SVG_NS}" xmlns:xlink="{XLINK_NS}" viewBox="0 0 {width} {height}">{text}</svg>')
     try:
         root = ElementTree.fromstring(text)
