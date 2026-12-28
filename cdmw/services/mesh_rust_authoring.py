@@ -22,6 +22,7 @@ import struct
 import tempfile
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
@@ -2381,6 +2382,28 @@ def _morph_target_indices(
     if len(set(raw)) != len(raw):
         raise RustMeshValidationError(f"{key} cannot contain duplicate Part indices.")
     return tuple(raw)
+
+
+#: A Finish reply lists at most this many findings; its counts cover every one.
+_FINISH_REPLY_FINDINGS = 64
+
+
+def _finish_validation_payload(report: MeshExportValidationReport) -> dict[str, object]:
+    """The accepted report for the editor's reply, whose size no mesh can grow.
+
+    Validation lists one finding per element: a fur mesh whose cards are doubled
+    has thousands. The editor reads only the outcome, and CDMW keeps the typed
+    report whole on ``accepted_export_validation``.
+    """
+
+    issues = tuple(report.issues)
+    counts = Counter((issue.severity, issue.code) for issue in issues)
+    payload = _json_safe(replace(report, issues=issues[:_FINISH_REPLY_FINDINGS]))
+    payload["issue_count"] = len(issues)
+    payload["issue_counts"] = [
+        {"severity": severity, "code": code, "count": count} for (severity, code), count in counts.items()
+    ]
+    return payload
 
 
 def _json_safe(value: object) -> object:
@@ -11613,7 +11636,7 @@ class RustMeshAuthoringSession:
                 )
                 morph_publication.prepare()
         cleanup_warnings: list[str] = []
-        validation_payload = _json_safe(prepared.validation_report)
+        validation_payload = _finish_validation_payload(prepared.validation_report)
         try:
             self._raise_if_cancelled(stop_event)
             if output_policy == MeshOutputPolicy.FREE_EDIT.value:

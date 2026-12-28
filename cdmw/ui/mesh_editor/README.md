@@ -1295,6 +1295,25 @@ OBJ face regions with different materials appear as separate source parts even
 when they belong to the same object. Material assignments continue across OBJ
 object/group boundaries until the file specifies another material.
 
+### Cloth of a replaced part
+
+**Transfer original cloth bindings** gives an imported model the cloth bindings of the PAC
+part it replaces. Every stored LOD is read from the original's own surface at that LOD: a
+vertex that did not move keeps its binding, any other takes it from the nearest point. The
+guide mesh itself does not change.
+
+The option starts on when CDMW recognizes every replaced cloth part as an edited copy.
+It checks for the same vertex count and shared triangle corners, or a match for at least half
+of the sampled vertex positions. Check the box yourself if you changed the topology
+and moved most of the vertices. When the option is off, the panel warns that the
+replacement will only follow the bones. Returns from Blender always transfer cloth.
+
+A model without a rig, such as an OBJ, takes its weights from the original's surface.
+Each cloth vertex keeps the four strongest bones its record can hold. Cloth transfer
+never trims imported weights. If the geometry or weights are incompatible, Apply stops
+and explains why. The pending import stays open. The experimental MCP tool
+`mesh.replacement_apply` offers the same option through `preserve_cloth`.
+
 ### Coordinates and source validation
 
 Unskinned imports preserve decoded coordinates: no automatic scaling, alignment or

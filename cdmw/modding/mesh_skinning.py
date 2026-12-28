@@ -234,14 +234,7 @@ def pack_pac_skin_weights(
             f"Cannot encode {context}: bone index(es) {out_of_range} exceed the PAC limit of "
             f"{PAC_SKIN_MAX_BONE_INDEX}, the widest value a {PAC_SKIN_SLOT_BITS}-bit slot holds."
         )
-    total = sum(weight for _bone, weight in strongest)
-    available = 255 - len(strongest)
-    scaled = [weight / total * available for _bone, weight in strongest]
-    packed_weights = [1 + int(math.floor(value)) for value in scaled]
-    remainder = 255 - sum(packed_weights)
-    order = sorted(range(len(strongest)), key=lambda index: (scaled[index] - math.floor(scaled[index]), -index), reverse=True)
-    for index in order[:remainder]:
-        packed_weights[index] += 1
+    packed_weights = _pac_weight_bytes([weight for _bone, weight in strongest])
     slots = [bone for bone, _weight in strongest]
     slots.extend([0] * (capacity - len(slots)))
     packed_weights.extend([0] * (capacity - len(packed_weights)))
@@ -293,6 +286,26 @@ def pac_skin_export_enabled(original: SubMesh, updated: SubMesh, submesh_index: 
 _SKIN_WEIGHT_SAME_TOLERANCE = 1e-6
 
 
+def _pac_weight_bytes(weights: list[float]) -> list[int]:
+    """Round active weights to 255 counts, retaining every skeletal influence."""
+    from cdmw.domain.mesh.jiggle_transfer import quantize_weights
+
+    # Stock rows can sum to 254 or 256. Rounding the full 255 counts by
+    # largest remainder avoids biasing every small bone upwards on reimport.
+    # Break equal remainders in favour of the smaller influence, as in the
+    # editor's two-bone weight edits. Restore the PAC's strongest-first order
+    # (including when two identical weights split an odd number of counts).
+    packed = sorted(quantize_weights(weights[::-1]), reverse=True)
+    for index, value in enumerate(packed):
+        if value == 0:
+            # At most six active slots. Take from the last equal maximum to
+            # keep the strongest-first ordering even when weights tie.
+            donor = max(range(len(packed)), key=lambda i: (packed[i], i))
+            packed[donor] -= 1
+            packed[index] = 1
+    return packed
+
+
 def _same_skin_influences(
     row: tuple[tuple[object, ...], tuple[object, ...]],
     stored: tuple[tuple[int, ...], tuple[float, ...]],
@@ -340,8 +353,8 @@ def patch_pac_vertex_skin(
     bones = tuple(submesh.bone_indices[vertex_index] or ())
     weights = tuple(submesh.bone_weights[vertex_index] or ())
     # Leave a record that already carries these influences exactly as it is. Encoding is not a
-    # bit-exact inverse of decoding -- u8 weights requantize by a count or two, and a slot left
-    # behind a zero weight would be cleared -- and the replacement path depends on an untouched
+    # bit-exact inverse of decoding -- slots can be reordered and an unused slot can be
+    # cleared -- and the replacement path depends on an untouched
     # row surviving byte for byte.
     if _same_skin_influences((bones, weights), _decode_pac_skin_influences(bytes(record), 0)):
         return

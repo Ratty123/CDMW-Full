@@ -168,10 +168,17 @@ def _replacement_lower_lods(original_target, prepared, state):
     return levels
 
 
+class ClothTransferError(ValueError):
+    """The original cloth bindings do not fit the replacement."""
+
+
 def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
     state = snapshot.replacement_state
     if state is None:
         raise ValueError("This session has no replacement output state.")
+    for part in state.parts:
+        if part.cloth_rest_mask and not part.cloth_rest_mask_matches_import(state.neutral_appearance):
+            raise ValueError("Invalid replacement import placement data.")
     validation = validate_replacement_geometry(snapshot.mesh, state, snapshot.original_data)
     if not validation.ok:
         raise ValueError("; ".join(issue.message for issue in validation.blockers))
@@ -360,11 +367,22 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             # A part something was added to needs them: they tell its own vertices from the others.
             positions = (part.import_positions if part.kept_vertices or len(part.import_positions) == len(shown.vertices)
                          else shown.vertices)
+            if part.cloth_rest_mask and positions is part.import_positions:
+                # Match in the original bind pose without changing the model,
+                # its authored positions for Reset, or any of its skin weights.
+                rest = original.submeshes[part.target_index].vertices
+                mask = part.cloth_rest_mask
+                if len(mask) != len(rest):
+                    raise ValueError("Invalid replacement import placement data.")
+                positions = [rest[i] if i < len(mask) and mask[i] else point for i, point in enumerate(positions)]
             transfers[part.target_index] = positions, shown.faces, part.kept_vertices
     if transfers:
         from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings
-        data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
-                                           appearance=state.neutral_appearance)
+        try:
+            data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
+                                               appearance=state.neutral_appearance)
+        except ValueError as exc:
+            raise ClothTransferError(str(exc)) from exc
     guide_rules = {part.target_index: part.cloth_guides for part in state.parts
                    if part.included and part.cloth_guides is not None}
     guide_report = None

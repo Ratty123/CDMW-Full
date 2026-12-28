@@ -68,7 +68,7 @@ def nearest_surface_samples(
     source_bone_weights: Sequence[object],
     *,
     candidates: int = 16,
-    chunk: int = 128,
+    chunk: int = 64,
 ) -> list[WeightTransferSample]:
     """``sample_weight_row`` for many targets, with the same answers, without testing every face.
 
@@ -85,47 +85,104 @@ def nearest_surface_samples(
         face = _face3(raw_face, len(source_vertices))
         if face is not None and all(points[index] is not None for index in face):
             faces.append(face)
+    # Vertices split along a UV seam or a hard edge share one position, and one answer.
+    unique: dict[tuple[float, float, float], int] = {}
     rows = []
     for target in targets:
         point = _point3(target)
         if point is None:
             raise ValueError("Target skin-weight position is not finite.")
-        rows.append(point)
+        rows.append(unique.setdefault(point, len(unique)))
     if not faces:
-        return [_nearest_vertex_sample(point, source_vertices, source_bone_indices, source_bone_weights)
-                for point in rows]
+        found = [_nearest_vertex_sample(point, source_vertices, source_bone_indices, source_bone_weights)
+                 for point in unique]
+        return [found[row] for row in rows]
     corners = np.asarray([[points[index] for index in face] for face in faces], dtype=np.float64)
     centroids = corners.mean(axis=1)
     radii = np.sqrt(((corners - centroids[:, None, :]) ** 2).sum(axis=2)).max(axis=1)
-    centroid_lengths = (centroids ** 2).sum(axis=1)
-    count = min(max(1, int(candidates)), len(faces))
     # About 4M distances per block (32 MB a matrix), whatever the donor's size.
     step = max(1, min(int(chunk), 4_000_000 // len(faces)))
-    samples: list[WeightTransferSample] = []
-    for start in range(0, len(rows), step):
-        block = np.asarray(rows[start:start + step], dtype=np.float64)
-        squared = (block ** 2).sum(axis=1)[:, None] + centroid_lengths[None, :] - 2.0 * block @ centroids.T
-        distances = np.sqrt(np.maximum(squared, 0.0))
-        nearest = np.argpartition(distances, count - 1, axis=1)[:, :count]
-        bounds = distances - radii[None, :]
-        for row, point in enumerate(rows[start:start + len(block)]):
-            def closest(indices, point=point):
-                found = None
-                for index in sorted(int(value) for value in indices):
-                    a, b, c = (points[vertex] for vertex in faces[index])
-                    barycentric, distance_squared = _closest_triangle_barycentric(point, a, b, c)  # type: ignore[arg-type]
-                    if found is None or distance_squared < found[0] or (
-                            distance_squared == found[0] and index < found[3]):
-                        found = (distance_squared, barycentric, faces[index], index)
-                return found
-            best = closest(nearest[row])
-            # The tiny margin keeps a face tied at the bound in the set, as brute force would test it.
-            reach = math.sqrt(best[0]) * (1.0 + 1e-9) + 1e-12
-            wider = np.union1d(nearest[row], np.nonzero(bounds[row] <= reach)[0])
-            if len(wider) > count:
-                best = closest(wider)
-            samples.append(_blended_sample(best[:3], source_bone_indices, source_bone_weights))
-    return samples
+    positions = np.asarray(list(unique), dtype=np.float64).reshape(-1, 3)
+    found: list = [None] * len(positions)
+    order = _spatial_order(positions)
+    for start in range(0, len(order), step):
+        members = order[start:start + step]
+        block = positions[members]
+        # Neighbours share a block. Its reach is at most the nearest centroid plus the block's own
+        # size, so a face beyond that from the block's centre is no member's closest.
+        centre = block.mean(axis=0)
+        spread = np.sqrt(((block - centre) ** 2).sum(axis=1).max())
+        apart = np.sqrt(((centroids - centre) ** 2).sum(axis=1))
+        near = np.nonzero(apart - radii <= (apart.min() + 2.0 * spread) * (1.0 + 1e-9) + 1e-12)[0]
+        distances = np.sqrt(sum((block[:, axis, None] - centroids[near, axis]) ** 2 for axis in range(3)))
+        count = min(max(1, int(candidates)), len(near))
+        tested = np.zeros(distances.shape, dtype=bool)
+        np.put_along_axis(tested, np.argpartition(distances, count - 1, axis=1)[:, :count], True, axis=1)
+        _face, _factors, best = _closest_faces(block, corners[near], tested)
+        # The tiny margin keeps a face tied at the bound in the set, as brute force would test it.
+        reach = np.sqrt(best) * (1.0 + 1e-9) + 1e-12
+        tested |= distances - radii[near][None, :] <= reach[:, None]
+        nearest, barycentric, best = _closest_faces(block, corners[near], tested)
+        for member, index, factors, distance in zip(
+                members.tolist(), near[nearest].tolist(), barycentric.tolist(), best.tolist(), strict=True):
+            found[member] = _blended_sample(
+                (distance, tuple(factors), faces[index]), source_bone_indices, source_bone_weights)
+    return [found[row] for row in rows]
+
+
+def nearest_point_indices(targets: Sequence[object], points: Sequence[object], *, chunk: int = 64) -> list[int]:
+    """The point nearest each target, the first one on a tie, without measuring every pair."""
+    import numpy as np
+
+    targets = np.asarray(targets, dtype=np.float64).reshape(-1, 3)
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    result = np.zeros(len(targets), dtype=np.int64)
+    order = _spatial_order(targets)
+    for start in range(0, len(order), chunk):
+        members = order[start:start + chunk]
+        block = targets[members]
+        centre = block.mean(axis=0)
+        spread = np.sqrt(((block - centre) ** 2).sum(axis=1).max())
+        apart = np.sqrt(((points - centre) ** 2).sum(axis=1))
+        near = np.nonzero(apart <= (apart.min() + 2.0 * spread) * (1.0 + 1e-9) + 1e-12)[0]
+        if not len(near):  # a coordinate that is not finite bounds nothing
+            near = np.arange(len(points))
+        x, y, z = (points[near, axis] - block[:, axis, None] for axis in range(3))
+        result[members] = near[np.argmin(x * x + y * y + z * z, axis=1)]
+    return result.tolist()
+
+
+def _spatial_order(positions):
+    """The positions' order along a Z curve, so that a run of them lies close together."""
+    import numpy as np
+
+    low = positions.min(axis=0, initial=math.inf)
+    span = max(float((positions - low).max(initial=0.0)), 1e-300)
+    with np.errstate(invalid="ignore"):
+        cells = ((positions - low) / span * 1023.0).astype(np.int64)
+    code = np.zeros(len(positions), dtype=np.int64)
+    for bit in range(10):
+        for axis in range(3):
+            code |= ((cells[:, axis] >> bit) & 1) << (3 * bit + axis)
+    return np.argsort(code, kind="stable")
+
+
+def _closest_faces(points, corners, tested):
+    """The closest tested face of each point, the first one on a tie: ``(faces, barycentrics, squared distances)``."""
+    import numpy as np
+
+    rows, faces = np.nonzero(tested)  # by point, then by face; every point tests at least one
+    barycentric = np.empty((len(rows), 3))
+    squared = np.empty(len(rows))
+    for start in range(0, len(rows), 65_536):  # bounds the working memory
+        part = slice(start, start + 65_536)
+        a, b, c = np.moveaxis(corners[faces[part]], 1, 0)
+        barycentric[part], squared[part] = _closest_triangle_barycentrics(points[rows[part]], a, b, c)
+    first = np.nonzero(np.r_[True, rows[1:] != rows[:-1]])[0]
+    best = np.minimum.reduceat(squared, first)
+    ties = np.nonzero(squared == best[rows])[0]
+    winners = ties[np.unique(rows[ties], return_index=True)[1]]
+    return faces[winners], barycentric[winners], best
 
 
 def spatial_transfer_distance_limit(source_vertices: Sequence[object]) -> float:
@@ -228,7 +285,7 @@ def _closest_triangle_barycentric(
     if d3 >= 0.0 and d4 <= d3:
         return (0.0, 1.0, 0.0), _length_squared(bp)
     vc = d1 * d4 - d3 * d2
-    if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+    if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0 and d1 != d3:  # equal when a and b are one point
         v = d1 / (d1 - d3)
         closest = _add(a, _scale(ab, v))
         return (1.0 - v, v, 0.0), _length_squared(_sub(point, closest))
@@ -255,6 +312,52 @@ def _closest_triangle_barycentric(
     return (1.0 - v - w, v, w), _length_squared(_sub(point, closest))
 
 
+def _closest_triangle_barycentrics(point, a, b, c):
+    """``_closest_triangle_barycentric`` for arrays of points and triangles.
+
+    Every operation and region test is the scalar one, in its order, so the results
+    are the same to the last bit.
+    """
+    import numpy as np
+
+    def dot(left, right):
+        return left[:, 0] * right[:, 0] + left[:, 1] * right[:, 1] + left[:, 2] * right[:, 2]
+
+    ab, ac, edge = b - a, c - a, c - b
+    ap, bp, cp = point - a, point - b, point - c
+    d1, d2, d3, d4, d5, d6 = dot(ab, ap), dot(ac, ap), dot(ab, bp), dot(ac, bp), dot(ab, cp), dot(ac, cp)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    denominator = va + vb + vc
+    zero, one = np.zeros(len(a)), np.ones(len(a))
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):  # only the chosen region's values are kept
+        on_ab, on_ac = d1 / (d1 - d3), d2 / (d2 - d6)
+        on_bc = (d4 - d3) / ((d4 - d3) + (d5 - d6))
+        v, w = vb / denominator, vc / denominator
+        regions = (
+            ((d1 <= 0.0) & (d2 <= 0.0), (one, zero, zero), ap),
+            ((d3 >= 0.0) & (d4 <= d3), (zero, one, zero), bp),
+            ((vc <= 0.0) & (d1 >= 0.0) & (d3 <= 0.0) & (d1 != d3), (1.0 - on_ab, on_ab, zero),
+             point - (a + ab * on_ab[:, None])),
+            ((d6 >= 0.0) & (d5 <= d6), (zero, zero, one), cp),
+            ((vb <= 0.0) & (d2 >= 0.0) & (d6 <= 0.0), (1.0 - on_ac, zero, on_ac),
+             point - (a + ac * on_ac[:, None])),
+            ((va <= 0.0) & (d4 - d3 >= 0.0) & (d5 - d6 >= 0.0), (zero, 1.0 - on_bc, on_bc),
+             point - (b + edge * on_bc[:, None])),
+            (np.abs(denominator) <= 1e-20, (one, zero, zero), ap),
+            (np.ones(len(a), dtype=bool), (1.0 - v - w, v, w),
+             point - (a + (ab * v[:, None] + ac * w[:, None]))),
+        )
+        barycentric, squared = np.empty((len(a), 3)), np.empty(len(a))
+        open_rows = np.ones(len(a), dtype=bool)
+        for inside, factors, offset in regions:
+            chosen = open_rows & inside
+            open_rows &= ~inside
+            for axis, factor in enumerate(factors):
+                barycentric[chosen, axis] = factor[chosen]
+            squared[chosen] = dot(offset[chosen], offset[chosen])
+    return barycentric, squared
+
+
 def _sub(left: tuple[float, float, float], right: tuple[float, float, float]) -> tuple[float, float, float]:
     return tuple(left[index] - right[index] for index in range(3))  # type: ignore[return-value]
 
@@ -268,12 +371,13 @@ def _scale(value: tuple[float, float, float], factor: float) -> tuple[float, flo
 
 
 def _dot(left: tuple[float, float, float], right: tuple[float, float, float]) -> float:
-    return sum(left[index] * right[index] for index in range(3))
+    # Written out: ``sum`` of floats is compensated from Python 3.12 on, and the array version is not.
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 
 
 def _length_squared(value: tuple[float, float, float]) -> float:
     return _dot(value, value)
 
 
-__all__ = ["WeightTransferSample", "nearest_surface_samples", "percentile_95", "sample_weight_row",
+__all__ = ["WeightTransferSample", "nearest_point_indices", "nearest_surface_samples", "percentile_95", "sample_weight_row",
            "spatial_transfer_distance_limit"]

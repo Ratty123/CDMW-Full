@@ -260,6 +260,41 @@ def test_pac_skin_weight_export_writes_six_influences() -> None:
     assert list(row.bone_weights[0]) == sorted(row.bone_weights[0], reverse=True)
 
 
+@pytest.mark.parametrize("gate,weights", [(0, (92, 77, 63, 23)), (63, (143, 57, 27, 16, 11, 1))])
+def test_pac_skin_weight_export_keeps_float32_round_trip_weights_on_a_new_donor(gate, weights):
+    record = bytearray(40)
+    record[39] = gate
+    if gate == 0:
+        record[32:36] = bytes((128, 64, 32, 31))
+    fmt = f"<{len(weights)}f"
+    floats = struct.unpack(fmt, struct.pack(fmt, *(w / 255 for w in weights)))
+    pack_pac_skin_weights(record, range(len(weights)), floats, context="reshaped vertex")
+    assert tuple(record[28:28 + len(weights)]) == weights
+    if gate == 0:
+        assert record[32:36] == bytes((128, 64, 32, 31))
+
+
+def test_pac_skin_weight_export_keeps_a_tiny_active_influence():
+    record = bytearray(40)
+    pack_pac_skin_weights(record, (2, 1), (1.0, 1e-8), context="new weights")
+    assert record[28:32] == bytes((254, 1, 0, 0))
+
+
+@pytest.mark.parametrize("stock,expected", [
+    ((245, 9, 1, 1), (244, 9, 1, 1)),
+    ((200, 50, 3, 1), (201, 50, 3, 1)),
+    ((174.5, 80.5, 0, 0), (174, 81, 0, 0)),
+    ((.5, .5, 0, 0), (128, 127, 0, 0)),
+    ((1., 1., 1., 1e-8), (85, 85, 84, 1)),
+    ((1., 1e-8, 1e-8, 1e-8), (252, 1, 1, 1)),
+])
+def test_pac_skin_weight_export_rounds_changed_donors_without_bias(stock, expected):
+    record = bytearray(40)
+    weights = [w / sum(stock) for w in stock]
+    pack_pac_skin_weights(record, range(4), weights, context="changed donor")
+    assert tuple(record[28:32]) == expected
+
+
 def test_pac_skin_weight_export_blocks_a_slot_wider_than_the_field() -> None:
     with pytest.raises(ValueError, match="exceed the PAC limit"):
         pack_pac_skin_weights(

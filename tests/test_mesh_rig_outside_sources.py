@@ -65,6 +65,33 @@ def test_batched_nearest_surface_matches_brute_force_including_big_triangles() -
         nearest_surface_samples([(float("nan"), 0, 0)], vertices, faces, indices, weights)
 
 
+def test_batched_searches_match_brute_force_on_slivers_ties_and_shared_positions() -> None:
+    from cdmw.domain.mesh.weight_transfer import (
+        nearest_point_indices, nearest_surface_samples, sample_weight_row,
+    )
+
+    rng = random.Random(11)
+    # Doubled cards, points in line, collapsed and hair-thin triangles, as fur meshes have them.
+    vertices = [tuple(round(rng.uniform(0, 2), 1) for _ in range(3)) for _ in range(120)]
+    vertices += [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0), (1.0, 1e-11, 0.0), (0.0, 0.0, 0.0)]
+    faces = [tuple(rng.sample(range(120), 3)) for _ in range(160)]
+    faces += [face[::-1] for face in faces[:60]] + faces[:20] + [(120, 121, 122), (120, 123, 122), (120, 124, 121)]
+    indices, weights = [(index,) for index in range(len(vertices))], [(1.0,)] * len(vertices)
+    targets = [tuple(round(rng.uniform(-1, 3), 1) for _ in range(3)) for _ in range(150)]
+    targets += vertices[:40] + targets[:10] + [(50.0, -40.0, 3.0), (1.0, 0.0, 0.0)]
+    expected = [sample_weight_row(point, vertices, faces, indices, weights) for point in targets]
+    for options in ({}, {"candidates": 1, "chunk": 7}, {"chunk": 1}):
+        assert nearest_surface_samples(targets, vertices, faces, indices, weights, **options) == expected
+
+    def squared(point, other):
+        dx, dy, dz = (other[axis] - point[axis] for axis in range(3))
+        return dx * dx + dy * dy + dz * dz
+
+    nearest = [min(range(len(vertices)), key=lambda index: squared(point, vertices[index])) for point in targets]
+    assert nearest_point_indices(targets, vertices) == nearest_point_indices(targets, vertices, chunk=5) == nearest
+    assert nearest_point_indices([], vertices) == []
+
+
 # -- .paa clips from the game archives ------------------------------------------------------
 
 def test_a_game_archive_clip_loads_through_the_pickers_prepared_copy(tmp_path: Path) -> None:

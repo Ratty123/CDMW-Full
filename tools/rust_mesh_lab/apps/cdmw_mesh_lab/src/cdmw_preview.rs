@@ -6089,6 +6089,10 @@ mod tests {
 #[cfg(test)]
 mod view_mode_tests {
     use super::*;
+    #[cfg(windows)]
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    #[cfg(target_os = "linux")]
+    use winit::platform::x11::EventLoopBuilderExtX11;
 
     #[test]
     fn an_icon_capture_is_textured_whatever_mode_is_chosen() {
@@ -6152,7 +6156,6 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: Browse's scene back after a failed finished load"]
     fn a_failed_load_after_finish_puts_browse_s_scene_back() {
         use winit::event_loop::EventLoop;
-        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)
@@ -6176,7 +6179,6 @@ mod view_mode_tests {
     #[ignore = "explicit hidden-window D3D12: another package request drops the kept scene"]
     fn another_package_request_drops_the_kept_scene() {
         use winit::event_loop::EventLoop;
-        use winit::platform::x11::EventLoopBuilderExtX11;
 
         let event_loop = EventLoop::builder()
             .with_any_thread(true)

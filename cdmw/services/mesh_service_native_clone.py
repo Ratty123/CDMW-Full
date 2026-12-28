@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from cdmw.modding.mesh_deformer import copy_extra_submesh_attrs
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
 from cdmw.modding.mesh_parser import ParsedMesh
+from cdmw.modding.mesh_skinning import SOURCE_VERTEX_MAP_TOPOLOGY
 from cdmw.services.mesh_service_native_session import (
     _allow_python_service_clone_fallback,
     _service_call,
@@ -61,7 +62,10 @@ def _copy_draft_validation_metadata(source: ParsedMesh, target: ParsedMesh) -> N
             if (value := getattr(target_submesh, name, None))
         }
         provenance = getattr(target_submesh, "topology_provenance", None)
-        if provenance is not None:
+        # A topology edit can leave an imported sibling with an identity map
+        # but no provenance table. Its indices still address the imported
+        # mesh, not the opened PAC's original vertex records.
+        if provenance is not None or target_submesh.source_vertex_map_authority == SOURCE_VERTEX_MAP_TOPOLOGY:
             kept["topology_provenance"] = provenance
             kept["source_vertex_map"] = target_submesh.source_vertex_map
             kept["source_vertex_map_authority"] = target_submesh.source_vertex_map_authority

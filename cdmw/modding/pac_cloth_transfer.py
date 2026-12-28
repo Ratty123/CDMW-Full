@@ -53,15 +53,28 @@ def _interpolate(bindings, corners, factors):
     return blend, tuple(guides + padding), tuple(weights + padding)
 
 
-def _project(part, bindings, targets, label):
-    """Sample only this part's own LOD. Exact vertices avoid a surface search."""
+def _single_precision(positions):
+    """Positions as a GLB or Blender file holds them, so an unmoved vertex still equals its original."""
+    import numpy as np
+
+    return map(tuple, np.asarray(positions, dtype=np.float32).reshape(-1, 3).tolist())
+
+
+def _project(part, bindings, targets, label, only=None):
+    """Sample only this part's own LOD. Unmoved vertices keep their own binding, without a surface search.
+
+    With ``only``, just those targets are looked at; the others come back rigid.
+    """
     known = {}
-    for row, position in enumerate(part.vertices):
-        known.setdefault(tuple(position), []).append(row)
+    for row, position in enumerate(_single_precision(part.vertices)):
+        known.setdefault(position, []).append(row)
     projected = []
     missing = []
-    for index, position in enumerate(targets):
-        rows = known.get(tuple(position))
+    for index, position in enumerate(_single_precision(targets)):
+        if only is not None and index not in only:
+            projected.append(None)
+            continue
+        rows = known.get(position)
         if rows is None:
             missing.append(index)
             projected.append(None)
@@ -90,6 +103,22 @@ def _project(part, bindings, targets, label):
                                      f"({sample.distance:.5g}, limit {reach:.5g}). Align the mesh or create new guides.")
         projected[index] = _interpolate(bindings, sample.bone_indices, sample.bone_weights)
     return projected
+
+
+def cloth_bound_vertices(original: bytes, index: int, positions: Sequence, candidates, *, appearance=None) -> set[int]:
+    """The ``candidates`` among a replacement's vertices that a transfer binds to cloth at any stored LOD."""
+    bound = set()
+    for source in pac_cloth_lods(original):
+        donor = (appearance.to_neutral(source) if appearance is not None else source).submeshes[index]
+        bindings = [pac_cloth_binding(original, offset) for offset in source.submeshes[index].source_vertex_offsets]
+        if not any(bindings):
+            continue
+        try:
+            projected = _project(donor, bindings, positions, donor.name, candidates)
+        except _TooFarFromSurface:
+            continue  # the transfer repeats LOD0's bindings there, or refuses LOD0 itself
+        bound.update(vertex for vertex, binding in enumerate(projected) if binding is not None)
+    return bound
 
 
 def _write_binding(result, offset, binding, label):

@@ -8,7 +8,9 @@ import shiboken6
 from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import QApplication, QDialog
 
+from cdmw.models import ArchiveEntry
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+from cdmw.ui.mesh_editor.rust_theme_transport import protocol_line
 from cdmw.ui.shell.compact.activity import ActivityHistory, tool_log_adapter_for
 from cdmw.ui.shell.compact.drawer import CompactActivityDrawer
 from cdmw.workers.mesh_rust_editor_workers import MeshRustProtocolWorker
@@ -337,3 +339,79 @@ def test_dispose_cleanup_warning_does_not_overwrite_accepted_finish_result(tmp_p
             thread.quit()
             thread.wait(2000)
         _dispose(tab)
+
+
+def test_finish_of_a_mesh_with_thousands_of_findings_is_accepted(tmp_path):
+    """Fur and hair cards are often doubled: one warning per triangle outgrew the inline reply,
+    which was then staged in the session that this Finish had just closed."""
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+    from tests.test_mesh_rust_replacement import command
+
+    tab = _tab(tmp_path)
+    source, service, session = _open_exact_session(tmp_path / "session")
+    _attach_session(tab, service, session)
+    completed, errors, sent = [], [], []
+    try:
+        model = tmp_path / "fur.obj"
+        model.write_text("o fur\nv 12 3 7\nv 16 3 7\nv 12 5 8\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\n"
+                         + "f 1/1/1 2/2/1 3/3/1\n" * 1501)
+        pending = command(session, "replacement_choose", {
+            "scope": "entire", "source_path": str(model),
+            "_archive_entry": ArchiveEntry("owned-rust-exact.pac", tmp_path / "0009/0.pamt",
+                                           tmp_path / "0009/0.paz", 0, 0, 0, 0, 0),
+            "_archive_dependencies": SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={}),
+        })["state"]["replacement"]["pending"]
+        command(session, "replacement_apply", {"targets": [pending["targets"][0]["id"]], "materials": "original"})
+        output = session.shadow_service._replacement_output_for_snapshot(
+            session.shadow_service.capture_export_snapshot(session.shadow_session_id)).data
+        request = _request(session, "finish_request", 9)
+        tab.standalone_rust_active_event = request
+        worker = MeshRustProtocolWorker(7, session, request)
+        worker.completed.connect(lambda *args: completed.append(args))
+        worker.error.connect(lambda *args: errors.append(args))
+        worker.run()
+
+        assert not errors and len(completed) == 1 and session.closed
+        response = completed[0][2]
+        validation = response["payload"]["validation"]
+        assert response["ok"] is True and response["payload"]["status"] == "accepted"
+        assert {row["code"]: row["count"] for row in validation["issue_counts"]}["duplicate_face"] == 1500
+        assert validation["issue_count"] >= 1500 and len(validation["issues"]) == 64
+        assert len(protocol_line(response)) < 64 * 1024
+        # CDMW itself keeps every finding for Build Mod and the Validate page.
+        revision, report = session.accepted_export_validation
+        assert len(report.issues) == validation["issue_count"]
+
+        with patch.object(tab, "_send_rust_message", side_effect=lambda message: sent.append(message) or True):
+            tab._handle_rust_protocol_completed(*completed[0])
+        assert tab.standalone_rust_finish_accepted and sent[0]["event"] == "finish_result"
+        assert "accepted the validated geometry" in tab.standalone_status_label.text()
+        snapshot = service.capture_export_snapshot(session.authoritative_session_id)
+        assert snapshot.mesh_revision == revision and snapshot.original_data == source
+        assert service.rebuild_result_from_snapshot(snapshot)[0].data == output
+    finally:
+        tab.standalone_rust_authoring_session = None
+        tab.standalone_controller = None
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
+        _dispose(tab)
+
+
+def test_a_committed_finish_is_never_answered_as_rejected():
+    """Whatever its reply holds: the work is in CDMW and the session is closed."""
+    staged = []
+    session = SimpleNamespace(
+        closed=True,
+        finish=lambda _event, stop_event: {"status": "accepted", "authoritative_revision": 4, "warnings": ["x" * 400_000]},
+        stage_control_payload=lambda payload: staged.append(payload) or {},
+    )
+    completed, errors = [], []
+    worker = MeshRustProtocolWorker(1, session, {"event": "finish_request", "request_id": 3, "base_revision": 2})
+    worker.completed.connect(lambda *args: completed.append(args))
+    worker.error.connect(lambda *args: errors.append(args))
+    worker.run()
+    assert not errors and not staged
+    _worker, request_id, response, finish_accepted = completed[0]
+    assert request_id == 3 and finish_accepted and response["ok"] is True and response["base_revision"] == 2
+    assert response["payload"] == {"status": "accepted", "authoritative_revision": 4}

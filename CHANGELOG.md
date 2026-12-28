@@ -13,8 +13,16 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Browse Archives** — Right-click an existing armor model and choose **Edit Dye Materials...** to switch active tags between Cloth, Leather and Metal without changing dye slots or textures. Edit a single channel or the tags sharing its slot for the same model property. Dye shop behavior is unverified.
 - **Blender Bridge** draws a rig with its bones connected: lines go from each bone to the next, so arms, legs and spine are easy to follow. **Connected** is the new default of **Rig Display**, next to **Stick**, **Hidden** and **Octahedral**; in **Mesh Editor**'s Blender menu it is called **Connected bones**. Only the drawing changes. Edit Mode still shows the game's own bones, and what you send back stays the same. **Install / Update Bridge in Blender** installs add-on 3.4.0. AI connections (experimental) can switch the rig display too.
 
+### Changed
+
+- **Import Replacement** in **Mesh Editor** keeps the cloth physics of a part that you exported, edited and brought back: **Transfer original cloth bindings** now starts on for it, also for OBJ files. For a new model it still starts off, and the panel now says that the part then loses its cloth. AI connections (experimental) can make the same choice; until now their imports always lost the cloth.
+
 ### Fixed
 
+- **Finish Edit** in **Mesh Editor** no longer reports a failure after your edit was saved. This happened with models that have hundreds of doubled faces, such as the fur of St. Halssius Priest's Cloak, after a return from Blender or an import.
+- An OBJ file can keep the cloth physics of the part it replaces. Before, **Apply** could refuse it with a message about "one to four skeletal influences".
+- Replacing a part that moves with cloth is faster. In a local test on the same cloak, **Apply** took about half a minute instead of 7 minutes. Vertices you did not move in Blender keep their cloth bindings.
+- Importing a reshaped part now keeps bone weights that already fit the game's byte format. Previously, saving could shift a few counts between bones.
 - **Rig Display** in Blender now also changes the rig of a mesh you opened with **Edit in Blender**, and applies to the bodies of **Kliff**, **Damiane** and **Oongka** and to animations that bring their own rig.
 
 ### Docs

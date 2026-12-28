@@ -19,6 +19,72 @@ from tests.test_mesh_replacement_imported_skinning import editor, source_glb
 from tests.test_scene_importer_gltf import _write_glb
 
 
+@pytest.mark.parametrize("rebuilt_axes,shift", [(False, 1e-8), (True, 0.), (True, 1e-7), (True, .001)])
+def test_only_rounding_in_the_rig_frame_is_removed(rebuilt_axes, shift):
+    from cdmw.services.mesh_replacement_skinning import _target_bind_frame
+
+    nodes, inverses, returned = [], [], []
+    for i, center in enumerate(((0., 0., 0.), (1., 0., 0.), (0., 1., 0.), (0., 0., 1.))):
+        nodes.append({"name": f"bone{i}"})
+        bind = np.eye(4)
+        bind[:3, 3] = center
+        inverses.append(tuple(np.linalg.inv(bind).T.flat))
+        if rebuilt_axes:
+            angle = .31 * i
+            bind[:2, :2] = ((math.cos(angle), -math.sin(angle)), (math.sin(angle), math.cos(angle)))
+        bind[0, 3] -= shift
+        returned.append(tuple(np.linalg.inv(bind).T.astype(np.float32).flat))
+    target = {"nodes": nodes, "joints": list(range(len(nodes))), "inverse_bind_matrices": inverses}
+    frame = _target_bind_frame({**target, "inverse_bind_matrices": returned}, target)
+    if not shift:
+        assert frame == tuple(np.eye(4).flat)
+    else:
+        assert frame != tuple(np.eye(4).flat)
+        assert frame[3] == pytest.approx(shift, abs=1e-7 if rebuilt_axes else 1e-12)
+
+
+@pytest.mark.parametrize("drift", ["repacked", "toes", "scattered", "chain"])
+@pytest.mark.parametrize("shift", [0., 1e-6])
+def test_export_noise_is_distinct_from_a_small_model_shift(drift, shift):
+    from cdmw.services.mesh_replacement_skinning import _target_bind_frame
+
+    rng = np.random.default_rng(42)
+    centers = rng.uniform(-1., 1., (256, 3))
+    centers[:4] = np.eye(4, 3)  # independent roots
+    nodes = [{"name": f"bone{i}"} for i in range(len(centers))]
+    for i in range(4, len(nodes)):
+        nodes[i - 4]["children"] = [i]
+    source = np.tile(np.eye(4), (len(nodes), 1, 1))
+    source[:, :3, 3] = centers
+    if drift == "repacked":
+        source[:, :3, :3] = np.linalg.qr(rng.standard_normal((len(nodes), 3, 3)))[0]
+    target = np.linalg.inv(source)
+    if drift == "repacked":
+        source = np.linalg.inv(target.astype(np.float32))
+    else:
+        source[:, :3, :3] = np.linalg.qr(rng.standard_normal((len(nodes), 3, 3)))[0]
+        if drift == "toes":
+            source[-2:, 0, 3] += .0001
+        elif drift == "scattered":
+            source[:, :3, 3] += rng.uniform(-1e-6, 1e-6, centers.shape)
+        else:
+            # The descendants accumulate correlated motion while their
+            # independently placed roots stay in the exported frame.
+            source[4:, 0, 3] += 1e-6
+    source[:, 0, 3] -= shift
+
+    def skin(inverses):
+        return {"nodes": nodes, "joints": list(range(len(nodes))),
+                "inverse_bind_matrices": inverses.transpose(0, 2, 1).reshape(-1, 16).tolist()}
+
+    frame = _target_bind_frame(skin(np.linalg.inv(source).astype(np.float32)), skin(target), {0, 1, 2})
+    if shift:
+        # In the chain case, only the roots still show the shift.
+        assert frame[3] == pytest.approx(shift, abs=1e-7)
+    else:
+        assert frame == tuple(np.eye(4).flat)
+
+
 @pytest.fixture
 def rig_editor(editor):
     service, sid, order = editor

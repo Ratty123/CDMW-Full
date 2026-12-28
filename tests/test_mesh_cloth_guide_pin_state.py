@@ -34,6 +34,8 @@ class Snapshot:
 
 def host(mesh_pins, rule):
     """A host around one guide-free PAC part whose working mesh carries ``mesh_pins``."""
+    from cdmw.services import mesh_replacement_output
+
     data = guide_free_pac(lods=3)
     state = State((Part(cloth_guides=rule),))
     session = SimpleNamespace(
@@ -43,7 +45,9 @@ def host(mesh_pins, rule):
         revision=1, material_generation=0)
     authoring = SimpleNamespace(
         shadow_service=SimpleNamespace(_session=lambda _id: session,
-                                       capture_export_snapshot=lambda _id: Snapshot(state, data)),
+                                       capture_export_snapshot=lambda _id: Snapshot(state, data),
+                                       _replacement_output_for_snapshot=lambda snapshot: (
+                                           mesh_replacement_output.prepare_replacement_output(snapshot))),
         shadow_session_id=1, cloth_guide_layout_cache=None, cloth_guide_output_cache=None,
         neutral_appearance=None, replacement_comparison="edited")
     replacement = {"reason": "", "parts": [{"id": "a", "index": 0, "included": True, "name": "guide0"}]}
