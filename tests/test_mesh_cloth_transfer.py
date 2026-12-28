@@ -309,10 +309,8 @@ def test_unmoved_vertices_of_a_returned_file_keep_their_own_bindings():
     assert moved is not None and set(moved[1][:2]) == {0, 1}
 
 
-@pytest.mark.parametrize("edit", [False, True])
-@pytest.mark.parametrize("export", ["direct", "unused_bone", "reskinned"])
-def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, monkeypatch, edit, export):
-    from cdmw.modding import pac_cloth_transfer
+@contextmanager
+def _rigged_return(tmp_path, edit, export, *, with_plate=False):
     from cdmw.modding.mesh_parser import parse_pac
     from cdmw.modding.scene_gltf_import import _read_glb
     from cdmw.modding.skeleton_parser import Bone, Skeleton
@@ -326,7 +324,10 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
     # identical positions. Neither set of raw weights sums to 255.
     points = tuple((.125 + .75 * x, .125 + .75 * y, z) for x, y, z in POINTS) * 2
     faces = FACES + tuple(tuple(i + 4 for i in reversed(face)) for face in FACES)
-    original = guide_free_pac(lods=2, shapes={0: (points, faces)})
+    shapes = {0: (points, faces)}
+    if with_plate:
+        shapes[1] = (POINTS + ((.5, .5, 0.),), ((0, 1, 4), (1, 3, 4), (3, 2, 4), (2, 0, 4)))
+    original = guide_free_pac(lods=2, parts=len(shapes), shapes=shapes)
     data = bytearray(create_pac_cloth_guides(original, {0: rule()}))
     for level in pac_cloth_lods(data):
         for i, offset in enumerate(level.submeshes[0].source_vertex_offsets):
@@ -371,14 +372,6 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
             struct.pack_into("<f", changed, start, .25)
         _write_glb(path, doc, bytes(changed))
 
-    queries = []
-    sample = pac_cloth_transfer.nearest_surface_samples
-
-    def trace(targets, *args, **kwargs):
-        queries.extend(targets)
-        return sample(targets, *args, **kwargs)
-
-    monkeypatch.setattr(pac_cloth_transfer, "nearest_surface_samples", trace)
     mesh = parse_pac(source, "cape.pac")
     mesh._cdmw_original_data = source
     service = MeshService()
@@ -395,9 +388,30 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
         })
         pending = host.pending_replacement
         assert pending.skin.default_policy == "preserve"
-        assert pending.returned_cloth_ids == pending.target_part_ids
+        assert pending.returned_cloth_ids == pending.target_part_ids[:1] + (("",) if with_plate else ())
         command(host, "replacement_apply", {"materials": "original", "targets": list(pending.target_part_ids),
                                             "weights": "preserve", "preserve_cloth": True})
+        yield host, source, pending
+    finally:
+        if host is not None and not host.closed:
+            host.cancel()
+        service.close_edit_session(sid, force_without_saving=True)
+
+
+@pytest.mark.parametrize("edit", [False, True])
+@pytest.mark.parametrize("export", ["direct", "unused_bone", "reskinned"])
+def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, monkeypatch, edit, export):
+    from cdmw.modding import pac_cloth_transfer
+
+    queries = []
+    sample = pac_cloth_transfer.nearest_surface_samples
+
+    def trace(targets, *args, **kwargs):
+        queries.extend(targets)
+        return sample(targets, *args, **kwargs)
+
+    monkeypatch.setattr(pac_cloth_transfer, "nearest_surface_samples", trace)
+    with _rigged_return(tmp_path, edit, export) as (host, source, pending):
         assert len(queries) == (2 if edit else 0)
         assert all(point[0] == .25 for point in queries)
         if export == "reskinned":
@@ -413,7 +427,8 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
                 with pytest.raises(ValueError, match="cloth transfer"):
                     load_replacement_state(malformed, tmp_path)
         host.finish(_request(host, "finish_request", 62))
-        snapshot = service.capture_export_snapshot(sid)
+        service = host.authoritative_service
+        snapshot = service.capture_export_snapshot(host.authoritative_session_id)
         assert snapshot.original_data == source
         output = service.rebuild_result_from_snapshot(snapshot)[0].data
         assert decode_pac_cloth_guides(output) == decode_pac_cloth_guides(source)
@@ -422,10 +437,6 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
             assert (new[0] != old[0]) == edit
         x = pac_cloth_lods(output)[0].submeshes[0].vertices[0][0]
         assert x == pytest.approx(pending.raw_mesh.submeshes[0].vertices[0][0], abs=2e-5)
-    finally:
-        if host is not None and not host.closed:
-            host.cancel()
-        service.close_edit_session(sid, force_without_saving=True)
 
 
 def test_an_applied_transfer_is_built_once_and_reused_by_the_editor_and_finish(tmp_path, monkeypatch):

@@ -176,6 +176,9 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
     state = snapshot.replacement_state
     if state is None:
         raise ValueError("This session has no replacement output state.")
+    for part in state.parts:
+        if part.cloth_rest_mask and not part.cloth_rest_mask_matches_import(state.neutral_appearance):
+            raise ValueError("Invalid replacement import placement data.")
     validation = validate_replacement_geometry(snapshot.mesh, state, snapshot.original_data)
     if not validation.ok:
         raise ValueError("; ".join(issue.message for issue in validation.blockers))
@@ -369,7 +372,7 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
                 # its authored positions for Reset, or any of its skin weights.
                 rest = original.submeshes[part.target_index].vertices
                 mask = part.cloth_rest_mask
-                if len(mask) != len(rest) or len(mask) > len(positions):
+                if len(mask) != len(rest):
                     raise ValueError("Invalid replacement import placement data.")
                 positions = [rest[i] if i < len(mask) and mask[i] else point for i, point in enumerate(positions)]
             transfers[part.target_index] = positions, shown.faces, part.kept_vertices

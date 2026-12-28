@@ -1,14 +1,18 @@
 """Add an import to a part that stays, and combine parts, on owned fixtures."""
 
 import copy
+from contextlib import ExitStack
+from dataclasses import replace
 
 import pytest
 
 from cdmw.modding.pac_cloth import pac_cloth_binding, pac_cloth_lods
 from cdmw.services.mesh_part_joining import JOIN_NEEDS_NO_HAIR, JOIN_NEEDS_PAC, join_refusal
 from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
+from cdmw.services.mesh_replacement_output import prepare_replacement_output
 from tests.test_mesh_cloth_influence import shadow_output
-from tests.test_mesh_cloth_transfer import _editor, _session, _source
+from tests.test_mesh_cloth_transfer import _editor, _rigged_return, _session, _source
+from tests.test_mesh_editor_replacement_sequences import open_editor
 from tests.test_mesh_rust_authoring_exact_output import _apply_position_edit, _request
 from tests.test_mesh_rust_replacement import command
 
@@ -42,9 +46,9 @@ def _bindings(data, part):
             for level in pac_cloth_lods(data)]
 
 
-def _choose(host, archive, tmp_path, part, name="added.obj"):
+def _choose(host, archive, tmp_path, part, name="added.obj", z=1):
     path = tmp_path / name
-    path.write_text("o plate\nv 0.25 0.25 1\nv 0.75 0.25 1\nv 0.25 0.75 1\nf 1 2 3\n")
+    path.write_text(f"o plate\nv 0.25 0.25 {z}\nv 0.75 0.25 {z}\nv 0.25 0.75 {z}\nf 1 2 3\n")
     command(host, "replacement_choose", {"scope": "selected", "part_ids": [_ids(host)[part]],
                                          "source_path": str(path), **archive})
     return {"targets": [_ids(host)[part]], "materials": "original", "add_to_part": True}
@@ -109,6 +113,89 @@ def test_an_import_joined_to_a_replaced_part_keeps_its_transferred_cloth(tmp_pat
         command(host, "replacement_apply", _choose(host, archive, tmp_path, CLOTH))
         assert len(_shape(host)[CLOTH][0]) == 8
         assert _bindings(shadow_output(host), CLOTH) == [[*replaced[0], None, None, None]] * 3
+
+
+def _delete_first_sheet(host):
+    command(host, "topology", {"action": "delete", "params": {}, "selection": {
+        "vertices_by_submesh": {"0": [0, 1, 2, 3]}, "edges_by_submesh": {},
+        "faces_by_submesh": {}, "source_indices": []}})
+
+
+@pytest.mark.parametrize("join,added", [("add", 3), ("combine", 5)])
+@pytest.mark.parametrize("trim", [False, True])
+def test_join_after_reskin_uses_only_the_kept_vertices_for_cloth(tmp_path, join, added, trim):
+    with _rigged_return(tmp_path, False, "reskinned", with_plate=True) as (host, source, _):
+        if trim:
+            # Remove one sheet. The two joins finish below and above the old mask length.
+            _delete_first_sheet(host)
+        kept = _shape(host)[CLOTH][0]
+        assert len(kept) == (4 if trim else 8)
+        before = host.shadow_service.capture_export_snapshot(host.shadow_session_id)
+        mask = before.replacement_state.parts[CLOTH].cloth_rest_mask
+        assert mask == bytes([1] * 8)
+        expected = _bindings(prepare_replacement_output(before).data, CLOTH)[0]
+        if not trim:
+            assert expected == _bindings(source, CLOTH)[0]
+        if join == "add":
+            command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH))
+        else:
+            keep, moved = _ids(host)
+            command(host, "replacement_combine", {"keep": keep, "part_ids": [moved]})
+
+        snapshot = host.shadow_service.capture_export_snapshot(host.shadow_session_id)
+        state = snapshot.replacement_state
+        part = state.parts[CLOTH]
+        assert part.kept_vertices == len(kept)
+        assert part.cloth_rest_mask == (b"" if trim else mask)
+        assert list(part.import_positions[:len(kept)]) == kept
+        output = shadow_output(host)
+        assert _bindings(output, CLOTH) == [[*expected, *[None] * added]] * 2
+        payload = _saved(host, tmp_path)
+        assert payload["version"] == (21 if trim else 23)
+        reopened = load_replacement_state(payload, tmp_path)
+        assert prepare_replacement_output(replace(snapshot, replacement_state=reopened)).data == output
+
+        if trim:
+            # Simulate the stale mask even when it would fit in the combined buffer.
+            broken = replace(state, parts=(replace(part, cloth_rest_mask=mask), *state.parts[1:]))
+            with pytest.raises(ValueError, match="import placement"):
+                prepare_replacement_output(replace(snapshot, replacement_state=broken))
+            generation = tmp_path / "broken"
+            generation.mkdir()
+            with pytest.raises(ValueError, match="cloth transfer"):
+                save_replacement_state(broken, tmp_path, generation)
+            assert not list(generation.iterdir())
+
+        # A full project reload must also retain the imported sibling's vertex
+        # map authority after a topology edit, even when its map is 0, 1, 2...
+        host.finish(_request(host, "finish_request", 62))
+        service, sid = host.authoritative_service, host.authoritative_session_id
+        draft = tmp_path / "draft" / "mesh_layers.json"
+        service._session(sid).mesh_layer_project_path = draft
+        service.retry_mesh_layer_autosave(sid)
+    with ExitStack() as stack:
+        service, sid = open_editor(stack, source, "cape.pac", draft)
+        restored = service.capture_export_snapshot(sid)
+        assert restored.original_data == source and restored.replacement_state == state
+        assert service.rebuild_result_from_snapshot(restored)[0].data == output
+
+
+def test_second_join_cannot_reuse_a_lost_boundary_between_cloth_and_rigid_vertices(tmp_path):
+    with _rigged_return(tmp_path, False, "reskinned") as (host, source, _):
+        # Rigid additions lie directly on the cloth, so a wrong boundary would
+        # silently give them valid surface samples.
+        for name in ("first.obj", "second.obj"):
+            command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH, name, z=0))
+        assert _bindings(shadow_output(host), CLOTH) == [[*_bindings(source, CLOTH)[0], *[None] * 6]] * 2
+        assert _saved(host, tmp_path)["version"] == 23
+        command(host, "undo")
+        _delete_first_sheet(host)
+        before = _shape(host)
+        assert len(before[CLOTH][0]) == 7
+        args = _choose(host, {}, tmp_path, CLOTH, "third.obj", z=0)
+        with pytest.raises(ValueError, match="Part topology no longer belongs to its source"):
+            command(host, "replacement_apply", args)
+        assert _shape(host) == before
 
 
 def test_combined_parts_free_one_for_another_import(tmp_path, monkeypatch):

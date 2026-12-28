@@ -76,9 +76,17 @@ def join_onto(binding, kept, added, *, original, cloth_target_ids, source_part_i
             setattr(joined, name, _padded(getattr(base, name), before, after, blank))
     setattr(joined, PART_ID_ATTRIBUTE, binding.part_id)
     frame = base.vertices
+    rest_mask = b""
     if binding.import_positions:
         if len(binding.import_positions) == before:
             frame = binding.import_positions
+            # The mask indexes this exact import frame. After a topology
+            # change, project the kept geometry from its current positions.
+            rest_mask = binding.cloth_rest_mask
+        elif binding.kept_vertices and binding.transfer_cloth:
+            # A previous join already has a rigid suffix. After compaction
+            # its old boundary could give cloth bindings to rigid additions.
+            raise ValueError(f"Part topology no longer belongs to its source: {kept.name or binding.part_id}")
     elif len(original.vertices) == len(kept.vertices):
         if binding.part_id in cloth_target_ids:
             frame = _exported_geometry(original, binding.excluded_island_faces).vertices
@@ -92,6 +100,7 @@ def join_onto(binding, kept, added, *, original, cloth_target_ids, source_part_i
         import_normals=tuple(tuple(float(value) for value in normal) for normal in joined.normals),
         transfer_cloth=moves_with_cloth(binding, cloth_target_ids),
         kept_vertices=binding.kept_vertices or before,
+        cloth_rest_mask=rest_mask,
     )
 
 

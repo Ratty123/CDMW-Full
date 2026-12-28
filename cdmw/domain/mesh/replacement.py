@@ -115,6 +115,16 @@ class ReplacementPart:
     # the glTF importer. Cloth projection alone uses the original position.
     cloth_rest_mask: bytes = b""
 
+    def cloth_rest_mask_matches_import(self, neutral_appearance) -> bool:
+        """A rest mask covers only the part's own vertices, never a joined suffix."""
+        count = len(self.import_positions)
+        return (neutral_appearance is None and self.transfer_cloth is True
+                and bool(self.source_part_ids) and self.cloth_guides is None
+                and type(self.kept_vertices) is int and 0 <= self.kept_vertices <= count
+                and isinstance(self.cloth_rest_mask, bytes)
+                and 0 < len(self.cloth_rest_mask) == (self.kept_vertices or count)
+                and set(self.cloth_rest_mask) <= {0, 1})
+
 
 @dataclass(frozen=True, slots=True)
 class MeshReplacementState:

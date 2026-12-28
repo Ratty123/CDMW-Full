@@ -30,6 +30,10 @@ MAX_REPLACEMENT_BYTES = 512 * 1024 * 1024
 def save_replacement_state(state, project_root, generation_dir, stop_event=None):
     if state is None:
         return None
+    # Check every mask before creating the directory or writing any draft blobs.
+    for part in state.parts:
+        if part.cloth_rest_mask and not part.cloth_rest_mask_matches_import(state.neutral_appearance):
+            raise ValueError("Invalid replacement cloth transfer settings.")
     root = Path(project_root).resolve()
     directory = Path(generation_dir) / "replacement"
     filesystem_path(directory).mkdir(exist_ok=True)
@@ -254,12 +258,7 @@ def _load_replacement_state(payload, project_root):
         if "kept_vertices" in value and (payload["version"] < 21 or type(kept_vertices) is not int
                                          or not 0 < kept_vertices <= len(positions)):
             raise ValueError("Invalid joined part geometry in the replacement draft.")
-        rest_mask = b""
-        if "cloth_rest_mask" in value:
-            rest_mask = blob(value["cloth_rest_mask"])
-            if (payload["version"] < 23 or not transfer_cloth or payload.get("neutral_appearance") is not None
-                    or len(rest_mask) != (kept_vertices or len(positions)) or set(rest_mask) - {0, 1}):
-                raise ValueError("Invalid replacement cloth transfer settings.")
+        rest_mask = blob(value["cloth_rest_mask"]) if "cloth_rest_mask" in value else b""
         if type(value["included"]) is not bool or value["material_choice"] not in {"original", "imported", "existing"}:
             raise ValueError("Invalid replacement output intent.")
         if payload["version"] < 19 and (value["material_choice"] == "existing" or "existing_material" in value):
@@ -277,10 +276,14 @@ def _load_replacement_state(payload, project_root):
         if payload["version"] < 18 and "material_colours" in value:
             raise ValueError("Material colours require replacement draft version 18.")
         colours = normalize_material_colours(value["material_colours"]) if "material_colours" in value else ()
-        parts.append(ReplacementPart(str(value["part_id"]), int(value["target_index"]),
+        part = ReplacementPart(str(value["part_id"]), int(value["target_index"]),
             tuple(str(v) for v in value["source_part_ids"]), value["included"],
             value["material_choice"], str(value["source_label"]), positions, normals, cloth, jiggle, profiles, translucency, guides, surface, emission, controls, tuple(excluded_faces),
-            colours, existing_material, transfer_cloth, kept_vertices, rest_mask))
+            colours, existing_material, transfer_cloth, kept_vertices, rest_mask)
+        if "cloth_rest_mask" in value and (payload["version"] < 23
+                or not part.cloth_rest_mask_matches_import(payload.get("neutral_appearance"))):
+            raise ValueError("Invalid replacement cloth transfer settings.")
+        parts.append(part)
     collision_edits = payload.get("collision_edits", [])
     if (not isinstance(collision_edits, list) or ("collision_edits" in payload and payload["version"] < 17)
             or ("collision_edits" in payload and not collision_edits)):

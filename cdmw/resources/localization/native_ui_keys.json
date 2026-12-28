@@ -2143,6 +2143,7 @@
   "Part colors",
   "Part highlight failed: {value_0}",
   "Part selection failed: {value_0}",
+  "Part topology no longer belongs to its source: {value_0}",
   "Part {value_0}",
   "Part {value_0}.",
   "Part {value_0}: material wrapper {value_1} in that file.",
