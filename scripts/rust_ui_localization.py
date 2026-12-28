@@ -27,6 +27,11 @@ RUST_UI_FILES = (
 )
 
 
+_RAW_STRING = re.compile(r'r(\#*)"')
+_CHAR = re.compile(r"'(?:\\.|[^'\r\n])'")
+_WORD = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+
+
 @dataclass(frozen=True)
 class Token:
     text: str
@@ -60,10 +65,11 @@ def tokens(source: str) -> list[Token]:
                 else:
                     i += 1
             continue
-        raw = re.match(r'r(\#*)"', source[i:])
+        # Match in place. Slicing the remaining file at each token is quadratic.
+        raw = _RAW_STRING.match(source, i)
         if raw:
             terminator = '"' + raw[1]
-            begin = i + raw.end()
+            begin = raw.end()
             end = source.find(terminator, begin)
             if end < 0:
                 raise ValueError("Unterminated Rust raw string")
@@ -92,12 +98,12 @@ def tokens(source: str) -> list[Token]:
                 value = None
             result.append(Token(literal, start, i, value))
             continue
-        char = re.match(r"'(?:\\.|[^'\r\n])'", source[i:])
+        char = _CHAR.match(source, i)
         if char:
-            i += char.end()
+            i = char.end()
         else:
-            word = re.match(r"[A-Za-z_][A-Za-z_0-9]*", source[i:])
-            i += word.end() if word else 1
+            word = _WORD.match(source, i)
+            i = word.end() if word else i + 1
         result.append(Token(source[start:i], start, i))
     return result
 

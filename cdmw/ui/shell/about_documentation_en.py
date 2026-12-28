@@ -523,7 +523,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Right-click a PASEQ in Browse Archives and choose Edit Skinned Decal... to change existing texture paths and decal settings, then save a loose copy. Only stored settings are shown; missing settings keep their game defaults. Texture paths may change length. Unchanged saves preserve the original bytes; edited saves are reopened and checked for unrelated changes. This experimental editor works on sequences that already have a skinned decal, mostly the decal files in sequencer/baseseq/gamesystemfx/effect. It does not add events or settings, install the effect, or verify in-game blending, attachment or removal.</p>
                 <h3>GLB / FBX / OBJ export</h3>
                 <p>Settings &gt; Performance &gt; Mesh export texture limit caps the longest edge at 512, 1K, 2K, 4K or 8K. Auto keeps the usual export sizes. Try 2K for large meshes. Smaller images and original files stay unchanged.</p>
-                <p>Choose Export This Model as GLB... for one PAC, PAM or PAMLOD model. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
+                <p>Choose Export &gt; Export Model... for one PAC, PAM or PAMLOD model, then choose GLB. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
                 <p>For NPC armour and clothing under <code>character/model/3_npc/</code>, <b>GLB</b> and <b>FBX</b> exports use the player skeleton for the NPC's race and body. A few pieces have no rig: no skeleton in the game holds all of their bones, so they can be exported only without a skeleton or weights.</p>
                 <p>OBJ export supports Chinese and other non-English characters in output folder and file names, regardless of the interface language.</p>
                 <ol>
@@ -717,6 +717,7 @@ class AboutDocumentationEnglishMixin:
                 "keywords": "mesh editor viewport standalone workspace no-session guidance select move grab smooth inflate pinch undo redo resident native interaction solid textured authoring exact game asset free edit replace from archive pam pamlod pac object transform overlay export sidecar app xml pac xml glow translucency shader vertex parameters skin weights cloth physics profile cloth guides pins collision shapes keyboard shortcuts hotkeys keys rig weights bone palette weight diagnostics weight brush pose preview paa clip donor pac paint weights in blender",
                 "html": """
 <p><b>Mesh Editor</b> opens supported archive or local meshes in the embedded Rust/D3D12 editor. A missing or incompatible helper blocks editing and offers Retry.</p>
+                <p><a href="topic:mesh_armor_mashup">Armor mashup tutorial</a>: put a shoulder plate from one armor on another, step by step.</p>
                 <p>Open in Mesh Editor edits one piece with the others as references. Switch editable piece asks you to resolve unsaved changes before changing the editable file.</p>
                 <h4>Open and author a mesh</h4>
                 <ul>
@@ -988,6 +989,129 @@ class AboutDocumentationEnglishMixin:
                   <li>Choose Finish Edit Mesh, then Build Mod, and test the mod in game.</li>
                 </ol>
                 <p>The import keeps the size and position it was exported with; Fit to Original moves it onto the game mesh, and Reset Placement undoes that.</p>
+                """,
+            },
+            {
+                "id": "mesh_armor_mashup",
+                "title": "Armor mashup tutorial",
+                "summary": "Put a rigid shoulder plate from one armor on another, from export to in-game test (experimental).",
+                "keywords": "armor mashup tutorial step by step beginner kitbash shoulder pauldron donor base combine parts new part add replace blender glb export rigid weights dmm test clipping textures rig cloth",
+                "html": """
+                <p>This walkthrough puts a rigid shoulder plate from one armor on another armor. The base armor keeps all its parts, and the shoulder keeps its own look. The armor the shoulder comes from is the donor. The names Base and Donor stand for any two armors you choose.</p>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> The New part route used here has not been tested in game. The preview in CDMW does not prove how the armor looks, moves or takes dye in game. These steps were checked with CDMW 0.12.0-alpha.17, Blender 5.1.1 and test models, not with real game armor. Test the mod before you share it.</div>
+                <h4>Before you start</h4>
+                <ul>
+                  <li>CDMW 0.12.0-alpha.17 or later, with your game folder set and the archives loaded.</li>
+                  <li>Blender. These steps were checked with version 5.1.1.</li>
+                  <li>DMM (Definitive Mod Manager) to load the mod.</li>
+                  <li>Two armors that the same character wears, so both use the same skeleton.</li>
+                  <li>A rigid donor piece, such as a metal or leather plate. Capes, skirts and other moving cloth are not covered here.</li>
+                  <li>A new, empty work folder with three folders in it, named donor, base and shoulder.</li>
+                </ul>
+                <h4>1. Export both armors</h4>
+                <ol>
+                  <li>In Browse Archives, choose Find by... &gt; Item... and find the donor armor.</li>
+                  <li>Right-click the .pac file that holds the shoulder, then choose Export &gt; Export Model... to open the Export Model window.</li>
+                  <li>Under Format, choose GLB, then choose Export... and select your donor folder. If a window asks about referenced files, choose Export GLB.</li>
+                  <li>Do the same for the base armor's upper-body .pac file, with your base folder.</li>
+                  <li>Each GLB takes the name of its .pac file. Keep each export folder whole.</li>
+                  <li>If CDMW warns about a missing skeleton or missing weights, stop and choose another armor.</li>
+                </ol>
+                <h4>2. Fit the shoulder in Blender</h4>
+                <ol>
+                  <li>In Blender, choose File &gt; Import &gt; glTF 2.0 and open the donor GLB. Click the shoulder to find its object.</li>
+                  <li>If the shoulder shares its object with other armor, press Tab for Edit Mode and press Alt+A to deselect everything. Point at the shoulder and press L, and repeat until the whole shoulder is selected. Press P, choose Selection, then press Tab again.</li>
+                  <li>Bring in the base GLB the same way. It is only a reference to fit against.</li>
+                  <li>Click the shoulder, press Tab and press A to select all of it. Use G to move, R to turn and S to scale it over the base armor, then press Tab again.</li>
+                  <li>Change the fit only in Edit Mode. Do not move, rotate or scale the armature or the object, and do not pose the armature.</li>
+                  <li>Keep the UV maps, materials, vertex groups and Armature modifier of the shoulder.</li>
+                  <li>In the Outliner, click the shoulder object, then Ctrl+click the armature that came with the donor GLB.</li>
+                  <li>Save your work as shoulder.blend in the shoulder folder.</li>
+                  <li>Choose File &gt; Export &gt; glTF 2.0 and set Format to glTF Binary (.glb). Under Include, then Limit to, tick Selected Objects.</li>
+                  <li>Open Data. Under Armature, keep Use Rest Position Armature ticked. Under Skinning, keep Skinning ticked and tick Include All Bone Influences. Without it, Blender keeps only four bones for each vertex.</li>
+                  <li>Save as shoulder.glb in the shoulder folder.</li>
+                </ol>
+                <h4>3. Add the shoulder to the base armor</h4>
+                <ol>
+                  <li>In Browse Archives, find the base armor, right-click its upper-body .pac file and choose Open in Mesh Editor.</li>
+                  <li>In the Parts list, click one rigid part near the shoulder, one whose Physics column is empty. The shoulder starts as a copy of this part and takes its bone and cloth settings.</li>
+                  <li>Below the Parts list, choose Import Replacement… &gt; Selected Parts and select shoulder.glb.</li>
+                  <li>At the top of the Import tab, choose New part. Every base part stays.</li>
+                  <li>There is nothing to change on the Parts card: the shoulder starts as a copy of the part you clicked. If you clicked the wrong part, choose Cancel Import, click another part and import shoulder.glb again.</li>
+                  <li>On the Material card, choose Game item, then the button under it. It reads Choose… or already names a material.</li>
+                  <li>In the Choose Material window, find the donor item, pick the material that matches the shoulder and choose Use Material.</li>
+                  <li>On the Weights card, choose Keep Imported Weights. They are the donor's own, so the plate moves as it did on the donor.</li>
+                  <li>Choose Add New Part.</li>
+                </ol>
+                <ul>
+                  <li>Game item uses the donor's first color version. If the material's tooltip says Dye limited, dyeing may not work fully. From file uses the textures in shoulder.glb instead. CDMW then makes new texture files, and the shoulder may not take dye like the original.</li>
+                </ul>
+                <ul>
+                  <li>If Keep Imported Weights is grey, point at it to read why. When the donor uses a bone that the base armor does not have, choose Move to Parent Bones. Transfer from Original copies the base armor's weights instead, so check the poses carefully. If Transfer original cloth bindings appears, leave it off.</li>
+                </ul>
+                <h4>4. Check the fit and the look</h4>
+                <ol>
+                  <li>Do not press Fit to Original. It resizes the shoulder to the size of the part you copied and spoils your fit. If you did, choose Reset Placement.</li>
+                  <li>Turn the view to the front, back, both sides and above. Choose Solid (Textured) to check the material.</li>
+                  <li>For a small nudge, click the shoulder in the Parts list, choose Move (G) or Scale (S) and drag over the model. Ctrl+Z undoes it. For a larger change, adjust it in Blender and export again.</li>
+                  <li>If the base armor has its own shoulder piece as a separate part, untick Include for that part.</li>
+                  <li>Choose Output Preview. Check that the base parts and the shoulder are both there.</li>
+                </ol>
+                <h4>5. Test the weights in a pose</h4>
+                <ol>
+                  <li>Choose the Rig &amp; Weights tool, open Pose test and tick Pose preview.</li>
+                  <li>Try the Test poses, or choose From Game Archives... and play an animation. Watch the plate while the arm is raised.</li>
+                  <li>If the plate stretches or bends, click the shoulder in the Parts list. Under Active bone, choose the bone it should follow. Check that the number beside Set / Flood is 1.00, then choose Set / Flood. The whole plate now follows only that bone.</li>
+                  <li>A pose only changes the view. It is not saved, and it is not the game's own movement.</li>
+                </ol>
+                <h4>6. Finish, build and test in DMM</h4>
+                <ol>
+                  <li>Choose Finish Edit Mesh at the top right. On the page that opens, choose Build Mod.</li>
+                  <li>Keep DMM Loose Mesh as the mod manager and give the mod a name. Choose Browse... and pick a folder outside the game folder. If a DMM Mods button shows, you can choose it instead to use DMM's own folder.</li>
+                  <li>Choose Build Mod.</li>
+                  <li>In DMM, enable the mod, click Mount and start the game from DMM. If you built it in another folder, copy the mod folder into DMM's mods folder first.</li>
+                  <li>Equip the base armor. Check it standing, running, attacking and climbing, in good light and from a distance.</li>
+                </ol>
+                <ul>
+                  <li>The mod changes the base armor's model file, so everyone who wears that model gets the shoulder. It does not add a new item. Turn the mod off in DMM and mount again to get the original back.</li>
+                </ul>
+                <h4>Files to keep</h4>
+                <table>
+                  <tr><th>File</th><th>Why keep it</th></tr>
+                  <tr><td>The donor folder</td><td>The untouched export, to start the Blender step again.</td></tr>
+                  <tr><td>The base folder</td><td>The reference for fitting in Blender.</td></tr>
+                  <tr><td>shoulder.blend</td><td>Your Blender work, for later changes.</td></tr>
+                  <tr><td>shoulder.glb</td><td>What CDMW imports. Keep it until the mod is built.</td></tr>
+                  <tr><td>The built mod folder</td><td>What DMM loads.</td></tr>
+                </table>
+                <ul>
+                  <li>CDMW also saves a draft of the base armor when you finish. Open Drafts &amp; Mods to continue it later.</li>
+                </ul>
+                <h4>If something goes wrong</h4>
+                <table>
+                  <tr><th>What you see</th><th>What to do</th></tr>
+                  <tr><td>New part is grey</td><td>Point at it to read why. It needs a .pac armor with its material file, opened from Browse Archives, outside Hair Tools.</td></tr>
+                  <tr><td>Mixed-up or wrong textures</td><td>The part uses the copied part's look. Undo, import again and choose Game item on the Material card.</td></tr>
+                  <tr><td>The shoulder is far off or the wrong size</td><td>If you pressed Fit to Original, choose Reset Placement. Otherwise fit it again in Blender, moving only its vertices in Edit Mode.</td></tr>
+                  <tr><td>Weights cannot be kept</td><td>Export again with the armature selected and its bones unmoved. Check that both armors belong to the same character.</td></tr>
+                  <tr><td>The plate bends or tears</td><td>In Rig &amp; Weights, click the shoulder in the Parts list, choose its bone under Active bone and use Set / Flood at 1.00.</td></tr>
+                  <tr><td>Clipping in game but not in CDMW</td><td>The game's poses and cloth differ from the preview. Shift the plate slightly outward and build again.</td></tr>
+                  <tr><td>Cloth swings through the plate</td><td>Cloth is moved by the game's physics, which the preview does not run. Shift the plate away from the cloth, or choose a different place for it.</td></tr>
+                  <tr><td>Nothing changed in game</td><td>Check that the mod is enabled and mounted in DMM and that you wear the base armor. In Mod Management, check Conflicts for another mod of the same file.</td></tr>
+                </table>
+                <h4>New part, Add, Combine or Replace</h4>
+                <table>
+                  <tr><th>Choice</th><th>When to use it</th></tr>
+                  <tr><td>New part</td><td>Keeps every base part and gives the shoulder its own material. Used above. It needs the armor's .pac_xml file and allows at most 64 parts in all. Experimental, not tested in game.</td></tr>
+                  <tr><td>Combine… and then Replace</td><td>Keeps the number of parts. Select small base parts that share a texture and combine them, then import the shoulder into a freed part with Game item. Moving cloth must stay on the part you keep. Combine worked in game with one armor.</td></tr>
+                  <tr><td>Add</td><td>Joins the shoulder to a base part and uses that part's material. Only for models whose UVs fit those textures, so not for another armor's plate. Not checked in game.</td></tr>
+                  <tr><td>Replace</td><td>The shoulder takes a base part's place, and that part's own shape is gone. Any part you chose to replace but did not map is left out.</td></tr>
+                </table>
+                <h4>Related guides</h4>
+                <ul>
+                  <li><a href="topic:mesh_editor">Mesh Editor</a></li>
+                  <li><a href="topic:blender_bridge">Blender Bridge</a></li>
+                </ul>
                 """,
             },
         ]

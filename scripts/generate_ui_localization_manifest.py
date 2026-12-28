@@ -11,7 +11,7 @@ import re
 import string
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
@@ -1256,9 +1256,13 @@ def _python_assigned_names(target: ast.AST) -> tuple[str, ...]:
 
 def _python_local_assignments(
     definition: ast.FunctionDef | ast.AsyncFunctionDef,
+    *,
+    body: list[ast.AST] | None = None,
 ) -> dict[str, tuple[ast.AST, ...]]:
+    if body is None:
+        body = list(_walk_python_function_body(definition))
     assignments: dict[str, list[ast.AST]] = defaultdict(list)
-    for node in _walk_python_function_body(definition):
+    for node in body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
                 for name in _python_assigned_names(target):
@@ -1374,7 +1378,7 @@ def _python_local_assignments(
                     )
         return tuple(rows)
 
-    for node in _walk_python_function_body(definition):
+    for node in body:
         if not isinstance(node, (ast.For, ast.comprehension)):
             continue
         target = node.target
@@ -1439,140 +1443,126 @@ def _python_expand_local_value(
         )
 
 
+@dataclass(slots=True)
+class _PythonFunction:
+    name: str
+    parameters: tuple[str, ...]
+    calls: list[ast.Call]
+    returns: list[ast.Return]
+    assignments: dict[str, tuple[ast.AST, ...]]
+
+
+@dataclass(slots=True)
+class _PythonModule:
+    relative: str
+    assignments: dict[str, tuple[ast.AST, ...]]
+    calls: list[ast.Call] = field(default_factory=list)
+    functions: list[_PythonFunction] = field(default_factory=list)
+    constructors: list[tuple[str, _PythonFunction]] = field(default_factory=list)
+
+
+def _index_python_module(path: Path, tree: ast.Module) -> _PythonModule:
+    """Keep only the facts needed across passes, scoped to this scan."""
+    module = _PythonModule(path.relative_to(ROOT).as_posix(), _python_module_assignments(tree))
+    constructor_names: dict[ast.AST, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            # Also keep calls outside function bodies (defaults, decorators,
+            # lambdas, class attributes, etc.) in the original traversal order.
+            module.calls.append(node)
+        elif isinstance(node, ast.ClassDef):
+            for member in node.body:
+                if (
+                    isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and member.name == "__init__"
+                ):
+                    constructor_names[member] = node.name
+                    break
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # Use the scoped walk for locals. A nested definition has its own
+            # assignments, calls and return values, independent of its parent.
+            body = list(_walk_python_function_body(node))
+            function = _PythonFunction(
+                name=node.name,
+                parameters=_python_parameters(node),
+                calls=[item for item in body if isinstance(item, ast.Call)],
+                returns=[item for item in body if isinstance(item, ast.Return) and item.value is not None],
+                assignments=_python_local_assignments(node, body=body),
+            )
+            module.functions.append(function)
+            if node in constructor_names:
+                module.constructors.append((constructor_names[node], function))
+    return module
+
+
 def _python_ui_return_methods(
-    definitions: Iterable[
-        tuple[ast.FunctionDef | ast.AsyncFunctionDef, tuple[str, ...]]
-    ],
+    definitions: list[tuple[str, _PythonFunction]],
     wrapper_indexes: dict[str, set[int]],
     signatures: dict[str, set[tuple[str, ...]]],
 ) -> set[str]:
-    definitions = tuple(definitions)
-    known_methods = {definition.name for definition, _parameters in definitions}
-    ui_return_methods: set[str] = set(_PYTHON_FRAMEWORK_UI_RETURN_METHODS)
+    by_name: dict[str, list[_PythonFunction]] = defaultdict(list)
+    for name, definition in definitions:
+        by_name[name].append(definition)
+    ui_return_methods = set(_PYTHON_FRAMEWORK_UI_RETURN_METHODS)
+    pending = list(ui_return_methods)
 
     def add_called_helpers(
         candidates: Iterable[ast.AST],
         assignments: dict[str, tuple[ast.AST, ...]],
-    ) -> bool:
-        before = len(ui_return_methods)
+    ) -> None:
         stack = list(candidates)
         seen_references: set[str] = set()
+
+        def follow(reference: str) -> None:
+            # Only reachability matters here. Expand each local once across
+            # all paths to it, even in a dense graph of loop-carried aliases.
+            # Still walk every expression: a[i()] and a[j()] refer to the
+            # same local but may call different helpers.
+            if reference and reference not in seen_references and reference in assignments:
+                seen_references.add(reference)
+                stack.extend(assignments[reference])
+
         while stack:
             candidate = stack.pop()
-            for expanded in _python_expand_local_value(candidate, assignments):
-                for descendant in ast.walk(expanded):
-                    if isinstance(descendant, ast.Call):
-                        called = _python_call_name(descendant)
-                        if called in known_methods:
-                            ui_return_methods.add(called)
-                    # An f-string hides its parts behind names: `title, text =
-                    # helper()` then `setText(f"{title}: {text}")` reaches the
-                    # sink with no Call anywhere under the candidate node. The
-                    # rendered translation pass resolves such a line as template
-                    # plus arguments, so the helper's strings are user-visible
-                    # exactly as if returned to the sink directly. Follow only
-                    # names interpolated into f-strings; following every
-                    # reference under a candidate drags identifiers and log
-                    # fragments into the manifest.
-                    if not isinstance(descendant, ast.FormattedValue):
-                        continue
-                    reference = _python_reference_name(descendant.value)
-                    if (
-                        reference
-                        and reference not in seen_references
-                        and reference in assignments
-                    ):
-                        seen_references.add(reference)
-                        stack.extend(assignments[reference])
-        return len(ui_return_methods) != before
+            follow(_python_reference_name(candidate))
+            for descendant in ast.walk(candidate):
+                if isinstance(descendant, ast.Call):
+                    called = _python_call_name(descendant)
+                    if called in by_name and called not in ui_return_methods:
+                        ui_return_methods.add(called)
+                        pending.append(called)
+                # An f-string hides its parts behind names: `title, text =
+                # helper()` then `setText(f"{title}: {text}")` reaches the
+                # sink with no Call anywhere under the candidate node. The
+                # rendered translation pass resolves such a line as template
+                # plus arguments, so the helper's strings are user-visible
+                # exactly as if returned to the sink directly. Follow only
+                # names interpolated into f-strings; following every
+                # reference under a candidate drags identifiers and log
+                # fragments into the manifest.
+                if isinstance(descendant, ast.FormattedValue):
+                    follow(_python_reference_name(descendant.value))
 
-    for definition, _parameters in definitions:
-        assignments = _python_local_assignments(definition)
-        for node in _walk_python_function_body(definition):
-            if not isinstance(node, ast.Call):
-                continue
+    for _name, definition in definitions:
+        for node in definition.calls:
             sink = _python_call_name(node)
             if sink in _PYTHON_SINKS:
                 candidates = _python_candidate_nodes(node, sink)
-            elif sink in wrapper_indexes:
+            elif wrapper_indexes.get(sink):
                 candidates = _python_wrapper_candidates(
-                    node,
-                    wrapper_indexes[sink],
-                    signatures.get(sink, ()),
+                    node, wrapper_indexes[sink], signatures[sink],
                 )
             else:
                 continue
-            add_called_helpers(candidates, assignments)
+            add_called_helpers(candidates, definition.assignments)
 
-    changed = True
-    while changed:
-        changed = False
-        for definition, _parameters in definitions:
-            if definition.name not in ui_return_methods:
-                continue
-            assignments = _python_local_assignments(definition)
-            for node in _walk_python_function_body(definition):
-                if isinstance(node, ast.Return) and node.value is not None:
-                    changed = add_called_helpers((node.value,), assignments) or changed
+    # Reachability only grows. Visit every overload of each newly reached
+    # name once, including helpers reached through recursive return chains.
+    while pending:
+        for definition in by_name.get(pending.pop(), ()):
+            for node in definition.returns:
+                add_called_helpers((node.value,), definition.assignments)
     return ui_return_methods
-
-
-def _infer_python_ui_constructors(
-    trees: Iterable[tuple[Path, ast.Module]],
-    wrapper_indexes: dict[str, set[int]],
-    signatures: dict[str, set[tuple[str, ...]]],
-) -> None:
-    constructors: list[
-        tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, tuple[str, ...]]
-    ] = []
-    for _path, tree in trees:
-        for class_node in (
-            node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
-        ):
-            for node in class_node.body:
-                if (
-                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    and node.name == "__init__"
-                ):
-                    parameters = _python_parameters(node)
-                    constructors.append((class_node.name, node, parameters))
-                    signatures[class_node.name].add(parameters)
-                    break
-
-    changed = True
-    while changed:
-        changed = False
-        for class_name, definition, parameters in constructors:
-            parameter_indexes = {
-                parameter: index for index, parameter in enumerate(parameters)
-            }
-            discovered: set[int] = set()
-            for node in _walk_python_function_body(definition):
-                if not isinstance(node, ast.Call):
-                    continue
-                sink = _python_call_name(node)
-                if sink in _PYTHON_SINKS:
-                    candidates = tuple(_python_candidate_nodes(node, sink))
-                elif sink in wrapper_indexes:
-                    candidates = tuple(
-                        _python_wrapper_candidates(
-                            node,
-                            wrapper_indexes[sink],
-                            signatures.get(sink, ()),
-                        )
-                    )
-                else:
-                    continue
-                for candidate in candidates:
-                    for descendant in ast.walk(candidate):
-                        if (
-                            isinstance(descendant, ast.Name)
-                            and descendant.id in parameter_indexes
-                        ):
-                            discovered.add(parameter_indexes[descendant.id])
-            before = len(wrapper_indexes[class_name])
-            wrapper_indexes[class_name].update(discovered)
-            changed = changed or len(wrapper_indexes[class_name]) != before
 
 
 def _python_return_source_nodes(
@@ -1667,73 +1657,75 @@ def _python_return_source_nodes(
         yield node
 
 
+def _propagate_python_ui_parameters(
+    definitions: list[tuple[str, _PythonFunction]],
+    wrapper_indexes: dict[str, set[int]],
+    signatures: dict[str, set[tuple[str, ...]]],
+) -> None:
+    for name, function in definitions:
+        signatures[name].add(function.parameters)
+        wrapper_indexes.setdefault(name, set())
+
+    # If a callee gains a UI argument, only its callers can learn anything
+    # new. Multiple definitions with the same name still share signatures
+    # and UI positions, just as they do during source extraction.
+    callers: dict[str, list[tuple[str, dict[str, int], ast.Call]]] = defaultdict(list)
+    pending = {name for name, indexes in wrapper_indexes.items() if indexes}
+
+    def discover(
+        name: str, parameters: dict[str, int], candidates: Iterable[ast.AST],
+    ) -> None:
+        indexes = wrapper_indexes[name]
+        before = len(indexes)
+        for candidate in candidates:
+            for descendant in ast.walk(candidate):
+                if isinstance(descendant, ast.Name) and descendant.id in parameters:
+                    indexes.add(parameters[descendant.id])
+        if len(indexes) != before:
+            pending.add(name)
+
+    for name, function in definitions:
+        if not function.parameters:
+            continue
+        parameters = {parameter: i for i, parameter in enumerate(function.parameters)}
+        for node in function.calls:
+            sink = _python_call_name(node)
+            if sink in _PYTHON_SINKS:
+                discover(name, parameters, _python_candidate_nodes(node, sink))
+            elif sink in wrapper_indexes:
+                callers[sink].append((name, parameters, node))
+
+    while pending:
+        sink = pending.pop()
+        for name, parameters, node in callers.get(sink, ()):
+            candidates = _python_wrapper_candidates(node, wrapper_indexes[sink], signatures[sink])
+            discover(name, parameters, candidates)
+
+
 def _infer_python_ui_wrappers(
-    trees: Iterable[tuple[Path, ast.Module]],
+    modules: list[_PythonModule],
 ) -> tuple[
     dict[str, set[int]],
     dict[str, set[tuple[str, ...]]],
     set[str],
 ]:
-    trees = tuple(trees)
-    definitions: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, tuple[str, ...]]] = []
+    definitions = [
+        (function.name, function)
+        for module in modules
+        for function in module.functions
+        if function.name != "__init__"
+    ]
     signatures: dict[str, set[tuple[str, ...]]] = defaultdict(set)
-    for _path, tree in trees:
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.name == "__init__":
-                    continue
-                parameters = _python_parameters(node)
-                definitions.append((node, parameters))
-                signatures[node.name].add(parameters)
-
-    wrapper_indexes: dict[str, set[int]] = defaultdict(set)
-    changed = True
-    while changed:
-        changed = False
-        for definition, parameters in definitions:
-            parameter_indexes = {
-                parameter: index for index, parameter in enumerate(parameters)
-            }
-            discovered: set[int] = set()
-            for node in _walk_python_function_body(definition):
-                if not isinstance(node, ast.Call):
-                    continue
-                sink = _python_call_name(node)
-                if sink in _PYTHON_SINKS:
-                    candidates = tuple(_python_candidate_nodes(node, sink))
-                elif sink in wrapper_indexes:
-                    candidates = tuple(
-                        _python_wrapper_candidates(
-                            node,
-                            wrapper_indexes[sink],
-                            signatures.get(sink, ()),
-                        )
-                    )
-                else:
-                    continue
-                for candidate in candidates:
-                    for descendant in ast.walk(candidate):
-                        if (
-                            isinstance(descendant, ast.Name)
-                            and descendant.id in parameter_indexes
-                        ):
-                            discovered.add(parameter_indexes[descendant.id])
-            before = len(wrapper_indexes[definition.name])
-            wrapper_indexes[definition.name].update(discovered)
-            changed = changed or len(wrapper_indexes[definition.name]) != before
-    _infer_python_ui_constructors(
-        trees,
-        wrapper_indexes,
-        signatures,
-    )
+    wrapper_indexes: dict[str, set[int]] = {}
+    _propagate_python_ui_parameters(definitions, wrapper_indexes, signatures)
+    # Constructors consume ordinary wrappers, never the reverse. Keep the
+    # two inference phases separate even when a class and function share a name.
+    constructors = [entry for module in modules for entry in module.constructors]
+    _propagate_python_ui_parameters(constructors, wrapper_indexes, signatures)
     return (
         wrapper_indexes,
         signatures,
-        _python_ui_return_methods(
-            definitions,
-            wrapper_indexes,
-            signatures,
-        ),
+        _python_ui_return_methods(definitions, wrapper_indexes, signatures),
     )
 
 
@@ -1843,7 +1835,7 @@ def _python_ui_catalogue_sources(
 
 def _scan_python() -> dict[str, list[dict[str, object]]]:
     origins: dict[str, list[dict[str, object]]] = defaultdict(list)
-    trees: list[tuple[Path, ast.Module]] = []
+    modules: list[_PythonModule] = []
     for source_root in PYTHON_SOURCE_ROOTS:
         if not source_root.exists():
             continue
@@ -1853,12 +1845,12 @@ def _scan_python() -> dict[str, list[dict[str, object]]]:
                 tree = ast.parse(path.read_text(encoding="utf-8"))
             except (OSError, SyntaxError, UnicodeDecodeError):
                 continue
-            trees.append((path, tree))
+            modules.append(_index_python_module(path, tree))
 
-    wrapper_indexes, signatures, ui_return_methods = _infer_python_ui_wrappers(trees)
-    for path, tree in trees:
-        relative = path.relative_to(ROOT).as_posix()
-        module_assignments = _python_module_assignments(tree)
+    wrapper_indexes, signatures, ui_return_methods = _infer_python_ui_wrappers(modules)
+    for module in modules:
+        relative = module.relative
+        module_assignments = module.assignments
         for source, node, sink in _python_ui_catalogue_sources(
             relative, module_assignments
         ):
@@ -1869,30 +1861,17 @@ def _scan_python() -> dict[str, list[dict[str, object]]]:
                     "sink": sink,
                 }
             )
-        assignments_by_node: dict[int, dict[str, tuple[ast.AST, ...]]] = {}
-        for definition in ast.walk(tree):
-            if not isinstance(
-                definition,
-                (ast.FunctionDef, ast.AsyncFunctionDef),
-            ):
-                continue
-            local_assignments = _python_local_assignments(definition)
-            merged_assignments = {
-                name: (
-                    *module_assignments.get(name, ()),
-                    *local_assignments.get(name, ()),
-                )
-                for name in (
-                    set(module_assignments)
-                    | set(local_assignments)
-                )
-            }
-            for descendant in _walk_python_function_body(definition):
-                assignments_by_node[id(descendant)] = merged_assignments
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            assignments = assignments_by_node.get(id(node), module_assignments)
+        assignments_by_node: dict[ast.AST, dict[str, tuple[ast.AST, ...]]] = {}
+        for definition in module.functions:
+            merged = module_assignments.copy()
+            for name, values in definition.assignments.items():
+                merged[name] = module_assignments.get(name, ()) + values
+            for call in definition.calls:
+                assignments_by_node[call] = merged
+            for returned in definition.returns:
+                assignments_by_node[returned] = merged
+        for node in module.calls:
+            assignments = assignments_by_node.get(node, module_assignments)
             sink = _python_call_name(node)
             if sink in _PYTHON_SINKS:
                 candidates = tuple(_python_candidate_nodes(node, sink))
@@ -1935,29 +1914,14 @@ def _scan_python() -> dict[str, list[dict[str, object]]]:
                                 "sink": f"{sink}:filter-label",
                             }
                         )
-        for definition in ast.walk(tree):
+        for definition in module.functions:
             if (
-                not isinstance(definition, (ast.FunctionDef, ast.AsyncFunctionDef))
-                or (
-                    definition.name not in ui_return_methods
-                    and definition.name not in _DECLARED_PYTHON_UI_RETURN_METHODS.get(relative, ())
-                )
+                definition.name not in ui_return_methods
+                and definition.name not in _DECLARED_PYTHON_UI_RETURN_METHODS.get(relative, ())
             ):
                 continue
-            local_assignments = _python_local_assignments(definition)
-            assignments = {
-                name: (
-                    *module_assignments.get(name, ()),
-                    *local_assignments.get(name, ()),
-                )
-                for name in (
-                    set(module_assignments)
-                    | set(local_assignments)
-                )
-            }
-            for node in _walk_python_function_body(definition):
-                if not isinstance(node, ast.Return) or node.value is None:
-                    continue
+            for node in definition.returns:
+                assignments = assignments_by_node[node]
                 for candidate in _python_return_source_nodes(
                     node.value,
                     assignments,

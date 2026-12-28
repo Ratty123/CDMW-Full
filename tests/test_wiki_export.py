@@ -97,13 +97,32 @@ def test_archive_glb_export_guidance_is_translated_in_every_manual(wiki_pages):
 
     for language in BUILTIN_LANGUAGES:
         translations = load_builtin_catalog(language.code)["translations"]
-        source = next(key for key in translations if key.startswith("Choose Export This Model as GLB... for one PAC"))
+        source = next(key for key in translations if key.startswith("Choose Export > Export Model... for one PAC"))
         translated = translations[source]
         assert language.code == "en" or translated != source
         page = wiki_pages[page_slug("Archive-Browser", language.code) + ".md"].replace("**", "")
         assert translated in page
-        assert translations["Export This Model as GLB..."] in translated
+        assert translations["Export Model..."] in translated
         assert translations["Allow export without a skeleton"] in page
+
+
+def test_armor_mashup_tutorial_is_translated_and_linked_from_mesh_editor(wiki_pages):
+    from cdmw.ui.localization_catalogs_v2 import load_builtin_catalog
+    from cdmw.ui.shell.help_dialogs import AboutDialog
+
+    for language in BUILTIN_LANGUAGES:
+        translations = load_builtin_catalog(language.code)["translations"]
+        name = page_slug("Armor-Mashup", language.code)
+        page = wiki_pages[name + ".md"].replace("**", "")
+        title = translations["Armor mashup tutorial"]
+        assert language.code == "en" or title != "Armor mashup tutorial"
+        assert title in page
+        for label in ("Export Model...", "New part", "Cancel Import", "Keep Imported Weights", "Fit to Original",
+                      "Set / Flood"):
+            assert translations[label] in page, (language.code, label)
+        assert "shoulder.glb" in page and "glTF Binary (.glb)" in page
+        assert name in wiki_pages[page_slug("Mesh-Editor", language.code) + ".md"]
+    assert AboutDialog._section_category({"id": "mesh_armor_mashup"}) == "Mesh & Placement"
 
 
 def test_dmm_texture_registry_guidance_is_translated_in_every_manual(wiki_pages):
@@ -164,8 +183,8 @@ def test_manuals_have_one_native_named_page_per_language_and_29_guide_entries(wi
         body = wiki_manuals[manual_path(language.code)]
         guides = re.findall(r'<a id="guide-([^"]+)"></a>', body)
         assert set(guides) == {page.lower() for page in PAGE_TOPICS}
-        assert len(guides) == len(PAGE_TOPICS) == 25
-        assert body.count("](#contents)") == 25
+        assert len(guides) == len(PAGE_TOPICS) == 26
+        assert body.count("](#contents)") == 26
         assert "> [!WARNING]" in body and "> [!IMPORTANT]" in body
     assert "<details>" not in wiki_manuals["_Sidebar.md"]
 
@@ -185,7 +204,7 @@ def test_each_manual_has_localized_contents_sidebar_and_opens_with_home(wiki_man
         assert independent_title and independent_title in sidebar and independent_title in body
         if language.code != "en":
             assert independent_title != "Independent items"
-        assert len(re.findall(r"\]\([^\n]+#guide-", sidebar)) == 25
+        assert len(re.findall(r"\]\([^\n]+#guide-", sidebar)) == 26
         assert "/Languages" not in sidebar and "🌐" not in sidebar
         assert all(url.startswith(manual_url(language.code) + "#") for url in re.findall(r"\]\(([^)]+)\)", sidebar))
         assert re.search(r"^## (.+)$", body, re.MULTILINE)[1] == translate("Home", "Home")
@@ -246,7 +265,7 @@ def test_consolidation_preserves_every_guides_visible_text(wiki_pages, wiki_manu
             r'<a id="guide-([^"]+)"></a>\n\n## [^\n]+\n\n(.*?)(?=\n\n---\n\n(?:<a id="guide-|CDMW `))',
             manual, re.DOTALL,
         ))
-        assert len(sections) == 25
+        assert len(sections) == 26
         for page in PAGE_TOPICS:
             old = wiki_pages[page_slug(page, language.code) + ".md"].split("\n", 1)[1]
             assert content_text(old) == content_text(sections[page.lower()]), (language.code, page)
@@ -375,7 +394,7 @@ def test_manual_migration_requires_every_source_guide(wiki_pages):
 
 def test_all_14_locales_have_complete_guides_and_same_language_navigation(wiki_pages):
     assert len(BUILTIN_LANGUAGES) == 13
-    assert len(wiki_pages) == 25 * 13 + 3
+    assert len(wiki_pages) == 26 * 13 + 3
     for language in BUILTIN_LANGUAGES:
         for page in PAGE_TOPICS:
             name = page_slug(page, language.code)
