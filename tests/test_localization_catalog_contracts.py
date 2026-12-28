@@ -56,7 +56,7 @@ from cdmw.ui.localization_catalogs_v2 import (
 )
 from cdmw.ui.shell.language_controller import LanguageControllerMixin
 from cdmw.ui.panel_widgets import EmptyStateTreeWidget
-from cdmw.ui.shell.theme_controller import _resolved_app_fonts
+from cdmw.ui.shell.theme_controller import _resolved_app_fonts, _unregister_cjk_fonts
 from cdmw.workers.localization_workers import (
     LanguageImportResult,
     LanguageImportRequest,
@@ -108,6 +108,14 @@ def test_catalog_encoding_damage_detection_distinguishes_real_punctuation() -> N
         "\n\nBackup: {value_0}",
         "Sicherung: {value_0}",
     )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _withdraw_cjk_fonts():
+    """Fonts registered for the CJK checks change text metrics for later tests."""
+
+    yield
+    _unregister_cjk_fonts()
 
 
 def _app() -> QApplication:
