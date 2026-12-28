@@ -43,6 +43,19 @@ def test_a_whole_svg_is_fitted_to_the_canvas_with_its_shape_kept():
     assert (rows[0], rows[-1]) == (50, 149) and ink[100].min() == 255
 
 
+def test_comments_before_the_root_keep_the_drawing_whole():
+    svg = ('<!-- made by hand -->\n<!----><!-- <svg> -->'
+           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10"/></svg>')
+    rows = np.flatnonzero(_alpha(svg).max(axis=1))
+    assert (rows[0], rows[-1]) == (50, 149)
+
+
+def test_many_comments_without_a_root_are_read_in_one_pass():
+    # Trying every way to split these comments, as one pattern did, would never finish.
+    ink = _alpha("<!---->" * 5000 + '<circle cx="100" cy="100" r="50"/>')
+    assert ink[100, 100] == 255 and ink[10, 10] == 0
+
+
 def test_a_clip_path_cuts_although_qt_does_not_draw_clip_paths():
     ink = _alpha('<defs><clipPath id="c"><circle cx="100" cy="100" r="40"/></clipPath></defs>'
                  '<rect width="200" height="200" clip-path="url(#c)"/>')

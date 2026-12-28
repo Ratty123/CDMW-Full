@@ -645,11 +645,11 @@ pub(crate) fn cdmw_tool_row(
 /// the one above it, until a caption or a checkbox comes between them.
 pub(crate) fn cdmw_panel_tools<R>(
     ui: &mut egui::Ui,
-    salt: impl egui::AsIdSalt,
+    id_source: impl egui::AsIdSalt,
     body: impl FnOnce(&mut egui::Ui, &mut CdmwMenuColumn) -> R,
 ) -> R {
     let mut column = CdmwMenuColumn {
-        id: ui.id().with(salt),
+        id: ui.id().with(id_source),
         width: ui.available_width(),
         natural: 0.0,
         block: CdmwToolBlock::default(),
