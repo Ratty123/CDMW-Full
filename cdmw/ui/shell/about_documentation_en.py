@@ -523,7 +523,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Right-click a PASEQ in Browse Archives and choose Edit Skinned Decal... to change existing texture paths and decal settings, then save a loose copy. Only stored settings are shown; missing settings keep their game defaults. Texture paths may change length. Unchanged saves preserve the original bytes; edited saves are reopened and checked for unrelated changes. This experimental editor works on sequences that already have a skinned decal, mostly the decal files in sequencer/baseseq/gamesystemfx/effect. It does not add events or settings, install the effect, or verify in-game blending, attachment or removal.</p>
                 <h3>GLB / FBX / OBJ export</h3>
                 <p>Settings &gt; Performance &gt; Mesh export texture limit caps the longest edge at 512, 1K, 2K, 4K or 8K. Auto keeps the usual export sizes. Try 2K for large meshes. Smaller images and original files stay unchanged.</p>
-                <p>Choose Export This Model as GLB... for one PAC, PAM or PAMLOD model. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
+                <p>Choose Export &gt; Export Model... for one PAC, PAM or PAMLOD model, then choose GLB. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
                 <p>For NPC armour and clothing under <code>character/model/3_npc/</code>, <b>GLB</b> and <b>FBX</b> exports use the player skeleton for the NPC's race and body. A few pieces have no rig: no skeleton in the game holds all of their bones, so they can be exported only without a skeleton or weights.</p>
                 <p>OBJ export supports Chinese and other non-English characters in output folder and file names, regardless of the interface language.</p>
                 <ol>
@@ -1010,7 +1010,8 @@ class AboutDocumentationEnglishMixin:
                 <h4>1. Export both armors</h4>
                 <ol>
                   <li>In Browse Archives, choose Find by... &gt; Item... and find the donor armor.</li>
-                  <li>Right-click the .pac file that holds the shoulder, then choose Export &gt; Export This Model as GLB... and select your donor folder. If a window asks about referenced files, choose Export GLB.</li>
+                  <li>Right-click the .pac file that holds the shoulder, then choose Export &gt; Export Model... to open the Export Model window.</li>
+                  <li>Under Format, choose GLB, then choose Export... and select your donor folder. If a window asks about referenced files, choose Export GLB.</li>
                   <li>Do the same for the base armor's upper-body .pac file, with your base folder.</li>
                   <li>Each GLB takes the name of its .pac file. Keep each export folder whole.</li>
                   <li>If CDMW warns about a missing skeleton or missing weights, stop and choose another armor.</li>
@@ -1026,16 +1027,16 @@ class AboutDocumentationEnglishMixin:
                   <li>In the Outliner, click the shoulder object, then Ctrl+click the armature that came with the donor GLB.</li>
                   <li>Save your work as shoulder.blend in the shoulder folder.</li>
                   <li>Choose File &gt; Export &gt; glTF 2.0 and set Format to glTF Binary (.glb). Under Include, then Limit to, tick Selected Objects.</li>
-                  <li>Under Data, tick Use Rest Position Armature, Skinning and Include All Bone Influences. Without the last one, Blender keeps only four bones for each vertex.</li>
+                  <li>Open Data. Under Armature, keep Use Rest Position Armature ticked. Under Skinning, keep Skinning ticked and tick Include All Bone Influences. Without it, Blender keeps only four bones for each vertex.</li>
                   <li>Save as shoulder.glb in the shoulder folder.</li>
                 </ol>
                 <h4>3. Add the shoulder to the base armor</h4>
                 <ol>
                   <li>In Browse Archives, find the base armor, right-click its upper-body .pac file and choose Open in Mesh Editor.</li>
-                  <li>In the Parts list, click one rigid part near the shoulder.</li>
+                  <li>In the Parts list, click one rigid part near the shoulder, one whose Physics column is empty. The shoulder starts as a copy of this part and takes its bone and cloth settings.</li>
                   <li>Below the Parts list, choose Import Replacement… &gt; Selected Parts and select shoulder.glb.</li>
                   <li>At the top of the Import tab, choose New part. Every base part stays.</li>
-                  <li>On the Parts card, choose the base part the shoulder starts as a copy of. Pick a rigid part near the shoulder, one without [Cloth] before its name. The new part takes its bone and cloth settings.</li>
+                  <li>There is nothing to change on the Parts card: the shoulder starts as a copy of the part you clicked. If you clicked the wrong part, choose Cancel Import, click another part and import shoulder.glb again.</li>
                   <li>On the Material card, choose Game item, then the button under it. It reads Choose… or already names a material.</li>
                   <li>In the Choose Material window, find the donor item, pick the material that matches the shoulder and choose Use Material.</li>
                   <li>On the Weights card, choose Keep Imported Weights. They are the donor's own, so the plate moves as it did on the donor.</li>
@@ -1059,13 +1060,13 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>Choose the Rig &amp; Weights tool, open Pose test and tick Pose preview.</li>
                   <li>Try the Test poses, or choose From Game Archives... and play an animation. Watch the plate while the arm is raised.</li>
-                  <li>If the plate stretches or bends, select the whole piece. Choose the bone it should follow and use Weight + until it reaches 100%.</li>
+                  <li>If the plate stretches or bends, click the shoulder in the Parts list. Under Active bone, choose the bone it should follow. Check that the number beside Set / Flood is 1.00, then choose Set / Flood. The whole plate now follows only that bone.</li>
                   <li>A pose only changes the view. It is not saved, and it is not the game's own movement.</li>
                 </ol>
                 <h4>6. Finish, build and test in DMM</h4>
                 <ol>
                   <li>Choose Finish Edit Mesh at the top right. On the page that opens, choose Build Mod.</li>
-                  <li>Keep DMM Loose Mesh as the mod manager and give the mod a name. Choose DMM Mods to use DMM's own folder, or pick another folder outside the game folder.</li>
+                  <li>Keep DMM Loose Mesh as the mod manager and give the mod a name. Choose Browse... and pick a folder outside the game folder. If a DMM Mods button shows, you can choose it instead to use DMM's own folder.</li>
                   <li>Choose Build Mod.</li>
                   <li>In DMM, enable the mod, click Mount and start the game from DMM. If you built it in another folder, copy the mod folder into DMM's mods folder first.</li>
                   <li>Equip the base armor. Check it standing, running, attacking and climbing, in good light and from a distance.</li>
@@ -1092,9 +1093,9 @@ class AboutDocumentationEnglishMixin:
                   <tr><td>Mixed-up or wrong textures</td><td>The part uses the copied part's look. Undo, import again and choose Game item on the Material card.</td></tr>
                   <tr><td>The shoulder is far off or the wrong size</td><td>If you pressed Fit to Original, choose Reset Placement. Otherwise fit it again in Blender, moving only its vertices in Edit Mode.</td></tr>
                   <tr><td>Weights cannot be kept</td><td>Export again with the armature selected and its bones unmoved. Check that both armors belong to the same character.</td></tr>
-                  <tr><td>The plate bends or tears</td><td>In Rig &amp; Weights, give the whole piece 100% on one bone.</td></tr>
-                  <tr><td>Clipping in game but not in CDMW</td><td>The game's poses and cloth differ from the preview. Move the plate slightly outward and build again.</td></tr>
-                  <tr><td>Cloth swings through the plate</td><td>Cloth is moved by the game's physics, which the preview does not run. Move the plate away from the cloth, or choose a different place for it.</td></tr>
+                  <tr><td>The plate bends or tears</td><td>In Rig &amp; Weights, click the shoulder in the Parts list, choose its bone under Active bone and use Set / Flood at 1.00.</td></tr>
+                  <tr><td>Clipping in game but not in CDMW</td><td>The game's poses and cloth differ from the preview. Shift the plate slightly outward and build again.</td></tr>
+                  <tr><td>Cloth swings through the plate</td><td>Cloth is moved by the game's physics, which the preview does not run. Shift the plate away from the cloth, or choose a different place for it.</td></tr>
                   <tr><td>Nothing changed in game</td><td>Check that the mod is enabled and mounted in DMM and that you wear the base armor. In Mod Management, check Conflicts for another mod of the same file.</td></tr>
                 </table>
                 <h4>New part, Add, Combine or Replace</h4>

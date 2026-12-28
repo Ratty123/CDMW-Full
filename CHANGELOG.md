@@ -20,6 +20,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Docs
 
 - **Armor mashup tutorial**: a new step-by-step guide in **Help > Documentation** and the GitHub Wiki, in all 13 interface languages, takes a rigid shoulder plate from one armor, fits it over another in Blender and adds it as a **New part** (experimental, not tested in game). **Mesh Editor**'s guide links to it.
+- **Browse Archives** export guidance now names **Export > Export Model...**, the menu item the app has.
 
 ## [0.12.0-alpha.17] - 2026-12-25
 

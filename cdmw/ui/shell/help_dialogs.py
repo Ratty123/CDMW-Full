@@ -224,7 +224,7 @@ class AboutDialog(QDialog):
             "hkx_physics_editor",
         }:
             return "Assets & Creation"
-        if section_id in {"mesh_editor", "placement_studio", "speed_prefabs",
+        if section_id in {"mesh_editor", "mesh_armor_mashup", "placement_studio", "speed_prefabs",
                           "audio_studio", "morph_refit",
                           "blender_bridge"}:
             return "Mesh & Placement"

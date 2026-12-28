@@ -97,17 +97,18 @@ def test_archive_glb_export_guidance_is_translated_in_every_manual(wiki_pages):
 
     for language in BUILTIN_LANGUAGES:
         translations = load_builtin_catalog(language.code)["translations"]
-        source = next(key for key in translations if key.startswith("Choose Export This Model as GLB... for one PAC"))
+        source = next(key for key in translations if key.startswith("Choose Export > Export Model... for one PAC"))
         translated = translations[source]
         assert language.code == "en" or translated != source
         page = wiki_pages[page_slug("Archive-Browser", language.code) + ".md"].replace("**", "")
         assert translated in page
-        assert translations["Export This Model as GLB..."] in translated
+        assert translations["Export Model..."] in translated
         assert translations["Allow export without a skeleton"] in page
 
 
 def test_armor_mashup_tutorial_is_translated_and_linked_from_mesh_editor(wiki_pages):
     from cdmw.ui.localization_catalogs_v2 import load_builtin_catalog
+    from cdmw.ui.shell.help_dialogs import AboutDialog
 
     for language in BUILTIN_LANGUAGES:
         translations = load_builtin_catalog(language.code)["translations"]
@@ -116,10 +117,12 @@ def test_armor_mashup_tutorial_is_translated_and_linked_from_mesh_editor(wiki_pa
         title = translations["Armor mashup tutorial"]
         assert language.code == "en" or title != "Armor mashup tutorial"
         assert title in page
-        for label in ("Export This Model as GLB...", "New part", "Keep Imported Weights", "Fit to Original"):
+        for label in ("Export Model...", "New part", "Cancel Import", "Keep Imported Weights", "Fit to Original",
+                      "Set / Flood"):
             assert translations[label] in page, (language.code, label)
         assert "shoulder.glb" in page and "glTF Binary (.glb)" in page
         assert name in wiki_pages[page_slug("Mesh-Editor", language.code) + ".md"]
+    assert AboutDialog._section_category("mesh_armor_mashup") == "Mesh & Placement"
 
 
 def test_dmm_texture_registry_guidance_is_translated_in_every_manual(wiki_pages):
