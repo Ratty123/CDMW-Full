@@ -364,6 +364,14 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             # A part something was added to needs them: they tell its own vertices from the others.
             positions = (part.import_positions if part.kept_vertices or len(part.import_positions) == len(shown.vertices)
                          else shown.vertices)
+            if part.cloth_rest_mask and positions is part.import_positions:
+                # Match in the original bind pose without changing the model,
+                # its authored positions for Reset, or any of its skin weights.
+                rest = original.submeshes[part.target_index].vertices
+                mask = part.cloth_rest_mask
+                if len(mask) != len(rest) or len(mask) > len(positions):
+                    raise ValueError("Invalid replacement import placement data.")
+                positions = [rest[i] if i < len(mask) and mask[i] else point for i, point in enumerate(positions)]
             transfers[part.target_index] = positions, shown.faces, part.kept_vertices
     if transfers:
         from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings

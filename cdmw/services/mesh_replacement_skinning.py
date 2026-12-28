@@ -199,10 +199,14 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
     # A GLB stores the inverse binds as float32. Multiplying those rounded
     # inverses by the full-precision binds can move every vertex by one ULP.
     # Compare the actual export values so even a small real transform survives.
-    if np.array_equal([inverse for _, _, inverse in matches], np.asarray(target_inverses, dtype=np.float32)):
+    incoming = np.asarray([inverse for _, _, inverse in matches]).reshape(-1, 4, 4)
+    exported = np.asarray(target_inverses, dtype=np.float32).reshape(-1, 4, 4)
+    if np.array_equal(incoming, exported):
         return _identity_matrix()
     frames = [_multiply_matrix(target, source_inverse) for _source, target, source_inverse in matches]
     if all(abs(a - b) <= 2e-5 * max(1.0, abs(a), abs(b)) for other in frames[1:] for a, b in zip(frames[0], other)):
+        if _reencoded_binds(incoming, exported):
+            return _identity_matrix()
         return frames[0]
 
     source = np.asarray([(matrix[3], matrix[7], matrix[11]) for matrix, _target, _inverse in matches])
@@ -252,6 +256,17 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
             f"Rest-joint positions do not match one rigid or uniform-scale game-rig transform: "
             f"{off} of {len(error)} matching bones are off; the worst, {matched_names[worst]}, "
             f"by {float(error[worst]):.4g} ({float(error[worst]) / max(extent, 1e-12):.2%} of the rig size).")
+    # Even permitted drift on an unused extremity can exceed an intentional
+    # model shift. Refit without isolated outliers, still checking every bone
+    # against the same limits and keeping every weighted joint in the fit.
+    precision = extent * np.finfo(np.float32).eps
+    typical = np.median(error[inliers])
+    stable = inliers & (used_mask | (error <= max(16 * precision, 8 * typical)))
+    if (stable.sum() < inliers.sum() and stable.sum() >= 3
+            and not degenerate(source[stable]) and not degenerate(target[stable])):
+        fitted = fit(stable)
+        if fitted[1] > 0 and np.all(fitted[3] <= limits) and np.median(fitted[3][stable]) < typical:
+            rotation, scale, translation, error = fitted
     drifted = [index for index, value in enumerate(error) if value > strict]
     if drifted and notes is not None:
         worst = max(drifted, key=lambda index: float(error[index]))
@@ -259,13 +274,113 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
             f"{len(drifted)} bone(s) the model is not weighted to sit up to "
             f"{float(error[worst]) / max(extent, 1e-12):.2%} of the rig size off the game skeleton "
             f"(worst {matched_names[worst]}); they move no vertex, so the import continues.")
-    frame = tuple(float(scale * rotation[row, column]) if column < 3 else float(translation[row])
-                  for row in range(3) for column in range(4)) + (0., 0., 0., 1.)
-    # Rebuilt bone axes have different inverse binds. Suppress only float32
-    # noise in the proven fit, never differences between individual vertices.
-    if np.allclose(frame, _identity_matrix(), rtol=0, atol=np.finfo(np.float32).eps):
-        return _identity_matrix()
-    return frame
+    # A few drifting extremities can pull the least-squares fit away from
+    # stationary joints. Test the original centers only after proving the rig.
+    roots = np.asarray([source_parent_names[name] is None for name in matched_names])
+    if _rest_centers_unchanged(source, target, roots, precision, error, limits):
+        # A chain can also drift *against* a small model shift. Independently
+        # placed roots can prove the move even if the descendants cancel it.
+        if (roots.all() or roots.sum() < 3 or degenerate(source[roots]) or degenerate(target[roots])):
+            return _identity_matrix()
+        rotation, scale, translation, residual = fit(roots)
+        root_motion = np.linalg.norm(source[roots] - target[roots], axis=1)
+        if not (scale > 0 and np.max(residual[roots]) < min(precision, .5 * np.median(root_motion))
+                and np.all(residual <= np.minimum(limits, 16 * precision))):
+            return _identity_matrix()
+    return tuple(float(scale * rotation[row, column]) if column < 3 else float(translation[row])
+                 for row in range(3) for column in range(4)) + (0., 0., 0., 1.)
+
+
+def _reencoded_binds(incoming, exported):
+    """Some exporters invert the float32 binds twice, rounding at each step."""
+    import numpy as np
+
+    try:
+        repacked = np.linalg.inv(np.linalg.inv(exported))
+    except np.linalg.LinAlgError:
+        return False
+    different = (incoming != exported) & (incoming != repacked)
+    if not different.any():
+        return True
+    # One rounded component on an otherwise matching rig does not establish
+    # a shared model shift. In particular, keep the full precision around zero.
+    return (len(incoming) > 1 and np.count_nonzero(different) == 1
+            and np.all(np.abs(incoming[different] - exported[different]) <= np.abs(np.spacing(exported[different]))))
+
+
+def _rest_centers_unchanged(source, target, roots, precision, error, limits):
+    """Distinguish accumulated bone-head drift from a coherent model transform."""
+    import numpy as np
+
+    distance = np.linalg.norm(source - target, axis=1)
+    typical = np.median(distance)
+    if typical > 16 * precision or np.any(distance > limits):
+        return False
+    # Rotation around a line of stationary joints may move only a minority.
+    if np.max(error) < .5 * np.max(distance):
+        return False
+    # Independently placed roots can resolve a small coherent shift even
+    # when deep descendants have already lost it to float32 rounding.
+    if any(roots) and np.median(error[roots]) < .5 * np.median(distance[roots]):
+        return False
+    # Scattered rounding and a few outliers give the typical joint little
+    # benefit from fitting. A real shift, however small, moves joints together.
+    if np.median(error) >= .9 * typical:
+        return True
+    # Blender accumulates error down parent chains. The fit can improve the
+    # descendants while moving the accurately placed roots far off their marks.
+    return (any(roots) and not all(roots)
+            and np.max(error[roots]) > 4 * max(precision, np.max(distance[roots])))
+
+
+def reskinned_cloth_vertices(raw, imported, donor, skeleton) -> bytes:
+    """Which original vertices a glTF importer skinned into its rebuilt rest pose.
+
+    The bridge restores the original coordinates before editing. A manual
+    Blender import can instead move *every* vertex, by different amounts
+    according to its skin. Preserve the actual geometry in both cases.
+    """
+    import numpy as np
+    from cdmw.modding.skeleton_variation_parser import _deform_positions
+
+    skin = raw.interchange_skin
+    ids = getattr(raw, "interchange_vertex_ids", None) or ()
+    count = len(donor.vertices)
+    if (not skin or not skin.get("inverse_bind_matrices") or not count
+            or len(raw.vertices) != count or len(ids) != count
+            or any(i != vertex for i, vertex in enumerate(ids))
+            or not np.array_equal(raw.vertices, imported.vertices)):
+        return b""
+    original = np.asarray(donor.vertices, dtype=np.float32)
+    returned = np.asarray(raw.vertices)
+    if np.count_nonzero(np.all(original == returned, axis=1)) > count // 2:
+        return b""
+    # Blender removes duplicate triangles on import. The stable IDs must
+    # still describe the same surface, including its winding.
+    if set(raw.faces) != set(donor.faces):
+        return b""
+    target = skeleton_skin(skeleton)
+    by_name = {node["name"]: inverse for node, inverse in zip(target["nodes"], target["inverse_bind_matrices"])}
+    matrices = [_identity_matrix()] * len(skin["joints"])
+    for joint in {i for row in raw.bone_indices for i in row}:
+        inverse = by_name.get(skin["nodes"][skin["joints"][joint]].get("name"))
+        if inverse is None:
+            return b""
+        bind = _invert_affine_matrix(_bind_matrix(skin["inverse_bind_matrices"][joint]))
+        matrices[joint] = transpose(_multiply_matrix(bind, transpose(inverse)))
+    # Predict the bind-pose displacement from the two rigs. It must explain
+    # the motion substantially better than a translation of the whole part.
+    predicted = _deform_positions(replace(raw, vertices=donor.vertices), range(len(matrices)), matrices)
+    delta = returned - original
+    error = np.linalg.norm(returned - predicted, axis=1)
+    scatter = np.linalg.norm(delta - np.median(delta, axis=0), axis=1)
+    if np.median(error) >= .5 * np.median(scatter):
+        return b""
+    # A weighted affine transform rounds several times at the model's scale.
+    # The mask affects only cloth projection. Edited vertices still sample the surface.
+    rounding = 4 * np.finfo(np.float32).eps * np.max(np.linalg.norm(original, axis=1))
+    unchanged = error <= rounding
+    return unchanged.tobytes() if np.count_nonzero(unchanged) > count // 2 else b""
 
 
 def fold_target(skin, node_index, bones, palette_names):

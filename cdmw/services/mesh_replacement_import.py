@@ -644,7 +644,14 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         if part_choice == "existing":
             existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
         cloth_rule = binding.cloth
+        cloth_rest_mask = b""
         if transfer_cloth:
+            if (len(source_indices) == 1 and base_state.neutral_appearance is None
+                    and pending.raw_mesh is not None and (skin_policy or pending.skin_policy) == "preserve"):
+                from cdmw.services.mesh_replacement_skinning import reskinned_cloth_vertices
+                cloth_rest_mask = reskinned_cloth_vertices(
+                    pending.raw_mesh.submeshes[source_indices[0]], imported, target_skin_ref,
+                    pending.snapshot.mesh.interchange_skeleton)
             # A previous rigid import mutes inherited cloth after output rebuild.
             # An explicit transfer replaces that default, keeping custom influence.
             if binding.source_part_ids and not binding.transfer_cloth and cloth_rule == PacClothRule(0.0):
@@ -664,7 +671,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
                 )
         parts.append(replace(binding, included=True, material_choice=part_choice,
             excluded_island_faces=(),
-            cloth=cloth_rule, transfer_cloth=transfer_cloth,
+            cloth=cloth_rule, transfer_cloth=transfer_cloth, cloth_rest_mask=cloth_rest_mask,
             source_label=pending.label,
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),

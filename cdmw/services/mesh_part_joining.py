@@ -144,7 +144,8 @@ def compose_combined(snapshot, state, keep_id, part_ids):
     for key in moved:
         candidate.submeshes[indices[key]] = _freed(candidate.submeshes[indices[key]])
         bindings[key] = replace(bindings[key], included=False, excluded_island_faces=(),
-                                import_positions=(), import_normals=None, transfer_cloth=False, kept_vertices=0)
+                                import_positions=(), import_normals=None, transfer_cloth=False, kept_vertices=0,
+                                cloth_rest_mask=b"")
     refresh_mesh_totals(candidate)
     return candidate, replace(state, revision=state.revision + 1,
                               parts=tuple(bindings[part.part_id] for part in state.parts))

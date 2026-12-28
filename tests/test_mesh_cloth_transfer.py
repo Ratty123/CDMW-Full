@@ -1,6 +1,7 @@
 """Transfer PAC guide influences across topology changes on owned fixtures."""
 
 import copy
+import math
 import struct
 from contextlib import contextmanager
 from pathlib import Path
@@ -309,7 +310,8 @@ def test_unmoved_vertices_of_a_returned_file_keep_their_own_bindings():
 
 
 @pytest.mark.parametrize("edit", [False, True])
-def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, monkeypatch, edit):
+@pytest.mark.parametrize("export", ["direct", "unused_bone", "reskinned"])
+def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, monkeypatch, edit, export):
     from cdmw.modding import pac_cloth_transfer
     from cdmw.modding.mesh_parser import parse_pac
     from cdmw.modding.scene_gltf_import import _read_glb
@@ -334,15 +336,39 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
     # Translation by 1.2 cannot be represented exactly by a GLB inverse bind.
     bones = [Bone(index=i, name=f"bone{i}", name_hash=h, position=(1.2, float(i), 0.))
              for i, h in enumerate(PALETTE)]
+    if export == "reskinned":
+        for i, bone in enumerate(bones):
+            bone.position = (float(i & 1), float(i >> 1 & 1), float(i >> 2))
     rig = Skeleton(path="cape.pab", bones=bones, bone_count=len(bones))
     path = Path(export_rig_glb(source, "cape.pac", rig, tmp_path)[0])
-    if edit:
+    if edit or export != "direct":
         doc, raw = _read_glb(path)
         position = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
-        accessor = doc["accessors"][position]
-        view = doc["bufferViews"][accessor["bufferView"]]
+
+        def offset_of(index):
+            accessor = doc["accessors"][index]
+            view = doc["bufferViews"][accessor["bufferView"]]
+            return view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+
+        start = offset_of(position)
+        binds = offset_of(doc["skins"][0]["inverseBindMatrices"])
         changed = bytearray(raw)
-        struct.pack_into("<f", changed, view.get("byteOffset", 0) + accessor.get("byteOffset", 0), .25)
+        if export == "unused_bone":
+            # One float32 step on the last joint's X translation.
+            changed[binds + 7 * 64 + 48] ^= 1
+        if export == "reskinned":
+            # Rebuild bone 0's axes and skin the points into its new bind
+            # pose as Blender does. Bone 0 carries 128 of the 255 counts.
+            c, s = math.cos(.001), math.sin(.001)
+            struct.pack_into("<16f", changed, binds, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+            for i in range(len(points)):
+                offset = start + i * 12
+                x, y = struct.unpack_from("<2f", raw, offset)
+                struct.pack_into("<2f", changed, offset,
+                                 x + 128 / 255 * ((c - 1) * x - s * y),
+                                 y + 128 / 255 * (s * x + (c - 1) * y))
+        if edit:
+            struct.pack_into("<f", changed, start, .25)
         _write_glb(path, doc, bytes(changed))
 
     queries = []
@@ -374,6 +400,18 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
                                             "weights": "preserve", "preserve_cloth": True})
         assert len(queries) == (2 if edit else 0)
         assert all(point[0] == .25 for point in queries)
+        if export == "reskinned":
+            state = host.shadow_service.capture_export_snapshot(host.shadow_session_id).replacement_state
+            assert state.parts[0].cloth_rest_mask == bytes([int(not edit)] + [1] * 7)
+            assert state.parts[0].import_positions[1] == pending.raw_mesh.submeshes[0].vertices[1]
+            payload = save_replacement_state(state, tmp_path, tmp_path)
+            assert payload["version"] == 23 and load_replacement_state(payload, tmp_path) == state
+            for key, value in (("version", 20), ("transfer_cloth", False),
+                               ("cloth_rest_mask", payload["parts"][0]["import_positions"])):
+                malformed = copy.deepcopy(payload)
+                (malformed if key == "version" else malformed["parts"][0])[key] = value
+                with pytest.raises(ValueError, match="cloth transfer"):
+                    load_replacement_state(malformed, tmp_path)
         host.finish(_request(host, "finish_request", 62))
         snapshot = service.capture_export_snapshot(sid)
         assert snapshot.original_data == source
@@ -383,7 +421,7 @@ def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, m
             assert new[1:] == old[1:]
             assert (new[0] != old[0]) == edit
         x = pac_cloth_lods(output)[0].submeshes[0].vertices[0][0]
-        assert x == pytest.approx(.25 if edit else .125, abs=2e-5)
+        assert x == pytest.approx(pending.raw_mesh.submeshes[0].vertices[0][0], abs=2e-5)
     finally:
         if host is not None and not host.closed:
             host.cancel()

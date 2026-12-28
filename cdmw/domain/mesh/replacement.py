@@ -111,6 +111,9 @@ class ReplacementPart:
     # How many leading vertices were the part's own when geometry was joined onto it (Add
     # to this part, Combine parts). Only those follow the original cloth. 0: nothing joined.
     kept_vertices: int = 0
+    # One byte per original vertex whose returned position was reskinned by
+    # the glTF importer. Cloth projection alone uses the original position.
+    cloth_rest_mask: bytes = b""
 
 
 @dataclass(frozen=True, slots=True)
