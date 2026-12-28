@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "布料預覽設定",
     "Cloth profile": "布料設定檔",
     "Cloth settings require a cloth-capable draft format.": "布料設定需要支援布料的草稿格式。",
+    "Cloth transfer cannot be disabled on a return from Blender.": "從 Blender 返回時，無法停用布料綁定轉移。",
     "Cloth transfer draft has no transferred parts.": "布料轉移草稿中沒有已轉移的部件。",
     "Cloth transfer requires the original import positions.": "轉移布料需要匯入時的原始位置。",
     "Cloth works on .pac models opened from the game.": "布料適用於從遊戲中開啟的 .pac 模型。",

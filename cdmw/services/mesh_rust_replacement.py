@@ -21,6 +21,18 @@ def _bridge_import(authoring, pending):
     return getattr(getattr(authoring, "blender_bridge", None), "handoff_token", None) == pending.token
 
 
+def replacement_cloth_choice(args, *, required):
+    """Validate an explicit choice before preparing materials or sending a command."""
+    if "preserve_cloth" not in args:
+        return None
+    choice = args["preserve_cloth"]
+    if type(choice) is not bool:
+        raise ValueError("Preserve cloth must be enabled or disabled.")
+    if required and not choice:
+        raise ValueError("Cloth transfer cannot be disabled on a return from Blender.")
+    return choice
+
+
 def replacement_ui_state(authoring):
     session = authoring.shadow_service._session(authoring.shadow_session_id)
     state = session.replacement_state
@@ -518,6 +530,8 @@ def run_replacement_command(authoring, command, args, stop_event):
                                                           or pending.token == authoring.pending_hair_import_token)):
             raise ValueError("New parts must be enabled or disabled, and cannot be used with Add to this part.")
         targets = tuple(args.get("targets", ()))
+        from_bridge = _bridge_import(authoring, pending)
+        preserve_cloth = replacement_cloth_choice(args, required=from_bridge)
         raw_part_materials = args.get("part_materials")
         if new_parts:
             # Everything below replaces the copies these parts start as.
@@ -603,10 +617,6 @@ def run_replacement_command(authoring, command, args, stop_event):
             files = prepare_imported_materials(pending, targets, authoring.root, stop_event, surface=surface,
                                                skin_policy=weights, plain_pbr=plain_pbr)
         skin_notes = []
-        from_bridge = _bridge_import(authoring, pending)
-        preserve_cloth = args.get("preserve_cloth", False)
-        if type(preserve_cloth) is not bool:
-            raise ValueError("Preserve cloth must be enabled or disabled.")
         mesh, state = compose_import(
             pending,
             targets,
@@ -616,7 +626,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             skin_notes=skin_notes,
             part_material_choices=part_choices_by_target if part_choices_by_target else None,
             existing_materials=existing_by_target if existing_by_target else None,
-            preserve_cloth=from_bridge or preserve_cloth,
+            preserve_cloth=from_bridge if preserve_cloth is None else preserve_cloth,
             add_to_part=add_to_part,
         )
         authoring._preflight_mesh_document_capacity(mesh)

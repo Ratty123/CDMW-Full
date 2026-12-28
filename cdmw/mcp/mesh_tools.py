@@ -1655,7 +1655,8 @@ def mesh_tools() -> list[Tool]:
                          "the same one. 'preserve_cloth' (experimental, .pac only) moves the original part's cloth "
                          "bindings onto the model, or drops them when false; by default they are kept only for a "
                          "cloth part that was exported, edited and brought back (keeps_cloth in "
-                         "mesh_replacement_state). Blender returns always transfer cloth. One "
+                         "mesh_replacement_state). Blender returns require transfer (cloth_required) and reject "
+                         "preserve_cloth=false. One "
                          "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},

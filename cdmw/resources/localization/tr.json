@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Kumaş önizleme ayarları",
     "Cloth profile": "Kumaş profili",
     "Cloth settings require a cloth-capable draft format.": "Kumaş ayarları için kumaşı destekleyen bir taslak biçimi gerekir.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Blender’dan dönüşte kumaş bağlarının aktarımı devre dışı bırakılamaz.",
     "Cloth transfer draft has no transferred parts.": "Kumaş aktarım taslağında aktarılmış parça yok.",
     "Cloth transfer requires the original import positions.": "Kumaş aktarımı için ilk içe aktarmadaki konumlar gerekir.",
     "Cloth works on .pac models opened from the game.": "Kumaş, oyundan açılan .pac modellerinde çalışır.",

@@ -247,8 +247,11 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
     ``preserve_cloth`` is Transfer original cloth bindings; without it the panel's default
     is taken, which keeps the cloth of a part that was exported, edited and brought back."""
 
+    from cdmw.services.mesh_rust_replacement import _bridge_import, replacement_cloth_choice
+
     tab = _ready_editor(window)
-    pending = getattr(getattr(tab, "standalone_rust_authoring_session", None), "pending_replacement", None)
+    session = getattr(tab, "standalone_rust_authoring_session", None)
+    pending = getattr(session, "pending_replacement", None)
     if pending is None:
         raise RuntimeError("No replacement model waits in the mapping step; import one first.")
     if _editor_busy(tab):
@@ -266,12 +269,11 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
     new_parts = args.get("new_parts") is True
     if new_parts:
         arguments["new_parts"] = True
+    required = _bridge_import(session, pending)
+    preserve_cloth = replacement_cloth_choice(args, required=required)
     if not add_to_part and set(targets) & set(getattr(pending, "cloth_target_ids", ())):
-        preserve_cloth = args.get("preserve_cloth")
-        if preserve_cloth is not None and type(preserve_cloth) is not bool:
-            raise ValueError("Preserve cloth must be enabled or disabled.")
         if preserve_cloth is None:
-            preserve_cloth = not new_parts and _returns_cloth(pending, targets)
+            preserve_cloth = not new_parts and _returns_cloth(pending, targets, required=required)
         if preserve_cloth:
             arguments["preserve_cloth"] = True
     raw_part_materials = args.get("part_materials")

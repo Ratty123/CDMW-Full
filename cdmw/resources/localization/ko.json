@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "천 미리보기 설정",
     "Cloth profile": "천 프로필",
     "Cloth settings require a cloth-capable draft format.": "천 설정에는 천을 지원하는 초안 형식이 필요합니다.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Blender에서 다시 가져올 때는 천 바인딩 전송을 끌 수 없습니다.",
     "Cloth transfer draft has no transferred parts.": "천 전송 초안에 전송된 파트가 없습니다.",
     "Cloth transfer requires the original import positions.": "천 전송에는 처음 가져왔을 때의 위치가 필요합니다.",
     "Cloth works on .pac models opened from the game.": "천은 게임에서 연 .pac 모델에서 작동합니다.",

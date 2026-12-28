@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Cloth preview settings",
     "Cloth profile": "Cloth profile",
     "Cloth settings require a cloth-capable draft format.": "Cloth settings require a cloth-capable draft format.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Cloth transfer cannot be disabled on a return from Blender.",
     "Cloth transfer draft has no transferred parts.": "Cloth transfer draft has no transferred parts.",
     "Cloth transfer requires the original import positions.": "Cloth transfer requires the original import positions.",
     "Cloth works on .pac models opened from the game.": "Cloth works on .pac models opened from the game.",

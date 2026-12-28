@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Impostazioni anteprima tessuto",
     "Cloth profile": "Profilo del tessuto",
     "Cloth settings require a cloth-capable draft format.": "Le impostazioni del tessuto richiedono un formato di bozza che supporti il tessuto.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Non puoi disattivare il trasferimento dei vincoli del tessuto al rientro da Blender.",
     "Cloth transfer draft has no transferred parts.": "La bozza di trasferimento del tessuto non contiene parti trasferite.",
     "Cloth transfer requires the original import positions.": "Per trasferire il tessuto servono le posizioni originali di importazione.",
     "Cloth works on .pac models opened from the game.": "Il tessuto funziona sui modelli .pac aperti dal gioco.",

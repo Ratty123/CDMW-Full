@@ -19,6 +19,29 @@ from tests.test_mesh_replacement_imported_skinning import editor, source_glb
 from tests.test_scene_importer_gltf import _write_glb
 
 
+@pytest.mark.parametrize("rebuilt_axes,shift", [(False, 1e-8), (True, 0.), (True, .001)])
+def test_only_rounding_in_the_rig_frame_is_removed(rebuilt_axes, shift):
+    from cdmw.services.mesh_replacement_skinning import _target_bind_frame
+
+    nodes, inverses, returned = [], [], []
+    for i, center in enumerate(((0., 0., 0.), (1., 0., 0.), (0., 1., 0.), (0., 0., 1.))):
+        nodes.append({"name": f"bone{i}"})
+        bind = np.eye(4)
+        bind[:3, 3] = center
+        inverses.append(tuple(np.linalg.inv(bind).T.flat))
+        if rebuilt_axes:
+            angle = .31 * i
+            bind[:2, :2] = ((math.cos(angle), -math.sin(angle)), (math.sin(angle), math.cos(angle)))
+        bind[0, 3] -= shift
+        returned.append(tuple(np.linalg.inv(bind).T.astype(np.float32).flat))
+    target = {"nodes": nodes, "joints": list(range(len(nodes))), "inverse_bind_matrices": inverses}
+    frame = _target_bind_frame({**target, "inverse_bind_matrices": returned}, target)
+    if not shift:
+        assert frame == tuple(np.eye(4).flat)
+    else:
+        assert frame[3] == pytest.approx(shift, abs=1e-7 if rebuilt_axes else 1e-12)
+
+
 @pytest.fixture
 def rig_editor(editor):
     service, sid, order = editor

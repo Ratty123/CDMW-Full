@@ -3,6 +3,7 @@
 import copy
 import struct
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -83,7 +84,6 @@ def test_mixed_rigid_edges_match_cloth_rule_rounding_and_pack_only_four_guides()
 
 
 def test_direct_topology_apply_transfers_only_the_sent_subset(tmp_path, monkeypatch):
-    from pathlib import Path
     from cdmw.blender_addon.cdmw_blender_bridge.core import glb_verify
     from cdmw.modding.mesh_glb_interchange import export_glb
     from cdmw.modding.scene_importer import import_scene_mesh
@@ -135,6 +135,20 @@ def test_transfer_after_rigid_import_restores_bindings_and_keeps_custom_influenc
         command(host, "replacement_choose", choose)
         command(host, "replacement_apply", args)
         assert shadow_output(host) == apply_pac_cloth_rules(transferred, {0: custom})
+
+
+def test_bridge_rejects_explicit_cloth_loss_before_apply(tmp_path, monkeypatch):
+    source = _source()
+    with _editor(tmp_path, monkeypatch, source) as (host, args):
+        pending = host.pending_replacement
+        host.blender_bridge = SimpleNamespace(handoff_token=pending.token)
+        try:
+            with pytest.raises(ValueError, match="cannot be disabled"):
+                command(host, "replacement_apply", {**args, "preserve_cloth": False})
+            assert host.pending_replacement is pending
+            assert shadow_output(host) == source
+        finally:
+            host.blender_bridge = None
 
 
 def test_replacement_interpolates_cloth_at_every_lod_and_preserves_undo_draft_and_finish(tmp_path, monkeypatch):
@@ -292,6 +306,88 @@ def test_unmoved_vertices_of_a_returned_file_keep_their_own_bindings():
     assert _project(part, bindings, returned, "cape") == bindings
     moved = _project(part, bindings, [(.4, .1, .3)], "cape")[0]
     assert moved is not None and set(moved[1][:2]) == {0, 1}
+
+
+@pytest.mark.parametrize("edit", [False, True])
+def test_rigged_return_keeps_touching_layers_and_only_projects_edits(tmp_path, monkeypatch, edit):
+    from cdmw.modding import pac_cloth_transfer
+    from cdmw.modding.mesh_parser import parse_pac
+    from cdmw.modding.scene_gltf_import import _read_glb
+    from cdmw.modding.skeleton_parser import Bone, Skeleton
+    from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+    from cdmw.services.mesh_service import MeshService
+    from cdmw.services.mesh_skinning_preflight import export_rig_glb
+    from tests.test_pac_cloth_guide_builder import PALETTE
+    from tests.test_scene_importer_gltf import _write_glb
+
+    # Two coincident sheets. Their guide weights and blends differ despite
+    # identical positions. Neither set of raw weights sums to 255.
+    points = tuple((.125 + .75 * x, .125 + .75 * y, z) for x, y, z in POINTS) * 2
+    faces = FACES + tuple(tuple(i + 4 for i in reversed(face)) for face in FACES)
+    original = guide_free_pac(lods=2, shapes={0: (points, faces)})
+    data = bytearray(create_pac_cloth_guides(original, {0: rule()}))
+    for level in pac_cloth_lods(data):
+        for i, offset in enumerate(level.submeshes[0].source_vertex_offsets):
+            data[offset + 32:offset + 36] = bytes((254, 0, 0, 0) if i < 4 else (128, 128, 0, 0))
+            data[offset + 39] = 0xc0 | (5 if i < 4 else 20)
+    source = bytes(data)
+    # Translation by 1.2 cannot be represented exactly by a GLB inverse bind.
+    bones = [Bone(index=i, name=f"bone{i}", name_hash=h, position=(1.2, float(i), 0.))
+             for i, h in enumerate(PALETTE)]
+    rig = Skeleton(path="cape.pab", bones=bones, bone_count=len(bones))
+    path = Path(export_rig_glb(source, "cape.pac", rig, tmp_path)[0])
+    if edit:
+        doc, raw = _read_glb(path)
+        position = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        accessor = doc["accessors"][position]
+        view = doc["bufferViews"][accessor["bufferView"]]
+        changed = bytearray(raw)
+        struct.pack_into("<f", changed, view.get("byteOffset", 0) + accessor.get("byteOffset", 0), .25)
+        _write_glb(path, doc, bytes(changed))
+
+    queries = []
+    sample = pac_cloth_transfer.nearest_surface_samples
+
+    def trace(targets, *args, **kwargs):
+        queries.extend(targets)
+        return sample(targets, *args, **kwargs)
+
+    monkeypatch.setattr(pac_cloth_transfer, "nearest_surface_samples", trace)
+    mesh = parse_pac(source, "cape.pac")
+    mesh._cdmw_original_data = source
+    service = MeshService()
+    sid = service.open_edit_session(mesh).session_id
+    host = None
+    try:
+        service.attach_skeleton(sid, rig, source_path=rig.path)
+        host = RustMeshAuthoringSession.create(
+            SimpleNamespace(mesh_service=service, active_session_id=sid), tmp_path / "session", process_generation=1)
+        command(host, "replacement_choose", {
+            "scope": "entire", "source_path": str(path),
+            "_archive_entry": ArchiveEntry("cape.pac", tmp_path / "0.pamt", tmp_path / "0.paz", 0, 0, 0, 0, 0),
+            "_archive_dependencies": SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={}),
+        })
+        pending = host.pending_replacement
+        assert pending.skin.default_policy == "preserve"
+        assert pending.returned_cloth_ids == pending.target_part_ids
+        command(host, "replacement_apply", {"materials": "original", "targets": list(pending.target_part_ids),
+                                            "weights": "preserve", "preserve_cloth": True})
+        assert len(queries) == (2 if edit else 0)
+        assert all(point[0] == .25 for point in queries)
+        host.finish(_request(host, "finish_request", 62))
+        snapshot = service.capture_export_snapshot(sid)
+        assert snapshot.original_data == source
+        output = service.rebuild_result_from_snapshot(snapshot)[0].data
+        assert decode_pac_cloth_guides(output) == decode_pac_cloth_guides(source)
+        for old, new in zip(_bindings(source), _bindings(output), strict=True):
+            assert new[1:] == old[1:]
+            assert (new[0] != old[0]) == edit
+        x = pac_cloth_lods(output)[0].submeshes[0].vertices[0][0]
+        assert x == pytest.approx(.25 if edit else .125, abs=2e-5)
+    finally:
+        if host is not None and not host.closed:
+            host.cancel()
+        service.close_edit_session(sid, force_without_saving=True)
 
 
 def test_an_applied_transfer_is_built_once_and_reused_by_the_editor_and_finish(tmp_path, monkeypatch):

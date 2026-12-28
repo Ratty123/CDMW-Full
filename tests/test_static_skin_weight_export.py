@@ -280,6 +280,21 @@ def test_pac_skin_weight_export_keeps_a_tiny_active_influence():
     assert record[28:32] == bytes((254, 1, 0, 0))
 
 
+@pytest.mark.parametrize("stock,expected", [
+    ((245, 9, 1, 1), (244, 9, 1, 1)),
+    ((200, 50, 3, 1), (201, 50, 3, 1)),
+    ((174.5, 80.5, 0, 0), (174, 81, 0, 0)),
+    ((.5, .5, 0, 0), (128, 127, 0, 0)),
+    ((1., 1., 1., 1e-8), (85, 85, 84, 1)),
+    ((1., 1e-8, 1e-8, 1e-8), (252, 1, 1, 1)),
+])
+def test_pac_skin_weight_export_rounds_changed_donors_without_bias(stock, expected):
+    record = bytearray(40)
+    weights = [w / sum(stock) for w in stock]
+    pack_pac_skin_weights(record, range(4), weights, context="changed donor")
+    assert tuple(record[28:32]) == expected
+
+
 def test_pac_skin_weight_export_blocks_a_slot_wider_than_the_field() -> None:
     with pytest.raises(ValueError, match="exceed the PAC limit"):
         pack_pac_skin_weights(

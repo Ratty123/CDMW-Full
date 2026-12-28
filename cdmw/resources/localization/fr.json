@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Paramètres d’aperçu du tissu",
     "Cloth profile": "Profil de tissu",
     "Cloth settings require a cloth-capable draft format.": "Les réglages de tissu nécessitent un format de brouillon compatible avec le tissu.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Le transfert des liaisons de tissu ne peut pas être désactivé au retour de Blender.",
     "Cloth transfer draft has no transferred parts.": "Le brouillon de transfert de tissu ne contient aucune pièce transférée.",
     "Cloth transfer requires the original import positions.": "Le transfert de tissu nécessite les positions d’origine à l’importation.",
     "Cloth works on .pac models opened from the game.": "Le tissu fonctionne sur les modèles .pac ouverts depuis le jeu.",

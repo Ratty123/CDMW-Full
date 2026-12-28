@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "布のプレビュー設定",
     "Cloth profile": "クロスプロファイル",
     "Cloth settings require a cloth-capable draft format.": "クロス設定にはクロス対応の下書き形式が必要です。",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Blender から戻すときは、布のバインドの転送を無効にできません。",
     "Cloth transfer draft has no transferred parts.": "クロス転送の下書きに転送済みのパーツがありません。",
     "Cloth transfer requires the original import positions.": "クロスの転送にはインポート時の元の位置が必要です。",
     "Cloth works on .pac models opened from the game.": "布は、ゲームから開いた .pac モデルで使えます。",

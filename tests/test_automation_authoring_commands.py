@@ -525,3 +525,13 @@ def test_replacement_state_reports_default_mapping_and_mandatory_bridge_transfer
     session.blender_bridge = SimpleNamespace(handoff_token=pending.token)
     state = authoring_commands.replacement_state(object(), {})["pending"]
     assert state["cloth_required"] and state["keeps_cloth"]
+    sent = []
+    monkeypatch.setattr(authoring_commands, "_send", lambda _tab, _name, args: sent.append(args) or True)
+    authoring_commands.replacement_apply(object(), {})
+    assert sent[0]["preserve_cloth"] is True
+    with pytest.raises(ValueError, match="cannot be disabled"):
+        authoring_commands.replacement_apply(object(), {"preserve_cloth": False})
+    for extra in ({"add_to_part": True}, {"targets": ["belt"]}):
+        with pytest.raises(ValueError, match="Preserve cloth"):
+            authoring_commands.replacement_apply(object(), {**extra, "preserve_cloth": "false"})
+    assert len(sent) == 1

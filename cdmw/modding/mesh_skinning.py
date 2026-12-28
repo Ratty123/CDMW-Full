@@ -287,24 +287,22 @@ _SKIN_WEIGHT_SAME_TOLERANCE = 1e-6
 
 
 def _pac_weight_bytes(weights: list[float]) -> list[int]:
-    """Keep weights already representable in a PAC, including after a float32 export."""
-    total = sum(weights)
-    normalized = [weight / total for weight in weights]
-    exact = [round(weight * 255) for weight in normalized]
-    if min(exact) > 0 and sum(exact) == 255 and all(
-        abs(weight - byte / 255) <= _SKIN_WEIGHT_SAME_TOLERANCE
-        for weight, byte in zip(normalized, exact, strict=True)
-    ):
-        return exact
+    """Round active weights to 255 counts, retaining every skeletal influence."""
+    from cdmw.domain.mesh.jiggle_transfer import quantize_weights
 
-    # Reserve one count per active bone only when quantization is needed.
-    # Doing so for a byte-exact row shifts weight away from the strongest bones.
-    scaled = [weight * (255 - len(weights)) for weight in normalized]
-    packed = [1 + math.floor(value) for value in scaled]
-    remainder = 255 - sum(packed)
-    order = sorted(range(len(scaled)), key=lambda i: scaled[i] - math.floor(scaled[i]), reverse=True)
-    for index in order[:remainder]:
-        packed[index] += 1
+    # Stock rows can sum to 254 or 256. Rounding the full 255 counts by
+    # largest remainder avoids biasing every small bone upwards on reimport.
+    # Break equal remainders in favour of the smaller influence, as in the
+    # editor's two-bone weight edits. Restore the PAC's strongest-first order
+    # (including when two identical weights split an odd number of counts).
+    packed = sorted(quantize_weights(weights[::-1]), reverse=True)
+    for index, value in enumerate(packed):
+        if value == 0:
+            # At most six active slots. Take from the last equal maximum to
+            # keep the strongest-first ordering even when weights tie.
+            donor = max(range(len(packed)), key=lambda i: (packed[i], i))
+            packed[donor] -= 1
+            packed[index] = 1
     return packed
 
 

@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Ajustes de vista previa de tela",
     "Cloth profile": "Perfil de tela",
     "Cloth settings require a cloth-capable draft format.": "Los ajustes de tela requieren un formato de borrador compatible con tela.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "No se puede desactivar la transferencia de vínculos de tela al volver de Blender.",
     "Cloth transfer draft has no transferred parts.": "El borrador de transferencia de tela no contiene piezas transferidas.",
     "Cloth transfer requires the original import positions.": "La transferencia de tela requiere las posiciones de importación originales.",
     "Cloth works on .pac models opened from the game.": "La tela funciona en modelos .pac abiertos desde el juego.",

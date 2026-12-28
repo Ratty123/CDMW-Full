@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Stoffvorschau-Einstellungen",
     "Cloth profile": "Stoffprofil",
     "Cloth settings require a cloth-capable draft format.": "Stoffeinstellungen erfordern ein Entwurfsformat mit Stoffunterstützung.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Bei der Rückgabe aus Blender lässt sich die Übertragung der Stoffbindungen nicht deaktivieren.",
     "Cloth transfer draft has no transferred parts.": "Der Entwurf zur Stoffübertragung enthält keine übertragenen Teile.",
     "Cloth transfer requires the original import positions.": "Für die Stoffübertragung sind die ursprünglichen Importpositionen erforderlich.",
     "Cloth works on .pac models opened from the game.": "Stoff funktioniert bei .pac-Modellen, die aus dem Spiel geöffnet wurden.",

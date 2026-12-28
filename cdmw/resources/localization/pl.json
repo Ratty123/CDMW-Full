@@ -4002,6 +4002,7 @@
     "Cloth preview settings": "Ustawienia podglądu tkaniny",
     "Cloth profile": "Profil tkaniny",
     "Cloth settings require a cloth-capable draft format.": "Ustawienia tkaniny wymagają formatu szkicu obsługującego tkaninę.",
+    "Cloth transfer cannot be disabled on a return from Blender.": "Przy powrocie z Blendera nie można wyłączyć przenoszenia wiązań tkaniny.",
     "Cloth transfer draft has no transferred parts.": "Szkic przenoszenia tkaniny nie zawiera przeniesionych części.",
     "Cloth transfer requires the original import positions.": "Do przeniesienia tkaniny potrzebne są oryginalne pozycje z importu.",
     "Cloth works on .pac models opened from the game.": "Tkanina działa w modelach .pac otwartych z gry.",

@@ -167,6 +167,7 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
     for index, node in enumerate(target_skin["nodes"]):
         target_by_name.setdefault(str(node.get("name", "")), []).append(index)
     source_names, target_names, matches, matched_names, matched_used = {}, {}, [], [], []
+    target_inverses = []
     inverses = skin.get("inverse_bind_matrices", ())
     for slot, node_index in enumerate(skin["joints"]):
         name = str(skin["nodes"][node_index].get("name", ""))
@@ -179,6 +180,7 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
         source_names[node_index], target_names[target] = name, name
         source_inverse = _bind_matrix(inverses[slot]) if inverses else _identity_matrix()
         target_inverse = _bind_matrix(target_skin["inverse_bind_matrices"][target])
+        target_inverses.append(target_inverse)
         matches.append((_invert_affine_matrix(source_inverse), _invert_affine_matrix(target_inverse), source_inverse))
         matched_names.append(name)
         matched_used.append(used_joints is None or slot in used_joints)
@@ -189,13 +191,19 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
                            for index, name in target_names.items()}
     if source_parent_names != target_parent_names:
         raise ValueError("Imported joint hierarchy differs from the matching game skeleton.")
-    frames = [_multiply_matrix(target, source_inverse) for _source, target, source_inverse in matches]
-    if not frames:
+    if not matches:
         raise ValueError("Imported rig has no matching bind joints.")
-    if all(abs(a - b) <= 2e-5 * max(1.0, abs(a), abs(b)) for other in frames[1:] for a, b in zip(frames[0], other)):
-        return frames[0]
 
     import numpy as np
+
+    # A GLB stores the inverse binds as float32. Multiplying those rounded
+    # inverses by the full-precision binds can move every vertex by one ULP.
+    # Compare the actual export values so even a small real transform survives.
+    if np.array_equal([inverse for _, _, inverse in matches], np.asarray(target_inverses, dtype=np.float32)):
+        return _identity_matrix()
+    frames = [_multiply_matrix(target, source_inverse) for _source, target, source_inverse in matches]
+    if all(abs(a - b) <= 2e-5 * max(1.0, abs(a), abs(b)) for other in frames[1:] for a, b in zip(frames[0], other)):
+        return frames[0]
 
     source = np.asarray([(matrix[3], matrix[7], matrix[11]) for matrix, _target, _inverse in matches])
     target = np.asarray([(matrix[3], matrix[7], matrix[11]) for _source, matrix, _inverse in matches])
@@ -251,8 +259,13 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
             f"{len(drifted)} bone(s) the model is not weighted to sit up to "
             f"{float(error[worst]) / max(extent, 1e-12):.2%} of the rig size off the game skeleton "
             f"(worst {matched_names[worst]}); they move no vertex, so the import continues.")
-    return tuple(float(scale * rotation[row, column]) if column < 3 else float(translation[row])
-                 for row in range(3) for column in range(4)) + (0., 0., 0., 1.)
+    frame = tuple(float(scale * rotation[row, column]) if column < 3 else float(translation[row])
+                  for row in range(3) for column in range(4)) + (0., 0., 0., 1.)
+    # Rebuilt bone axes have different inverse binds. Suppress only float32
+    # noise in the proven fit, never differences between individual vertices.
+    if np.allclose(frame, _identity_matrix(), rtol=0, atol=np.finfo(np.float32).eps):
+        return _identity_matrix()
+    return frame
 
 
 def fold_target(skin, node_index, bones, palette_names):

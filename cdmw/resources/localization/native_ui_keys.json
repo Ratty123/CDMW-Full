@@ -731,6 +731,7 @@
   "Cloth pins",
   "Cloth preview needs a decoded guide mesh.",
   "Cloth preview settings",
+  "Cloth transfer cannot be disabled on a return from Blender.",
   "Cloth works on .pac models opened from the game.",
   "Cloth-bound Parts moved a long way: {value_0}. Check them under Cloth so the old guide shapes do not pull the edited geometry back.",
   "Cloth-bound vertex: its record stores four bones.",
