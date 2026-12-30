@@ -5,7 +5,15 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.18] - 2026-12-30
+
+### Highlights
+
+- **Create New Item: use saved Mesh Editor replacements and all-LOD shape edits (experimental).** Choose **Use saved replacement…** in **Model & Placement** to turn a single-piece finished gear replacement draft into an independent item without altering the draft or original gear, with optional **Apply shape edits to all LODs** (off by default), **Recent items** reload, and AI connections support. Not checked in game.
+- **Mesh Editor: faster cloth replacement, OBJ/Blender cloth preservation and Finish Edit fix.** **Transfer original cloth bindings** now defaults on when bringing back an exported part (including OBJ files and AI connections), unmoved vertices and byte-exact bone weights are preserved, cloth replacement is much faster on detailed cloaks, and **Finish Edit** no longer reports a false failure on meshes with many doubled faces.
+- **Blender Bridge 3.4.0: connected rig display.** Choose **Install / Update Bridge in Blender** for add-on 3.4.0, which defaults **Rig Display** to **Connected** (drawing lines between bones without changing Edit Mode or exports), applies **Rig Display** to **Edit in Blender** meshes, character bodies and animation rigs, and exposes it to AI connections (experimental).
+- **Browse Archives: edit armor dye materials.** Right-click an existing armor model and choose **Edit Dye Materials...** to switch active Cloth, Leather and Metal tags on a single channel or shared slot without changing dye slots or textures. Dye shop behavior is unverified.
+- **Documentation: Armor mashup tutorial in all 13 languages.** Adds a step-by-step armor mashup guide to **Help > Documentation** and the GitHub Wiki (using the experimental **New part** route, not tested in game) and aligns **Browse Archives** export menu names.
 
 ### Added
 
