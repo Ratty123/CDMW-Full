@@ -11,7 +11,8 @@ test("schema-v1 intake preserves the expanded, reviewed diagnostic evidence", ()
       logs:{runtime_events:[{event:"logging_error",session_id:"s",traceback:"ValueError: source changed"}],
         tool_logs:{translations:"Invalid table"},latest_failures:[{diagnostic_context:{command:"morph_snapshot_restore",snapshot_id:"snapshot-1"}}],
         crash_reports:[{file:"app_hang_detected_20261001_185434_555_1.log",excerpt:"Hang stack trace"}],
-        collection:{native_events:{status:"missing"},mesh_protocol:{status:"available",truncated:true}}}},
+        native_crash_reports:[{file:"native-crash-20261230-030512-5340.txt",excerpt:"exception 0xC0000005 (access violation)"}],
+        collection:{native_events:{status:"missing"},mesh_protocol:{status:"available",truncated:true},native_crash_reports:{status:"available",report_limit_reached:false}}}},
     screenshots:[]};
   const body = JSON.stringify(report);
   assert.equal(validateReport(report), report);

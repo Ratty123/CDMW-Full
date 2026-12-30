@@ -1722,7 +1722,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Look up named errors and warnings in the <a href="topic:error_code_library">Error Code Library</a>.</p>
                 <h4>Report a Problem</h4>
                 <p>When an error or crash occurs, CDMW automatically captures the version, active tool, edited file, error code guidance, and recent user steps in the <b>Error Report</b> dialog (<b>Help &gt; View Error Report...</b> or the bottom <b>Errors</b> badge). From one popup you can <b>Copy Error</b> for Discord, export a redacted <b>Save Report (.zip)...</b>, or open a pre-filled <b>Submit a Report...</b> draft.</p>
-                <p>After a native crash, the profile's <code>logs</code> folder also keeps a small dump and matching text report. Prepare and review any report evidence before sharing; private report uploads go to a separate inbox.</p>
+                <p>After a native crash, the profile's <code>logs</code> folder keeps a small dump and matching text summary. When logs are included, redacted text summaries are added to problem reports and exported ZIP bundles while binary dumps stay local. Private report uploads go to a separate inbox with no reply channel, so adding your Discord name and/or Nexus Mods username for follow-up is recommended. Prepare and review any report evidence before sharing.</p>
                 """,
             },
         ]

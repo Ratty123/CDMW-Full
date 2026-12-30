@@ -951,3 +951,63 @@ def test_browser_failure_and_expiry_leave_the_reviewed_draft_available(tmp_path,
     finally:
         dialog.close(); server.shutdown(); server.server_close(); thread.join(2)
         application.setStyleSheet(previous_stylesheet)
+
+
+def test_contact_recommendation_review_prompt_and_receipt_followup(tmp_path, monkeypatch):
+    from cdmw.constants import APP_DISCORD_URL
+
+    app()
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    native_txt = logs_dir / "native-crash-20261230-030512-5340.txt"
+    native_txt.write_text("CDMW native crash: process 5340\nexception 0xC0000005 (access violation)\n", encoding="utf-8")
+    native_txt.with_suffix(".dmp").write_bytes(b"MDMP-excluded")
+    opened_urls: list[str] = []
+    monkeypatch.setattr(
+        "cdmw.ui.shell.problem_report_dialog.QDesktopServices.openUrl",
+        lambda url: opened_urls.append(url.toString()) or True,
+    )
+    snap = dataclasses.replace(snapshot(tmp_path), event_log=str(logs_dir / "diagnostics_current.jsonl"), captured_at=time.time() + 10)
+    dialog = ProblemReportDialog(snap)
+    try:
+        assert "Discord" in dialog.contact.placeholderText() and "Nexus Mods" in dialog.contact.placeholderText()
+        assert "Discord" in dialog.contact_hint.text() and "Nexus Mods" in dialog.contact_hint.text()
+        assert "Discord" in dialog._contact_help.toolTip() and "Nexus Mods" in dialog._contact_help.toolTip()
+        assert dialog.discord_button.isHidden()
+
+        fill_form(dialog)
+        dialog.contact.clear()
+        assert not dialog._form_errors()
+        dialog._collect()
+        wait_until(lambda: dialog._collection is None)
+        review_text = dialog.preview.toPlainText()
+        assert "Contact: Not provided" in review_text and "Discord" in review_text and "Nexus Mods" in review_text
+        assert "1 native crash text summary" in review_text
+
+        dialog._receipt = "CDMW-22 (synthetic-id)"
+        dialog._sent = True
+        dialog._show_receipt()
+        dialog._update_buttons()
+        assert "No contact was included" in dialog.receipt_followup.text()
+        assert "Discord" in dialog.receipt_followup.text() and "Nexus Mods" in dialog.receipt_followup.text()
+        assert not dialog.discord_button.isHidden()
+        dialog.discord_button.click()
+        assert opened_urls == [APP_DISCORD_URL]
+
+        # Re-open a fresh dialog with contact populated and confirm review + receipt wording.
+        dialog.close()
+        dialog = ProblemReportDialog(snap)
+        fill_form(dialog)
+        dialog.contact.setText("Discord: Tester#1234 / Nexus: Tester")
+        dialog._collect()
+        wait_until(lambda: dialog._collection is None)
+        review_with_contact = dialog.preview.toPlainText()
+        assert "Contact: Discord: Tester#1234 / Nexus: Tester" in review_with_contact
+        assert "Not provided" not in review_with_contact
+        dialog._receipt = "CDMW-23 (synthetic-id)"
+        dialog._sent = True
+        dialog._show_receipt()
+        assert "No contact was included" not in dialog.receipt_followup.text()
+        assert "Discord or Nexus Mods" in dialog.receipt_followup.text()
+    finally:
+        dialog.close()

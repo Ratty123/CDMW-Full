@@ -5,6 +5,16 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Changed
+
+- **Report a Problem** and **Save Report (.zip)...** now include up to three redacted native crash text summaries (`native-crash-*.txt`, without binary `.dmp` dumps) when logs are included. The report dialog recommends adding a Discord name and/or Nexus Mods username in **Contact** for follow-up (since private reports have no reply channel), flags a blank contact during review, and adds an **Open Discord** button on the receipt page.
+
+### Docs
+
+- Updated the **Report a Problem** guidance in **Help > Documentation** and the prepared GitHub Wiki across all 13 interface languages to document included native crash text summaries and recommended Discord / Nexus Mods contact details for follow-up.
+
 ## [0.12.0-alpha.18] - 2026-12-30
 
 ### Highlights

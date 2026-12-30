@@ -383,3 +383,105 @@ def test_broken_helper_resolution_does_not_block_reporting_another_tool(tmp_path
     assert identity["rust_helper"]["status"] == "unavailable" and identity["native_mesh_core"]["status"] == "unavailable"
     assert "Helper resolution failed" in report.preview and "Translation import failed" in report.preview
     assert report.draft_path.read_bytes() == report.body
+
+
+def test_native_crash_text_summaries_are_collected_bounded_and_binary_dumps_excluded(tmp_path, recorder):
+    import zipfile
+    from cdmw.domain.error_reporting import ErrorIncident
+    from cdmw.services.error_report_package import ErrorReportPackageRequest, build_error_report_package
+
+    directory = recorder.log_path.parent
+    directory.mkdir(parents=True, exist_ok=True)
+    # Regular crash logs fill their own 3-file cap without evicting native crash text reports.
+    for index in range(4):
+        path = directory / f"unhandled_exception_20261230_03021{index}_000_5340.log"
+        path.write_text(f"Kind: unhandled_exception\nLog {index}\n", encoding="utf-8")
+        os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+
+    for index in range(4):
+        txt = directory / f"native-crash-20261230-03050{index}-5340.txt"
+        txt.write_text(
+            f"CDMW native crash: process 5340, thread 1, 2026-12-30 03:05:0{index}\n"
+            f"exception 0xC0000005 (access violation) at 0x1 python314.dll+0x123{index}\n"
+            f"token=secret-native-value C:\\Users\\PrivatePerson\\secret.txt\n",
+            encoding="utf-8",
+        )
+        os.utime(txt, (1_700_000_100 + index, 1_700_000_100 + index))
+        dmp = txt.with_suffix(".dmp")
+        dmp.write_bytes(b"MDMP-binary-minidump-must-not-upload")
+        os.utime(dmp, (1_700_000_100 + index, 1_700_000_100 + index))
+
+    large_txt = directory / "native-crash-20261230-030509-5340.txt"
+    large_txt.write_text(
+        "CDMW native crash: process 5340\nexception 0xC0000374 (heap corruption)\n"
+        + ("a" * 50_000)
+        + "\nrsp+0x2f8 = 0x1234 Final stack slot\n",
+        encoding="utf-8",
+    )
+    os.utime(large_txt, (1_700_000_200, 1_700_000_200))
+
+    future_txt = directory / "native-crash-20261230-095959-9999.txt"
+    future_txt.write_text("CDMW native crash: future session\n", encoding="utf-8")
+    os.utime(future_txt, (1_700_000_999, 1_700_000_999))
+
+    snap = dataclasses.replace(report_snapshot(tmp_path, recorder), captured_at=1_700_000_500)
+    logs = collect_report_logs(snap)
+    assert len(logs["crash_reports"]) == 3
+    assert len(logs["native_crash_reports"]) == 3
+    assert logs["collection"]["native_crash_reports"]["status"] == "available"
+    assert logs["collection"]["native_crash_reports"]["report_limit_reached"] is True
+    collected_files = [item["file"] for item in logs["native_crash_reports"]]
+    assert collected_files == [
+        "native-crash-20261230-030509-5340.txt",
+        "native-crash-20261230-030503-5340.txt",
+        "native-crash-20261230-030502-5340.txt",
+    ]
+    assert future_txt.name not in collected_files
+    assert all(not name.endswith(".dmp") for name in collected_files)
+    large_entry = logs["native_crash_reports"][0]
+    assert large_entry["truncated"] is True
+    assert "0xC0000374 (heap corruption)" in large_entry["excerpt"]
+    assert "Final stack slot" in large_entry["excerpt"]
+
+    report = collect_problem_report(ProblemReportRequest(details(), snap, include_layout=False))
+    assert b"MDMP-binary-minidump-must-not-upload" not in report.body
+    assert b"secret-native-value" not in report.body
+    assert b"PrivatePerson" not in report.body
+    assert "0xC0000005 (access violation)" in report.preview
+    assert "native-crash-20261230-030509-5340.txt" in report.preview
+    assert load_problem_report(str(report.draft_path), snap).body == report.body
+
+    zip_path = tmp_path / "error_bundle.zip"
+    incident = ErrorIncident(
+        incident_id="ERR-20261230-0001",
+        fingerprint="fp",
+        timestamp=1_700_000_500.0,
+        time_text="2026-12-30 03:05:12",
+        severity="error",
+        kind="crash",
+        title="Previous session did not shut down cleanly",
+        message="Process ended unexpectedly.",
+        tool_label="Create New Item",
+    )
+    build_error_report_package(
+        ErrorReportPackageRequest(
+            target=zip_path,
+            incident=incident,
+            all_incidents=(incident,),
+            steps=(),
+            snapshot=snap,
+            app_title="CDMW",
+            app_version="0.12.0-test",
+            theme="graphite",
+            language="en",
+        )
+    )
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        names = set(archive.namelist())
+        assert "crash_reports/native-crash-20261230-030509-5340.txt" in names
+        assert "crash_reports/native-crash-20261230-030503-5340.txt" in names
+        assert all(not name.endswith(".dmp") for name in names)
+        txt_content = archive.read("crash_reports/native-crash-20261230-030503-5340.txt").decode("utf-8")
+        assert "0xC0000005 (access violation)" in txt_content
+        assert "secret-native-value" not in txt_content
+        assert "PrivatePerson" not in txt_content

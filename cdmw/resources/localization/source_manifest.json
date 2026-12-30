@@ -2626,7 +2626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 400,
+          "line": 407,
           "sink": "_muted_label"
         }
       ]
@@ -4461,7 +4461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 638,
+          "line": 649,
           "sink": "setPlaceholderText"
         }
       ]
@@ -4491,7 +4491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 236,
+          "line": 237,
           "sink": "_text"
         }
       ]
@@ -6536,17 +6536,17 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 317,
+          "line": 322,
           "sink": "_add_field"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 670,
+          "line": 681,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 671,
+          "line": 682,
           "sink": "setToolTip"
         }
       ]
@@ -9656,7 +9656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 243,
+          "line": 244,
           "sink": "_add_field"
         }
       ]
@@ -12316,7 +12316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 209,
+          "line": 210,
           "sink": "_add_field"
         }
       ]
@@ -14081,7 +14081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 883,
+          "line": 903,
           "sink": "setText"
         }
       ]
@@ -23061,7 +23061,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 407,
+          "line": 414,
           "sink": "QPushButton"
         },
         {
@@ -27716,7 +27716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 217,
+          "line": 218,
           "sink": "_line"
         }
       ]
@@ -28596,7 +28596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1163,
+          "line": 1189,
           "sink": "_verification_failed"
         }
       ]
@@ -31816,7 +31816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 956,
+          "line": 981,
           "sink": "getOpenFileName:filter-label"
         }
       ]
@@ -31826,7 +31826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 956,
+          "line": 981,
           "sink": "getOpenFileName"
         }
       ]
@@ -33341,7 +33341,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 420,
+          "line": 427,
           "sink": "QPushButton"
         },
         {
@@ -37331,7 +37331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 337,
+          "line": 342,
           "sink": "_page"
         }
       ]
@@ -39081,7 +39081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 258,
+          "line": 259,
           "sink": "_add_field"
         }
       ]
@@ -39091,7 +39091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 288,
+          "line": 289,
           "sink": "_add_field"
         }
       ]
@@ -39161,7 +39161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 332,
+          "line": 337,
           "sink": "_add_field"
         }
       ]
@@ -41581,7 +41581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 920,
+          "line": 945,
           "sink": "setText"
         }
       ]
@@ -41891,7 +41891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 323,
+          "line": 328,
           "sink": "QPushButton"
         }
       ]
@@ -42766,7 +42766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 209,
+          "line": 210,
           "sink": "_add_field"
         }
       ]
@@ -42931,7 +42931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 226,
+          "line": 227,
           "sink": "_add_field"
         }
       ]
@@ -42951,7 +42951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 201,
+          "line": 202,
           "sink": "_page"
         }
       ]
@@ -42996,7 +42996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 915,
+          "line": 940,
           "sink": "getOpenFileNames"
         }
       ]
@@ -43076,7 +43076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 308,
+          "line": 313,
           "sink": "_page"
         }
       ]
@@ -43086,7 +43086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 285,
+          "line": 286,
           "sink": "_add_field"
         }
       ]
@@ -43096,7 +43096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 295,
+          "line": 296,
           "sink": "_add_field"
         }
       ]
@@ -43166,7 +43166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 205,
+          "line": 206,
           "sink": "_add_field"
         }
       ]
@@ -43331,22 +43331,22 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 583,
-          "sink": "addItem"
-        },
-        {
-          "path": "cdmw/ui/shell/problem_report_dialog.py",
           "line": 594,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 601,
+          "line": 605,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 659,
+          "line": 612,
+          "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 670,
           "sink": "addItem"
         },
         {
@@ -45711,12 +45711,12 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 424,
+          "line": 434,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1054,
+          "line": 1080,
           "sink": "setText"
         },
         {
@@ -48451,7 +48451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1126,
+          "line": 1152,
           "sink": "setText"
         }
       ]
@@ -49487,11 +49487,11 @@
       "manual": true
     },
     {
-      "key": "Contact (optional)",
+      "key": "Contact (optional, recommended)",
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 304,
+          "line": 305,
           "sink": "_add_field"
         }
       ]
@@ -49701,7 +49701,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 409,
+          "line": 416,
           "sink": "QPushButton"
         },
         {
@@ -50956,7 +50956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 422,
+          "line": 429,
           "sink": "QPushButton"
         }
       ]
@@ -51106,7 +51106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 243,
+          "line": 244,
           "sink": "_add_field"
         }
       ]
@@ -52076,7 +52076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1126,
+          "line": 1152,
           "sink": "setText"
         }
       ]
@@ -59256,7 +59256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 298,
+          "line": 299,
           "sink": "_add_field"
         }
       ]
@@ -60092,6 +60092,16 @@
       ]
     },
     {
+      "key": "Discord name and/or Nexus Mods username",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 304,
+          "sink": "_line"
+        }
+      ]
+    },
+    {
       "key": "Discovered texture file(s): {value_0}",
       "origins": [
         {
@@ -60601,7 +60611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1054,
+          "line": 1080,
           "sink": "setText"
         }
       ]
@@ -61416,7 +61426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1003,
+          "line": 1028,
           "sink": "setText"
         }
       ]
@@ -68211,12 +68221,12 @@
         },
         {
           "path": "cdmw/services/error_report_package.py",
-          "line": 188,
+          "line": 189,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/error_report_package.py",
-          "line": 190,
+          "line": 191,
           "sink": "raise_if_cancelled"
         },
         {
@@ -68811,17 +68821,17 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 367,
+          "line": 372,
           "sink": "_muted_label"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 387,
+          "line": 394,
           "sink": "_muted_label"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 887,
+          "line": 912,
           "sink": "setText"
         }
       ]
@@ -69666,7 +69676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 241,
+          "line": 242,
           "sink": "_add_field"
         }
       ]
@@ -78981,7 +78991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 362,
+          "line": 367,
           "sink": "setText"
         }
       ]
@@ -80011,7 +80021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 315,
+          "line": 320,
           "sink": "setText"
         }
       ]
@@ -82366,7 +82376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 347,
+          "line": 352,
           "sink": "setText"
         }
       ]
@@ -82946,7 +82956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 319,
+          "line": 324,
           "sink": "_muted_label"
         }
       ]
@@ -82966,7 +82976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 258,
+          "line": 259,
           "sink": "_add_field"
         }
       ]
@@ -83136,7 +83146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 266,
+          "line": 267,
           "sink": "_add_field"
         }
       ]
@@ -83336,7 +83346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 275,
+          "line": 276,
           "sink": "_add_field"
         }
       ]
@@ -84181,7 +84191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 237,
+          "line": 238,
           "sink": "_add_field"
         }
       ]
@@ -88421,7 +88431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 222,
+          "line": 223,
           "sink": "_page"
         }
       ]
@@ -88446,7 +88456,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 557,
+          "line": 568,
           "sink": "setAccessibleName"
         }
       ]
@@ -90131,7 +90141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 248,
+          "line": 249,
           "sink": "_add_field"
         }
       ]
@@ -90271,7 +90281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 253,
+          "line": 254,
           "sink": "_add_field"
         }
       ]
@@ -90486,7 +90496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 633,
+          "line": 644,
           "sink": "setText"
         }
       ]
@@ -90496,12 +90506,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 234,
+          "line": 235,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 633,
+          "line": 644,
           "sink": "setText"
         }
       ]
@@ -90511,7 +90521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 372,
+          "line": 377,
           "sink": "setText"
         }
       ]
@@ -94382,16 +94392,6 @@
       ]
     },
     {
-      "key": "Include a contact only if you want the maintainer to follow up with you.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 304,
-          "sink": "_add_field"
-        }
-      ]
-    },
-    {
       "key": "Include already classified texture families too, so you can override them manually if you want.",
       "origins": [
         {
@@ -94532,11 +94532,11 @@
       ]
     },
     {
-      "key": "Include recent CDMW activity that may explain this problem. Paths and common credentials are redacted.",
+      "key": "Include recent CDMW activity and crash text summaries that may explain this problem. Binary crash dumps are excluded; paths and common credentials are redacted.",
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 312,
+          "line": 317,
           "sink": "_add_field"
         }
       ]
@@ -94656,12 +94656,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 222,
+          "line": 223,
           "sink": "_page"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 640,
+          "line": 651,
           "sink": "setText"
         }
       ]
@@ -94906,7 +94906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 604,
+          "line": 615,
           "sink": "addItem"
         }
       ]
@@ -95966,7 +95966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 226,
+          "line": 227,
           "sink": "_add_field"
         }
       ]
@@ -96521,7 +96521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 288,
+          "line": 289,
           "sink": "_add_field"
         }
       ]
@@ -96691,7 +96691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 278,
+          "line": 279,
           "sink": "_add_field"
         }
       ]
@@ -99726,7 +99726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 229,
+          "line": 230,
           "sink": "_add_field"
         }
       ]
@@ -99746,7 +99746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 228,
+          "line": 229,
           "sink": "_line"
         }
       ]
@@ -101791,7 +101791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 377,
+          "line": 382,
           "sink": "_page"
         }
       ]
@@ -101873,6 +101873,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/top_menus.rs",
           "line": 506,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Keep this reference if you also follow up on Discord or Nexus Mods.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 907,
+          "sink": "setText"
         }
       ]
     },
@@ -109781,7 +109791,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 285,
+          "line": 286,
           "sink": "_add_field"
         }
       ]
@@ -112366,7 +112376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 300,
+          "line": 301,
           "sink": "_add_field"
         }
       ]
@@ -122571,7 +122581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 291,
+          "line": 292,
           "sink": "_add_field"
         }
       ]
@@ -124872,16 +124882,6 @@
       "manual": true
     },
     {
-      "key": "Nexus username or contact",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 303,
-          "sink": "_line"
-        }
-      ]
-    },
-    {
       "key": "Night Torch",
       "origins": [
         {
@@ -126078,6 +126078,16 @@
           "path": "tools/placement_studio/window_constraints.py",
           "line": 142,
           "sink": "QLabel"
+        }
+      ]
+    },
+    {
+      "key": "No contact was included, so the maintainer cannot reach out directly. Share this reference on Discord or Nexus Mods if you want follow-up.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 907,
+          "sink": "setText"
         }
       ]
     },
@@ -129101,12 +129111,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 327,
+          "line": 332,
           "sink": "_muted_label"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 930,
+          "line": 955,
           "sink": "setText"
         }
       ]
@@ -131221,12 +131231,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 670,
+          "line": 681,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 671,
+          "line": 682,
           "sink": "setToolTip"
         }
       ]
@@ -133456,7 +133466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 162,
+          "line": 163,
           "sink": "_muted_label"
         }
       ]
@@ -133476,7 +133486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 218,
+          "line": 219,
           "sink": "_add_field"
         }
       ]
@@ -134403,6 +134413,16 @@
           "path": "cdmw/ui/shell/error_reference_guidance.py",
           "line": 38,
           "sink": "python-data:ARCHIVE_PREVIEW_GUIDANCE"
+        }
+      ]
+    },
+    {
+      "key": "Open Discord",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 431,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -135496,7 +135516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 956,
+          "line": 981,
           "sink": "getOpenFileName"
         }
       ]
@@ -135751,7 +135771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 418,
+          "line": 425,
           "sink": "QPushButton"
         }
       ]
@@ -135776,7 +135796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 402,
+          "line": 409,
           "sink": "QPushButton"
         }
       ]
@@ -136478,6 +136498,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1120,
           "sink": "python-return:_build_placement_texture_sections"
+        }
+      ]
+    },
+    {
+      "key": "Open the Discord community in your browser to follow up with your reference.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 432,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -138451,7 +138481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 312,
+          "line": 317,
           "sink": "_add_field"
         }
       ]
@@ -138553,6 +138583,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/top_menus.rs",
           "line": 1622,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Optional, but recommended. Private reports have no reply channel. Add your Discord name and/or Nexus Mods username so the maintainer can ask follow-up questions or share a fix.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 305,
+          "sink": "_add_field"
         }
       ]
     },
@@ -139646,7 +139686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 212,
+          "line": 213,
           "sink": "_add_field"
         }
       ]
@@ -144501,7 +144541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 334,
+          "line": 339,
           "sink": "_muted_label"
         }
       ]
@@ -149466,7 +149506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 970,
+          "line": 995,
           "sink": "setText"
         }
       ]
@@ -155101,7 +155141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 250,
+          "line": 251,
           "sink": "_add_field"
         }
       ]
@@ -160271,7 +160311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 300,
+          "line": 301,
           "sink": "_add_field"
         }
       ]
@@ -160331,7 +160371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 310,
+          "line": 315,
           "sink": "setText"
         }
       ]
@@ -160840,6 +160880,16 @@
       "key": "Recommended first test. Upscale visible color/UI-style maps only; leave normals, masks, grayscale technical maps, vectors, and unknown maps unchanged.",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Recommended for follow-up: private reports have no reply channel. Add your Discord name and/or Nexus Mods username so the maintainer can reach out.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/problem_report_dialog.py",
+          "line": 307,
+          "sink": "_muted_label"
+        }
+      ]
     },
     {
       "key": "Recommended practice: build into a review folder, inspect in Compare or an external viewer, then copy or point your mod manager at the final mod-ready folder.",
@@ -163386,7 +163436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 290,
+          "line": 291,
           "sink": "_text"
         }
       ]
@@ -163396,12 +163446,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 291,
+          "line": 292,
           "sink": "_add_field"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 654,
+          "line": 665,
           "sink": "setText"
         }
       ]
@@ -163411,7 +163461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 654,
+          "line": 665,
           "sink": "setText"
         }
       ]
@@ -163646,7 +163696,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 325,
+          "line": 330,
           "sink": "QPushButton"
         },
         {
@@ -166956,7 +167006,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 121,
+          "line": 122,
           "sink": "setWindowTitle"
         }
       ]
@@ -166976,7 +167026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 159,
+          "line": 160,
           "sink": "QLabel"
         }
       ]
@@ -167006,12 +167056,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 377,
+          "line": 382,
           "sink": "_page"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 883,
+          "line": 903,
           "sink": "setText"
         }
       ]
@@ -167021,7 +167071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1195,
+          "line": 1221,
           "sink": "setText"
         }
       ]
@@ -167046,7 +167096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 190,
+          "line": 191,
           "sink": "setAccessibleName"
         }
       ]
@@ -171301,7 +171351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1038,
+          "line": 1064,
           "sink": "setText"
         }
       ]
@@ -172081,7 +172131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 183,
+          "line": 184,
           "sink": "_muted_label"
         }
       ]
@@ -172181,7 +172231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 412,
+          "line": 419,
           "sink": "QPushButton"
         }
       ]
@@ -172231,7 +172281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 337,
+          "line": 342,
           "sink": "_page"
         }
       ]
@@ -176236,7 +176286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 990,
+          "line": 1015,
           "sink": "setToolTip"
         }
       ]
@@ -177976,7 +178026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 915,
+          "line": 940,
           "sink": "getOpenFileNames:filter-label"
         }
       ]
@@ -177986,7 +178036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 915,
+          "line": 940,
           "sink": "getOpenFileNames"
         }
       ]
@@ -177996,7 +178046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 332,
+          "line": 337,
           "sink": "_add_field"
         }
       ]
@@ -185761,12 +185811,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 415,
+          "line": 422,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1038,
+          "line": 1064,
           "sink": "setText"
         }
       ]
@@ -185966,7 +186016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 370,
+          "line": 375,
           "sink": "_muted_label"
         }
       ]
@@ -185976,7 +186026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1112,
+          "line": 1138,
           "sink": "setText"
         }
       ]
@@ -187496,7 +187546,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 256,
+          "line": 257,
           "sink": "_page"
         },
         {
@@ -197281,7 +197331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1068,
+          "line": 1094,
           "sink": "setText"
         }
       ]
@@ -198211,7 +198261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 237,
+          "line": 238,
           "sink": "_add_field"
         }
       ]
@@ -199466,7 +199516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 218,
+          "line": 219,
           "sink": "_add_field"
         }
       ]
@@ -199651,7 +199701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 308,
+          "line": 313,
           "sink": "_page"
         }
       ]
@@ -202371,7 +202421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 295,
+          "line": 296,
           "sink": "_add_field"
         }
       ]
@@ -206416,7 +206466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 1134,
+          "line": 1160,
           "sink": "_verification_failed"
         }
       ]
@@ -218926,7 +218976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 205,
+          "line": 206,
           "sink": "_add_field"
         }
       ]
@@ -219071,7 +219121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 211,
+          "line": 212,
           "sink": "_line"
         }
       ]
@@ -221276,7 +221326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 215,
+          "line": 216,
           "sink": "_add_field"
         }
       ]
@@ -221936,12 +221986,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 670,
+          "line": 681,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 671,
+          "line": 682,
           "sink": "setToolTip"
         }
       ]
@@ -222766,7 +222816,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 272,
+          "line": 273,
           "sink": "setText"
         },
         {
@@ -222841,7 +222891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 256,
+          "line": 257,
           "sink": "_page"
         }
       ]
@@ -224461,7 +224511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 299,
+          "line": 300,
           "sink": "_text"
         }
       ]
@@ -225941,7 +225991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 229,
+          "line": 230,
           "sink": "_add_field"
         }
       ]
@@ -227096,7 +227146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 275,
+          "line": 276,
           "sink": "_add_field"
         }
       ]
@@ -228591,7 +228641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 270,
+          "line": 271,
           "sink": "_line"
         }
       ]
@@ -232196,7 +232246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 242,
+          "line": 243,
           "sink": "_text"
         }
       ]
@@ -232411,7 +232461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 240,
+          "line": 241,
           "sink": "_text"
         }
       ]
@@ -232596,7 +232646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 201,
+          "line": 202,
           "sink": "_page"
         }
       ]
@@ -247847,22 +247897,22 @@
       ]
     },
     {
-      "key": "folder also keeps a small dump and matching text report. Prepare and review any report evidence before sharing; private report uploads go to a separate inbox.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1631,
-          "sink": "python-return:_build_environment_sections"
-        }
-      ]
-    },
-    {
       "key": "folder in the game directory the next time you send and leaves the old record intact.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1385,
           "sink": "python-return:_build_utility_sections"
+        }
+      ]
+    },
+    {
+      "key": "folder keeps a small dump and matching text summary. When logs are included, redacted text summaries are added to problem reports and exported ZIP bundles while binary dumps stay local. Private report uploads go to a separate inbox with no reply channel, so adding your Discord name and/or Nexus Mods username for follow-up is recommended. Prepare and review any report evidence before sharing.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1631,
+          "sink": "python-return:_build_environment_sections"
         }
       ]
     },
@@ -250296,7 +250346,7 @@
       "origins": [
         {
           "path": "cdmw/services/error_report_package.py",
-          "line": 178,
+          "line": 179,
           "sink": "add"
         },
         {
@@ -255101,7 +255151,7 @@
       "origins": [
         {
           "path": "cdmw/services/problem_report_diagnostics.py",
-          "line": 77,
+          "line": 79,
           "sink": "ValueError"
         }
       ]
@@ -255111,7 +255161,7 @@
       "origins": [
         {
           "path": "cdmw/services/problem_report_diagnostics.py",
-          "line": 103,
+          "line": 105,
           "sink": "ValueError"
         }
       ]
@@ -258826,12 +258876,12 @@
         },
         {
           "path": "cdmw/services/problem_report_diagnostics.py",
-          "line": 46,
+          "line": 48,
           "sink": "open"
         },
         {
           "path": "cdmw/services/problem_report_diagnostics.py",
-          "line": 195,
+          "line": 210,
           "sink": "open"
         },
         {
@@ -269526,7 +269576,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 636,
+          "line": 647,
           "sink": "setText"
         }
       ]
@@ -274491,7 +274541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 989,
+          "line": 1014,
           "sink": "setText"
         }
       ]
@@ -274501,7 +274551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 924,
+          "line": 949,
           "sink": "setText"
         }
       ]
@@ -276061,7 +276111,7 @@
         },
         {
           "path": "cdmw/ui/shell/problem_report_dialog.py",
-          "line": 640,
+          "line": 651,
           "sink": "setText"
         },
         {
@@ -276641,7 +276691,7 @@
       "origins": [
         {
           "path": "cdmw/services/error_report_package.py",
-          "line": 178,
+          "line": 179,
           "sink": "add"
         }
       ]

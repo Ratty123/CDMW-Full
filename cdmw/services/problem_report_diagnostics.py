@@ -25,6 +25,8 @@ EVENT_LIMIT = 120
 TEXT_BYTE_LIMIT = 32 * 1024
 CRASH_REPORT_LIMIT = 3
 CRASH_REPORT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*_\d{8}_\d{6}(?:_\d{3})?_\d+\.log$")
+NATIVE_CRASH_REPORT_LIMIT = 3
+NATIVE_CRASH_REPORT_NAME = re.compile(r"^native-crash-\d{8}-\d{6}-\d+\.txt$")
 
 
 def _linked(info) -> bool:
@@ -145,6 +147,8 @@ def collect_report_logs(snapshot, *, stop_event=None) -> dict:
             breadcrumbs[name] = value
     crashes = []
     candidates = []
+    native_crashes = []
+    native_candidates = []
     scanned = 0
     try:
         with os.scandir(directory) as entries:
@@ -155,27 +159,38 @@ def collect_report_logs(snapshot, *, stop_event=None) -> dict:
                     break
                 # The crash writer owns this dated naming convention for every
                 # feature, including kinds unknown to the report collector.
-                if CRASH_REPORT_NAME.fullmatch(entry.name):
+                is_crash = CRASH_REPORT_NAME.fullmatch(entry.name) is not None
+                is_native_crash = not is_crash and NATIVE_CRASH_REPORT_NAME.fullmatch(entry.name) is not None
+                if is_crash or is_native_crash:
                     try:
                         info = entry.stat(follow_symlinks=False)
-                        if not _linked(info) and info.st_mtime <= snapshot.captured_at:
-                            candidates.append((info.st_mtime, Path(entry.path)))
+                        if not _linked(info) and (not snapshot.captured_at or info.st_mtime <= snapshot.captured_at):
+                            target = candidates if is_crash else native_candidates
+                            target.append((info.st_mtime, Path(entry.path)))
                     except OSError:
                         pass
         coverage["crash_reports"] = {"status": "available", "directory_limit_reached": scanned > 250,
                                       "report_limit_reached": len(candidates) > CRASH_REPORT_LIMIT}
+        coverage["native_crash_reports"] = {"status": "available", "directory_limit_reached": scanned > 250,
+                                             "report_limit_reached": len(native_candidates) > NATIVE_CRASH_REPORT_LIMIT}
     except OSError as exc:
-        coverage["crash_reports"] = {"status": "unavailable", "error": f"{type(exc).__name__}: {exc}"}
+        error_text = f"{type(exc).__name__}: {exc}"
+        coverage["crash_reports"] = {"status": "unavailable", "error": error_text}
+        coverage["native_crash_reports"] = {"status": "unavailable", "error": error_text}
     for _, path in sorted(candidates, reverse=True)[:CRASH_REPORT_LIMIT]:
         text, metadata = _excerpt(path, max_bytes=TEXT_BYTE_LIMIT, tail=False,
                                   captured_at=snapshot.captured_at, stop_event=stop_event)
         crashes.append({**metadata, "excerpt": text})
+    for _, path in sorted(native_candidates, reverse=True)[:NATIVE_CRASH_REPORT_LIMIT]:
+        text, metadata = _excerpt(path, max_bytes=TEXT_BYTE_LIMIT, tail=False,
+                                  captured_at=snapshot.captured_at, stop_event=stop_event)
+        native_crashes.append({**metadata, "excerpt": text})
     return {"live": snapshot.live_log[-32000:], "archive": snapshot.archive_log[-32000:],
             "tool_logs": json.loads(snapshot.tool_logs_json),
             "runtime_events": runtime, "mesh_events": mesh, "mesh_recorder": mesh_memory,
             "latest_failures": failures[-12:],
             "native_events": native, "native_fault": fault, "breadcrumbs": breadcrumbs,
-            "crash_reports": crashes, "collection": coverage,
+            "crash_reports": crashes, "native_crash_reports": native_crashes, "collection": coverage,
             "scope": "recent excerpts at report time; historical crash reports may belong to earlier sessions; mesh payloads summarized"}
 
 

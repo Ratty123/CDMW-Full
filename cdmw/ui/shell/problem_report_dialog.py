@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QTextBrowser, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
+from cdmw.constants import APP_DISCORD_URL
 from cdmw.services.problem_report_service import (
     CLEAN_TESTS, DETAIL_RULES, FREQUENCIES, LAST_WORKING, PLATFORMS, PROBLEM_GUIDANCE, PROBLEM_TYPES,
     REPORT_DESTINATION, REPORT_ENDPOINT,
@@ -300,9 +301,13 @@ class ProblemReportDialog(QDialog):
         self._add_field(form, "Recent changes *", self.changes,
             "Mention CDMW/game updates, mods, settings or file edits since it last worked. Not sure yet is fine.")
         self._changes_field = self.changes.parentWidget()
-        self.contact = self._line("Nexus username or contact")
-        self._add_field(form, "Contact (optional)", self.contact,
-            "Include a contact only if you want the maintainer to follow up with you.")
+        self.contact = self._line("Discord name and/or Nexus Mods username")
+        self._contact_help = self._add_field(form, "Contact (optional, recommended)", self.contact,
+            "Optional, but recommended. Private reports have no reply channel. Add your Discord name and/or Nexus Mods username so the maintainer can ask follow-up questions or share a fix.")
+        self.contact_hint = self._muted_label(
+            "Recommended for follow-up: private reports have no reply channel. Add your Discord name and/or Nexus Mods username so the maintainer can reach out."
+        )
+        self.contact.parentWidget().layout().addWidget(self.contact_hint)
         form.addStretch(1)
 
         form = self._page("Supporting evidence", "Choose what to include.")
@@ -310,7 +315,7 @@ class ProblemReportDialog(QDialog):
         self.include_logs.setText("Recent logs and operations")
         self.include_logs.setChecked(True)
         self._add_field(form, "Optional diagnostics", self.include_logs,
-            "Include recent CDMW activity that may explain this problem. Paths and common credentials are redacted.")
+            "Include recent CDMW activity and crash text summaries that may explain this problem. Binary crash dumps are excluded; paths and common credentials are redacted.")
         self.include_layout = QCheckBox()
         self.include_layout.setText("Folder names and sizes")
         self.include_layout.setChecked(True)
@@ -384,6 +389,8 @@ class ProblemReportDialog(QDialog):
         self.receipt_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.receipt_summary.setWordWrap(True)
         receipt_layout.addWidget(self.receipt_summary)
+        self.receipt_followup = self._muted_label("")
+        receipt_layout.addWidget(self.receipt_followup)
         self.receipt_detail = self._muted_label("Evidence kept for 90 days")
         self.receipt_detail.setToolTip(REPORT_DESTINATION)
         self._add_field(receipt_layout, "", self.receipt_detail, REPORT_DESTINATION)
@@ -421,6 +428,9 @@ class ProblemReportDialog(QDialog):
         self.verification_cancel_button.clicked.connect(self._cancel_verification)
         self.copy_receipt_button = QPushButton("Copy receipt")
         self.copy_receipt_button.clicked.connect(lambda: QApplication.clipboard().setText(self._receipt))
+        self.discord_button = QPushButton("Open Discord")
+        self.discord_button.setToolTip("Open the Discord community in your browser to follow up with your reference.")
+        self.discord_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(APP_DISCORD_URL)))
         self.close_button = QPushButton("Close")
         self.close_button.clicked.connect(self.close)
         buttons.addWidget(self.back_button)
@@ -430,6 +440,7 @@ class ProblemReportDialog(QDialog):
         buttons.addWidget(self.verification_open_button)
         buttons.addWidget(self.verification_cancel_button)
         buttons.addWidget(self.copy_receipt_button)
+        buttons.addWidget(self.discord_button)
         buttons.addWidget(self.close_button)
         layout.addWidget(footer)
         for widget in (self.summary, self.other_tool, self.input_item, self.game_version, self.contact):
@@ -869,10 +880,18 @@ class ProblemReportDialog(QDialog):
             setup += f'\nRecent changes: {details["changes"]}'
         if details["contact"]:
             setup += f'\nContact: {details["contact"]}'
+        else:
+            setup += "\nContact: Not provided (add a Discord or Nexus Mods username if you want follow-up)"
         result.append(section("Setup", setup, 2))
         evidence = ["CDMW version, system details and report context"]
         if "logs" in payload["evidence"]:
-            evidence.append("Recent logs")
+            native_count = len(payload["evidence"]["logs"].get("native_crash_reports") or ())
+            if native_count == 1:
+                evidence.append("Recent logs and 1 native crash text summary")
+            elif native_count > 1:
+                evidence.append(f"Recent logs and {native_count} native crash text summaries")
+            else:
+                evidence.append("Recent logs")
         if "folder_layout" in payload["evidence"]:
             evidence.append("Folder names and sizes")
         evidence.append(f'{len(payload["screenshots"])} screenshot(s)')
@@ -880,10 +899,16 @@ class ProblemReportDialog(QDialog):
         self.preview.setHtml("".join(result))
 
     def _show_receipt(self, *, duplicate: bool = False, message: str = "") -> None:
+        details = json.loads(self._reviewed.body)["details"]
         self.receipt_title.setText("Already reported" if duplicate else "Report received")
         self.receipt_reference.setText(self._receipt.split("(", 1)[0].strip())
         self.receipt_reference.setToolTip(self._receipt)
-        self.receipt_summary.setText(json.loads(self._reviewed.body)["details"]["summary"])
+        self.receipt_summary.setText(details["summary"])
+        self.receipt_followup.setText(
+            "Keep this reference if you also follow up on Discord or Nexus Mods."
+            if details.get("contact")
+            else "No contact was included, so the maintainer cannot reach out directly. Share this reference on Discord or Nexus Mods if you want follow-up."
+        )
         self.receipt_detail.setText(message if duplicate else "Evidence kept for 90 days")
         self.tabs.setCurrentIndex(self._RECEIPT_PAGE)
 
@@ -1034,6 +1059,7 @@ class ProblemReportDialog(QDialog):
         self.load_button.setEnabled(not busy and not self._sent)
         self.load_button.setVisible(not self._sent and not self._network_stage)
         self.copy_receipt_button.setVisible(bool(self._receipt))
+        self.discord_button.setVisible(bool(self._receipt))
         self.send_button.setVisible(index == self._REVIEW_PAGE and not self._sent and not self._network_stage)
         self.send_button.setText(f"Retry in {seconds // 60}:{seconds % 60:02d}" if seconds else "Send report")
         if not seconds:

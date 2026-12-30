@@ -142,12 +142,13 @@ def build_error_report_package(
                 if content:
                     safe_key = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in str(key))
                     entries.append((f"logs/tool_logs/{safe_key}.txt", str(content)))
-        crash_reports = redacted_logs.get("crash_reports")
-        if isinstance(crash_reports, list):
-            for report in crash_reports:
-                if isinstance(report, dict) and report.get("file") and report.get("excerpt"):
-                    name = Path(str(report["file"])).name
-                    entries.append((f"crash_reports/{name}", str(report["excerpt"])))
+        for report_key in ("crash_reports", "native_crash_reports"):
+            crash_reports = redacted_logs.get(report_key)
+            if isinstance(crash_reports, list):
+                for report in crash_reports:
+                    if isinstance(report, dict) and report.get("file") and report.get("excerpt"):
+                        name = Path(str(report["file"])).name
+                        entries.append((f"crash_reports/{name}", str(report["excerpt"])))
 
     if request.incident.crash_report_path:
         crash_src = Path(request.incident.crash_report_path)

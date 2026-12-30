@@ -69,11 +69,15 @@ method and relevant mod/output names. A failed export still asks for its target
 manager even if no mods are installed; Not installed yet and Not sure are valid
 choices. No game-file changes are required to report a problem. If it worked
 before, describe recent changes or write `Not sure yet`.
-Contact is optional. No GitHub account is required by the reporter.
+Contact is optional, though the dialog recommends adding a Discord name and/or
+Nexus Mods username for follow-up because private reports have no reply channel.
+No GitHub account is required by the reporter.
 Guidance uses English source wording where a reviewed translation is unavailable.
 
 The collector runs on a separate cancellable worker even if another CDMW tool is
-busy. It captures the context at opening, recent log excerpts, up to 40 runtime
+busy. It captures the context at opening, recent log excerpts, up to 3 recent
+crash logs and up to 3 recent `native-crash-*.txt` text summaries (binary `.dmp`
+dumps are excluded), up to 40 runtime
 events before that time, cache health as metadata-only evidence, selected archive
 file existence/size/time, and a bounded game/archive folder listing. It does not
 follow symlinks/junctions or descend into backup folders, read game payloads, hash
