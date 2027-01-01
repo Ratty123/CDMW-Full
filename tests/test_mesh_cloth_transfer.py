@@ -260,11 +260,11 @@ def test_transfer_refuses_active_fifth_bone_or_missing_guide_even_on_lower_lods(
     rebuilt[offset + 39] = 63
     rebuilt[offset + 28:offset + 36] = bytes((51, 51, 51, 51, 51, 0, 0, 0))
     with pytest.raises(ValueError, match="four skeletal influences"):
-        transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES, 0)})
+        transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES, 0, ())})
     data = bytearray(source)
     struct.pack_into("<2e", data, offset + 12, 9.0, 0.0)
     with pytest.raises(ValueError, match="missing cloth guide"):
-        transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0)})
+        transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0, ())})
 
 
 def test_a_lower_lod_too_far_from_its_full_model_follows_the_full_model(monkeypatch):
@@ -277,7 +277,7 @@ def test_a_lower_lod_too_far_from_its_full_model_follows_the_full_model(monkeypa
         lambda vertices, _limit=pac_cloth_transfer.spatial_transfer_distance_limit: next(limits) * _limit(vertices))
     targets = [tuple(value + 0.01 for value in point) for point in POINTS]
     limits = iter((1.0, 0.0, 0.0, 0.0))
-    data = transfer_pac_cloth_bindings(source, source, {0: (targets, FACES, 0)})
+    data = transfer_pac_cloth_bindings(source, source, {0: (targets, FACES, 0, ())})
     levels = pac_cloth_lods(data)
     rows = [[pac_cloth_binding(data, offset) for offset in level.submeshes[0].source_vertex_offsets]
             for level in levels if len(level.submeshes[0].vertices) == len(POINTS)]

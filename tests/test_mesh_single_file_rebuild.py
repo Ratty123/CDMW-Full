@@ -190,6 +190,17 @@ def test_deleting_every_face_of_a_file_hides_it(editor):
     assert [faces for _vertices, faces in _counts(parse_mesh(data, editor.name))] == [1] * count
 
 
+@pytest.mark.parametrize("action,params", [("merge", {}), ("weld", {"threshold": 10.0}), ("dissolve", {})])
+def test_only_delete_leaves_a_part_without_faces(editor, action, params):
+    before = _counts(editor.mesh)
+    with pytest.raises((RustMeshValidationError, ValueError), match="without faces|but no faces"):
+        editor.topology(action, parts=(0,), params=params)
+    assert _counts(editor.mesh) == before
+    editor.topology("subdivide", parts=(0,))
+    data, _report = editor.finish()
+    assert len(parse_mesh(data, editor.name).submeshes[0].faces) > before[0][1]
+
+
 def test_only_a_part_made_while_editing_can_be_deleted_whole(editor):
     opened = _counts(editor.mesh)
     editor.topology("duplicate", parts=(0,))

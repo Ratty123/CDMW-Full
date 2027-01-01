@@ -126,7 +126,7 @@ def _delete_first_sheet(host):
 def test_join_after_reskin_uses_only_the_kept_vertices_for_cloth(tmp_path, join, added, trim):
     with _rigged_return(tmp_path, False, "reskinned", with_plate=True) as (host, source, _):
         if trim:
-            # Remove one sheet. The two joins finish below and above the old mask length.
+            # Remove one sheet. The other one keeps its own bindings, though it touched the first.
             _delete_first_sheet(host)
         kept = _shape(host)[CLOTH][0]
         assert len(kept) == (4 if trim else 8)
@@ -134,8 +134,7 @@ def test_join_after_reskin_uses_only_the_kept_vertices_for_cloth(tmp_path, join,
         mask = before.replacement_state.parts[CLOTH].cloth_rest_mask
         assert mask == bytes([1] * 8)
         expected = _bindings(prepare_replacement_output(before).data, CLOTH)[0]
-        if not trim:
-            assert expected == _bindings(source, CLOTH)[0]
+        assert expected == _bindings(source, CLOTH)[0][4 if trim else 0:]
         if join == "add":
             command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH))
         else:
@@ -145,19 +144,21 @@ def test_join_after_reskin_uses_only_the_kept_vertices_for_cloth(tmp_path, join,
         snapshot = host.shadow_service.capture_export_snapshot(host.shadow_session_id)
         state = snapshot.replacement_state
         part = state.parts[CLOTH]
-        assert part.kept_vertices == len(kept)
-        assert part.cloth_rest_mask == (b"" if trim else mask)
-        assert list(part.import_positions[:len(kept)]) == kept
+        # The part still names the whole import, also what was removed from it.
+        assert part.kept_vertices == 8
+        assert part.cloth_rest_mask == mask
+        own = [row[0][0] for row in part.vertex_sources][:len(kept)] if trim else range(8)
+        assert [part.import_positions[vertex] for vertex in own] == kept
         output = shadow_output(host)
         assert _bindings(output, CLOTH) == [[*expected, *[None] * added]] * 2
         payload = _saved(host, tmp_path)
-        assert payload["version"] == (21 if trim else 23)
+        assert payload["version"] == (24 if trim else 23)
         reopened = load_replacement_state(payload, tmp_path)
         assert prepare_replacement_output(replace(snapshot, replacement_state=reopened)).data == output
 
         if trim:
-            # Simulate the stale mask even when it would fit in the combined buffer.
-            broken = replace(state, parts=(replace(part, cloth_rest_mask=mask), *state.parts[1:]))
+            # A mask that is not about the whole import.
+            broken = replace(state, parts=(replace(part, cloth_rest_mask=mask[:4]), *state.parts[1:]))
             with pytest.raises(ValueError, match="import placement"):
                 prepare_replacement_output(replace(snapshot, replacement_state=broken))
             generation = tmp_path / "broken"
@@ -180,22 +181,70 @@ def test_join_after_reskin_uses_only_the_kept_vertices_for_cloth(tmp_path, join,
         assert service.rebuild_result_from_snapshot(restored)[0].data == output
 
 
-def test_second_join_cannot_reuse_a_lost_boundary_between_cloth_and_rigid_vertices(tmp_path):
+def test_an_edit_between_two_joins_keeps_cloth_and_rigid_vertices_apart(tmp_path):
     with _rigged_return(tmp_path, False, "reskinned") as (host, source, _):
         # Rigid additions lie directly on the cloth, so a wrong boundary would
         # silently give them valid surface samples.
+        sheets = _bindings(source, CLOTH)[0]
         for name in ("first.obj", "second.obj"):
             command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH, name, z=0))
-        assert _bindings(shadow_output(host), CLOTH) == [[*_bindings(source, CLOTH)[0], *[None] * 6]] * 2
+        assert _bindings(shadow_output(host), CLOTH) == [[*sheets, *[None] * 6]] * 2
         assert _saved(host, tmp_path)["version"] == 23
         command(host, "undo")
+        before = _state_of(host)
         _delete_first_sheet(host)
-        before = _shape(host)
-        assert len(before[CLOTH][0]) == 7
-        args = _choose(host, {}, tmp_path, CLOTH, "third.obj", z=0)
-        with pytest.raises(ValueError, match="Part topology no longer belongs to its source"):
-            command(host, "replacement_apply", args)
-        assert _shape(host) == before
+        assert len(_shape(host)[CLOTH][0]) == 7
+        assert _bindings(shadow_output(host), CLOTH) == [[*sheets[4:], *[None] * 3]] * 2
+        command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH, "third.obj", z=0))
+        assert _bindings(shadow_output(host), CLOTH) == [[*sheets[4:], *[None] * 6]] * 2
+        assert _saved(host, tmp_path)["version"] == 24
+        command(host, "undo")
+        command(host, "undo")
+        assert _state_of(host).parts[CLOTH] == before.parts[CLOTH]
+        assert _bindings(shadow_output(host), CLOTH) == [[*sheets, *[None] * 3]] * 2
+
+
+def _state_of(host):
+    return host.shadow_service.capture_export_snapshot(host.shadow_session_id).replacement_state
+
+
+#: An edit of the second sheet (faces 2 and 3) and the added triangle (face 4), which lies on both
+#: sheets, as: command, action, parameters, and the vertices it adds to the first sheet, the
+#: second sheet and the triangle.
+JOINED_EDITS = [
+    ("topology", "subdivide", {}, (5, 5, 3)),
+    ("topology", "refine_smooth", {"smooth_strength": 0.5, "smooth_iterations": 1}, (5, 5, 3)),
+    ("topology", "extrude", {"offset": [0.0, 0.0, 0.1]}, (0, 4, 3)),
+    ("topology", "inset", {"amount": 0.2}, (0, 4, 3)),
+    ("topology", "duplicate", {}, (0, 4, 3)),
+    ("topology", "edge_split", {}, None),
+    ("mesh_action", "mirror", {"axis": "x"}, (0, 4, 3)),
+    ("mesh_action", "uv_transform", {"auto_uv": True}, None),
+]
+
+
+@pytest.mark.parametrize("name,action,params,adds", JOINED_EDITS, ids=[row[1] for row in JOINED_EDITS])
+def test_an_edit_of_a_joined_part_leaves_each_vertex_its_cloth(tmp_path, name, action, params, adds):
+    with _rigged_return(tmp_path, False, "reskinned") as (host, source, _):
+        command(host, "replacement_apply", _choose(host, {}, tmp_path, CLOTH, z=0))
+        sheets = _bindings(source, CLOTH)[0]
+        command(host, name, {"action": action, "params": params, "selection": {
+            "vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"0": [2, 3, 4]},
+            "source_indices": []}})
+        output = shadow_output(host)
+        found = _bindings(output, CLOTH)
+        assert found[1] == found[0]
+        # Each sheet has a blend of its own, and the triangle has none.
+        blends = [None if binding is None else binding[0] for binding in found[0]]
+        first, second = sheets[0][0], sheets[4][0]
+        if adds is not None:
+            assert found[0][:11] == [*sheets, None, None, None]
+            assert tuple(blends[11:].count(blend) for blend in (first, second, None)) == adds
+        faces = [{blends[vertex] for vertex in face} for face in _shape(host)[CLOTH][1]]
+        assert all(len(face) == 1 for face in faces)
+        assert set().union(*faces) == {first, second, None}
+        host.finish(_request(host, "finish_request", 63))
+
 
 
 def test_combined_parts_free_one_for_another_import(tmp_path, monkeypatch):

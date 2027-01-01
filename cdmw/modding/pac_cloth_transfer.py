@@ -146,7 +146,8 @@ def _write_binding(result, offset, binding, label):
 
 
 def transfer_pac_cloth_bindings(
-    original: bytes, rebuilt: bytes, frames: Mapping[int, tuple[Sequence, Sequence, int]], *, appearance=None,
+    original: bytes, rebuilt: bytes, frames: Mapping[int, tuple[Sequence, Sequence, int, Sequence]], *,
+    appearance=None,
 ) -> bytes:
     """Transfer after geometry packing, before user-authored reductions and jiggle.
 
@@ -157,9 +158,10 @@ def transfer_pac_cloth_bindings(
     away from its own full model. Every level follows the same guides, so such a level
     takes the bindings found on LOD0.
 
-    Each frame is ``(positions, faces, kept)``. With ``kept``, that many leading vertices
-    are the part's own: every rebuilt level holds the full LOD0 mesh, so they keep their
-    LOD0 bindings there. Geometry joined behind them stays rigid.
+    Each frame is ``(positions, faces, kept, sources)``. With ``kept``, that many leading
+    vertices are the part's own: every rebuilt level holds the full LOD0 mesh, so they keep
+    their LOD0 bindings there. Geometry joined behind them stays rigid. With ``sources``, an
+    edit changed the vertices since: each row names the positions one vertex was made of.
     """
     if not frames:
         return rebuilt
@@ -190,19 +192,23 @@ def transfer_pac_cloth_bindings(
             if any(row and max(row[1]) >= len(guides.vertices) for row in bindings):
                 raise ValueError(f"{label} refers to a missing cloth guide.")
             if any(bindings):
-                positions, faces, kept = frames[index]
-                if len(positions) == len(imported.vertices) and list(faces) == imported.faces:
+                positions, faces, kept, vertex_sources = frames[index]
+                if len(vertex_sources or positions) == len(imported.vertices) and list(faces) == imported.faces:
                     if kept and index in full:
                         projected = full[index]
                     else:
                         try:
-                            projected = _project(donor, bindings, positions[:kept or None], label)
+                            # An edit may have removed the vertices that were too far away.
+                            used = {vertex for row in vertex_sources for vertex, _weight in row} if vertex_sources else None
+                            projected = _project(donor, bindings, positions[:kept or None], label, used)
                         except _TooFarFromSurface:
                             if index not in full:
                                 raise
                             projected = full[index]
                         else:
                             projected += [None] * (len(positions) - len(projected))
+                            if vertex_sources:
+                                projected = [_interpolate(projected, *zip(*row)) for row in vertex_sources]
                     if kept or not lod:
                         full[index] = projected
                 elif lod and imported.faces == donor.faces and imported.vertices == source.submeshes[index].vertices:
@@ -210,7 +216,7 @@ def transfer_pac_cloth_bindings(
                     projected = bindings
                 else:
                     raise ValueError(f"{label} lost the vertex order required for cloth transfer.")
-                if not any(projected):
+                if not any(projected) and not vertex_sources:
                     raise ValueError(f"{label} has no matching cloth vertices on the replacement.")
                 transferred.add(index)
             else:

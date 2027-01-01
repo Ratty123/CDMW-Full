@@ -676,7 +676,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),
             import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals),
-            existing_material=existing_ref, kept_vertices=0))
+            existing_material=existing_ref, kept_vertices=0, vertex_sources=()))
     refresh_mesh_totals(candidate)
     if add_to_part:
         companion_files = base_state.companion_files
@@ -765,7 +765,7 @@ def reset_or_fit_import(service, snapshot, *, fit=False, stop_event=None):
         offset = tuple((low[axis] + high[axis] - scale * (source_min[axis] + source_max[axis])) / 2 for axis in range(3))
     for binding in affected:
         part = candidate.submeshes[indices[binding.part_id]]
-        if len(part.vertices) != len(binding.import_positions):
+        if binding.vertex_sources or len(part.vertices) != len(binding.import_positions):
             raise ValueError("Vertices were added or removed after the import. Undo that before you reset the placement.")
         if binding.import_normals is None:
             raise ValueError("This older replacement draft has no saved import normals. Import the model again before using Reset Placement or Fit to Original.")

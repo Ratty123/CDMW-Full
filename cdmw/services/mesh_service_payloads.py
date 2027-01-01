@@ -122,6 +122,11 @@ def _native_editor_selection_target_indices(selection: MeshEditSelection) -> set
     return {index for index in result if index is not None and index >= 0}
 
 
+#: A command parameter of CDMW's own: keep where each new vertex came from, in
+#: ``_MeshEditSession.native_editor_vertex_sources``. It costs a longer report.
+REPORT_VERTEX_SOURCES = "_report_vertex_sources"
+
+
 def _native_editor_edit_payload(action: str, params: Mapping[str, object]) -> dict[str, object]:
     if action == "transform":
         return _native_editor_transform_payload(params)
@@ -142,7 +147,7 @@ def _native_editor_edit_payload(action: str, params: Mapping[str, object]) -> di
         material_extra_attrs = _native_editor_material_extra_attrs(params)
         if material_extra_attrs:
             payload["material_extra_attrs"] = material_extra_attrs
-    if action in MESH_TOPOLOGY_ACTIONS:
+    if action in MESH_TOPOLOGY_ACTIONS and not params.get(REPORT_VERTEX_SOURCES):
         payload["suppress_vertex_remap_report"] = True
     return payload
 

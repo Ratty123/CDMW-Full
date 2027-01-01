@@ -131,7 +131,10 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
-from cdmw.services.mesh_replacement_added_parts import COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts
+from cdmw.services.mesh_import_vertex_sources import cloth_follows_edit
+from cdmw.services.mesh_replacement_added_parts import (
+    COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts, edit_cloth_parts,
+)
 from cdmw.services.mesh_single_file_rebuild import (
     displayed_file_mesh,
     opened_on_changed_parts,
@@ -8181,6 +8184,11 @@ def _dispose_shadow_morph_seed(authoritative_service: MeshService, authoritative
             pass
 
 
+def _capability_key(action: str, params: Mapping[str, object]) -> str:
+    """The output rule an action answers to: Auto UV can split vertices, the other UV edits cannot."""
+    return "uv_auto_unwrap" if action == "uv_transform" and _command_truthy(params.get("auto_uv", False)) else action
+
+
 @dataclass(slots=True)
 class RustMeshAuthoringSession:
     authoritative_service: MeshService
@@ -8868,6 +8876,14 @@ class RustMeshAuthoringSession:
                 preflight_session_id,
                 clone=False,
             )
+            if command.action not in {"delete", "separate"}:
+                # Delete removes a part and Separate moves all of it into a new one. Any other
+                # edit that leaves a part empty, such as a Merge of all of it, is a mistake.
+                for before, after in zip(source_mesh.submeshes, candidate.submeshes):
+                    if before.faces and not after.faces:
+                        raise RustMeshValidationError(
+                            f"{command.label} would leave {before.name} without faces. Select fewer faces, "
+                            "or use Delete to remove the part.")
             if (
                 command.action == "generate_tangents"
                 and self.shadow_service.session_view(
@@ -8905,12 +8921,7 @@ class RustMeshAuthoringSession:
         selection: MeshEditSelection,
     ) -> None:
         from cdmw.services.mesh_asset_context import is_item_set
-        capability_key = (
-            "uv_auto_unwrap"
-            if action == "uv_transform"
-            and _command_truthy(params.get("auto_uv", False))
-            else action
-        )
+        capability_key = _capability_key(action, params)
         shadow_session = self.shadow_service._session(self.shadow_session_id)
         whole_parts = action == "delete" and _command_truthy(params.get("delete_parts", False))
         if capability_key in ITEM_SET_REBUILD_ACTIONS and (
@@ -8948,9 +8959,13 @@ class RustMeshAuthoringSession:
         )
 
     def _apply_geometry_command(self, command: MeshEditCommand):
-        if command.action in COPYING_ACTIONS and replacement_rebuilds_parts(
-                self.shadow_service._session(self.shadow_session_id)):
-            return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+        session = self.shadow_service._session(self.shadow_session_id)
+        if replacement_rebuilds_parts(session):
+            if command.action in COPYING_ACTIONS:
+                return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+            if _capability_key(command.action, command.params) in ITEM_SET_REBUILD_ACTIONS and cloth_follows_edit(
+                    session, command):
+                return edit_cloth_parts(self.shadow_service, self.shadow_session_id, command)
         return self.shadow_service.apply_command(self.shadow_session_id, command)
 
     def _mesh_action_command(self, args: Mapping[str, object]) -> MeshEditCommand:

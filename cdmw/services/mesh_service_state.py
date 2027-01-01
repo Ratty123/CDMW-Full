@@ -262,6 +262,8 @@ class _MeshEditSession:
     # Python working mesh is still deliberately stale when an operation is
     # recorded.
     native_editor_topology_summaries: tuple[Mapping[str, int], ...] = ()
+    # Part index -> for each vertex, the earlier vertices it was made of and their weights.
+    native_editor_vertex_sources: Mapping[int, Sequence[Sequence[tuple[int, float]]]] = field(default_factory=dict)
     base_mesh_is_original_parse: bool = False
     neutral_appearance: object | None = None
     # Set when the working mesh itself holds the shape the character is displayed

@@ -81,6 +81,10 @@ class ExistingMaterialTexture(ReplacementFile):
         object.__setattr__(self, "digest", hashlib.sha256(self.data).digest())
 
 
+#: For each vertex, the earlier vertices it is a copy or a blend of, and their weights.
+VertexSources = tuple[tuple[tuple[int, float], ...], ...]
+
+
 @dataclass(frozen=True, slots=True)
 class ReplacementPart:
     part_id: str
@@ -114,6 +118,9 @@ class ReplacementPart:
     # One byte per original vertex whose returned position was reskinned by
     # the glTF importer. Cloth projection alone uses the original position.
     cloth_rest_mask: bytes = b""
+    # Set once an edit added or removed vertices of a part with ``transfer_cloth``: the
+    # vertices of ``import_positions`` that each vertex was made of, with their weights.
+    vertex_sources: VertexSources = ()
 
     def cloth_rest_mask_matches_import(self, neutral_appearance) -> bool:
         """A rest mask covers only the part's own vertices, never a joined suffix."""

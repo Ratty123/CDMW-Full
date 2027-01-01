@@ -51,6 +51,7 @@ from cdmw.services.mesh_service_kernel import (
     _truthy,
 )
 from cdmw.services.mesh_service_payloads import (
+    REPORT_VERTEX_SOURCES,
     _can_reuse_native_live_stroke_selection,
     _can_reuse_native_stroke_begin_mesh_selection,
     _can_reuse_native_stroke_begin_selection,
@@ -73,6 +74,7 @@ from cdmw.services.mesh_service_reports import (
     _native_editor_report_changed_vertices,
     _native_editor_report_submesh_counts,
     _native_editor_topology_summaries,
+    _native_editor_vertex_sources,
 )
 from cdmw.services.mesh_service_selection import (
     _prune_selection_to_mesh,
@@ -591,6 +593,8 @@ def _execute_native_editor_request(
         session.native_editor_mesh_dirty_counts = dirty_counts
         session.native_editor_reported_revision = _coerce_index(report.get("edit_revision"))
         session.native_editor_topology_summaries = _native_editor_topology_summaries(report)
+        session.native_editor_vertex_sources = (
+            _native_editor_vertex_sources(report) if request.params.get(REPORT_VERTEX_SOURCES) else {})
         _apply_native_editor_dirty_counts(session)
         affected = _native_editor_report_affected_indices(report, len(dirty_counts))
         changed = _native_editor_report_changed_vertices(report, dirty_counts)
