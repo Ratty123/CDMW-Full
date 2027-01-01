@@ -269,6 +269,8 @@ class _MeshEditSession:
     # is for a session that holds the bind pose and still has to be displayed.
     displayed_appearance: object | None = None
     source_coordinate_base_mesh: ParsedMesh | None = None
+    # ``source_coordinate_base_mesh`` in the displayed shape, made on first use.
+    displayed_source_base_mesh: ParsedMesh | None = field(default=None, repr=False)
     mesh_format: str = ""
     lod_index: int = 0
     output_policy: str = "read_only"

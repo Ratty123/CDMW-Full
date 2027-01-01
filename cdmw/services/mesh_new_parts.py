@@ -107,6 +107,7 @@ def use_replacement_state(session, state) -> None:
     source = source_for_state(session, state)
     session.replacement_state = state
     session.original_data, session.base_mesh, session.source_coordinate_base_mesh = source
+    session.displayed_source_base_mesh = None
 
 
 def _part_name(part, taken):

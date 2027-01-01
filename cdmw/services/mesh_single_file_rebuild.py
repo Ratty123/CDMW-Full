@@ -89,9 +89,30 @@ def displayed_file_mesh(session):
     """``file_mesh`` in the shape the session shows and edits."""
     if session.source_coordinate_base_mesh is None or not session_rebuilds_parts(session):
         return session.base_mesh
-    appearance = session.displayed_appearance
-    mesh = session.source_coordinate_base_mesh
-    return mesh if appearance is None else appearance.to_neutral(mesh)
+    if session.displayed_appearance is None:
+        return session.source_coordinate_base_mesh
+    if session.displayed_source_base_mesh is None:
+        session.displayed_source_base_mesh = session.displayed_appearance.to_neutral(
+            session.source_coordinate_base_mesh)
+    return session.displayed_source_base_mesh
+
+
+def opened_on_changed_parts(authoritative, base_mesh) -> bool:
+    """Whether an editor opens on an edit that already changed a part's vertices or faces.
+
+    Its records of that edit describe the game file, so ``base_mesh`` cannot stand in for it.
+    """
+    return (authoritative.base_mesh_is_original_parse and authoritative.archive_refit_context is None
+            and authoritative.replacement_state is None and authoritative.hair_state is None
+            and parts_differ(authoritative.base_mesh, base_mesh))
+
+
+def export_base_mesh(session):
+    """The mesh an edit is checked against: the opened one, or the file once a part has changed."""
+    source = session.source_coordinate_base_mesh
+    if source is None or not parts_differ(source, session.base_mesh):
+        return session.base_mesh
+    return displayed_file_mesh(session)
 
 
 def selects_file_parts(session, selection) -> bool:

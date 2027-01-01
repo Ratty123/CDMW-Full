@@ -19,7 +19,12 @@ from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_
 from cdmw.modding.mesh_obj_importer import with_source_lod_identity
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.mesh_new_parts import source_for_state, use_replacement_state
-from cdmw.services.mesh_single_file_rebuild import parts_differ, session_rebuilds_parts, validate_output
+from cdmw.services.mesh_single_file_rebuild import (
+    export_base_mesh,
+    parts_differ,
+    session_rebuilds_parts,
+    validate_output,
+)
 from cdmw.services.mesh_service_history import _active_native_history_indices
 from cdmw.services.mesh_service_state import (
     MeshPreparedWorkingMeshReplacement,
@@ -500,11 +505,13 @@ class MeshWorkingReplacementServiceMixin:
         if refit_context is None:
             free_edit = validation_policy.policy is MeshOutputPolicy.FREE_EDIT
 
+            base_mesh = session.base_mesh if free_edit else export_base_mesh(session)
+
             def validate(mesh, operations):
                 return _service_call(
                     "validate_mesh_export",
                     mesh,
-                    original_mesh=session.base_mesh,
+                    original_mesh=base_mesh,
                     original_data=session.original_data,
                     skeleton_bone_count=_service_call(
                         "_session_validation_skeleton_bone_count", session
@@ -529,7 +536,7 @@ class MeshWorkingReplacementServiceMixin:
                 validation_report = validate(working_mesh, edit_operations)
             else:
                 validation_report = validate_output(
-                    session, working_mesh, edit_operations, session.base_mesh, validate,
+                    session, working_mesh, edit_operations, base_mesh, validate,
                     # Only what the editor itself made is rebuilt; a returned file has to match.
                     rebuild=editor_candidate and session_rebuilds_parts(session, validation_policy.policy.value),
                 )

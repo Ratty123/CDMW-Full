@@ -134,6 +134,7 @@ from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
 from cdmw.services.mesh_replacement_added_parts import COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts
 from cdmw.services.mesh_single_file_rebuild import (
     displayed_file_mesh,
+    opened_on_changed_parts,
     parts_differ,
     replacement_rebuilds_parts,
     selects_file_parts,
@@ -8528,6 +8529,8 @@ class RustMeshAuthoringSession:
             shadow_session = shadow_service._session(shadow_view.session_id)
             if neutral_appearance is not None:
                 shadow_session.displayed_appearance = neutral_appearance
+                shadow_session.base_mesh_is_original_parse = False
+            elif opened_on_changed_parts(authoritative_session, shadow_session.base_mesh):
                 shadow_session.base_mesh_is_original_parse = False
             if neutral_appearance is not None or not shadow_session.base_mesh_is_original_parse:
                 shadow_session.source_coordinate_base_mesh = (

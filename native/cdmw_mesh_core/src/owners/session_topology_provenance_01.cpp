@@ -82,6 +82,19 @@ void mesh_editor_initialize_identity_topology_provenance(MeshSessionSubmesh& sub
             }
         }
     }
+    // The same holds for vertices: a map that already names other source records
+    // would be replaced by this identity, and every vertex after the first
+    // removed one would then be written from its neighbour's record.
+    if (submesh.source_vertex_map.size() == vertex_count) {
+        for (std::size_t index = 0; index < vertex_count; ++index) {
+            if (submesh.source_vertex_map[index] != static_cast<int>(index)) {
+                submesh.topology_original_vertex_count = 0;
+                submesh.topology_original_face_count = 0;
+                mesh_editor_clear_topology_provenance(submesh, MESH_TOPOLOGY_BLOCKER_PROVENANCE_REQUIRED);
+                return;
+            }
+        }
+    }
     submesh.topology_original_vertex_count = static_cast<int>(vertex_count);
     submesh.topology_original_face_count = static_cast<int>(face_count);
     submesh.vertex_origin_offsets.resize(vertex_count + 1);
