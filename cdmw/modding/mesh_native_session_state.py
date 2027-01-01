@@ -36,6 +36,7 @@ from cdmw.modding.mesh_native_core_constants import (
 )
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
 from cdmw.domain.mesh.topology import SubmeshTopologyProvenance, validate_topology_provenance
+from cdmw.modding.mesh_native_dispatch import _note_native_job_failure
 from cdmw.modding.mesh_native_binary_io import _write_int_binary_payload
 from cdmw.modding.mesh_vertex_extras import VERTEX_EXTRAS_ORIGINS_ATTR, has_vertex_extras, vertex_extras_origins
 from cdmw.models import RunCancelled
@@ -358,7 +359,8 @@ def _ensure_native_mesh_session_submesh(
                 request_payload,
                 **service_kwargs,
             )
-    except (OSError, OverflowError, RuntimeError, ValueError):
+    except (OSError, OverflowError, RuntimeError, ValueError) as exc:
+        _note_native_job_failure("mesh-session-json", f"{type(exc).__name__}: {exc}", binary=binary)
         return None
     if report is None:
         return None

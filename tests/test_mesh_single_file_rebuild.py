@@ -318,6 +318,33 @@ def test_an_edit_can_be_continued_after_finish(editor, action, params):
     assert written.submeshes[0].vertices[0][0] == pytest.approx(wanted, abs=2e-3)
 
 
+@pytest.mark.parametrize("action,params", [("subdivide", {}), ("edge_split", {}), ("merge", {})])
+def test_the_vertex_table_changes_a_part_with_other_vertices(editor, action, params):
+    """Its edit belongs to the edited mesh: laid over the opened part, the counts no longer match."""
+    from cdmw.services.mesh_vertex_parameters import inspection_token
+
+    faces = len(editor.mesh.submeshes[0].faces)
+    editor.topology("subdivide", faces={0: list(range(faces))})
+    editor.topology(action, faces={0: [0]}, params=params)
+    last = len(editor.mesh.submeshes[0].vertices) - 1
+    for _pass in range(2):
+        counts, wanted = _counts(editor.mesh), editor.mesh.submeshes[0].vertices[last][0] + 0.01
+        editor.run("select", selection=_vertices(0, [0, last]))
+        editor.run("vertex_edit", token=inspection_token(editor.session), edits={
+            "position": {"mode": "offset", "values": [0.01, 0.0, 0.0]},
+            "uv0": {"mode": "offset", "values": [0.05, 0.0]}})
+        assert _counts(editor.mesh) == counts
+        assert editor.mesh.submeshes[0].vertices[last][0] == pytest.approx(wanted, abs=1e-6)
+        data, _report = editor.finish()
+        # A static file leaves out a vertex no face uses, so compare what the faces draw.
+        drawn, written = ([[part.vertices[vertex] for face in part.faces for vertex in face] for part in mesh.submeshes]
+                          for mesh in (editor.service.working_mesh(editor.key, clone=False), parse_mesh(data, editor.name)))
+        for shown, saved in zip(drawn, written, strict=True):
+            assert [value for row in saved for value in row] == pytest.approx(
+                [value for row in shown for value in row], abs=2e-3)
+        editor.open_pass()
+
+
 def test_normals_between_two_vertices_keep_their_length(tmp_path):
     source = bytearray(FILES["stone.pac"]())
     for index, offset in enumerate(parse_mesh(bytes(source), "stone.pac").submeshes[0].source_vertex_offsets):

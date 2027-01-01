@@ -3600,7 +3600,7 @@ def _restore_native_editor_history(
     )
     native_history_roundtrip_ms = max(0.0, (time.perf_counter() - native_history_started) * 1000.0)
     if report is None:
-        raise RuntimeError(f"native mesh editor {command} failed")
+        raise RuntimeError(f"native mesh editor {command} failed: {last_native_mesh_core_job_error()}")
     native_preview_vertex_update_groups = native_mesh_editor_session_preview_vertex_update_groups(report)
     native_preview_triangle_groups = native_mesh_editor_session_preview_triangle_groups(report)
     native_selection = _native_history_selection(report)

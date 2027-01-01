@@ -10443,7 +10443,7 @@ class RustMeshAuthoringSession:
                 return commit(**options)
             captured = service.capture_morph_session_state(self.shadow_session_id)
             try:
-                return commit(morph_session_state=captured, require_reversible_history=True, **options)
+                return commit(**{**options, "morph_session_state": captured, "require_reversible_history": True})
             finally:
                 try:
                     service.dispose_morph_session_state(captured)
@@ -10819,12 +10819,12 @@ class RustMeshAuthoringSession:
             raise RustMeshValidationError("Convert hair guides to ordinary geometry before using these mesh operations.")
         if self.replacement_comparison != "edit" and command not in {"state", "replacement_compare", "replacement_cancel"}:
             raise RustMeshValidationError("Return to Edit comparison before changing the mesh.")
-        if (
-            shadow_session.replacement_state is not None
+        if shadow_session.replacement_state is not None and (
+            command in {"layer_copy", "layer_delete", "layer_paste"}
+            and shadow_session.output_policy == MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value
+            or command in {"import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply",
+                           "blender_bridge_edit"}
             and shadow_session.replacement_state.has_mesh_replacement()
-            and command in {
-                "import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply", "blender_bridge_edit",
-            }
         ):
             raise RustMeshValidationError("Undo replacement operations before adding geometry layers.")
         if self.neutral_appearance is not None and command == "refit_load_mesh":
