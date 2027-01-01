@@ -8,14 +8,18 @@ _QUAD = ((0, 0, 0), (65535, 0, 0), (0, 65535, 0), (65535, 65535, 0))
 _QUAD_UVS = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0))
 
 
-def two_part_pam() -> bytes:
-    """A PAM whose two quad Parts share one vertex and index buffer (20-byte records)."""
+def two_part_pam(*, sized=False, older=False, tail=b"") -> bytes:
+    """A PAM whose two quad Parts share one vertex and index buffer (20-byte records).
+
+    Shipped files state the byte ``sized`` of that buffer, ``older`` ones (version 0x12 and 0x16)
+    not even where it starts. Either can have more data, ``tail``, behind it.
+    """
     table, record_size, parts = 0x410, 0x218, 2
     geometry = table + record_size * parts
     data = bytearray(geometry)
     data[:4] = b"PAR "
     struct.pack_into("<I", data, 0x10, parts)
-    struct.pack_into("<I", data, 0x3C, geometry)
+    struct.pack_into("<II", data, 0x3C, 0 if older else geometry, parts * (4 * 20 + 6 * 2) if sized else 0)
     struct.pack_into("<ffffff", data, 0x14, 0, 0, 0, 1, 1, 1)
     for part, name in enumerate((b"stone", b"wood")):
         record = table + part * record_size
@@ -27,7 +31,7 @@ def two_part_pam() -> bytes:
             data += struct.pack("<HHHHee8x", *position, 0, *uv)
     for _part in range(parts):
         data += struct.pack("<6H", 0, 1, 2, 1, 3, 2)
-    return bytes(data)
+    return bytes(data) + tail
 
 
 def shipped_pamlod(levels=((4, 4), (3, 3), (3,)), materials=(b"stone", b"wood"), version=4,

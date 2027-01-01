@@ -20,7 +20,9 @@ from .mesh_builder_common import (
     _replace_all_in_region,
     _submesh_uvs_match,
 )
-from .mesh_parser import ParsedMesh, SubMesh, STRIDE_CANDIDATES, _find_local_stride, parse_pam
+from .mesh_parser import (
+    ParsedMesh, SubMesh, STRIDE_CANDIDATES, _find_local_stride, pam_geometry_block, parse_pam,
+)
 
 logger = get_logger("core.mesh_importer")
 
@@ -78,7 +80,6 @@ def pam_readback_problem(mesh: ParsedMesh, written: ParsedMesh, original: Parsed
 
 def _inspect_pam_layout(original_data: bytes) -> dict:
     """Inspect whether the PAM uses a standard layout we can serialize."""
-    hdr_geom_off = 0x3C
     hdr_mesh_count = 0x10
     submesh_table = 0x410
     submesh_stride = 0x218
@@ -87,7 +88,6 @@ def _inspect_pam_layout(original_data: bytes) -> dict:
     if not original_data or original_data[:4] != b"PAR ":
         return {"kind": "unsupported", "reason": "missing PAM header"}
 
-    geom_off = struct.unpack_from("<I", original_data, hdr_geom_off)[0]
     mesh_count = struct.unpack_from("<I", original_data, hdr_mesh_count)[0]
     if mesh_count <= 0:
         return {"kind": "unsupported", "reason": "mesh table is empty"}
@@ -121,6 +121,7 @@ def _inspect_pam_layout(original_data: bytes) -> dict:
 
     total_nv = sum(entry["nv"] for entry in entries)
     total_ni = sum(entry["ni"] for entry in entries)
+    geom_off, stated_stride = pam_geometry_block(original_data, mesh_count, total_nv, total_ni)
 
     def detect_forward_scan_layout() -> Optional[dict]:
         if total_nv <= 0 or total_ni <= 0:
@@ -235,7 +236,7 @@ def _inspect_pam_layout(original_data: bytes) -> dict:
             return {"kind": "unsupported", "reason": "combined PAM has no vertices"}
         avail = len(original_data) - geom_off
         target_stride = (avail - total_ni * 2) / total_nv
-        stride = min(STRIDE_CANDIDATES, key=lambda s: abs(s - target_stride))
+        stride = stated_stride or min(STRIDE_CANDIDATES, key=lambda s: abs(s - target_stride))
         idx_base = geom_off + total_nv * stride
         if idx_base + total_ni * 2 <= len(original_data):
             return {
@@ -262,7 +263,7 @@ def _inspect_pam_layout(original_data: bytes) -> dict:
     old_geom_end = geom_off
     for entry in entries:
         stride, idx_off = _find_local_stride(
-            original_data, geom_off, entry["ve"], entry["nv"], entry["ni"]
+            original_data, geom_off, entry["ve"], entry["nv"], entry["ni"], stated_stride
         )
         if stride is not None:
             entry = dict(entry)

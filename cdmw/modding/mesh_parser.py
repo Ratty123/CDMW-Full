@@ -533,9 +533,34 @@ def _detect_pac_vertex_stride(data: bytes, vert_start: int, split_off: int) -> i
     return best_stride
 
 
-def _find_local_stride(data: bytes, geom_off: int, voff: int, n_verts: int, n_idx: int):
-    """Detect vertex stride for per-mesh layout where indices follow vertex data."""
-    for stride in STRIDE_CANDIDATES:
+def pam_geometry_block(data: bytes, mesh_count: int, n_verts: int, n_idx: int) -> tuple[int, int | None]:
+    """Where a PAM's vertices start, and the vertex stride where the file itself proves it.
+
+    The header states the offset and the byte size of the vertices and indices, so the size
+    gives the stride. Data may follow them: the length of the file does not. Older files
+    (versions 0x12 and 0x16) state neither; their 20-byte records follow the part table.
+    """
+    start, size = struct.unpack_from("<II", data, HDR_GEOM_OFF) if len(data) >= HDR_GEOM_OFF + 8 else (0, 0)
+    if n_verts <= 0 or n_idx <= 0:
+        return start, None
+    if start:
+        stride, rest = divmod(size - n_idx * 2, n_verts)
+        proven = not rest and stride in STRIDE_CANDIDATES and start + size <= len(data)
+        return start, stride if proven else None
+    table_end = SUBMESH_TABLE + mesh_count * SUBMESH_STRIDE
+    index_base = table_end + n_verts * 20
+    if index_base + n_idx * 2 <= len(data) and max(_read_pam_u16_indices(data, index_base, n_idx)) < n_verts:
+        return table_end, 20
+    return start, None
+
+
+def _find_local_stride(data: bytes, geom_off: int, voff: int, n_verts: int, n_idx: int, stated: int | None = None):
+    """Detect vertex stride for per-mesh layout where indices follow vertex data.
+
+    ``stated`` is the stride the file gives (:func:`pam_geometry_block`). It comes first: a part
+    of a few vertices has indices so small that a wrong stride can look right too.
+    """
+    for stride in ((stated, *STRIDE_CANDIDATES) if stated else STRIDE_CANDIDATES):
         vert_start = geom_off + voff
         idx_off = vert_start + n_verts * stride
         if idx_off + n_idx * 2 > len(data):
@@ -688,7 +713,6 @@ def parse_pam(data: bytes, filename: str = "") -> ParsedMesh:
     result = ParsedMesh(path=filename, format="pam")
     result.bbox_min = struct.unpack_from("<fff", data, HDR_BBOX_MIN)
     result.bbox_max = struct.unpack_from("<fff", data, HDR_BBOX_MAX)
-    geom_off = struct.unpack_from("<I", data, HDR_GEOM_OFF)[0]
     mesh_count = struct.unpack_from("<I", data, HDR_MESH_COUNT)[0]
     bmin, bmax = result.bbox_min, result.bbox_max
 
@@ -705,6 +729,8 @@ def parse_pam(data: bytes, filename: str = "") -> ParsedMesh:
         tex = data[off + SUBMESH_TEX_OFF:off + SUBMESH_TEX_OFF + 256].split(b"\x00")[0].decode("ascii", "replace")
         mat = data[off + SUBMESH_MAT_OFF:off + SUBMESH_MAT_OFF + 256].split(b"\x00")[0].decode("ascii", "replace")
         raw_entries.append({"i": i, "nv": nv, "ni": ni, "ve": ve, "ie": ie, "tex": tex, "mat": mat})
+    geom_off, stride = pam_geometry_block(
+        data, mesh_count, sum(r["nv"] for r in raw_entries), sum(r["ni"] for r in raw_entries))
 
     # Detect combined-buffer layout
     is_combined = False
@@ -719,9 +745,9 @@ def parse_pam(data: bytes, filename: str = "") -> ParsedMesh:
             ie_acc += r["ni"]
 
     if is_combined:
-        _parse_combined_buffer(data, raw_entries, geom_off, bmin, bmax, result)
+        _parse_combined_buffer(data, raw_entries, geom_off, bmin, bmax, result, stride)
     else:
-        _parse_independent_meshes(data, raw_entries, geom_off, bmin, bmax, result)
+        _parse_independent_meshes(data, raw_entries, geom_off, bmin, bmax, result, stride)
 
     primary_total_vertices = sum(len(sm.vertices) for sm in result.submeshes)
     has_invalid_offsets = _any_pam_offsets_invalid(result.submeshes, geom_off, len(data))
@@ -770,7 +796,7 @@ def _attach_static_source_vertex_maps(result: ParsedMesh) -> None:
             submesh.source_vertex_map = list(range(count))
 
 
-def _parse_independent_meshes(data, entries, geom_off, bmin, bmax, result):
+def _parse_independent_meshes(data, entries, geom_off, bmin, bmax, result, stated_stride=None):
     """Parse PAM with per-submesh or global vertex buffers."""
     idx_avail = (len(data) - PAM_IDX_OFF) // 2
 
@@ -779,7 +805,7 @@ def _parse_independent_meshes(data, entries, geom_off, bmin, bmax, result):
         tex, mat = r["tex"], r["mat"]
 
         # Try local layout first
-        stride, idx_off = _find_local_stride(data, geom_off, voff, nv, ni)
+        stride, idx_off = _find_local_stride(data, geom_off, voff, nv, ni, stated_stride)
 
         if stride is not None:
             verts, uvs, faces, offsets = _extract_local_mesh(
@@ -1002,14 +1028,15 @@ def _parse_scan_fallback(data, entries, geom_off, bmin, bmax, result):
     logger.debug("Scan fallback: no valid vertex block found after 0x%X", geom_off)
 
 
-def _parse_combined_buffer(data, entries, geom_off, bmin, bmax, result):
+def _parse_combined_buffer(data, entries, geom_off, bmin, bmax, result, stride=None):
     """Parse PAM with shared vertex + index buffer."""
     total_verts = sum(r["nv"] for r in entries)
     total_idx = sum(r["ni"] for r in entries)
     avail = len(data) - geom_off
 
-    target = (avail - total_idx * 2) / total_verts if total_verts else 0
-    stride = min(STRIDE_CANDIDATES, key=lambda s: abs(s - target))
+    if stride is None:
+        target = (avail - total_idx * 2) / total_verts if total_verts else 0
+        stride = min(STRIDE_CANDIDATES, key=lambda s: abs(s - target))
     if geom_off + total_verts * stride + total_idx * 2 > len(data):
         return
 

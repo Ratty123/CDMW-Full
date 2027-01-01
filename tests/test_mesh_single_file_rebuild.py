@@ -13,8 +13,10 @@ import pytest
 from cdmw.modding.mesh_native_core import native_mesh_core_available
 from cdmw.modding.mesh_pac_builder import _pack_pac_normal
 from cdmw.modding.mesh_pac_skin_contract import PAC_SKIN_GATE_OFFSET
+from cdmw.modding.mesh_pam_builder import build_pam
 from cdmw.modding.mesh_parser import parse_mesh
 from cdmw.modding.skeleton_parser import Bone, Skeleton
+from cdmw.modding.static_mesh_runtime_builder import _build_removed_runtime_placeholder_submesh
 from cdmw.services.mesh_item_set_rebuild import PART_REBUILD_SERIALIZER_ID
 from cdmw.services.mesh_lod_output import far_model_note
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
@@ -218,6 +220,28 @@ def test_a_command_that_would_overfill_a_part_is_refused_before_it_runs(editor, 
     with pytest.raises((ValueError, RuntimeError), match="holds at most 8"):
         editor.topology("subdivide", parts=(len(counts) - 1,))
     assert _counts(editor.mesh) == counts
+
+
+@pytest.mark.parametrize("layout", [{"sized": True}, {"older": True}])
+def test_a_pam_with_more_data_behind_its_geometry_opens_and_keeps_it(layout):
+    tail = bytes(range(1, 61))
+    source = two_part_pam(tail=tail, **layout)
+    plain, mesh = parse_mesh(two_part_pam(), "stone.pam"), parse_mesh(source, "stone.pam")
+    assert [(part.vertices, part.faces, part.uvs) for part in mesh.submeshes] == [
+        (part.vertices, part.faces, part.uvs) for part in plain.submeshes]
+    mesh.submeshes[1].faces.append((0, 3, 1))
+    written = build_pam(mesh, source)
+    assert written.endswith(tail)
+    assert [part.faces for part in parse_mesh(written, "stone.pam").submeshes] == [
+        part.faces for part in mesh.submeshes]
+    assert struct.unpack_from("<I", written, 0x40)[0] == (2 * (4 * 20 + 6 * 2) + 6 if "sized" in layout else 0)
+
+
+def test_every_part_of_a_pam_can_be_hidden():
+    source = two_part_pam(sized=True, tail=bytes(8))
+    mesh = parse_mesh(source, "stone.pam")
+    mesh.submeshes = [_build_removed_runtime_placeholder_submesh(part) for part in mesh.submeshes]
+    assert _counts(parse_mesh(build_pam(mesh, source), "stone.pam")) == [(3, 1), (3, 1)]
 
 
 @pytest.mark.parametrize("name", ["stone.pam", "stone.pamlod"])
