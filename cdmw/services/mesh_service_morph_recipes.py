@@ -236,6 +236,8 @@ class MeshMorphRecipeMixin:
         state = self._refresh_cached_morph_metadata_locked(session)
         if not state.refit.garment_settings or not state.driver_submesh_indices:
             raise RuntimeError("Bind at least one garment to a body driver before saving a fitting recipe.")
+        if not data.profile.definitions:
+            raise RuntimeError("Create body controls or add a slider before you save a fitting setup. A setup stores the sliders with the fit.")
         roles = tuple(sorted(set(state.driver_submesh_indices).union(
             item.submesh_index for item in state.refit.garment_settings
         )))

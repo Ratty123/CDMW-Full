@@ -326,3 +326,11 @@ def test_partial_setup_refuses_incompatible_or_stale_retained_corrections_before
     assert service.captures == captures and not service.commands
     assert service.data.profile.definitions == (corrected,)
     assert _mesh_morph_profile_directory_state(service.root) == previous_tree
+
+
+def test_a_body_without_sliders_says_what_a_setup_needs(tmp_path):
+    service = _service(tmp_path)
+    service.data.profile = replace(service.data.profile, definitions=())
+    with pytest.raises(RuntimeError, match="Create body controls or add a slider before you save a fitting setup"):
+        service.save_refit_setup("mock", "Travel outfit")
+    assert not (service.root / "fitting_setups").exists()

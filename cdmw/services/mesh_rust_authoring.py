@@ -10139,6 +10139,13 @@ class RustMeshAuthoringSession:
                 pending = self.pending_replacement
                 if mesh_change == "none" and pending is not None and pending.apply_revision == before_revision:
                     self.pending_replacement = replace(pending, apply_revision=session.revision)
+                # The same for a previewed fitting shape: every command it allows
+                # leaves the geometry alone, and a preview that changed nothing is
+                # advanced here too. Left behind, it could not be applied or
+                # cancelled, and it refuses every edit until it is.
+                shape = getattr(self.shadow_service, "_refit_shape_recoveries", {}).get(self.shadow_session_id)
+                if shape is not None and shape.preview_revision == before_revision:
+                    shape.preview_revision = session.revision
             if mesh_change != "none" and session.revision != int(before_revision):
                 self.mesh_change_generation += 1
             self.state_cache.transition(session, before_revision=before_revision, change=mesh_change)
