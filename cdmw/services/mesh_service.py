@@ -111,6 +111,7 @@ from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_service_state import (
     _MeshCommandExecution,
     _MeshEditSession,
+    note_native_editor_session_open,
     _MeshGeometryLayer,
     _MeshHistorySnapshot,
     _MeshRestoreOutcome,
@@ -1250,7 +1251,7 @@ class _MeshServiceSessionLayerCore(
                 )
                 if opened is None:
                     raise RuntimeError("native Mesh Editor clipboard session failed to open")
-                session.native_editor_session_ready = True
+                note_native_editor_session_open(session)
                 session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
             effective_selection = selection if selection is not None else session.selection
             effective_selection = _prune_selection_to_mesh(session.working_mesh, effective_selection)
@@ -1686,7 +1687,7 @@ class _MeshServiceSessionLayerCore(
                                                      stop_event=stop_event, timeout_seconds=10.0)
             if opened is None:
                 raise RuntimeError("Replacement draft snapshot session failed to open.")
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
         layer_payload = _geometry_layer_state_payload(session)
         from cdmw.services.mesh_morph_draft import capture_morph_draft
@@ -1875,7 +1876,7 @@ class _MeshServiceSessionLayerCore(
                                                      stop_event=stop_event, timeout_seconds=10.0)
             if opened is None:
                 raise RuntimeError("Mesh Editor recovery snapshot session failed to open.")
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
         layer_payload = _geometry_layer_state_payload(session)
         project_root = Path(project_path).parent

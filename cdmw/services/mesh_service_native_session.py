@@ -23,6 +23,7 @@ from cdmw.modding.mesh_native_core import (
     last_native_mesh_core_job_rejection,
     last_native_mesh_editor_apply_error,
     native_mesh_core_available,
+    native_mesh_editor_session_generation,
     native_mesh_editor_session_lost,
     native_mesh_editor_session_preview_triangle_groups,
     native_mesh_editor_session_preview_vertex_update_groups,
@@ -82,6 +83,7 @@ from cdmw.services.mesh_service_selection import (
 )
 from cdmw.services.mesh_service_state import (
     _MeshEditSession,
+    note_native_editor_session_open,
     _MeshHistorySnapshot,
     _MeshVertexPositionDelta,
     _NativeEditorApplyResult,
@@ -101,7 +103,8 @@ def _close_native_editor_session(session: _MeshEditSession) -> None:
         session.native_history_redo_count = 0
         session.native_history_retained_bytes = 0
         return
-    _service_call("close_native_mesh_editor_session", session.session_id, timeout_seconds=2.0)
+    owned = {"generation": session.native_editor_session_generation} if session.native_editor_session_generation else {}
+    _service_call("close_native_mesh_editor_session", session.session_id, timeout_seconds=2.0, **owned)
     session.native_editor_session_ready = False
     session.native_editor_selection_signature = ()
     session.native_editor_active_stroke_id = ""
@@ -116,7 +119,10 @@ def _close_native_editor_session(session: _MeshEditSession) -> None:
 def _refresh_native_editor_session_if_mesh_changed(session: _MeshEditSession) -> None:
     if not session.native_editor_session_ready:
         return
-    if native_mesh_editor_session_lost(session.session_id):
+    if native_mesh_editor_session_lost(session.session_id) or (
+        session.native_editor_session_generation
+        and session.native_editor_session_generation != native_mesh_editor_session_generation(session.session_id)
+    ):
         _forget_lost_native_editor_session(session)
         return
     if session.native_editor_mesh_dirty:
@@ -233,7 +239,7 @@ def _apply_native_editor_session_selection_operation(
                 session.native_editor_selection_signature = ()
                 session.native_editor_active_stroke_id = ""
                 return None, (), ("Native editor selection session failed to open; Python fallback is disabled while native core is available.",), metrics
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_selection_signature = ()
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
             metrics.update(_prefixed_metrics(_native_editor_metrics(opened), "editor_open"))
@@ -477,7 +483,7 @@ def _execute_native_editor_request(
                     open_roundtrip_ms=round(open_roundtrip_ms, 2),
                 )
                 return None
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_selection_signature = ()
             session.native_editor_active_stroke_id = ""
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(

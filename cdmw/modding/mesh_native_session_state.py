@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from array import array
+from collections import deque
 import ctypes
+from functools import wraps
 import dataclasses
 from importlib import import_module
 import json
@@ -15,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
 from uuid import uuid4
@@ -67,6 +70,16 @@ _write_vec3_binary_payload = _proxy("_write_vec3_binary_payload")
 
 _native_mesh_core_session_cache_lock = threading.RLock()
 _native_mesh_core_session_cache: dict[tuple[str, int], tuple[tuple[object, ...], str]] = {}
+# The native copies the core holds for each mesh, and the meshes Python has let go of.
+# A finalizer runs wherever the collector does, so it only appends to the deque; the
+# next upload asks the core to drop those copies.
+_native_mesh_slots: dict[str, set[str]] = {}
+_released_mesh_tokens: deque[str] = deque()
+_NATIVE_MESH_UPLOADED_LISTS_ATTR = "_cdmw_native_mesh_uploaded_lists"
+_GEOMETRY_LIST_ATTRS = (
+    "vertices", "faces", "normals", "uvs", "tangents", "tangent_signs",
+    "bone_indices", "bone_weights", "source_vertex_map", "source_vertex_offsets",
+)
 # Mesh Editor sessions the resident core holds, and the ones it no longer holds
 # although their owner may still take them for open: a job that timed out or
 # was cancelled has its session closed in the core, and a core that ended or
@@ -75,11 +88,17 @@ _native_mesh_core_session_cache: dict[tuple[str, int], tuple[tuple[object, ...],
 # session" for the rest of the edit (built-app passes 9 and 11, 2026-11-16).
 _open_native_editor_sessions: set[str] = set()
 _lost_native_editor_sessions: set[str] = set()
+# Opening the same file again uses the same session name while the edit before it is still
+# being saved and closed. The number tells which opening a name stands for now.
+_native_editor_session_generations: dict[str, int] = {}
+_native_editor_session_open_lock = threading.RLock()
 
 
 def _clear_native_mesh_core_session_cache() -> None:
     with _native_mesh_core_session_cache_lock:
         _native_mesh_core_session_cache.clear()
+        _native_mesh_slots.clear()
+        _released_mesh_tokens.clear()
         _lost_native_editor_sessions.update(_open_native_editor_sessions)
         _open_native_editor_sessions.clear()
 
@@ -99,6 +118,7 @@ def _note_native_editor_session_opened(session_id: str) -> None:
     with _native_mesh_core_session_cache_lock:
         _lost_native_editor_sessions.discard(session_id)
         _open_native_editor_sessions.add(session_id)
+        _native_editor_session_generations[session_id] = _native_editor_session_generations.get(session_id, 0) + 1
 
 
 def _note_native_editor_session_closed(session_id: str) -> None:
@@ -107,22 +127,164 @@ def _note_native_editor_session_closed(session_id: str) -> None:
         _open_native_editor_sessions.discard(session_id)
 
 
+def native_mesh_editor_session_generation(session_id: str) -> int:
+    """Which opening of this name the core holds, from 1; 0 when it was never opened."""
+
+    with _native_mesh_core_session_cache_lock:
+        return _native_editor_session_generations.get(str(session_id or ""), 0)
+
+
 def native_mesh_editor_session_lost(session_id: str) -> bool:
     """True when the core no longer holds a session that was opened in it."""
 
     with _native_mesh_core_session_cache_lock:
         return str(session_id or "") in _lost_native_editor_sessions
 
+class _UploadedLists:
+    """The lists each part of one mesh had when its native copy was last made.
+
+    Holding them keeps their identity: a list replaced twice can land on the address of
+    the first, and an address alone then passes the old native copy for the new data.
+    A copy of the mesh starts without them, so it gets a token and native copies of its own.
+    """
+
+    def __init__(self, token: str = "") -> None:
+        self.token = token
+        self.parts: dict[int, tuple[object, ...]] = {}
+
+    def __deepcopy__(self, _memo: object) -> "_UploadedLists":
+        return _UploadedLists()
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return (_UploadedLists, ())
+
+
 def _native_mesh_session_token(mesh: ParsedMesh) -> str:
     token = getattr(mesh, _NATIVE_MESH_SESSION_TOKEN_ATTR, "")
-    if isinstance(token, str) and token:
+    uploaded = getattr(mesh, _NATIVE_MESH_UPLOADED_LISTS_ATTR, None)
+    if isinstance(token, str) and token and isinstance(uploaded, _UploadedLists) and uploaded.token == token:
         return token
     token = f"py-mesh-{uuid4().hex}"
     try:
         setattr(mesh, _NATIVE_MESH_SESSION_TOKEN_ATTR, token)
+        setattr(mesh, _NATIVE_MESH_UPLOADED_LISTS_ATTR, _UploadedLists(token))
+        weakref.finalize(mesh, _released_mesh_tokens.append, token).atexit = False
     except Exception:
         return f"py-mesh-{uuid4().hex}"
     return token
+
+
+def _uploaded_lists(submesh: object) -> tuple[object, ...]:
+    return tuple(getattr(submesh, name, None) for name in _GEOMETRY_LIST_ATTRS)
+
+
+def _current_native_mesh_session_id(mesh: ParsedMesh, submesh_index: int) -> str:
+    """The native copy of one part, or "" when it is not what the part holds now."""
+
+    submesh = mesh.submeshes[submesh_index]
+    with _native_mesh_core_session_cache_lock:
+        cached = _native_mesh_core_session_cache.get(_native_mesh_session_cache_key(mesh, submesh_index))
+        uploaded = getattr(mesh, _NATIVE_MESH_UPLOADED_LISTS_ATTR, None)
+        held = uploaded.parts.get(submesh_index) if isinstance(uploaded, _UploadedLists) else None
+    if cached is None or held is None or cached[0] != _native_mesh_session_signature(submesh):
+        return ""
+    if any(now is not then for now, then in zip(_uploaded_lists(submesh), held)):
+        return ""
+    return str(cached[1] or "").strip()
+
+
+def _uploaded_part_state(submesh: object) -> tuple[tuple[object, ...], tuple[object, ...]]:
+    return _native_mesh_session_signature(submesh), _uploaded_lists(submesh)
+
+
+def _record_native_mesh_session_submesh(
+    mesh: ParsedMesh,
+    submesh_index: int,
+    session_id: str,
+    state: tuple[tuple[object, ...], tuple[object, ...]] | None = None,
+) -> None:
+    """Note that the native copy ``session_id`` holds ``state``, or what the part holds now."""
+
+    signature, lists = state or _uploaded_part_state(mesh.submeshes[submesh_index])
+    with _native_mesh_core_session_cache_lock:
+        key = _native_mesh_session_cache_key(mesh, submesh_index)
+        _native_mesh_core_session_cache[key] = (signature, session_id)
+        _native_mesh_slots.setdefault(key[0], set()).add(session_id)
+        uploaded = getattr(mesh, _NATIVE_MESH_UPLOADED_LISTS_ATTR, None)
+        if isinstance(uploaded, _UploadedLists):
+            uploaded.parts[submesh_index] = lists
+
+
+def _drop_released_native_meshes(binary: Path) -> None:
+    """Free the native copies of meshes that no longer exist in Python."""
+
+    slots: list[str] = []
+    with _native_mesh_core_session_cache_lock:
+        while _released_mesh_tokens:
+            token = _released_mesh_tokens.popleft()
+            slots.extend(sorted(_native_mesh_slots.pop(token, ())))
+            for key in [key for key in tuple(_native_mesh_core_session_cache) if key[0] == token]:
+                _native_mesh_core_session_cache.pop(key, None)
+    for session_id in slots:
+        report = _run_native_mesh_core_service_job(
+            binary,
+            "mesh-session-json",
+            {
+                "version": 1,
+                "backend": NATIVE_MESH_CORE_BACKEND_ID,
+                "operation": "clear",
+                "session_id": session_id,
+            },
+            timeout_seconds=5.0,
+        )
+        if report is None:
+            return
+
+
+def _native_payload_session_ids(value: object) -> set[str]:
+    found: set[str] = set()
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, Mapping):
+            session_id = item.get("session_id")
+            if isinstance(session_id, str) and session_id:
+                found.add(session_id)
+            pending.extend(part for part in item.values() if isinstance(part, (Mapping, list, tuple)))
+        elif isinstance(item, (list, tuple)) and item and isinstance(item[0], Mapping):
+            pending.extend(item)
+    return found
+
+
+def _forget_native_mesh_copies_in_payload(payload: object) -> None:
+    """A job that failed, timed out or was cancelled may have changed the copies it was given.
+
+    The next use uploads those parts again from Python, which still holds what the user sees.
+    """
+
+    session_ids = _native_payload_session_ids(payload)
+    with _native_mesh_core_session_cache_lock:
+        for key in [
+            key for key, (_signature, cached) in tuple(_native_mesh_core_session_cache.items()) if cached in session_ids
+        ]:
+            _native_mesh_core_session_cache.pop(key, None)
+
+
+def _forgets_native_copies_when_refused(apply_report):
+    """The core has already made the edit when its report is refused; Python has not."""
+
+    @wraps(apply_report)
+    def call(mesh: ParsedMesh, *args, **kwargs):
+        applied = False
+        try:
+            result = apply_report(mesh, *args, **kwargs)
+            applied = result is not None
+            return result
+        finally:
+            if not applied:
+                _invalidate_native_mesh_session_submeshes(mesh, range(len(mesh.submeshes)))
+
+    return call
 
 def _native_mesh_session_cache_key(mesh: ParsedMesh, submesh_index: int) -> tuple[str, int]:
     return (_native_mesh_session_token(mesh), int(submesh_index))
@@ -133,13 +295,7 @@ def _native_mesh_session_id(mesh: ParsedMesh, submesh_index: int) -> str:
 def _cached_native_mesh_session_submesh(mesh: ParsedMesh, submesh_index: int) -> str | None:
     if not 0 <= int(submesh_index) < len(getattr(mesh, "submeshes", ()) or ()):
         return None
-    signature = _native_mesh_session_signature(mesh.submeshes[int(submesh_index)])
-    cache_key = _native_mesh_session_cache_key(mesh, int(submesh_index))
-    with _native_mesh_core_session_cache_lock:
-        cached = _native_mesh_core_session_cache.get(cache_key)
-    if cached is None or cached[0] != signature:
-        return None
-    return str(cached[1] or "").strip() or None
+    return _current_native_mesh_session_id(mesh, int(submesh_index)) or None
 
 def _native_mesh_session_signature(submesh: object) -> tuple[object, ...]:
     vertices = getattr(submesh, "vertices", ()) or ()
@@ -191,13 +347,15 @@ def _mark_native_mesh_session_submeshes_current(mesh: ParsedMesh, submesh_indice
             cached = _native_mesh_core_session_cache.get(key)
             if cached is None:
                 continue
-            _old_signature, session_id = cached
-            _native_mesh_core_session_cache[key] = (_native_mesh_session_signature(mesh.submeshes[index]), session_id)
+            _record_native_mesh_session_submesh(mesh, index, cached[1])
 
 def _invalidate_native_mesh_session_submeshes(mesh: ParsedMesh, submesh_indices: object) -> None:
+    uploaded = getattr(mesh, _NATIVE_MESH_UPLOADED_LISTS_ATTR, None)
     with _native_mesh_core_session_cache_lock:
         for index in _iter_valid_submesh_indices(mesh, submesh_indices):
             _native_mesh_core_session_cache.pop(_native_mesh_session_cache_key(mesh, index), None)
+            if isinstance(uploaded, _UploadedLists):
+                uploaded.parts.pop(index, None)
 
 def invalidate_native_mesh_session_submeshes(mesh: ParsedMesh, submesh_indices: object) -> None:
     _invalidate_native_mesh_session_submeshes(mesh, submesh_indices)
@@ -323,13 +481,13 @@ def _ensure_native_mesh_session_submesh(
     if not 0 <= submesh_index < len(mesh.submeshes):
         return None
     submesh = mesh.submeshes[submesh_index]
-    signature = _native_mesh_session_signature(submesh)
-    cache_key = _native_mesh_session_cache_key(mesh, submesh_index)
-    with _native_mesh_core_session_cache_lock:
-        cached = _native_mesh_core_session_cache.get(cache_key)
-        if cached is not None and cached[0] == signature:
-            return cached[1]
+    current = _current_native_mesh_session_id(mesh, submesh_index)
+    if current:
+        return current
+    _invalidate_native_mesh_session_submeshes(mesh, (submesh_index,))
+    _drop_released_native_meshes(binary)
     session_id = _native_mesh_session_id(mesh, submesh_index)
+    uploaded_state = _uploaded_part_state(submesh)
     try:
         with tempfile.TemporaryDirectory(prefix="cdmw_mesh_core_session_") as sidecar_root_raw:
             sidecar_root = Path(sidecar_root_raw)
@@ -366,6 +524,5 @@ def _ensure_native_mesh_session_submesh(
         return None
     if _native_mesh_core_service_known_for_binary(binary) and not _native_mesh_core_service_running(binary):
         return None
-    with _native_mesh_core_session_cache_lock:
-        _native_mesh_core_session_cache[cache_key] = (signature, session_id)
+    _record_native_mesh_session_submesh(mesh, submesh_index, session_id, uploaded_state)
     return session_id

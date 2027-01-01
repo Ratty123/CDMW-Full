@@ -33,6 +33,7 @@ from cdmw.modding.mesh_native_core_constants import (
     _NATIVE_PREVIEW_MATERIAL_OVERRIDE_KEYS,
     _TRANSIENT_NATIVE_SUBMESH_ATTRS,
 )
+from cdmw.modding.mesh_native_session_state import _forgets_native_copies_when_refused
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
 from cdmw.models import RunCancelled
 
@@ -68,6 +69,7 @@ find_native_mesh_core_binary = _proxy("find_native_mesh_core_binary")
 write_native_preview_geometry_blob = _proxy("write_native_preview_geometry_blob")
 
 
+@_forgets_native_copies_when_refused
 def _apply_native_skin_weight_report(
     mesh: ParsedMesh,
     report: Mapping[str, object],
