@@ -18,6 +18,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Docs
 
+- **Help > Documentation** explains how to resume a garment replacement and load a body, which versions can reopen the combined draft, and when to use **Retry** in **Create New Item**.
 - Updated the **Report a Problem** guidance in **Help > Documentation** and the prepared GitHub Wiki across all 13 interface languages to document included native crash text summaries and recommended Discord / Nexus Mods contact details for follow-up.
 
 ## [0.12.0-alpha.18] - 2026-12-30

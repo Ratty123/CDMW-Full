@@ -115,6 +115,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Writing to a mod folder that CDMW wrote earlier asks first, and names the items that would be gone. An item keeps its key when you build it again for the same mod. Replace the earlier export with the new one; do not enable both.</p>
     <p>Item package · .cdmw writes a portable package that keeps the item's identity. Add it on Mod Management's Mods page and choose Send to DMM; DMM loads it into the game.</p>
     <h4>Troubleshooting</h4>
+    <p>If a table fails to display, choose Retry when available to reopen the same item. Check whether Build plan finished before running it again.</p>
     <p>Game 1.0.0.3663's updated shop data is supported. Older compact layouts remain readable, and exports retain the new shop and reward fields. Use a DMM version compatible with this game update. New-item mods still need in-game testing.</p>
     <p>The first archive read after the game or a mod changes the archives checks the cached archive catalogue against the game's index files. This can take up to a minute on a slow drive; later reads reuse the result until the archives change again.</p>
     <p>An ItemInfo layout error can follow a game patch that changes item records; small patches do not always need a CDMW update. Check for CDMW and item-mod updates. Copy error report includes the source table and reader details. An unknown layout can also mean an outdated mod or damaged data.</p>
@@ -1273,6 +1274,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p>These steps add to the Morph &amp; Refit steps in <a href="topic:mesh_editor">Mesh Editor</a>. The game's files are only read.</p>
                 <p><b>Use another body</b></p>
+                <p>In builds after 0.12.0-alpha.18, choose Continue Editing on a .pac garment replacement draft, then Load Body. Reopen the combined draft in the same build or a newer one to keep part exclusions and companion files.</p>
                 <ol>
                   <li>Load body... opens the archive picker. Open Other Body Source beside Load Body and choose DMM Body Mod... or Local .pac File....</li>
                   <li>Select the body in the Load body window. Set Rig when a file has no character path, then click Load body. The body drives the fit only: Include the body stays off, so the mod never ships it.</li>

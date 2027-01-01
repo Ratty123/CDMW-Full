@@ -18447,6 +18447,26 @@
       ]
     },
     {
+      "key": "Archive Refit draft is missing its garment replacement or mesh.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 429,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Archive Refit draft lost its garment part mapping.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 470,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Archive Refit draft material checksum failed",
       "origins": [
         {
@@ -90942,6 +90962,16 @@
       ]
     },
     {
+      "key": "If a table fails to display, choose Retry when available to reopen the same item. Check whether Build plan finished before running it again.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 174,
+          "sink": "python-return:_build_start_sections"
+        }
+      ]
+    },
+    {
       "key": "If an edit shows no change in game, the animation may come from one of them.\n\n{value_0}",
       "origins": [
         {
@@ -93857,6 +93887,16 @@
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1120,
+          "sink": "python-return:_build_placement_texture_sections"
+        }
+      ]
+    },
+    {
+      "key": "In builds after 0.12.0-alpha.18, choose Continue Editing on a .pac garment replacement draft, then Load Body. Reopen the combined draft in the same build or a newer one to keep part exclusions and companion files.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1121,
           "sink": "python-return:_build_placement_texture_sections"
         }
       ]
@@ -133812,6 +133852,16 @@
       ]
     },
     {
+      "key": "Only the loaded garment can carry a replacement into Archive Refit.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 134,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Only the records and layouts admitted by the owning item workflow can be changed.",
       "origins": [
         {
@@ -162282,6 +162332,16 @@
       ]
     },
     {
+      "key": "Refit garment does not match the draft's original game asset.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_layer_project_service.py",
+          "line": 487,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Refit many outfits",
       "origins": [
         {
@@ -166545,9 +166605,24 @@
       "key": "Replacement output target no longer matches the captured archive identity.",
       "origins": [
         {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 95,
+          "sink": "ValueError"
+        },
+        {
           "path": "cdmw/workers/mesh_editor_workers.py",
           "line": 878,
           "sink": "RuntimeError"
+        }
+      ]
+    },
+    {
+      "key": "Replacement part identities changed. Undo the part operation before exporting.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 224,
+          "sink": "ValueError"
         }
       ]
     },
@@ -223616,7 +223691,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_archive_refit.py",
-          "line": 380,
+          "line": 423,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_archive_refit.py",
+          "line": 431,
           "sink": "ValueError"
         }
       ]

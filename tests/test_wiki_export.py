@@ -526,6 +526,21 @@ def test_in_app_browser_renders_the_expanded_guides_in_each_locale(tmp_path, lan
         assert translated != discord_guide or language.code == "en"
         assert translated in dialog.browser.toPlainText()
         assert translated in wiki_pages[page_slug("Settings-and-Profiles", language.code) + ".md"]
+        for topic, page, guidance in (
+            ("morph_refit", "Morph-and-Refit",
+             "In builds after 0.12.0-alpha.18, choose Continue Editing on a .pac garment replacement draft, "
+             "then Load Body. Reopen the combined draft in the same build or a newer one to keep part "
+             "exclusions and companion files."),
+            ("new_item_studio", "Create-New-Item",
+             "If a table fails to display, choose Retry when available to reopen the same item. "
+             "Check whether Build plan finished before running it again."),
+        ):
+            dialog.select_section(topic)
+            localizer.apply(dialog)
+            translated = localizer.translate(guidance)
+            assert translated != guidance or language.code == "en"
+            assert translated in dialog.browser.toPlainText()
+            assert translated in html.unescape(wiki_pages[page_slug(page, language.code) + ".md"])
         for topic in ("new_item_studio", "mesh_editor"):
             dialog.select_section(topic)
             localizer.apply(dialog)
