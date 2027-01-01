@@ -1925,6 +1925,7 @@ class _MeshServiceSessionLayerCore(
         base_generation: str,
         draft: tuple[object, bytes] | None = None,
         source_mesh: ParsedMesh | None = None,
+        finished_generation: str = "",
     ) -> float:
         """Let a Mesh Editor shadow keep its unfinished state beside the draft (P14).
 
@@ -1932,6 +1933,8 @@ class _MeshServiceSessionLayerCore(
         editor that did not finish or discard, as after a crash), the shadow
         continues from it, with one undo step back to the draft's state. Returns
         when that point was saved, or 0.0 when there was none to continue from.
+        ``finished_generation`` names a point whose edits were finished already and
+        only wait for the draft's save: it is no unfinished work.
         """
 
         from cdmw.services import mesh_history_journal as journal
@@ -1947,7 +1950,7 @@ class _MeshServiceSessionLayerCore(
             project_root = Path(project_path).parent
             recovery = journal.read_editor_recovery(project_root)
             session.history_recovery_problem = ""
-            if recovery is None:
+            if recovery is None or (finished_generation and str(recovery["generation"]) == finished_generation):
                 return 0.0
             # A recovery point that is not restored is reported (section 8.7 A11).
             if _morph_profile_active(self, session):
@@ -2104,6 +2107,35 @@ class _MeshServiceSessionLayerCore(
                 settle()
         if (session.revision, session.geometry_layer_revision) != session.mesh_layer_autosave_saved_key:
             self._save_mesh_layer_project_locked(session)
+
+    def settle_editor_recovery(self, session_id: str) -> tuple[str, str]:
+        """Land the draft's waiting save before an editor opens on the draft again.
+
+        Finish leaves the editor's recovery point until the draft's next save, which
+        waits 0.75 s. An editor reopened before that took the point for unfinished
+        edits and put its state, older than what was finished, back. Returns the
+        draft's state, and the finished point that is still there when the save fails.
+        """
+
+        session = self._session(session_id)
+        with session.export_lock:
+            key = (session.revision, session.geometry_layer_revision)
+            waiting = session.mesh_layer_autosave_requested_key == key != session.mesh_layer_autosave_saved_key
+            if session.mesh_layer_project_path is not None and not session.closed and (
+                    waiting or session.history_recovery_clear_on_save):
+                try:
+                    self._save_mesh_layer_project_locked(session)
+                except Exception as exc:
+                    session.mesh_layer_autosave_error = f"{type(exc).__name__}: {exc}"
+                else:
+                    # The waiting save would publish the same state once more, as a new
+                    # one the reopened editor's recovery point was not made from.
+                    if session.mesh_layer_autosave_timer is not None:
+                        session.mesh_layer_autosave_timer.cancel()
+                    if session.mesh_layer_autosave_stop_event is not None:
+                        session.mesh_layer_autosave_stop_event.set()
+            finished = session.history_recovery_clear_generation if session.history_recovery_clear_on_save else ""
+            return str(session.mesh_layer_loaded_generation or ""), finished
 
     def clear_editor_recovery_after_next_save(self, session_id: str) -> None:
         """Remove the editor's recovery point once the draft's next save is on disk (8.7 A1).

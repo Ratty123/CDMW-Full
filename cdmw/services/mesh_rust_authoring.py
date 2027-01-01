@@ -8656,9 +8656,12 @@ class RustMeshAuthoringSession:
         draft = (plan, archive_source(authoritative_session)) if plan is not None else None
         self.recovery_project_root = Path(project_path).parent
         try:
+            base_generation, finished_generation = self.authoritative_service.settle_editor_recovery(
+                self.authoritative_session_id)
             restored = self.shadow_service.attach_editor_recovery(
                 self.shadow_session_id, Path(project_path), source_hash,
-                base_generation=str(getattr(authoritative_session, "mesh_layer_loaded_generation", "") or ""),
+                base_generation=base_generation,
+                finished_generation=finished_generation,
                 draft=draft,
                 source_mesh=(authoritative_session.base_mesh
                              if getattr(authoritative_session, "base_mesh_is_original_parse", False) else None),

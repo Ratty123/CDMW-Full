@@ -1491,6 +1491,45 @@ def test_finish_keeps_the_recovery_point_until_the_draft_holds_the_edits(game, t
         _close(first)
 
 
+@pytest.mark.parametrize("save_fails", (False, True), ids=("the draft saves", "the draft cannot save"))
+def test_resuming_right_after_finish_opens_what_was_finished(game, tmp_path, monkeypatch, save_fails):
+    """Finish keeps the recovery point until the draft's save, 0.75 s later. Resume current
+    edit before that took the point for unfinished edits and put its older state back."""
+    from cdmw.services.mesh_history_journal import read_editor_recovery
+
+    first = _load(game.entry, game.context, game.drafts, draft_request=MeshDraftRequest())
+    try:
+        original_x = _first_x(first)
+        editor = _editor(first, tmp_path / "rust-first")
+        _move_in_editor(editor, original_x + 0.25)
+        project = first.draft_manifest_path.parent / "mesh_layers"
+        _wait_for_recovery(project)
+        _move_in_editor(editor, original_x + 0.5, request_id=2)  # newer than the recovery point
+        editor.finish(_request(editor, "finish_request", 3))
+        host = first.service._session(first.view.session_id)
+        if save_fails:
+            def refuse(*_args, **_kwargs):
+                raise OSError("the disk is full")
+
+            monkeypatch.setattr(first.service, "_save_mesh_layer_project_locked", refuse)
+        again = _editor(first, tmp_path / "rust-again")
+        assert again.recovered_edits_at == 0.0 and again.recovery_problem == ""
+        assert _shadow_x(again) == pytest.approx(original_x + 0.5, abs=2e-5)
+        if save_fails:
+            # Nothing but the recovery point holds the edits on disk: it stays.
+            assert read_editor_recovery(project) is not None
+            again.cancel()
+            return
+        assert read_editor_recovery(project) is None
+        # The new editor's own recovery point is made from the state it opened on.
+        _move_in_editor(again, original_x + 0.75, request_id=4)
+        assert _wait_for_recovery(project)["base_generation"] == host.mesh_layer_loaded_generation
+        again.cancel()
+    finally:
+        monkeypatch.undo()
+        _close(first)
+
+
 def test_discard_removes_unfinished_edits_even_after_the_draft_closed(game, tmp_path):
     """Section 8.7 A11: Discard's removal must not depend on the order sessions close in."""
     from cdmw.services.mesh_history_journal import read_editor_recovery
