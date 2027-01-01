@@ -28,7 +28,7 @@ from cdmw.modding.mesh_native_core import (
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.atomic_file_service import atomic_write_text
 from cdmw.services.mesh_archive_refit import (
-    load_archive_refit_context, load_archive_refit_materials,
+    load_archive_refit_context, load_archive_refit_materials, refit_replacement_garment,
     save_archive_refit_context, save_archive_refit_materials,
 )
 
@@ -233,9 +233,13 @@ def save_mesh_layer_project(
         raise RuntimeError("Native Mesh Editor returned an incomplete snapshot generation")
 
     replacement_indices = {}
-    if replacement_state is not None:
+    garment = refit_replacement_garment(archive_refit_context)
+    if replacement_state is not None or garment is not None:
         from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE, bound_part_indices
-        replacement_indices = bound_part_indices(mesh, replacement_state)
+        replacement_mesh = garment.source.mesh if garment is not None else mesh
+        replacement_indices = bound_part_indices(
+            replacement_mesh, garment.source.replacement_state if garment is not None else replacement_state)
+    garment_indices = set(garment.part_indices) if garment is not None else set()
     snapshot_items: list[dict[str, object]] = []
     for raw_item in raw_items:
         if not isinstance(raw_item, Mapping):
@@ -258,14 +262,14 @@ def save_mesh_layer_project(
             if origin is None:
                 raise RuntimeError("Item set draft snapshot lost its source identity")
             metadata = _submesh_snapshot_metadata(origin)
-        elif replacement_state is not None:
+        elif replacement_state is not None or index in garment_indices:
             # Native summaries carry live geometry/material identity, but omit
             # the immutable PAC record layout. Match that metadata by part ID,
             # since native and Python part orders need not agree.
             identity = dict(summary_item.get("extra_attrs") or {}).get(PART_ID_ATTRIBUTE)
             if identity not in replacement_indices:
                 raise RuntimeError("Replacement draft snapshot lost its part identity")
-            metadata = _submesh_snapshot_metadata(mesh.submeshes[replacement_indices[identity]])
+            metadata = _submesh_snapshot_metadata(replacement_mesh.submeshes[replacement_indices[identity]])
         elif edit_operations and index < len(mesh.submeshes):
             part = mesh.submeshes[index]
             # Only add immutable layout metadata when the resident summary
@@ -319,7 +323,7 @@ def save_mesh_layer_project(
         "layers": [dict(layer) for layer in layers],
         "object_transform": dict(object_transform or {}),
         "snapshot": persisted_snapshot,
-        "archive_refit": save_archive_refit_context(archive_refit_context, project_root, stop),
+        "archive_refit": save_archive_refit_context(archive_refit_context, project_root, stop, generation_dir=generation_dir),
     }
     if viewport_hidden_parts:
         generation_payload["viewport"] = {"hidden_parts": sorted({int(index) for index in viewport_hidden_parts})}
@@ -476,7 +480,11 @@ def load_mesh_layer_project(
                 timeout_seconds=None,
             ):
                 raise RuntimeError("native snapshot restore failed")
-            refit_context = load_archive_refit_context(payload.get("archive_refit"), target.parent)
+            refit_context = load_archive_refit_context(
+                payload.get("archive_refit"), target.parent, restored_mesh=restore_target)
+            garment = refit_replacement_garment(refit_context)
+            if garment is not None and garment.source.replacement_state.target_sha256 != stored_hash:
+                raise ValueError("Refit garment does not match the draft's original game asset.")
             from cdmw.services.mesh_asset_context import is_item_set, item_set_bindings, PART_ATTRIBUTE
             if is_item_set(refit_context):
                 item_set_bindings(restore_target, refit_context)

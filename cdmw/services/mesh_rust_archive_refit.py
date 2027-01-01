@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from cdmw.domain.mesh import MeshEditSelection
+from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
 from cdmw.domain.mesh.export_validation import describe_mesh_export_issue
 from cdmw.services.mesh_archive_refit import append_archive_refit
 from cdmw.services.mesh_refit_loading import stage_refit_morph_runtime
@@ -20,7 +21,12 @@ def load_archive_refit(authoring, args, stop_event):
     if incoming is None:
         raise ValueError("Choose the Refit source through the game archive browser")
     with session.export_lock:
-        if session.output_policy != "exact_game_asset":
+        refitting_replacement = (
+            role == "body" and session.output_policy == MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value
+            and session.replacement_state is not None and session.archive_refit_context is None
+            and session.hair_state is None and session.mesh_format == "pac" and session.lod_index == 0
+        )
+        if not refitting_replacement and session.output_policy != MeshOutputPolicy.EXACT_GAME_ASSET.value:
             raise ValueError("Archive Refit needs Exact Game Asset output for the loaded game mesh")
         service._require_baked_morph_definition_edit(session)
         state = service.cached_morph_state_from_runtime(session_id)
@@ -40,8 +46,12 @@ def load_archive_refit(authoring, args, stop_event):
             from cdmw.domain.mesh.cross_body import CROSS_BODY_KEY, CrossBodySettings
 
             context = context.with_refit_extension(CROSS_BODY_KEY, CrossBodySettings.from_dict(cross).to_dict())
+        # Only the garment owns the replacement bindings. The combined document
+        # must split into its own validated outputs, including on Finish and Undo.
+        policy = MeshOutputPolicy.EXACT_GAME_ASSET.value
         prepared = service.prepare_working_mesh_replacement(
             session_id, combined, archive_refit_context=context,
+            replace_output_state=refitting_replacement, validation_output_policy=policy,
         )
         if not prepared.validation_report.ok:
             raise ValueError(describe_mesh_export_issue(prepared.validation_report.blockers[0]))
@@ -64,6 +74,7 @@ def load_archive_refit(authoring, args, stop_event):
             view = service.commit_prepared_working_mesh_replacement(
                 prepared, history_action="refit_archive_load", history_label=f"Load Archive {role.title()}",
                 geometry_layers=layers, active_geometry_layer_id=layers[-1].layer_id,
+                output_policy=policy if refitting_replacement else None,
                 morph_session_state=morph, require_reversible_history=True,
             )
         finally:
@@ -126,8 +137,12 @@ def stage_archive_refit_materials(authoring, mesh, context, stop_event):
         _mesh_texture_payloads, _mesh_lods, _canonical_json_bytes, _RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES,
     )
 
-    previous = authoring.shadow_service._session(authoring.shadow_session_id).archive_refit_context
+    session = authoring.shadow_service._session(authoring.shadow_session_id)
+    previous = session.archive_refit_context
     previous_key = previous.context_id if previous is not None else "base"
+    if session.replacement_state is not None:
+        from cdmw.services.mesh_rust_replacement_materials import stage_replacement_materials
+        previous_key = stage_replacement_materials(authoring, session.working_mesh, session.replacement_state, stop_event)
     retained = authoring.archive_refit_material_cache[previous_key]
     # Archive append preserves every existing Part and its read-only material.
     # Reuse the owned DDS references (including Undo generations), and compile

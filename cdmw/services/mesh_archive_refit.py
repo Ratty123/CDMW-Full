@@ -12,6 +12,7 @@ from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.domain.archives.filters import archive_entry_game_root
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
+from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE, bound_part_indices
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
 from cdmw.modding.mesh_neutral_appearance import NeutralMeshAppearance
 from cdmw.services.mesh_asset_context import (
@@ -75,6 +76,26 @@ def transform_archive_refit_mesh(mesh, context, *, to_neutral):
     return result
 
 
+def refit_replacement_garment(context):
+    """The garment whose output settings apply to just its own part indices."""
+    if isinstance(context, ArchiveRefitContext) and context.assets and not is_item_set(context):
+        primary = context.assets[0]
+        if primary.source.replacement_state is not None:
+            return primary
+    return None
+
+
+def _check_replacement_source(source, entry):
+    from cdmw.services.mesh_replacement_import import archive_location
+
+    state = source.replacement_state
+    if (state.neutral_coordinates or state.base_sha256 != hashlib.sha256(source.original_data).hexdigest()
+            or state.target_path.replace("\\", "/").casefold() != entry.path.replace("\\", "/").casefold()
+            or state.target_location is not None and state.target_location != archive_location(entry)):
+        raise ValueError("Replacement output target no longer matches the captured archive identity.")
+    bound_part_indices(source.mesh, state)
+
+
 def append_archive_refit(current, primary_entry, incoming, entry, role, preview_lease=None,
                          *, primary_source=None, primary_appearance=None, incoming_appearance=None):
     if is_item_set(current.archive_refit_context):
@@ -108,6 +129,13 @@ def append_archive_refit(current, primary_entry, incoming, entry, role, preview_
     if not is_reference_body_entry(entry) and archive_entry_game_root(primary_entry) != archive_entry_game_root(entry):
         raise ValueError("Archive Refit assets must belong to the same loaded game archive root")
     for source in (primary_source or current, incoming) if context is None else (incoming,):
+        if source.replacement_state is not None:
+            if source is incoming or role != "body" or source.hair_state is not None:
+                raise ValueError("Only the loaded garment can carry a replacement into Archive Refit.")
+            # A replacement has its own topology. Its writer validates the
+            # captured target and bindings, then Refit freezes this part table.
+            _check_replacement_source(source, primary_entry)
+            continue
         base = source.base_mesh
         if base is None or len(base.submeshes) != len(source.mesh.submeshes) or any(
             len(original.vertices) != len(edited.vertices) or original.faces != edited.faces
@@ -191,6 +219,9 @@ def _archive_refit_snapshots(snapshot, *, clone_geometry):
         if len(parts) != len(mesh.submeshes):
             raise ValueError("Archive Refit Part table no longer matches its source")
         for original, part in zip(mesh.submeshes, parts, strict=True):
+            if (asset.source.replacement_state is not None
+                    and getattr(original, PART_ID_ATTRIBUTE, None) != getattr(part, PART_ID_ATTRIBUTE, None)):
+                raise ValueError("Replacement part identities changed. Undo the part operation before exporting.")
             if len(original.vertices) != len(part.vertices) or original.faces != part.faces:
                 raise ValueError("Archive Refit preserves each source topology; undo topology edits")
             # The archive parse owns offsets, descriptors, palettes and material identity.
@@ -270,14 +301,17 @@ def archive_refit_candidate_snapshot(session, mesh, context):
     )
 
 
-def save_archive_refit_context(context, project_root, stop_event):
+def save_archive_refit_context(context, project_root, stop_event, *, generation_dir=None):
     """Persist immutable source bytes once; the layer generation owns the mapping."""
     if context is None:
         return None
     from cdmw.domain.cancellation import raise_if_cancelled
     from cdmw.services.mesh_item_set_physics import save_item_set_physics
     from cdmw.services.atomic_file_service import atomic_write_bytes
+    from cdmw.services.mesh_replacement_draft import save_replacement_state
 
+    garment = refit_replacement_garment(context)
+    replacement = garment.source.replacement_state if garment is not None else None
     assets = []
     for asset in context.assets:
         raise_if_cancelled(stop_event, "Archive Refit draft save cancelled")
@@ -307,11 +341,18 @@ def save_archive_refit_context(context, project_root, stop_event):
             "skeleton_bone_count": asset.source.skeleton_bone_count,
             **({"source_bones": [asdict(bone) for bone in getattr(
                 getattr(asset.source.mesh, "interchange_skeleton", None), "bones", ())]}
-               if is_item_set(context) else {}),
+               if is_item_set(context) or asset is garment else {}),
             **({"neutral_appearance": {"version": 1, **asdict(asset.neutral_appearance)}}
                if asset.neutral_appearance is not None else {}),
         })
-    return {"format": "cdmw_item_set_v1" if is_item_set(context) else "cdmw_archive_refit_v2", "assets": assets,
+    # Older readers must reject this generation instead of discarding the
+    # garment's replacement, including its material files and excluded parts.
+    return {"format": ("cdmw_item_set_v1" if is_item_set(context) else
+                       "cdmw_archive_refit_v3" if replacement is not None else "cdmw_archive_refit_v2"),
+            "assets": assets,
+            **({"garment_replacement": save_replacement_state(
+                replacement, project_root, generation_dir or project_root, stop_event)}
+               if replacement is not None else {}),
             "coordinates": "neutral" if context.neutral_coordinates else "source",
             **({"source_identity": context.draft_identity, "excluded_parts": sorted(context.excluded_part_ids)}
                if is_item_set(context) else {}),
@@ -370,13 +411,23 @@ def _load_colour_files(rows, context, project_root):
     return tuple(result)
 
 
-def load_archive_refit_context(payload, project_root):
+def load_archive_refit_context(payload, project_root, *, restored_mesh=None):
     if payload is None:
         return None
     from cdmw.models import ArchiveEntry
     from cdmw.services.mesh_service import MeshService
 
-    if not isinstance(payload, dict) or payload.get("format") not in {"cdmw_archive_refit_v1", "cdmw_archive_refit_v2", "cdmw_item_set_v1"}:
+    if not isinstance(payload, dict) or payload.get("format") not in {
+        "cdmw_archive_refit_v1", "cdmw_archive_refit_v2", "cdmw_archive_refit_v3", "cdmw_item_set_v1",
+    }:
+        raise ValueError("Unsupported archive Refit draft format")
+    replacement = None
+    if payload["format"] == "cdmw_archive_refit_v3":
+        from cdmw.services.mesh_replacement_draft import load_replacement_state
+        replacement = load_replacement_state(payload.get("garment_replacement"), project_root)
+        if replacement is None or restored_mesh is None:
+            raise ValueError("Archive Refit draft is missing its garment replacement or mesh.")
+    elif "garment_replacement" in payload:
         raise ValueError("Unsupported archive Refit draft format")
     coordinates = payload.get("coordinates", "source")
     if coordinates not in {"source", "neutral"}:
@@ -410,7 +461,20 @@ def load_archive_refit_context(payload, project_root):
             source = replace(source, skeleton_bone_count=max(0, int(item["skeleton_bone_count"])))
         finally:
             service.close_edit_session(session_id, force_without_saving=True)
-        if payload["format"] == "cdmw_item_set_v1" and item.get("source_bones"):
+        if replacement is not None and not assets:
+            # The PAC owns the original records and lower LODs. Only the
+            # checked generation holds the garment's imported LOD0 topology.
+            count = len(replacement.parts)
+            if (item["role"] != "loaded" or item["parts"] != list(range(count))
+                    or len(restored_mesh.submeshes) <= count or len(source.mesh.submeshes) != count):
+                raise ValueError("Archive Refit draft lost its garment part mapping.")
+            source.mesh.submeshes = copy.deepcopy(restored_mesh.submeshes[:count])
+            if source.mesh.lod_levels:
+                source.mesh.lod_levels[0] = source.mesh.submeshes
+            refresh_mesh_totals(source.mesh)
+            source = replace(source, replacement_state=replacement, rebuild_refused_parts=False)
+            _check_replacement_source(source, entry)
+        if (payload["format"] == "cdmw_item_set_v1" or source.replacement_state is not None) and item.get("source_bones"):
             import math
             from cdmw.modding.skeleton_parser import Bone, Skeleton
             rows = item["source_bones"]

@@ -2145,10 +2145,22 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
     def _refit_output_exclusions_locked(self, session, garments):
         from cdmw.domain.mesh.replacement import bound_part_indices
         from cdmw.domain.mesh.topology import SubmeshTopologyProvenance, validate_topology_provenance
+        from cdmw.services.mesh_archive_refit import refit_replacement_garment
 
         state = session.replacement_state
+        garment = refit_replacement_garment(session.archive_refit_context)
+        if state is None and garment is None:
+            return None
         mesh = self._working_mesh_locked(session, clone=False)
-        indices = bound_part_indices(mesh, state)
+        base = session.base_mesh
+        if garment is None:
+            indices = bound_part_indices(mesh, state)
+        else:
+            state = garment.source.replacement_state
+            base = garment.source.base_mesh or base
+            subset = copy.copy(mesh)
+            subset.submeshes = [mesh.submeshes[i] for i in garment.part_indices]
+            indices = {key: garment.part_indices[i] for key, i in bound_part_indices(subset, state).items()}
         targets = set(garments)
         rows = []
         for binding in state.parts:
@@ -2169,7 +2181,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                 if errors:
                     raise ValueError("Cannot fit excluded islands without valid source face identities.")
                 origins = provenance.face_origins
-            elif part.faces == session.base_mesh.submeshes[binding.target_index].faces:
+            elif part.faces == base.submeshes[binding.target_index].faces:
                 origins = range(len(part.faces))
             else:
                 raise ValueError("Cannot fit excluded islands without valid source face identities.")
@@ -2191,9 +2203,10 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         self._validate_authored_runtime_use_locked(session, command, payload)
         self._ensure_native_morph_session_locked(session)
         request = dict(payload)
-        if command == "morph_bind" and session.replacement_state is not None:
-            request["excluded_faces"] = self._refit_output_exclusions_locked(
-                session, request.get("garment_submesh_indices", ()))
+        if command == "morph_bind":
+            excluded = self._refit_output_exclusions_locked(session, request.get("garment_submesh_indices", ()))
+            if excluded is not None:
+                request["excluded_faces"] = excluded
         request["delta_output_dir"] = _native_preview_delta_output_dir()
         request["include_edit_report"] = True
         started = time.perf_counter()

@@ -63,14 +63,18 @@ def replacement_ui_state(authoring):
     elif session.output_policy not in {"exact_game_asset", "replacement_game_asset"}:
         reason = "Use an original archive mesh with Exact output before replacing parts."
     digest = state.target_sha256 if state else (session.mesh_asset_source_hash or hashlib.sha256(session.original_data).hexdigest()).lower()
-    bindings = {part.part_id: part for part in state.parts} if state else {}
+    from cdmw.services.mesh_archive_refit import refit_replacement_garment
+    garment = refit_replacement_garment(session.archive_refit_context)
+    displayed_state = garment.source.replacement_state if garment is not None else state
+    bindings = {part.part_id: part for part in displayed_state.parts} if displayed_state else {}
+    garment_indices = set(garment.part_indices) if garment is not None else set()
     parts = []
     mesh = authoring.shadow_service.working_mesh(authoring.shadow_session_id) if editing_set else session.working_mesh
     if editing_set:
         item_set_bindings(mesh, session.archive_refit_context)
     for index, part in enumerate(mesh.submeshes):
         key = (getattr(part, PART_ATTRIBUTE) if editing_set else
-               str(getattr(part, PART_ID_ATTRIBUTE, "")) if state else f"{digest[:16]}:{index}")
+               str(getattr(part, PART_ID_ATTRIBUTE, "")) if state or index in garment_indices else f"{digest[:16]}:{index}")
         binding = bindings.get(key)
         parts.append({"index": index, "id": key, "name": part.name or f"Part {index}",
                       "included": key not in session.archive_refit_context.excluded_part_ids if editing_set else binding.included if binding else True,

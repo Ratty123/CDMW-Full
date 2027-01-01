@@ -11,6 +11,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Report a Problem** and **Save Report (.zip)...** now include up to three redacted native crash text summaries (`native-crash-*.txt`, without binary `.dmp` dumps) when logs are included. The report dialog recommends adding a Discord name and/or Nexus Mods username in **Contact** for follow-up (since private reports have no reply channel), flags a blank contact during review, and adds an **Open Discord** button on the receipt page.
 
+### Fixed
+
+- **Mesh Editor > Morph & Refit** can load a body from the game or a local file when you resume a PAC garment replacement. The refit keeps the garment's part exclusions and companion files. Reopen these combined drafts in this version or later.
+
 ### Docs
 
 - Updated the **Report a Problem** guidance in **Help > Documentation** and the prepared GitHub Wiki across all 13 interface languages to document included native crash text summaries and recommended Discord / Nexus Mods contact details for follow-up.

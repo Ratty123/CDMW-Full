@@ -47,16 +47,22 @@ def rebase_restored_archive_locations(service, session_id: str, entry) -> bool:
             moved = True
         context = session.archive_refit_context
         primary = context.assets[0] if context is not None and context.assets else None
+        garment = primary.source.replacement_state if primary is not None else None
         if (primary is not None and primary.entry.identity != entry.identity
                 and _normalized(primary.entry.path) == path
-                and hashlib.sha256(bytes(primary.source.original_data or b"")).hexdigest() == source):
+                and hashlib.sha256(bytes(primary.source.original_data or b"")).hexdigest()
+                == (garment.base_sha256 if garment else source)
+                and (garment is None or garment.target_sha256 == source)):
             relocated = replace(
                 primary.entry, pamt_path=entry.pamt_path, paz_file=entry.paz_file, offset=entry.offset,
                 comp_size=entry.comp_size, orig_size=entry.orig_size, flags=entry.flags,
                 paz_index=entry.paz_index,
             )
+            component = primary.source
+            if garment is not None and garment.target_location is not None:
+                component = replace(component, replacement_state=replace(garment, target_location=location))
             session.archive_refit_context = replace(
-                context, assets=(replace(primary, entry=relocated), *context.assets[1:]),
+                context, assets=(replace(primary, entry=relocated, source=component), *context.assets[1:]),
             )
             moved = True
     return moved
