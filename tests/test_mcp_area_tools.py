@@ -120,6 +120,11 @@ def test_mesh_state_says_why_the_editor_cannot_start(connect, app) -> None:
         assert state["open"] is False
         assert state["unavailable"] == "Mesh Editor unavailable: provenance manifest is missing"
         assert "asks" not in state
+        # Build Mod runs after Finish, when no edit is open: its answer points here for it.
+        holder.active._mesh_direct_output_busy = lambda: True
+        assert mcp.ok("mesh_state")["building"] is True
+        holder.active._mesh_direct_output_busy = lambda: False
+        assert mcp.ok("mesh_state")["building"] is False
         assert mcp.error("mesh_draft_choice", {"answer": "fresh"})["code"] == "unavailable"
         # "Continue where you left off?": shown as 'asks', answered by its own buttons.
         pressed = []

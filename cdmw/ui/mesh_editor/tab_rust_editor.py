@@ -411,10 +411,16 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         return qprocess_is_running(getattr(self, "standalone_rust_process", None))
 
     def _rust_dispose_only_active(self) -> bool:
+        """Only the last editor's clean-up is left: its shadow's disposal, or the end of
+        the accepted Finish before it. The result page is up by then, so Resume current
+        edit can be pressed while it runs."""
+
+        ending_finish = bool(self.standalone_rust_finish_accepted
+                             and self.standalone_rust_protocol_thread is not None)
         return bool(
-            self.standalone_rust_dispose_thread is not None
+            (ending_finish or (self.standalone_rust_dispose_thread is not None
+                               and self.standalone_rust_protocol_thread is None))
             and self.standalone_rust_prepare_thread is None
-            and self.standalone_rust_protocol_thread is None
             and not self._rust_editor_process_running()
         )
 

@@ -2215,6 +2215,8 @@ class MeshEditorRustProcessMixin:
             self._stop_rust_editor_process()
         elif not self.standalone_rust_closing:
             self._start_next_rust_protocol_worker()
+        if not self._rust_editor_task_active():
+            self._resume_rust_relaunch_after_dispose()  # nothing was left to dispose
         if close_session_pending:
             self.standalone_rust_close_session_pending = False
             self.standalone_rust_terminal_close_pending = True

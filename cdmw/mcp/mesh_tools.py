@@ -205,6 +205,11 @@ def _hair(service, session_id) -> dict[str, object] | None:
             "revision": int(state.revision)}
 
 
+def _building(tab) -> bool:
+    busy_output = getattr(tab, "_mesh_direct_output_busy", None)
+    return bool(busy_output()) if callable(busy_output) else False
+
+
 def _session_of(call):
     """(the UI's facts, the session) for the shown document, read on the UI thread."""
 
@@ -222,15 +227,17 @@ def _session_of(call):
             asking = _draft_question(tab)
             if asking:
                 facts["asks"] = asking
+            if tab is not None:
+                # After Finish the edit is closed, and Build Mod or the next pass runs from here.
+                facts.update(status=_status(tab), building=_building(tab))
             return facts, None
         registry = context.command_registry()
-        busy_output = getattr(tab, "_mesh_direct_output_busy", None)
         facts.update({
             "open": True,
             "ready": bool(getattr(tab, "standalone_rust_ready", False)),
             "status": _status(tab),
             "busy": _busy(tab),
-            "building": bool(busy_output()) if callable(busy_output) else False,
+            "building": _building(tab),
             "session_folder": str(getattr(tab, "standalone_rust_session_root", "") or ""),
             "commands": len(registry.commands("mesh_editor")) if registry is not None else 0,
             # Whether this helper takes editing by numbers (mesh_select, mesh_topology ...).

@@ -1159,6 +1159,47 @@ def test_rust_open_during_dispose_queues_exactly_one_relaunch_for_same_session(
     _dispose(tab)
 
 
+@pytest.mark.parametrize("disposes", (True, False))
+def test_resume_pressed_while_finish_still_ends_opens_the_editor_after_it(tmp_path: Path, disposes: bool) -> None:
+    """The result page is up before Finish's own worker thread has ended. Resume current
+    edit pressed then was dropped, and the page kept loading for good."""
+
+    tab = _tab(tmp_path, backend=MESH_EDITOR_BACKEND_RUST)
+    controller = SimpleNamespace(active_session_id="current-session", mesh_service=object())
+    finish_thread = QThread(tab)
+    tab.standalone_controller = controller  # type: ignore[assignment]
+    tab.standalone_rust_process_generation = 3
+    tab.standalone_rust_finish_accepted = True
+    tab.standalone_rust_closing = True
+    tab.standalone_rust_protocol_thread = finish_thread
+    tab.standalone_rust_active_event = {"event": "finish_request"}
+    if disposes:
+        tab.standalone_rust_authoring_session = object()
+        tab.standalone_rust_session_root = tmp_path / "finished-session"
+        tab.standalone_rust_dispose_pending = True
+    dispose_thread = QThread(tab)
+    tab._start_rust_dispose_worker = (  # type: ignore[method-assign]
+        lambda _session, _root: setattr(tab, "standalone_rust_dispose_thread", dispose_thread))
+    launched: list[object] = []
+    tab._start_selected_mesh_editor = lambda wanted: (  # type: ignore[method-assign]
+        launched.append(wanted) if launched or not tab._rust_editor_task_active()
+        else tab._start_rust_editor_requested(wanted))
+
+    tab._reopen_rust_editor_requested()
+    assert launched == [] and tab.standalone_rust_relaunch_request is not None
+    tab._handle_rust_protocol_thread_finished(finish_thread)
+    if disposes:
+        assert launched == []  # the finished shadow is still being put away
+        tab._handle_rust_dispose_thread_finished(dispose_thread)
+
+    assert launched == [controller]
+    assert tab.standalone_rust_relaunch_request is None
+    finish_thread.deleteLater()
+    dispose_thread.deleteLater()
+    tab.standalone_controller = None
+    _dispose(tab)
+
+
 def test_queued_rust_relaunch_rejects_session_and_generation_changes(
     tmp_path: Path,
 ) -> None:

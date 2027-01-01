@@ -91,7 +91,20 @@ def _session(call):
         if button is None:
             raise ToolError(UNAVAILABLE, "That button is not shown: finish the edit first (mesh_finish), and "
                                          "Return to Create New Item only shows for a Create New Item model.")
-        button.click()
+        said: list[tuple[str, bool]] = []
+        said_by_page = getattr(tab, "status_message_requested", None)
+        note = lambda text, error=False: said.append((str(text), bool(error)))  # noqa: E731
+        if said_by_page is not None:
+            said_by_page.connect(note)
+        try:
+            button.click()
+        finally:
+            if said_by_page is not None:
+                said_by_page.disconnect(note)
+        refused = next((text for text, error in said if error), "")
+        if refused:
+            # The page refuses in its status line, such as while a build is running.
+            raise ToolError(UNAVAILABLE, refused)
         return {"pressed": action, "message": "mesh_state says when the editor is ready again."
                 if action in ("resume", "next_pass") else ""}
 
