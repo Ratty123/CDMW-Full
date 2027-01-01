@@ -490,7 +490,7 @@ class RustNewItemStudioTab(QWidget):
             self._state_delivery.start()
             if self.isVisible() and self._first_frame_ready and not self._frame_delivery.isValid():
                 self._frame_delivery.start()
-        except (PresentationProtocolError, RuntimeError, ValueError) as error:
+        except (PresentationProtocolError, RuntimeError, TypeError, ValueError) as error:
             self._fail(f"The Rust interface could not prepare this page: {error}", hard=True)
 
     def _send(self, message):

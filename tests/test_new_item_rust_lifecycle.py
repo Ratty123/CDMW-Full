@@ -275,6 +275,21 @@ def isolated_error_capture():
         capture.clear_incidents()
 
 
+def test_snapshot_type_error_keeps_workflow_and_offers_retry(presentation, isolated_error_capture):
+    _app, tab, process, _errors = presentation
+    workflow = tab.workflow
+    tab._ready = tab._prewarming = True
+    tab._bridge.snapshot = Mock(side_effect=TypeError("'str' object is not an iterator"))
+    tab._host.set_error_actions = Mock()
+    tab._publish_state()
+    assert tab.workflow is workflow and not tab._closed
+    assert tab._stopping and not tab._ready
+    assert "not an iterator" in tab._last_failure
+    assert tab._host.set_error_actions.call_args.kwargs["can_retry"]
+    assert process.write.call_count == 1
+    assert b"shutdown" in process.write.call_args.args[0]
+
+
 def test_shared_engine_stall_falls_back_to_standalone_and_escalates_on_second_failure(
     presentation, monkeypatch, isolated_error_capture
 ):

@@ -289,6 +289,41 @@ class Indexed3840TableTests(unittest.TestCase):
         again = parse_stringinfo(out_payload, out_header, name="stringinfo")
         self.assertEqual([r.text for r in again], ["alpha", "beta", "gamma"])
 
+    def test_string_plan_reuses_checked_directory_and_verifies_new_rows(self) -> None:
+        from cdmw.core import structured_binary_editor as binary
+
+        def table(text, index):
+            return self._build_3840([(stringinfo_key(text), "", struct.pack("<IBI", index, 0, len(text)) + text.encode())])
+
+        payload, header = table("base", 17)
+        sibling = table("dlc", 520)
+        with patch.object(binary, "_parse_staticinfo_3840_directory",
+                          wraps=binary._parse_staticinfo_3840_directory) as read:
+            data, out, keys = append_stringinfo_strings(
+                payload, header, ["base", "upper", "lower", "upper"], extra_pairs=(sibling,))
+        self.assertEqual([call.args[0] for call in read.call_args_list], [header, sibling[1], out])
+        self.assertEqual(keys, tuple(map(stringinfo_key, ["base", "upper", "lower", "upper"])))
+        self.assertEqual([row.text for row in parse_stringinfo(data, out)], ["base", "upper", "lower"])
+        rows = parse_pabgh_table(out, payload=data).rows
+        self.assertEqual([struct.unpack_from("<I", data, row.offset + 4)[0] for row in rows], [17, 521, 522])
+        self.assertEqual(append_stringinfo_strings(data, out, ["upper", "lower"])[:2], (data, out))
+
+    def test_indexed_directory_accepts_variable_keys_and_rejects_broken_spans(self) -> None:
+        from cdmw.core.structured_binary_editor import _parse_staticinfo_3840_directory, encode_staticinfo_3840_header
+
+        for width in (1, 2, 4, 8, 12):
+            key = b"K" * width
+            data = key + bytes(8)
+            for count_width in (1, 2, 4):
+                with self.subTest(key_width=width, count_width=count_width):
+                    header = encode_staticinfo_3840_header(count_width, [(key, "甲", 0, len(data))])
+                    table = _parse_staticinfo_3840_directory(header, data)
+                    self.assertEqual((table.header_size, table.key_width), (count_width, width))
+                    self.assertEqual(table.rows[0].string_key, "甲")
+                    for invalid in (header[:-1], header + b"x", header.replace("甲".encode(), b"\xff" * 3)):
+                        self.assertIsNone(_parse_staticinfo_3840_directory(invalid, data))
+                    self.assertIsNone(_parse_staticinfo_3840_directory(header, data[:-1]))
+
 
 @pytest.mark.real_game
 class VanillaStringInfoTests(unittest.TestCase):

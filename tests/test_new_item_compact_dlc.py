@@ -651,6 +651,35 @@ def _indexed_3840_table(rows, width=4, count_width=2):
     return bytes(body), encode_staticinfo_3840_header(count_width, directory)
 
 
+def test_imported_model_repeated_plans_keep_indexed_strings_stable(tmp_path):
+    from cdmw.core.stringinfo_table import build_stringinfo_row, parse_stringinfo
+    from cdmw.core.structured_binary_editor import set_row_static_info_index
+    from cdmw.domain.new_item.spec import ModelSource
+    from cdmw.services.new_item_planning import ModelFiles
+    from tests.test_new_item_service import imported_pac
+
+    source = files()
+    body, head = ROOT + 'stringinfo.staticinfobody', ROOT + 'stringinfo.staticinfoheader'
+    names = [row.text for row in parse_stringinfo(source[body], source[head])]
+    names.extend(f'part_{i}' for i in range(512))
+    rows = []
+    for i, name in enumerate(names):
+        raw = set_row_static_info_index(build_stringinfo_row(name), 4, i)
+        rows.append((int.from_bytes(raw[:4], 'little'), '', raw))
+    source[body], source[head] = _indexed_3840_table(rows)
+    service = NewItemService()
+    snapshot = service.build_snapshot(parse_archive_pamt(build_package(tmp_path / 'game', source)), read_entry=_read)
+    choice = replace(spec('Imported'), model_source=ModelSource.IMPORTED)
+    model = ModelFiles(pac_data=imported_pac(1))
+    first = service.plan(choice, snapshot, model=model)
+    second = service.plan(choice, snapshot, model=model)
+    assert first.loose_files == second.loose_files
+    output = first.loose_files
+    assert output[body].startswith(source[body])
+    updated = parse_stringinfo(output[body], output[head])
+    assert f'{first.spec.stem}_r_in' in {row.text for row in updated[len(names):]}
+
+
 def test_indexed_3840_index_zero_rows_work_in_portable_package_and_usable_search(tmp_path):
     from cdmw.core.item_layout import replace_layout_fields
     from cdmw.domain.new_item.spec import ItemGroupsChoice, Placement, PlacementKind

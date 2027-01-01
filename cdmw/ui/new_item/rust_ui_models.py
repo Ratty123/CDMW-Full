@@ -38,6 +38,11 @@ def resolve_index(model, path, column=0):
     return parent.siblingAtColumn(column)
 
 
+def _cell_colour(cell, name, brush):
+    if isinstance(brush, QBrush) and brush.style() != Qt.NoBrush:
+        cell[name] = brush.color().name()
+
+
 class ModelProjection:
     def __init__(self):
         self.ranges = {}
@@ -144,10 +149,8 @@ class ModelProjection:
                             "enabled": bool(flags & Qt.ItemIsEnabled),
                             "selectable": bool(flags & Qt.ItemIsSelectable),
                             "selected": bool(selected and selected.isSelected(idx))}
-                    for name, role in (("background", Qt.BackgroundRole), ("foreground", Qt.ForegroundRole)):
-                        brush = idx.data(role)
-                        if isinstance(brush, QBrush) and brush.style() != Qt.NoBrush:
-                            cell[name] = brush.color().name()
+                    _cell_colour(cell, "background", idx.data(Qt.BackgroundRole))
+                    _cell_colour(cell, "foreground", idx.data(Qt.ForegroundRole))
                     font = idx.data(Qt.FontRole)
                     if isinstance(font, QFont):
                         cell.update(bold=font.bold(), italic=font.italic())

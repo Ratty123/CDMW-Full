@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pytest
 from PySide6.QtCore import QEvent, QProcess, Qt, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QListWidget, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -308,6 +308,32 @@ def test_uniform_toggle_and_external_placement_keep_independent_edits_intact(pla
     assert controller.model_placement == ModelPlacement()
     _send(bridge, panel.scale_spins[2], "number", 2)
     assert controller.model_placement.scale == (2, 2, 2)
+
+
+def test_model_projection_keeps_cell_colours_independent_between_snapshots():
+    from cdmw.ui.new_item.rust_ui_models import ModelProjection
+
+    app = QApplication.instance() or QApplication([])
+    table = QTableWidget(1, 2)
+    item = QTableWidgetItem("Upper body")
+    item.setBackground(QColor("#112233"))
+    item.setForeground(QColor("#ffeedd"))
+    table.setItem(0, 0, item)
+    table.setItem(0, 1, QTableWidgetItem("Lower body"))
+    projection = ModelProjection()
+    try:
+        def cells():
+            return projection.view(table, "parts", None)["rows"][0]["cells"]
+
+        first, second = cells()
+        assert (first["background"], first["foreground"]) == ("#112233", "#ffeedd")
+        assert "background" not in second and "foreground" not in second
+        item.setBackground(QBrush())
+        first, _ = cells()
+        assert "background" not in first and first["foreground"] == "#ffeedd"
+    finally:
+        table.deleteLater()
+        app.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def test_rust_new_item_tab_omits_unchanged_png_hex_and_resends_after_eviction(studio):

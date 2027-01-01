@@ -298,6 +298,41 @@ def set_row_static_info_index(row: bytes, key_width: int, index: int) -> bytes:
     return raw[:key_width] + struct.pack("<I", int(index)) + raw[key_width + 4 :]
 
 
+def _indexed_rows(header: bytes, payload: bytes, count: int, count_width: int, key_width: int) -> list[PabghRow] | None:
+    """Check one fixed layout without keeping the width search in the row loop."""
+    prefix = struct.Struct(f"<{key_width}sI")
+    span = struct.Struct("<II")
+    if count > (len(header) - count_width) // (prefix.size + span.size):
+        return None
+    pos = count_width
+    rows = []
+    for index in range(count):
+        if len(header) - pos < prefix.size:
+            return None
+        key, name_size = prefix.unpack_from(header, pos)
+        pos += prefix.size
+        if name_size > 4096 or len(header) - pos < name_size + span.size:
+            return None
+        try:
+            name = header[pos:pos + name_size].decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        pos += name_size
+        offset, size = span.unpack_from(header, pos)
+        pos += span.size
+        if size < key_width or offset + size > len(payload) or not payload.startswith(key, offset):
+            return None
+        rows.append(PabghRow(index, int.from_bytes(key[:4], "little"), offset, key, name, size))
+    if pos != len(header):
+        return None
+    expected = 0
+    for row in sorted(rows, key=lambda row: row.offset):
+        if row.offset != expected:
+            return None
+        expected += int(row.size or 0)
+    return rows if expected == len(payload) else None
+
+
 def _parse_staticinfo_3840_directory(header: bytes, payload: bytes) -> PabghTable | None:
     """Resolve the 1.0.0.3840 variable-length `.staticinfoheader` directory.
 
@@ -324,55 +359,8 @@ def _parse_staticinfo_3840_directory(header: bytes, payload: bytes) -> PabghTabl
                 )
             continue
         for key_width in _PABGH_KEY_WIDTHS:
-            pos = count_width
-            usable = True
-            rows: list[PabghRow] = []
-            for index in range(count):
-                if pos + key_width + 4 > len(header):
-                    usable = False
-                    break
-                key = header[pos : pos + key_width]
-                pos += key_width
-                sk_len = struct.unpack_from("<I", header, pos)[0]
-                pos += 4
-                if sk_len > 4096 or pos + sk_len + 8 > len(header):
-                    usable = False
-                    break
-                try:
-                    sk = header[pos : pos + sk_len].decode("utf-8")
-                except UnicodeDecodeError:
-                    usable = False
-                    break
-                pos += sk_len
-                offset, size = struct.unpack_from("<II", header, pos)
-                pos += 8
-                if size < key_width or offset + size > payload_len:
-                    usable = False
-                    break
-                if payload[offset : offset + key_width] != key:
-                    usable = False
-                    break
-                rows.append(
-                    PabghRow(
-                        index=index,
-                        row_id=int.from_bytes(key[:4], "little"),
-                        offset=offset,
-                        key=bytes(key),
-                        string_key=sk,
-                        size=size,
-                    )
-                )
-            if not usable or pos != len(header):
-                continue
-            ordered = sorted(rows, key=lambda r: (r.offset, r.size or 0))
-            expected_off = 0
-            contiguous = True
-            for r in ordered:
-                if r.offset != expected_off:
-                    contiguous = False
-                    break
-                expected_off += int(r.size or 0)
-            if not contiguous or expected_off != payload_len:
+            rows = _indexed_rows(header, payload, count, count_width, key_width)
+            if rows is None:
                 continue
             return PabghTable(
                 row_size=0,
@@ -567,6 +555,14 @@ def append_table_rows(
     payload_bytes = bytes(payload or b"")
     header_bytes = bytes(header or b"")
     table = parse_pabgh_table(header_bytes, payload=payload_bytes)
+    return _append_parsed_table_rows(payload_bytes, header_bytes, table, rows, string_keys=string_keys)
+
+
+def _append_parsed_table_rows(
+    payload_bytes: bytes, header_bytes: bytes, table: PabghTable, rows: Sequence[bytes],
+    *, string_keys: Sequence[str] | None = None,
+) -> Tuple[bytes, bytes]:
+    """Append to the immutable pair already parsed by the caller, then check the new pair."""
     key_width = int(table.key_width)
     count_width = int(table.header_size)
     if table.header_format == "indexed_3840":

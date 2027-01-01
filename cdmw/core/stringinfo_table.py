@@ -22,7 +22,9 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence, Tuple
 
 from cdmw.core.archive_format import hashlittle
-from cdmw.core.structured_binary_editor import append_table_rows, next_static_info_index, parse_pabgh_table
+from cdmw.core.structured_binary_editor import (
+    PabghTable, _append_parsed_table_rows, next_static_info_index, parse_pabgh_table,
+)
 from cdmw.domain.cancellation import raise_if_cancelled
 
 STRINGINFO_HASH_INIT = 0xC5EDE
@@ -60,21 +62,29 @@ def parse_stringinfo(
 
     `stop_event` is asked before each row (a paused background read waits there)."""
 
+    return _read_stringinfo(bytes(payload or b""), bytes(header or b""), name, stop_event)[0]
+
+
+def _read_stringinfo(
+    payload_bytes: bytes, header: bytes, name: str, stop_event: object | None = None,
+) -> tuple[tuple[StringInfoRow, ...], PabghTable, int]:
+    """Check the directory and rows together, retaining the next available index for planning."""
     where = f" ({name})" if name else ""
-    payload_bytes = bytes(payload or b"")
     try:
-        table = parse_pabgh_table(bytes(header or b""), payload=payload_bytes)
+        table = parse_pabgh_table(header, payload=payload_bytes)
     except ValueError as exc:
         raise StringInfoFormatError(f"the .pabgh directory does not parse{where}: {exc}") from exc
     if table.key_width != 4:
         raise StringInfoFormatError(f"StringInfo keys are 4 bytes, this directory has {table.key_width}{where}")
     rows: list[StringInfoRow] = []
+    next_index = 0
     for row, start, end in table.row_spans(len(payload_bytes)):
         raise_if_cancelled(stop_event)
         if end - start < _ROW_HEAD:
             raise StringInfoFormatError(f"row {row.index} at 0x{start:X} is shorter than a row head{where}")
         if table.key_layout == "indexed":
-            key, _static_index, zero, length = struct.unpack_from("<IIBI", payload_bytes, start)
+            key, static_index, zero, length = struct.unpack_from("<IIBI", payload_bytes, start)
+            next_index = max(next_index, static_index + 1)
             zeros = bytes([zero]) + b"\x00" * 4
         else:
             key, zeros, length = struct.unpack_from("<I5sI", payload_bytes, start)
@@ -97,7 +107,7 @@ def parse_stringinfo(
         if stringinfo_key(text) != key:
             raise StringInfoFormatError(f"row {row.index} {text!r} is not keyed by its own hash{where}")
         rows.append(StringInfoRow(key=key, text=text))
-    return tuple(rows)
+    return tuple(rows), table, next_index
 
 
 def stringinfo_index(rows: Iterable[StringInfoRow]) -> Mapping[int, str]:
@@ -122,9 +132,11 @@ def append_stringinfo_strings(
     stamped `_staticInfoIndex` values avoid collisions across layers.
     """
 
-    existing = stringinfo_index(parse_stringinfo(payload, header, name=name))
-    table = parse_pabgh_table(header, payload=payload)
-    next_index = next_static_info_index((payload, header), *extra_pairs) if table.key_layout == "indexed" else 0
+    payload, header = bytes(payload or b""), bytes(header or b"")
+    rows, table, next_index = _read_stringinfo(payload, header, name)
+    existing = stringinfo_index(rows)
+    if table.key_layout == "indexed" and extra_pairs:
+        next_index = max(next_index, next_static_info_index(*extra_pairs))
     keys: list[int] = []
     new_rows: list[bytes] = []
     pending: dict[int, str] = {}
@@ -154,7 +166,7 @@ def append_stringinfo_strings(
     if not new_rows:
         return bytes(payload), bytes(header), tuple(keys)
     string_keys = ("",) * len(new_rows) if table.header_format == "indexed_3840" else None
-    new_payload, new_header = append_table_rows(payload, header, new_rows, string_keys=string_keys)
+    new_payload, new_header = _append_parsed_table_rows(payload, header, table, new_rows, string_keys=string_keys)
     return new_payload, new_header, tuple(keys)
 
 

@@ -14,6 +14,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Fixed
 
 - **Mesh Editor > Morph & Refit** can load a body from the game or a local file when you resume a PAC garment replacement. The refit keeps the garment's part exclusions and companion files. Reopen these combined drafts in this version or later.
+- **Create New Item** skips redundant work at **Planning strings** when building an item with an imported model. If the interface encounters a table display error, you can retry without losing the current item.
 
 ### Docs
 
