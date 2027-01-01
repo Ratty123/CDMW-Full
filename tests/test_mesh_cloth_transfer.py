@@ -267,6 +267,27 @@ def test_transfer_refuses_active_fifth_bone_or_missing_guide_even_on_lower_lods(
         transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0, ())})
 
 
+def test_a_vertex_an_edit_made_keeps_its_four_strongest_bones_on_cloth():
+    """Subdivide mixes the bones of an edge's two ends, up to six. A cloth vertex holds
+    four, and the whole edit was refused: "Review and limit the weights before applying"."""
+    source = _source()
+    offset = pac_cloth_lods(source)[0].submeshes[0].source_vertex_offsets[1]
+    rebuilt = bytearray(source)
+    rebuilt[offset + 39] = 63
+    struct.pack_into("<2I", rebuilt, offset + 20, 11 | 12 << 10 | 13 << 20, 14 | 15 << 10 | 16 << 20)
+    rebuilt[offset + 28:offset + 36] = bytes((20, 80, 10, 60, 70, 15, 0, 0))
+    own = tuple(((vertex, 1.0),) for vertex in range(len(POINTS)))
+    made = (own[0], ((1, 0.5), (2, 0.5)), *own[2:])
+    result = transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES, 0, made)})
+    bones, weights = _decode_pac_skin_influences(result, offset)
+    assert bones == (11, 12, 14, 15)
+    assert weights == pytest.approx((20 / 230, 80 / 230, 60 / 230, 70 / 230), abs=1 / 255)
+    assert sum(result[offset + 28:offset + 32]) == 255
+    assert pac_cloth_binding(result, offset) is not None
+    with pytest.raises(ValueError, match="four skeletal influences"):  # the user's own weights
+        transfer_pac_cloth_bindings(source, bytes(rebuilt), {0: (POINTS, FACES, 0, own)})
+
+
 def test_a_lower_lod_too_far_from_its_full_model_follows_the_full_model(monkeypatch):
     """Half of the game's cloth models have a last LOD this far from their own LOD0."""
     from cdmw.modding import pac_cloth_transfer

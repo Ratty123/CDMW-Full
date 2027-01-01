@@ -43,14 +43,19 @@ def _interpolate(bindings, corners, factors):
     # PAC render vertices have four slots. Use deterministic largest-remainder
     # rounding so the packed weights sum to 255 even at shared edges.
     guides = sorted(guide_mix, key=lambda g: (-guide_mix[g], g))[:4]
-    total = sum(guide_mix[g] for g in guides)
-    scaled = [255.0 * guide_mix[g] / total for g in guides]
-    weights = [math.floor(value) for value in scaled]
-    order = sorted(range(len(guides)), key=lambda i: weights[i] - scaled[i])
-    for i in order[:255 - sum(weights)]:
-        weights[i] += 1
+    weights = _bytes_to_255([guide_mix[g] for g in guides])
     padding = [0] * (4 - len(guides))
     return blend, tuple(guides + padding), tuple(weights + padding)
+
+
+def _bytes_to_255(shares):
+    total = sum(shares)
+    scaled = [255.0 * share / total for share in shares]
+    weights = [math.floor(value) for value in scaled]
+    order = sorted(range(len(shares)), key=lambda i: weights[i] - scaled[i])
+    for i in order[:255 - sum(weights)]:
+        weights[i] += 1
+    return weights
 
 
 def _single_precision(positions):
@@ -121,11 +126,26 @@ def cloth_bound_vertices(original: bytes, index: int, positions: Sequence, candi
     return bound
 
 
-def _write_binding(result, offset, binding, label):
-    before = _decode_pac_skin_influences(result, offset)
+def _keep_four_strongest_bones(result, offset):
+    """An edit's new vertex mixes the bones of those it was made of, up to six. A cloth
+    vertex has room for four: the cloth guides' indices take the other slots."""
+    first, second = struct.unpack_from("<2I", result, offset + 20)
+    slots = [word >> shift & 1023 for word in (first, second) for shift in (0, 10, 20)]
+    weights = result[offset + 28:offset + 34]
+    kept = sorted(sorted(range(6), key=lambda i: -weights[i])[:4])
+    struct.pack_into("<2I", result, offset + 20,
+                     first & 0xC0000000 | sum(slots[i] << 10 * n for n, i in enumerate(kept[:3])),
+                     second & 0xC0000000 | slots[kept[3]])
+    result[offset + 28:offset + 34] = bytes([*_bytes_to_255([weights[i] for i in kept]), 0, 0])
+
+
+def _write_binding(result, offset, binding, label, mixed=False):
     rigid = result[offset + 39] & 63 == 63
     if binding is None and rigid:
         return  # the fifth and sixth skeletal slots belong to ordinary skinning
+    if mixed and binding is not None and rigid and any(result[offset + 32:offset + 34]):
+        _keep_four_strongest_bones(result, offset)
+    before = _decode_pac_skin_influences(result, offset)
     if binding is not None and (not before[0] or (rigid and any(result[offset + 32:offset + 34]))):
         raise ValueError(f"{label} needs one to four skeletal influences per cloth vertex. "
                          "Review and limit the weights before applying.")
@@ -222,8 +242,9 @@ def transfer_pac_cloth_bindings(
             else:
                 # The generic writer may inherit LOD0 rows on a rigid lower LOD.
                 projected = [None] * len(imported.vertices)
-            for binding, offset in zip(projected, imported.source_vertex_offsets, strict=True):
-                _write_binding(result, offset, binding, label)
+            mixed = {vertex for vertex, row in enumerate(frames[index][3]) if len(row) > 1}
+            for vertex, (binding, offset) in enumerate(zip(projected, imported.source_vertex_offsets, strict=True)):
+                _write_binding(result, offset, binding, label, vertex in mixed)
     if transferred != set(frames):
         raise ValueError("A part selected for cloth transfer has no original bindings.")
     return bytes(result)
