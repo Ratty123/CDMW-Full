@@ -9,12 +9,16 @@ stores next to each bone name.
     u32 flags
     if flags & PACKED:   u32 unidentified
     if flags & TAG:      u16 byte_len; utf8 tag_blob            ';'-separated, NUL-terminated
+    if flags & STAMP:    u32 unidentified
     if flags & FRAMES:   2 x { f32 scale[3]; f32 rot[4]; f32 pos[3] }
     if flags & UNIT:     f32 unit_scale                          ~0.9722, the rig hip height
     if flags & SKELETON: u8 len; ascii skeleton_path
     f32 duration                                                 seconds, including held poses
-    u16 skeletal_bones  u16 root_bones  ...filler...  u32 key_bytes
-    (skeletal_bones + root_bones) x:
+    if flags & COUNTS:   u32 lead (5); u16 packed_bones
+    u16 standard_bones  u16 root_bones
+    if flags & COUNTS:   u16 zero
+    u32 key_bytes
+    (packed_bones + standard_bones + root_bones) x:
         u32 bone_name_hash
         u16 n; n x key   scale        (3 components)
         u16 n; n x key   rotation     (4 components, unit quaternion xyzw)
@@ -22,7 +26,7 @@ stores next to each bone name.
 
 Every key is `u16 frame` followed by the components, with the natural C struct padding for
 the component type: half keys are 2-byte aligned and pack tight, float keys are 4-byte
-aligned and carry two bytes of padding after the frame index. The first `skeletal_bones`
+aligned and carry two bytes of padding after the frame index. The `standard_bones`
 records are half precision throughout; the trailing `root_bones` records — `Bip01`,
 `B_MoveControl_01` and the `B_TL_Position_*` locators — store *translation* as float32,
 because they carry root motion and a half would quantise a 10 m run to visible steps.
@@ -35,9 +39,9 @@ Standard keys are sparse integer indices at 30 Hz. Packed skeletal keys use a se
 clock (the validated table-lead-5 profile uses 5 Hz); standard root keys remain at 30 Hz.
 `timing.py` converts clocks for playback without changing the indices retained here.
 
-Roughly half the shipped clips set `FLAG_PACKED` and quantise their skeletal records to
-signed bytes with `u8` frame indices; `_read_packed_channel` covers that. Their trailing
-root records stay in the standard half encoding, so root motion survives LOD intact.
+Roughly half the shipped clips set `FLAG_PACKED` and quantise their `packed_bones` records to
+signed bytes with `u8` frame indices; `_read_packed_channel` covers that. Their standard and
+root records stay in the encoding of a full clip, so root motion survives LOD intact.
 
 `key_bytes` in the header is the reader's integrity gate: it is recomputed from the parsed
 tracks, and a disagreement fails the parse rather than returning a wrong shape that happened
@@ -75,13 +79,15 @@ FLAG_UNIT_SCALE = 0x00000002  #: f32 rig unit scale
 #: it would make that read garbage. The two are set together in every shipped clip, so
 #: this is the one reading consistent with both, not two independent observations.
 FLAG_BOUNDS_SECOND = 0x00000004
-#: Selects the byte-quantised track codec used by the `*_lod.paa` distance copies. It also
-#: adds a u32 at the head of the prelude and widens the track table.
+#: Marks the `*_lod.paa` distance copies, whose table opens with byte-quantised tracks. It
+#: also adds a u32 at the head of the prelude.
 FLAG_PACKED = 0x00000010
 FLAG_SKELETON_PATH = 0x00000040  #: u8-length-prefixed skeleton resource path
-#: Widens the track table by one u16 between the bone counts and `key_bytes`. Zero in every
-#: shipped clip, and it does not change how the tracks themselves are encoded.
+#: The table opens with `u32 5` and a count of packed tracks, and carries a zero u16 before
+#: `key_bytes`. Set in every distance copy and in many full clips, whose packed count is zero.
 FLAG_WIDE_TABLE = 0x00000100
+#: A u32 between the tag and the bounds frames, zero in most clips that carry it.
+FLAG_STAMP = 0x00000400
 #: `u16 count` then that many *bytes* — the ';'-separated UTF-8 tag blob.
 FLAG_TAG = 0x40000000
 #: `u16 count` then that many *u16 entries*. Only meaningful on its own: shipped clips
@@ -123,6 +129,8 @@ class Passthrough:
 
     #: The u32 at the head of the prelude, present only under `FLAG_PACKED`.
     packed_word: bytes = b""
+    #: The u32 under `FLAG_STAMP`.
+    stamp: bytes = b""
     #: The tag blob exactly as stored, including its trailing NUL.
     tag: bytes = b""
     #: `FLAG_WORD_TABLE` without `FLAG_TAG`: the count and its u16 entries.
@@ -136,9 +144,8 @@ class Passthrough:
     #: only when `_scan_for_tracks` had to find the table, which means a prelude bit we
     #: do not model added bytes.
     prelude_gap: bytes = b""
-    #: The u32 that opens a packed clip's track table, distinct from `packed_word`
-    #: above: that one sits in the prelude, this one at the head of the table. Five in
-    #: every shipped packed clip.
+    #: The u32 that opens a track table under `FLAG_WIDE_TABLE` or `FLAG_PACKED`, distinct
+    #: from `packed_word` above, which sits in the prelude. Five in every shipped clip.
     table_lead: bytes = b""
     #: Filler between the bone counts and `key_bytes`, whose width the flags decide.
     table_filler: bytes = b""
@@ -275,16 +282,14 @@ def _read_packed_channel(data: bytes, pos: int, components: int) -> tuple[Tuple[
     return tuple(keys), pos + count * stride
 
 
-def _read_track(
-    data: bytes, pos: int, root_motion: bool, packed: bool = False, root_full: bool = True
-) -> tuple[BoneTrack, int]:
+def _read_track(data: bytes, pos: int, root_motion: bool, packed: bool = False) -> tuple[BoneTrack, int]:
     if pos + 4 > len(data):
         raise PaaFormatError(f"track header runs past the end of the buffer at 0x{pos:X}")
     name_hash = struct.unpack_from("<I", data, pos)[0]
     pos += 4
     channels: dict[str, Tuple[Key, ...]] = {}
     # Only the trailing root records widen, and only their translation.
-    wide = root_full and root_motion and not packed
+    wide = root_motion and not packed
     slot = b"\x00\x00"
     for name, components in _COMPONENTS.items():
         if packed:
@@ -328,6 +333,9 @@ def _read_prelude(data: bytes, flags: int) -> tuple[dict, int]:
         count = struct.unpack_from("<H", data, pos)[0]
         raw["word_table"] = data[pos: pos + 2 + 2 * count]
         pos += 2 + 2 * count
+    if flags & FLAG_STAMP:
+        raw["stamp"] = data[pos: pos + 4]
+        pos += 4
     if flags & FLAG_BOUNDS:
         span = 40 * (2 if flags & FLAG_BOUNDS_SECOND else 1)
         raw["bounds"] = data[pos: pos + span]  # unused for playback
@@ -348,24 +356,22 @@ def _read_prelude(data: bytes, flags: int) -> tuple[dict, int]:
     return fields, pos + 4
 
 
-def _read_tracks(
-    data: bytes, pos: int, *, wide: bool = False, packed: bool = False, root_full: bool = True
-) -> tuple[MotionClip, int] | None:
+def _read_tracks(data: bytes, pos: int, *, wide: bool = False):
     """Read the track table at `pos`, or return None if it does not describe this buffer.
 
-    The table always ends with `u32 key_bytes` and always starts with the two bone counts;
-    what varies is the filler between them. The packed codec adds a leading u32 as well, so
-    its counts sit four bytes in.
+    `wide` is the longer table: a leading u32, a count of packed tracks before the two bone
+    counts, and a u16 after them.
     """
 
-    width = 16 if packed else (10 if wide else 8)
-    lead = 4 if packed else 0
+    width = 16 if wide else 8
     if pos + width > len(data):
         return None
-    skeletal, roots = struct.unpack_from("<HH", data, pos + lead)
+    quantised = struct.unpack_from("<H", data, pos + 4)[0] if wide else 0
+    standard, roots = struct.unpack_from("<HH", data, pos + (6 if wide else 0))
     key_bytes = struct.unpack_from("<I", data, pos + width - 4)[0]
-    lead_raw = data[pos: pos + lead]
-    filler = data[pos + lead + 4: pos + width - 4]
+    lead_raw = data[pos: pos + 4] if wide else b""
+    filler = data[pos + 10: pos + 12] if wide else b""
+    skeletal = quantised + standard
     total = skeletal + roots
     # Zero is legitimate: the autofacial clips ship as a header and nothing else.
     if not (0 <= total <= 4096):
@@ -374,15 +380,7 @@ def _read_tracks(
     tracks: list[BoneTrack] = []
     try:
         for index in range(total):
-            # Packed clips quantise the skeletal records but leave the trailing root
-            # records in the standard half-precision encoding.
-            is_root = index >= skeletal
-            track, pos = _read_track(
-                data, pos,
-                root_motion=is_root,
-                packed=packed and not is_root,
-                root_full=root_full,
-            )
+            track, pos = _read_track(data, pos, root_motion=index >= skeletal, packed=index < quantised)
             tracks.append(track)
     except PaaFormatError:
         return None
@@ -414,20 +412,20 @@ def parse_paa(data: bytes, *, name: str = "") -> MotionClip:
         raise PaaFormatError(f"unsupported .paa version {version[0]}.{version[1]}{where}")
 
     flags = struct.unpack_from("<I", data, _HEADER_SIZE)[0]
-    prelude, table = _read_prelude(data, flags)
-    wide = bool(flags & FLAG_WIDE_TABLE)
-    packed = bool(flags & FLAG_PACKED)
-    # Standard clips widen root translation to float32; packed clips leave it half. Try the
-    # expected shape first and fall back, so a mixed file still lands rather than mis-decodes.
-    read = None
+    try:
+        prelude, table = _read_prelude(data, flags)
+    except (struct.error, IndexError) as exc:
+        raise PaaFormatError(f"the file is cut short{where}") from exc
+    wide = bool(flags & (FLAG_WIDE_TABLE | FLAG_PACKED))
     table_at = table
-    for root_full in (not packed, packed):
-        read = _read_tracks(data, table, wide=wide, packed=packed, root_full=root_full)
-        if read is not None:
-            break
+    read = _read_tracks(data, table, wide=wide)
     if read is None:
         # An unrecognised prelude bit shifts the table; find it rather than guess wrong.
-        read, table_at = _scan_for_tracks(data, table, wide, packed)
+        read, table_at = _scan_for_tracks(data, table, wide)
+        duration = prelude["duration"]
+        if read is not None and not (0.0 <= duration <= 0xFFFF / FPS):
+            # The same bit shifted the length, so it is not one.
+            read = None
     if read is None:
         raise PaaFormatError(f"no track table decodes this buffer{where}")
     tracks, (skeletal, roots, key_bytes), (lead_raw, filler, trailing) = read
@@ -452,7 +450,7 @@ def parse_paa(data: bytes, *, name: str = "") -> MotionClip:
     )
 
 
-def _scan_for_tracks(data: bytes, expected: int, wide: bool, packed: bool):
+def _scan_for_tracks(data: bytes, expected: int, wide: bool):
     """Fallback for prelude layouts this reader does not model bit-for-bit.
 
     Returns the read and where the table turned out to start, so the bytes the modelled
@@ -461,10 +459,10 @@ def _scan_for_tracks(data: bytes, expected: int, wide: bool, packed: bool):
 
     limit = min(len(data), max(expected, _HEADER_SIZE) + 0x200)
     for pos in range(max(expected, _HEADER_SIZE + 4), limit):
-        for root_full in (not packed, packed):
-            read = _read_tracks(data, pos, wide=wide, packed=packed, root_full=root_full)
-            if read is not None:
-                return read, pos
+        read = _read_tracks(data, pos, wide=wide)
+        # A run of zeros reads as an empty table anywhere, so here it says nothing.
+        if read is not None and read[0]:
+            return read, pos
     return None, expected
 
 

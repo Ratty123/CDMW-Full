@@ -699,3 +699,96 @@ def test_wave3_animation_editor_blender_defer_mocap_options_and_kept_target(wind
     window._reapply_mocap_cleanup()
     assert captured and captured[0].mirror is True
     assert abs(captured[0].speed - 1.5) < 1e-6
+
+
+def _facial(name: str, folder: str = "99_autofacial/korean", rig: str = "1_phm") -> ClipEntry:
+    return ClipEntry(f"character/motion/1_pc/{rig}/{folder}/{name}.paa", f"1_pc/{rig}", "other", False, None)
+
+
+def test_the_facial_list_finds_expressions_behind_thousands_of_other_clips(window) -> None:
+    from tools.placement_studio.clips import ClipIndex
+
+    window._ensure_tab("edit")
+    body = [ClipEntry(f"character/motion/1_pc/1_phm/cd_phm_eclipse_{i:03}.paa", "1_pc/1_phm", "idle", False, None)
+            for i in range(400)]
+    lines = [_facial(f"line_{i:03}") for i in range(100)]
+    window._on_clip_index_ready(ClipIndex((*body, *lines, _facial("f_cd_phm_emo_anger", "99_facial/99_emotion"))))
+    combo = window._facial_clip_combo
+    assert combo.itemData(0).name == "f_cd_phm_emo_anger"
+    assert combo.count() == 60 and all(combo.itemData(i).facial for i in range(60))
+    window._facial_clip_search.setText("line_099")
+    assert [combo.itemData(i).name for i in range(combo.count())] == ["line_099"]
+
+
+def test_starting_over_on_an_imported_clip_keeps_its_own_target(window) -> None:
+    other = ClipEntry("character/motion/1_pc/1_phm/cd_phm_other.paa", "1_phm", "idle", False, None)
+    window._begin_clip_edit(_clip(), "from_blender", other, other.path, from_game=False)
+    _wait(lambda: window._playback.clip is window._clip_edit_rendered)
+    window._confirm_replace_edit = lambda: True
+    window._start_clip_edit()
+    assert window._clip_edit_target == other.path and window._clip_edit_entry is other
+    assert window._clip_edit_label == "from_blender"
+    # Compared with itself, the import would look like no change and never reach the mod.
+    assert not window._clip_edit_from_game
+
+
+def test_a_label_from_blender_becomes_a_file_name(window, monkeypatch) -> None:
+    from tools.placement_studio import window_animation_editor as editor
+
+    asked = []
+    monkeypatch.setattr(editor.QFileDialog, "getSaveFileName",
+                        lambda _parent, _title, name, _filter: asked.append(name) or ("", ""))
+    window._begin_clip_edit(_clip(), 'Armature|walk: "fast"/2', None, "")
+    _wait(lambda: window._clip_edit_rendered_for is window._clip_edit)
+    window._export_clip_edit()
+    window._run_export_for_blender()
+    window._export_motion_pack()
+    assert asked == ["Armature_walk_ _fast_2.paa", "Armature_walk___fast_2.glb", "Armature_walk_ _fast_2.fapspack"]
+
+
+def test_an_animation_sent_from_blender_goes_back_over_the_one_it_came_from(window, monkeypatch, tmp_path) -> None:
+    from tools.paa_motion.gltf import write_glb
+
+    monkeypatch.setattr(window, "_confirm_replace_edit", lambda: True)
+    source = "character/motion/1_pc/1_phm/cd_phm_opened_in_blender.paa"
+    window._start_clip_edit()
+    assert window._clip_edit_target == TARGET
+    path = tmp_path / "back.glb"
+    write_glb(path, _skeleton(), _clip(), name="back", armature=True)
+    assert window.apply_blender_hub_animation(str(path), source_path=source) == ""
+    assert window._clip_edit_target == source
+    assert window.apply_blender_hub_animation(str(path), source_path=str(tmp_path / "loose.paa")) == ""
+    assert "loose" not in window._clip_edit_target
+
+
+def test_an_animation_of_another_character_is_read_on_its_own_skeleton(window, monkeypatch, tmp_path) -> None:
+    from tools.paa_motion.gltf import write_glb
+
+    monkeypatch.setattr(window, "_confirm_replace_edit", lambda: True)
+    other = _skeleton()
+    for bone in other.bones:
+        bone.position = tuple(value * 1.5 for value in bone.position)
+    monkeypatch.setattr(window, "_archive_bytes", lambda path: b"pab" if path.endswith("other.pab") else b"",
+                        raising=False)
+    monkeypatch.setattr("cdmw.modding.skeleton_parser.parse_pab", lambda data, path="": other)
+    path = tmp_path / "other.glb"
+    write_glb(path, other, _clip(), name="other", armature=True)
+    window._start_clip_edit()
+    window.apply_blender_hub_animation(
+        str(path), source_path="character/motion/2_mon/cd_other.paa", skeleton_path="character/other.pab")
+    before = {t.name_hash: t for t in _clip().tracks}
+    for track in window._clip_edit.base.tracks:
+        for (_f, got), (_g, want) in zip(track.translation[:1], before[track.name_hash].translation[:1]):
+            assert got == pytest.approx(want, abs=1e-3)
+    assert "another character" in window._clip_edit_status.text()
+
+
+def test_a_clip_picked_for_editing_starts_one_edit_only(window, monkeypatch) -> None:
+    picked = ClipEntry("character/motion/1_pc/1_phm/cd_phm_picked.paa", "1_phm", "idle", False, None)
+    window._clip_edit_autoload_entry = picked
+    monkeypatch.setattr("tools.placement_studio.window_clips.coverage", lambda *_a: 1.0)
+    clip = window._playback.clip
+    window._clip_prepared((window._session, ClipEntry(TARGET, "1_phm", "idle", False, None), clip, False), "")
+    assert window._clip_edit is None
+    window._clip_prepared((window._session, picked, clip, False), "")
+    assert window._clip_edit is None

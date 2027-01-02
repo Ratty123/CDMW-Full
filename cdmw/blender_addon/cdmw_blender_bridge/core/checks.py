@@ -44,6 +44,8 @@ RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
     "ID_MISSING": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "ID_INVALID": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "PART_MISSING": (BLOCK, frozenset({"edit"}), None, "replacement"),
+    "EMPTY_PART": (BLOCK, frozenset({"edit", "replacement", "new_item"}), None, None),
+    "EXTRA_MATERIAL": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "PART_DUPLICATED": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "detach_duplicate_tags", "replacement"),
     "TOPOLOGY_CHANGED": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "MODIFIER_TOPOLOGY": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "apply_topology_modifiers", None),
@@ -290,6 +292,12 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
     faces = [list(face) for face in snapshot.get("faces") or []]
     count = len(positions)
 
+    if not faces:
+        # Blender's glTF exporter leaves such a mesh out, so nothing could be sent for it.
+        return [finding("EMPTY_PART", name, f"{name}: no faces are left in this mesh.")]
+    if int(snapshot.get("used_materials", 1)) > 1:
+        out.append(finding("EXTRA_MATERIAL", name, f"{name}: its faces use {snapshot['used_materials']} materials and "
+                                                   "a game Part has one.", count=int(snapshot["used_materials"])))
     bad_positions = [i for i, row in enumerate(positions) if not _finite([row])]
     corner_normals = list(snapshot.get("corner_normals") or [])
     weights = list(snapshot.get("weights") or [[] for _ in positions])
@@ -327,7 +335,7 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
         id_faces = [[ids[i] for i in face] for face in faces]
         unique_used = {ids[i] for i in used}
         ripped = _ripped_ids(ids, positions, weights)
-        if ripped or (expected.get("topology") and not same_topology(expected, id_faces)) or (
+        if ripped or snapshot.get("mirrored") or (expected.get("topology") and not same_topology(expected, id_faces)) or (
                 expected_count >= 0 and len(unique_used) != expected_count):
             out.append(finding("TOPOLOGY_CHANGED", name, f"{name}: vertices or faces were added, deleted or "
                                                          "reconnected. Send as Replacement or to Create New Item."))
@@ -497,6 +505,9 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "ID_MISSING": "CDMW cannot tell the vertices of this mesh apart any more, so it goes back as a full replacement.",
     "ID_INVALID": "The vertices of this mesh are not the ones CDMW sent, so it goes back as a full replacement.",
     "PART_MISSING": "A mesh of this piece was deleted, so it goes back as a full replacement.",
+    "EMPTY_PART": "No faces are left in this mesh. Delete the object to leave the part out.",
+    "EXTRA_MATERIAL": "This mesh uses more than one material and the game part has one, so it goes back as a full "
+                      "replacement.",
     "PART_DUPLICATED": "Two meshes stand for the same part. Fix keeps the second one as an added mesh.",
     "TOPOLOGY_CHANGED": "Vertices or faces were added or removed, so it goes back as a full replacement.",
     "MODIFIER_TOPOLOGY": "Modifiers that change the shape are not applied yet.",

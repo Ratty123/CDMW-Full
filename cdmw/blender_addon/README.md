@@ -1,6 +1,6 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (version 3.4.0). Blender loads it as an
+The Blender side of CDMW's Blender Bridge (version 3.4.1). Blender loads it as an
 extension (`cdmw_blender_bridge/blender_manifest.toml`: id `cdmw_blender_bridge`, name
 "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
@@ -122,7 +122,7 @@ Undo step as the mesh.
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.4.0)
+  blender_manifest.toml   extension manifest (version 3.4.1)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, scene options, operators, browse window, File menus

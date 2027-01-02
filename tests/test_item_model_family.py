@@ -141,6 +141,8 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(len(set(renamed.values())), len(renamed), "no two files get the same new name")
         with self.assertRaises(ItemModelFamilyError):
             family.rename_stem("phm_00_hair_00_0512_player", "cd_phm_01_sword_9109")
+        self.assertEqual(family.rename_member("phm_00_hair_00_0512_player", "cd_phm_01_sword_9109"),
+                         "cd_phm_01_sword_9109_phm_00_hair_00_0512_player")
 
     def test_missing_files_are_listed_not_hidden(self) -> None:
         row, stringinfo, pappt, archive = _ziane_like()

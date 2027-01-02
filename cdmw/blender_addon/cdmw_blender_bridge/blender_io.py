@@ -1503,6 +1503,15 @@ def deform_bone_names(obj) -> set[str]:
     return {bone.name for bone in armature.data.bones if bone.use_deform}
 
 
+def _turns_faces(matrix: list[float]) -> bool:
+    """Whether a 4x4 matrix, stored column by column, mirrors what it moves."""
+
+    if len(matrix) != 16:
+        return False
+    (a, b, c), (d, e, f), (g, h, i) = matrix[0:3], matrix[4:7], matrix[8:11]
+    return a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e) < 0
+
+
 def snapshot(obj) -> dict[str, Any]:
     """Plain facts about one Part for `core.checks.check_part`."""
 
@@ -1588,6 +1597,9 @@ def snapshot(obj) -> dict[str, Any]:
         transform_changed = any(abs(float(s) - 1.0) > 1e-5 for s in scale) or rot_changed
     else:
         transform_changed = False
+    # A turned-over scale makes the exporter turn every face around.
+    mirrored = _turns_faces(current) != _turns_faces(baseline)
+    slots = {min(int(getattr(p, "material_index", 0)), max(len(getattr(mesh, "materials", ())) - 1, 0)) for p in mesh.polygons}
     shape_keys = []
     if mesh.shape_keys:
         # A key that is on because the file came that way is not an edit: CDMW has the same Basis and key.
@@ -1604,6 +1616,7 @@ def snapshot(obj) -> dict[str, Any]:
         "vertex_ids": ids, "corner_normals": corner_normals, "corner_uvs": corner_uvs, "weights": weights,
         "modifiers": modifiers, "transform_changed": transform_changed, "shape_keys": shape_keys,
         "unreturned": unreturned, "vertex_count": count,
+        "mirrored": mirrored, "used_materials": len(slots),
     }
 
 

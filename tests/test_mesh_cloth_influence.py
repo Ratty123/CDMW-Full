@@ -96,3 +96,25 @@ def test_apply_pac_cloth_rules_zero_amount_allows_part_without_retained_cloth():
     assert apply_pac_cloth_rules(source, {0: PacClothRule(0.0)}) == source
     with pytest.raises(ValueError, match="no retained cloth bindings"):
         apply_pac_cloth_rules(source, {0: PacClothRule(0.5)})
+
+
+def test_a_shipped_cloth_vertex_without_guide_weights_blocks_nothing():
+    # cd_phm_00_hel_set_0102 ships one such vertex at LOD 2.
+    source = bytearray(cloth_fixture())
+    offset = pac_cloth_lods(source)[0].submeshes[0].source_vertex_offsets[1]
+    source[offset + 32:offset + 36] = bytes(4)
+    source[offset + 39] = 0xC0 | 60
+    source = bytes(source)
+    assert pac_cloth_binding(source, offset) is None
+
+    # A weaker cloth leaves it as it is; turning the cloth off clears it with the rest.
+    weaker = apply_pac_cloth_rules(source, {0: PacClothRule(.5)})
+    assert weaker != source and weaker[offset:offset + 40] == source[offset:offset + 40]
+    off = apply_pac_cloth_rules(source, {0: PacClothRule(0)})
+    assert off[offset + 39] & 63 == 63
+    assert apply_pac_cloth_rules(off, {0: PacClothRule(0)}) == off
+
+    boneless = bytearray(source)
+    boneless[offset + 28:offset + 32] = bytes(4)
+    with pytest.raises(ValueError, match="skeletal weights"):
+        pac_cloth_binding(bytes(boneless), offset)

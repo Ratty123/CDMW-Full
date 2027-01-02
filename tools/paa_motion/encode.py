@@ -38,6 +38,7 @@ from .format import (
     FLAG_BOUNDS_SECOND,
     FLAG_PACKED,
     FLAG_SKELETON_PATH,
+    FLAG_STAMP,
     FLAG_TAG,
     FLAG_UNIT_SCALE,
     FLAG_WIDE_TABLE,
@@ -161,6 +162,8 @@ def _prelude_bytes(clip: MotionClip) -> bytes:
         out += struct.pack("<H", len(blob)) + blob
     elif flags & FLAG_WORD_TABLE:
         out += carried.word_table or b"\x00\x00"
+    if flags & FLAG_STAMP:
+        out += carried.stamp or b"\x00\x00\x00\x00"
     if flags & FLAG_BOUNDS:
         span = 40 * (2 if flags & FLAG_BOUNDS_SECOND else 1)
         bounds = carried.bounds or bytes(span)
@@ -191,25 +194,28 @@ def _prelude_bytes(clip: MotionClip) -> bytes:
 def _table_bytes(clip: MotionClip, key_bytes: int) -> bytes:
     """The track table header: bone counts, flag-driven filler, and the key-byte total."""
 
-    packed = bool(clip.flags & FLAG_PACKED)
-    wide = bool(clip.flags & FLAG_WIDE_TABLE)
-    expected_filler = 4 if packed else (2 if wide else 0)
+    wide = bool(clip.flags & (FLAG_PACKED | FLAG_WIDE_TABLE))
+    expected_filler = 2 if wide else 0
     filler = clip.passthrough.table_filler or bytes(expected_filler)
     if len(filler) != expected_filler:
         raise PaaEncodeError(
             f"table filler must be {expected_filler} bytes for these flags, got {len(filler)}"
         )
+    quantised = sum(1 for track in clip.tracks if track.packed)
     out = bytearray()
-    if packed:
-        out += _packed_lead(clip)
-    out += struct.pack("<HH", clip.skeletal_bone_count, clip.root_bone_count)
+    if wide:
+        out += _table_lead(clip)
+        out += struct.pack("<H", quantised)
+    elif quantised:
+        raise PaaEncodeError("packed tracks need the packed flag")
+    out += struct.pack("<HH", clip.skeletal_bone_count - quantised, clip.root_bone_count)
     out += filler
     out += struct.pack("<I", key_bytes)
     return bytes(out)
 
 
-def _packed_lead(clip: MotionClip) -> bytes:
-    """The u32 that opens a packed clip's table. Five in every shipped packed clip."""
+def _table_lead(clip: MotionClip) -> bytes:
+    """The u32 that opens the longer table. Five in every shipped clip."""
 
     return clip.passthrough.table_lead or struct.pack("<I", 5)
 
@@ -235,7 +241,11 @@ def encode_paa(clip: MotionClip) -> bytes:
             raise PaaEncodeError(f"bone count {count} does not fit a u16")
 
     body = bytearray()
+    previous_packed = True
     for index, track in enumerate(clip.tracks):
+        if track.packed and not previous_packed:
+            raise PaaEncodeError(f"track {index} is packed but follows one that is not")
+        previous_packed = track.packed
         is_root = index >= clip.skeletal_bone_count
         if track.root_motion != is_root:
             raise PaaEncodeError(

@@ -3067,6 +3067,7 @@
   "The DDS has no resolved preview binding. Reload the hair with its complete material dependencies.",
   "The Mesh Editor closed before this edit was applied.",
   "The animation came back from Blender. Click Apply from Blender.",
+  "The animation from Blender could not be read. Send it again. {value_0}",
   "The archived body Part table no longer matches its captured source.",
   "The archived body uses a different resolved skeleton from this edit session.",
   "The arms of this body could not be found.",

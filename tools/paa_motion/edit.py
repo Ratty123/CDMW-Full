@@ -1087,6 +1087,8 @@ def render(edit: ClipEdit, skeleton, *, should_stop=None) -> MotionClip:
         return base
     if edit.speed <= 0:
         raise EditError("Speed must be above zero")
+    if edit.base_length > 1e-6 and edit.duration <= 1e-6:
+        raise EditError("Nothing is left of the animation. Set the two times further apart.")
 
     bones = list(getattr(skeleton, "bones", ()) or ())
     bone_by_hash = {bone.name_hash: bone for bone in bones}

@@ -205,8 +205,14 @@ def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints:
             if bone.name_hash in animated:
                 nodes[index]["mesh"] = 0
 
+    from .timing import duration_seconds, track_rate
+
     samplers: list[dict] = []
     channels: list[dict] = []
+    end = duration_seconds(clip)
+    # glTF has no length of its own, only its latest key. A pose held past that key has to be
+    # written out once, or the animation comes back shorter than it was sent.
+    held = all(track.last_frame / track_rate(clip, track) < end - 1e-4 for track in clip.tracks if track.animated)
     tracks = {track.name_hash: track for track in clip.tracks}
     for index, bone in enumerate(skeleton.bones):
         track = tracks.get(bone.name_hash)
@@ -214,10 +220,12 @@ def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints:
             continue
         times_cache: dict[tuple, int] = {}
         for channel, kind in (("translation", "VEC3"), ("rotation", "VEC4"), ("scale", "VEC3")):
-            from .timing import track_rate
             samples = _channel_samples(bone, track, channel, rate=track_rate(clip, track))
             if not samples:
                 continue
+            if held:
+                held = False
+                samples.append((end, samples[-1][1]))
             times = tuple(time for time, _value in samples)
             if times not in times_cache:
                 times_cache[times] = buffers.scalars(list(times))

@@ -326,7 +326,7 @@ class _Planner(EffectPlanningMixin):
             return self.variant_plan.stem_map
         if self.body_visibility_plan is not None:
             return self.body_visibility_plan.stem_map
-        return {part.stem: self.family.rename_stem(part.stem, self.new_stem) for part in self.family.owned_parts if part.record is not None}
+        return {part.stem: self.family.rename_member(part.stem, self.new_stem) for part in self.family.owned_parts if part.record is not None}
 
     def prefab_source(self, path: str) -> bytes:
         if self.body_visibility_plan is not None:

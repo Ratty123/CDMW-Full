@@ -215,6 +215,19 @@ def _estimate_unit_scale(joints: Sequence[BvhJoint]) -> float:
     return 0.01 if max_span > 5.0 else 1.0
 
 
+_CHANNEL_NAMES = {name.lower(): name for name in _VALID_CHANNELS}
+
+
+def _numbers(tokens: Sequence[str], line: str) -> Tuple[float, ...]:
+    try:
+        values = tuple(float(token) for token in tokens)
+    except ValueError:
+        values = (math.nan,)
+    if not all(math.isfinite(value) for value in values):
+        raise BvhError(f"The .bvh file has a value that is not a number: {line[:60]!r}")
+    return values
+
+
 def parse_bvh(source: Union[str, Path], *, unit_scale: Optional[float] = None) -> BvhMotion:
     """Read an ASCII `.bvh` file or text string into a `BvhMotion`."""
 
@@ -265,7 +278,7 @@ def parse_bvh(source: Union[str, Path], *, unit_scale: Optional[float] = None) -
         elif kw == "OFFSET":
             if len(tokens) < 4 or not stack:
                 raise BvhError(f"Malformed OFFSET line: {line!r}")
-            vec = (float(tokens[1]), float(tokens[2]), float(tokens[3]))
+            vec = _numbers(tokens[1:4], line)
             if in_end_site:
                 joints[stack[-1]]["end_site"] = vec
             else:
@@ -273,8 +286,8 @@ def parse_bvh(source: Union[str, Path], *, unit_scale: Optional[float] = None) -
         elif kw == "CHANNELS":
             if len(tokens) < 2 or not stack:
                 raise BvhError(f"Malformed CHANNELS line: {line!r}")
-            count = int(tokens[1])
-            chans = tuple(tokens[2:2 + count])
+            count = int(_numbers(tokens[1:2], line)[0])
+            chans = tuple(_CHANNEL_NAMES.get(token.lower(), token) for token in tokens[2:2 + count])
             if len(chans) != count:
                 raise BvhError(f"CHANNELS count mismatch on line: {line!r}")
             for c in chans:
@@ -306,16 +319,21 @@ def parse_bvh(source: Union[str, Path], *, unit_scale: Optional[float] = None) -
     declared_frames: Optional[int] = None
     frame_time = 1.0 / 30.0
     frame_rows: List[Tuple[float, ...]] = []
-    for line in lines[motion_idx:]:
+    for number, line in enumerate(lines[motion_idx:], motion_idx):
         low = line.lower()
         if low.startswith("frames:"):
-            declared_frames = int(line.split(":", 1)[1].strip())
+            declared_frames = int(_numbers([line.split(":", 1)[1].strip()], line)[0])
         elif low.startswith("frame time:"):
-            frame_time = max(1e-5, float(line.split(":", 1)[1].strip()))
+            stored = _numbers([line.split(":", 1)[1].strip()], line)[0]
+            # Some exporters write zero; the 30 frames a second above is the better guess.
+            frame_time = stored if stored > 1e-5 else frame_time
         else:
-            nums = [float(tok) for tok in line.replace(",", " ").split()]
-            if not nums:
+            tokens = line.replace(",", " ").split()
+            if not tokens:
                 continue
+            if len(tokens) < expected_channels and frame_rows and number == len(lines) - 1:
+                break  # A recording that stopped while it wrote its last frame.
+            nums = _numbers(tokens, line)
             if len(nums) != expected_channels:
                 raise BvhError(
                     f"BVH frame expected {expected_channels} channels, got {len(nums)}."

@@ -626,7 +626,7 @@ def test_browse_and_hub_status_messages_round_trip_and_validate():
 
 
 def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
-    assert protocol.ADDON_VERSION == "3.4.0"
+    assert protocol.ADDON_VERSION == "3.4.1"
     assert "all" in protocol.BROWSE_CATEGORIES
     assert {"game_file", "dmm_mod", "live_preview"} <= set(protocol.EXPORT_MODES)
 
@@ -1089,3 +1089,17 @@ def test_blender_addon_defaults_textures_off_for_faster_imports():
         "CDMWBridgePreferences.default_load_textures": False,
         "CDMWBridgeSceneState.load_textures": False,
     }
+
+
+def test_a_part_that_cannot_be_written_or_read_back_is_caught_before_it_is_sent():
+    assert _codes(checks.check_part(_quad_snapshot(faces=[]), _quad_expected())) == ["EMPTY_PART"]
+    assert "EXTRA_MATERIAL" in _codes(checks.check_part(_quad_snapshot(used_materials=2), _quad_expected()))
+    assert "TOPOLOGY_CHANGED" in _codes(checks.check_part(_quad_snapshot(mirrored=True), _quad_expected()))
+    assert not _codes(checks.check_part(_quad_snapshot(used_materials=1, mirrored=False), _quad_expected()))
+
+
+def test_a_bookmarks_file_that_is_not_ours_is_ignored(tmp_path):
+    from cdmw.blender_addon.cdmw_blender_bridge import session
+
+    (tmp_path / "blender_bookmarks.json").write_text("[1, 2]", encoding="utf-8")
+    assert session.load_bookmarks(tmp_path) == {"favorites": [], "recents": []}

@@ -71,6 +71,7 @@ class AnimationBlenderBridgeController:
         asset_stem: str = "",
     ) -> dict[str, Any]:
         from tools.paa_motion.gltf import write_glb
+        from tools.paa_motion.timing import last_timeline_frame
 
         blender_exe = str(blender or "").strip()
         if not blender_exe:
@@ -109,7 +110,7 @@ class AnimationBlenderBridgeController:
                 "source": clean_name,
                 "clip_name": clean_name,
                 "frame_start": 0,
-                "frame_end": max(1, int(getattr(clip, "last_frame", 1) or 1)),
+                "frame_end": last_timeline_frame(clip),
                 "assets": [{"asset_id": "animation", "stem": stem, "glb": "animation.glb"}],
                 "parts": [],
             }
@@ -217,9 +218,15 @@ class AnimationBlenderBridgeController:
             self.message = str(exc)
             return
         dest_dir = link.private_root / "returns"
-        dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / f"{seq:06d}.glb"
-        shutil.copyfile(resolved, dest)
+        try:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(resolved, dest)
+        except OSError as exc:
+            # The message is read only once, so a file that cannot be copied is answered here.
+            self.message = f"The animation from Blender could not be read. Send it again. {exc}"
+            link.send_result("refused", seq=seq, reasons=[self.message])
+            return
         self.pending_return_glb = dest
         self.return_ready_seq = seq
         self.message = "The animation came back from Blender. Click Apply from Blender."

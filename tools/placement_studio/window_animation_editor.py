@@ -21,6 +21,7 @@ joint in the view picks that bone.
 from __future__ import annotations
 
 import math
+import re
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, QTimer
@@ -126,7 +127,40 @@ def _explain(message: str) -> str:
             "Motion & Combat first, and keep the bone names Blender shows.")
     if "has no animation" in message:
         return translate_active_ui_text("The file has no animation in it.")
+    if "cut short" in message:
+        return translate_active_ui_text("The file is damaged or cut short. Export it again.")
+    if "sparse data" in message:
+        return translate_active_ui_text(
+            "The file stores its keys as sparse data. Export it again without that option.")
+    if "Nothing is left" in message:
+        return translate_active_ui_text(
+            "Nothing is left of the animation. Set the two times further apart.")
     return message
+
+
+def _file_stem(label: str, fallback: str = "animation") -> str:
+    """A label as a file name. Blender's action names hold characters Windows refuses."""
+
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(label or "")).strip(" ._")
+    return stem or fallback
+
+
+def _same_rest_pose(one, other) -> bool:
+    """Whether two skeletons hold the same bones, resting the same way."""
+
+    from tools.paa_motion.pose import bind_transform
+
+    first, second = (list(getattr(rig, "bones", ()) or ()) for rig in (one, other))
+    if len(first) != len(second):
+        return False
+    for a, b in zip(first, second):
+        if a.name_hash != b.name_hash or a.parent_index != b.parent_index:
+            return False
+        rest, rest_b = bind_transform(a), bind_transform(b)
+        if any(abs(x - y) > 1e-4 for x, y in zip(
+                rest.translation + rest.rotation + rest.scale, rest_b.translation + rest_b.rotation + rest_b.scale)):
+            return False
+    return True
 
 
 def _spin(minimum: float, maximum: float, step: float, decimals: int, suffix: str = "") -> QDoubleSpinBox:
@@ -741,12 +775,17 @@ class AnimationEditorMixin:
         ))
         self._facial_browse_path = ""
         clip_row = QHBoxLayout()
+        self._facial_clip_search = QLineEdit()
+        self._facial_clip_search.setPlaceholderText(translate_active_ui_text("Filter expressions…"))
+        self._facial_clip_search.setClearButtonEnabled(True)
+        self._facial_clip_search.textChanged.connect(self._on_secondary_clip_search)
         self._facial_clip_combo = QComboBox()
         self._facial_clip_combo.setMinimumContentsLength(18)
         self._facial_clip_combo.setToolTip(translate_active_ui_text("Facial expression clip from archive."))
         self._facial_browse_button = QPushButton(translate_active_ui_text("Browse .paa…"))
         self._facial_browse_button.clicked.connect(self._browse_facial_clip)
-        clip_row.addWidget(self._facial_clip_combo, 1)
+        clip_row.addWidget(self._facial_clip_search, 1)
+        clip_row.addWidget(self._facial_clip_combo, 2)
         clip_row.addWidget(self._facial_browse_button)
         layout.addLayout(clip_row)
 
@@ -1300,8 +1339,12 @@ class AnimationEditorMixin:
             return
         entry = getattr(self, "_playback_entry", None)
         clip = self._playback.clip
-        if self._clip_edit_rendered is not None and clip is self._clip_edit_rendered:
-            clip = self._clip_edit.base
+        if self._clip_edit is not None and clip is self._clip_edit_rendered:
+            # What plays is this edit, so its own starting point, file and target stay. The clip
+            # last played from the game can be another one.
+            self._begin_clip_edit(self._clip_edit.base, self._clip_edit_label, self._clip_edit_entry,
+                                  self._clip_edit_target, from_game=self._clip_edit_from_game)
+            return
         target = entry.path if entry is not None and entry.path.startswith("character/") else ""
         self._begin_clip_edit(clip, self._playback.label, entry, target, from_game=bool(target))
 
@@ -1362,10 +1405,15 @@ class AnimationEditorMixin:
                 combo.addItem(f"{trimmed(entry.name)} [{entry.category}]", entry)
             combo.blockSignals(False)
         if "_facial_clip_combo" in self.__dict__:
-            from tools.paa_motion.facial import discover_facial_clip_entries
-
-            all_entries, _total = index.filter(rig=ANY, category=ANY, text="", include_lod=True, limit=200)
-            facial = discover_facial_clip_entries(all_entries)
+            # The expressions come first, then the lip movement of spoken lines, which outnumbers
+            # everything else by far.
+            text = self._facial_clip_search.text()
+            facial = []
+            for folder in ("/99_facial/", "/99_autofacial/", "/99_arfacial/"):
+                if len(facial) < 60:
+                    found, _total = index.filter(rig=rig, category=ANY, text=f"{text} {folder}",
+                                                 include_lod=False, limit=60 - len(facial))
+                    facial += found
             self._facial_clip_combo.blockSignals(True)
             self._facial_clip_combo.clear()
             for entry in facial:
@@ -1549,12 +1597,16 @@ class AnimationEditorMixin:
             enforce_joint_limits=self._mocap_joint_limits_box.isChecked(),
         )
         self._mocap_cleanup_opts = opts
-        cleaned = apply_mocap_cleanup(
-            self._mocap_raw_clip,
-            skeleton,
-            opts,
-            base_clip=self._mocap_base_clip,
-        )
+        try:
+            cleaned = apply_mocap_cleanup(
+                self._mocap_raw_clip,
+                skeleton,
+                opts,
+                base_clip=self._mocap_base_clip,
+            )
+        except (ValueError, KeyError, IndexError) as exc:
+            self._clip_edit_status.setText(_explain(str(exc)))
+            return
         if self._clip_edit is not None:
             from dataclasses import replace
 
@@ -1676,14 +1728,19 @@ class AnimationEditorMixin:
         if clip is None or skeleton is None:
             self.statusBar().showMessage("Play or edit an animation first.")
             return
-        name = (self._clip_edit_label or self._playback.label or "animation").replace(" ", "_")
+        name = _file_stem(self._clip_edit_label or self._playback.label).replace(" ", "_")
         path, _filter = QFileDialog.getSaveFileName(
             self, "Export for Blender", f"{name}.glb", "glTF binary (*.glb)")
         if not path:
             return
+        from pathlib import Path
+
+        from cdmw.core.protected_roots import ProtectedGameFolderWrite, check_writable
+
         try:
+            check_writable(Path(path))
             write_glb(path, skeleton, clip, name=name, armature=True)
-        except (OSError, ValueError) as exc:
+        except (ProtectedGameFolderWrite, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Export for Blender", str(exc))
             return
         self.statusBar().showMessage(f"Wrote {path}")
@@ -1727,10 +1784,12 @@ class AnimationEditorMixin:
             self._bridge_blender_status.setText(translate_active_ui_text("Blender executable not chosen."))
             self._bridge_blender_status.setVisible(True)
             return
-        name = (self._clip_edit_label or self._playback.label or "animation").replace(" ", "_")
+        name = _file_stem(self._clip_edit_label or self._playback.label).replace(" ", "_")
         ctrl = self._ensure_animation_bridge_controller()
         self._bridge_anim_model = self._current_model()
-        sent = (self._clip_edit.base if self._clip_edit is not None else clip, self._kept_target())
+        # Sent straight from Moves, without an edit, the clip goes back over the one that plays.
+        sent = (self._clip_edit.base if self._clip_edit is not None else clip,
+                self._kept_target(fallback_to_playing=self._clip_edit is None))
         try:
             ctrl.edit_clip_in_blender(clip, skeleton, blender=blender, clip_name=name)
         except (BlenderBridgeAnimationError, OSError, ValueError) as exc:
@@ -1878,15 +1937,20 @@ class AnimationEditorMixin:
             return b""
 
         skeleton = self._editor_skeleton()
-        if skeleton is None and skeleton_path:
+        other_rig = False
+        if skeleton_path:
             skel_bytes = _read_path_bytes(skeleton_path)
             if skel_bytes:
                 try:
                     from cdmw.modding.skeleton_parser import parse_pab
 
-                    skeleton = parse_pab(skel_bytes, skeleton_path)
+                    own = parse_pab(skel_bytes, skeleton_path)
                 except Exception:  # noqa: BLE001
-                    skeleton = None
+                    own = None
+                # The file was written on its own skeleton. Read on the open character's, every
+                # bone that rests differently there would come back bent.
+                if own is not None and getattr(own, "bones", ()) and not _same_rest_pose(own, skeleton):
+                    other_rig, skeleton = skeleton is not None, own
 
         template = None
         if source_path:
@@ -1920,21 +1984,22 @@ class AnimationEditorMixin:
         if not self._confirm_replace_edit():
             return _finish(False, translate_active_ui_text("Edit kept."))
 
-        entry, kept_target = self._kept_target(fallback_to_playing=not bool(source_path))
         norm_source = str(source_path or "").replace("\\", "/").strip("/").lower()
-        target = kept_target or norm_source
-        clip_index = getattr(self, "_clip_index", None)
-        if entry is None and norm_source and clip_index is not None:
-            entry = next(
-                (item for item in getattr(clip_index, "entries", ()) or ()
-                 if str(getattr(item, "path", "") or "").replace("\\", "/").strip("/").lower() == norm_source),
-                None,
-            )
+        if norm_source.startswith("character/"):
+            # It goes back over the animation Blender opened, not over the one being edited here.
+            clip_index = getattr(self, "_clip_index", None)
+            entry, target = (clip_index.find(norm_source) if clip_index is not None else None), norm_source
+        else:
+            entry, target = self._kept_target(fallback_to_playing=not norm_source)
         label = str(report.animation or clip_name or Path(glb_path).stem or "blender_edit")
         self._begin_clip_edit(report.clip, label, entry, target, from_game=False, skeleton=skeleton)
         note = translate_active_ui_text(
             f"Imported {len(report.matched)} animated bone(s), {report.seconds:.2f} s."
         )
+        if other_rig:
+            note += " " + translate_active_ui_text(
+                "It was made for another character, so it will not look right on this one. "
+                "The file itself is correct.")
         self._clip_edit_status.setText(note)
         if hasattr(self, "_bridge_blender_status"):
             self._bridge_blender_status.setText(note)
@@ -2879,7 +2944,7 @@ class AnimationEditorMixin:
         if self._clip_edit is None:
             return
         name = (self._clip_edit_target.rsplit("/", 1)[-1] if self._clip_edit_target
-                else f"{self._clip_edit_label}.paa")
+                else f"{_file_stem(self._clip_edit_label)}.paa")
         path, _filter = QFileDialog.getSaveFileName(self, "Export animation", name,
                                                     "Crimson Desert motion (*.paa)")
         if path:
@@ -3166,7 +3231,7 @@ class AnimationEditorMixin:
         if self._clip_edit is None:
             return
         stem = (self._clip_edit_target.rsplit("/", 1)[-1].removesuffix(".paa")
-                if self._clip_edit_target else (self._clip_edit_label or "motion"))
+                if self._clip_edit_target else _file_stem(self._clip_edit_label, "motion"))
         path, _filter = QFileDialog.getSaveFileName(
             self,
             translate_active_ui_text("Export Motion Pack"),

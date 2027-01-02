@@ -170,7 +170,7 @@ _LAZY_TAB_NAMES = {
         "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out _timeline_collapse_button"
     ),
     "edit": (
-        "_clip_blend_note _facial_add _facial_browse_button _facial_browse_path _facial_clip_combo "
+        "_clip_blend_note _facial_add _facial_browse_button _facial_browse_path _facial_clip_combo _facial_clip_search "
         "_facial_duration _facial_ease _facial_fade _facial_list _facial_play_motion _facial_remove "
         "_facial_start _facial_strength _mocap_fit_contacts_box _mocap_joint_limits_box "
         "_reach_joint_limits _reach_spine_give "
