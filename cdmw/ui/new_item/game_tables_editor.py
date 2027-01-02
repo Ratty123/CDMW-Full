@@ -229,6 +229,8 @@ class GameTablesEditor(QWidget):
 
     load_requested = Signal(str)
     edits_changed = Signal(object)
+    # Includes programmatic loads. edits_changed is reserved for user changes to the draft.
+    pending_refreshed = Signal()
     #: The rows the filter matches changed: the number of matches, not capped at the rows listed.
     rows_changed = Signal(int)
     #: (table, row key): a host offers "Open in Game Tables"; the editor adds no widget for it,
@@ -644,6 +646,22 @@ class GameTablesEditor(QWidget):
 
     def edits(self) -> tuple[TableFieldEdit, ...]:
         return tuple(self._edits[key] for key in sorted(self._edits, key=lambda k: (k[0], k[1], str(k[2]))))
+
+    def has_cloth_conversions(self) -> bool:
+        """Use all pending edits, even when the edited parts are hidden by the current filter."""
+        for edit in self._edits.values():
+            if (edit.table != DYE_TABLE or not is_tag_target(edit.target)
+                    or edit.value not in (MATERIALS.index("leather"), MATERIALS.index("metal"))):
+                continue
+            # A reopened multi-table mod may not have loaded its dye table yet.
+            # The export worker always checks the original tag in the effective row.
+            if self.loaded_table() != DYE_TABLE:
+                return True
+            row = self._row_by_key.get(edit.key)
+            if row and row.editable and any(value.target == edit.target and value.value == MATERIALS.index("cloth")
+                                           for value in row.values):
+                return True
+        return False
 
     def set_edits(self, edits) -> None:
         self._edits = {(edit.table, edit.key, edit.target): edit for edit in edits or ()}
@@ -1167,6 +1185,7 @@ class GameTablesEditor(QWidget):
             self.pending_count_label.setText(f"{len(edits):,} change(s)" if edits else "")
         self.pending_count_label.setVisible(bool(edits))
         self._update_controls()
+        self.pending_refreshed.emit()
 
     def _owner(self, edit) -> str:
         if isinstance(edit.target, str):

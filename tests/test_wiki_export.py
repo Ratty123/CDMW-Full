@@ -86,10 +86,11 @@ def test_dye_material_guidance_uses_the_localized_controls_in_every_manual(wiki_
     for language in BUILTIN_LANGUAGES:
         translations = load_builtin_catalog(language.code)["translations"]
         page = wiki_pages[page_slug("Archive-Browser", language.code) + ".md"].replace("**", "")
-        for label in ("Edit Dye Materials...", "All tags in this slot"):
+        for label in ("Edit Dye Materials...", "All tags in this slot", "Adjust cloth shading"):
             assert language.code == "en" or translations[label] != label
             assert translations[label] in page
         assert translations["Leather"] in page and ".pac" in page
+        assert "Cloth_Ver2" in page and ".pac_xml" in page
 
 
 def test_archive_glb_export_guidance_is_translated_in_every_manual(wiki_pages):

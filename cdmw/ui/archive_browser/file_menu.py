@@ -117,7 +117,7 @@ def _tool_items(browser, entry: ArchiveEntry, menu: FileMenu) -> None:
         menu.open.append(FileMenuItem(
             "Edit Dye Materials...", lambda: browser._open_game_table_editor(entry),
             "Switch this model's dye channels between cloth, leather and metal, and save a DMM mod. "
-            "Experimental: changed dye materials have not been tested in game."))
+            "Experimental. The highlighted dye preview can differ from gameplay."))
     if extension == ".dds":
         menu.open.append(FileMenuItem("Open in Textures", lambda: browser._open_archive_entry_in_textures(entry),
                                       "Edit this texture in Textures."))
