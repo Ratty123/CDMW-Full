@@ -340,7 +340,7 @@ class GltfTests(unittest.TestCase):
             [_track(0x1111,
                     rotation=[(0, (0.0, 0.0, 0.0, 1.0)), (10, (0.0, 0.0, 0.0, 1.0))],
                     translation=[(0, (0.0, 0.0, 0.0)), (4, (1.0, 0.0, 0.0)), (9, (2.0, 0.0, 0.0))])],
-            skeletal=1, roots=0))
+            skeletal=1, roots=0, duration=10 / 30.0))
         document, _blob = gltf.build_gltf(skeleton, clip)
         animation = document["animations"][0]
         counts = {}

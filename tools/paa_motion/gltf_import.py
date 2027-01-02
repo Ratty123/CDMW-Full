@@ -50,6 +50,16 @@ class ImportReport:
 
 
 def _load(path: Path) -> Tuple[dict, bytes]:
+    try:
+        document, blob = _read_document(path)
+    except (struct.error, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GltfImportError("The file is damaged or cut short. Export it again.") from exc
+    if not isinstance(document, dict):
+        raise GltfImportError("The file is not glTF")
+    return document, blob
+
+
+def _read_document(path: Path) -> Tuple[dict, bytes]:
     data = path.read_bytes()
     if data[:4] == b"glTF":
         _magic, _version, length = struct.unpack_from("<4sII", data, 0)
@@ -85,13 +95,20 @@ def _load(path: Path) -> Tuple[dict, bytes]:
 
 def _accessor(document: dict, blob: bytes, index: int) -> List[Tuple[float, ...]]:
     accessor = document["accessors"][index]
-    view = document["bufferViews"][accessor["bufferView"]]
+    if accessor.get("sparse"):
+        raise GltfImportError("The file stores its keys as sparse data. Export it again without that option.")
     fmt, norm = _COMPONENT[accessor["componentType"]]
     width = _WIDTH[accessor["type"]]
+    if "bufferView" not in accessor:
+        # glTF 2.0: an accessor without data reads as zeros.
+        return [(0.0,) * width for _ in range(accessor["count"])]
+    view = document["bufferViews"][accessor["bufferView"]]
     size = struct.calcsize("<" + fmt)
     stride = view.get("byteStride") or size * width
     start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
     rows = []
+    if start < 0 or (accessor["count"] and start + (accessor["count"] - 1) * stride + size * width > len(blob)):
+        raise GltfImportError("The file is damaged or cut short. Export it again.")
     for row in range(accessor["count"]):
         values = struct.unpack_from("<" + fmt * width, blob, start + row * stride)
         if norm:

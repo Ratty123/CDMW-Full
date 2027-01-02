@@ -92,7 +92,7 @@ class ClipEntry:
 
     @property
     def facial(self) -> bool:
-        return any(part in self.path.lower() for part in ("/99_autofacial/", "/99_arfacial/"))
+        return any(part in self.path.lower() for part in ("/99_facial/", "/99_autofacial/", "/99_arfacial/"))
 
     @property
     def additive(self) -> bool:

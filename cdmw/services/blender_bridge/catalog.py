@@ -948,6 +948,7 @@ class ArchiveMeshCatalog:
         if ext == ".paa":
             from tools.paa_motion import parse_paa
             from tools.paa_motion.gltf import write_glb
+            from tools.paa_motion.timing import last_timeline_frame
 
             clip = parse_paa(raw_bytes, name=target.stem)
             skeleton = _skeleton_with_tracks(
@@ -976,7 +977,7 @@ class ArchiveMeshCatalog:
                 "skeleton_path": str(getattr(skeleton, "path", "") or ""),
                 "glb_path": glb_path,
                 "frame_start": 0,
-                "frame_end": max(1, int(getattr(clip, "last_frame", 1) or 1)),
+                "frame_end": last_timeline_frame(clip),
             }
 
         if ext in MESH_EXTENSIONS:
@@ -1303,6 +1304,7 @@ class ArchiveMeshCatalog:
 
         from tools.paa_motion import parse_paa
         from tools.paa_motion.gltf import write_glb
+        from tools.paa_motion.timing import last_timeline_frame
 
         index = self.bodies.index()
         if index is None:
@@ -1333,7 +1335,7 @@ class ArchiveMeshCatalog:
             "skeleton_path": str(getattr(skeleton, "path", "") or ""),
             "glb_path": glb_path,
             "frame_start": 0,
-            "frame_end": max(1, int(getattr(clip, "last_frame", 1) or 1)),
+            "frame_end": last_timeline_frame(clip),
         }
 
 

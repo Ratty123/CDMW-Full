@@ -48,5 +48,10 @@ def timeline_end(clip: MotionClip) -> float:
     return duration_seconds(clip) * FPS
 
 
+def last_timeline_frame(clip: MotionClip) -> int:
+    """The last whole frame an animator should see: a pose can be held past its last key."""
+    return max(1, int(round(timeline_end(clip))))
+
+
 def key_position(clip: MotionClip, track: BoneTrack, seconds: float) -> float:
     return max(0.0, seconds) * track_rate(clip, track)

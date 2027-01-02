@@ -376,12 +376,13 @@ class ClipBrowserMixin:
                 self.statusBar().showMessage(f"Clip preparation failed: {error}")
             return
         session, entry, clip, autoplay = result
+        # One load only: left over, it would start an edit whenever that clip is played again.
+        edit_it = self._clip_edit_autoload_entry is entry
+        self._clip_edit_autoload_entry = None
         if self._session is not session:
-            self._clip_edit_autoload_entry = None
             return
         matched = coverage(self._session.hierarchy, clip)
         if matched <= 0.0:
-            self._clip_edit_autoload_entry = None
             self.statusBar().showMessage(
                 f"{entry.name} animates no bone on this rig — it belongs to {entry.rig or 'another rig'}."
             )
@@ -423,8 +424,7 @@ class ClipBrowserMixin:
         if autoplay:
             self._playback_loop_box.setChecked(True)
             self._on_playback_toggle()
-        if getattr(self, "_clip_edit_autoload_entry", None) is entry:
-            self._clip_edit_autoload_entry = None
+        if edit_it:
             target = entry.path if entry.path.startswith("character/") else ""
             self._begin_clip_edit(self._playback.clip, entry.name, entry, target, from_game=bool(target))
 

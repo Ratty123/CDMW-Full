@@ -25,6 +25,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor: Hair Tools.** Changing a hair color is much faster. In a local test, one texture took 0.6 seconds instead of 9.5.
 - **AI connections** (experimental) can open .obj and .glb files from disk in **Mesh Editor**, and start **Hair Tools** or open a tattoo body without an editor already open. An edit that CDMW refuses is no longer reported as done.
 
+- **Animations: clips that did not open.** About 100,000 of the game's 330,000 animations, nearly all of them the reduced copies used at a distance, could not be opened or showed a wrong length. All but 22 now open. Cut-short and damaged animation, Blender and motion capture (.bvh) files are refused with a reason.
+- **Animations: editing.** The facial expression list shows the open character's expressions and has a search box. **Edit** no longer replaces an imported animation's target with the clip that was playing, a trim that leaves nothing is refused, and names from Blender that Windows cannot use as file names no longer break exports.
+- **Blender Bridge: animations.** A pose held to the end of an animation keeps its length through Blender. An animation that comes back goes over the animation it was opened from, and one made for another character is read on that character's own skeleton.
+
 ### Docs
 
 - **Help > Documentation** explains how to resume a garment replacement and load a body, which versions can reopen the combined draft, and when to use **Retry** in **Create New Item**.

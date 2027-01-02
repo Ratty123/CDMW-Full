@@ -1361,9 +1361,14 @@ class BlenderBridgeHub:
                 self.link.send_result("refused", seq=seq, reasons=[str(exc)])
                 return {"kind": "refused", "text": str(exc)}
             dest_dir = self.link.private_root / "returns"
-            dest_dir.mkdir(parents=True, exist_ok=True)
             dest = dest_dir / f"{seq:06d}_anim.glb"
-            shutil.copyfile(resolved_glb, dest)
+            try:
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(resolved_glb, dest)
+            except OSError as exc:
+                text = f"The animation from Blender could not be read. Send it again. {exc}"
+                self.link.send_result("refused", seq=seq, reasons=[text])
+                return {"kind": "refused", "text": text}
             aid = str(body.get("asset_id") or asset_ref.get("asset_id") or "")
             anim_meta = self.pulled_animations.get(aid) or (
                 next(reversed(self.pulled_animations.values())) if self.pulled_animations else {}
