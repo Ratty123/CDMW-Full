@@ -2291,6 +2291,14 @@ assuming an unconditional 80-byte prelude misread duration in some additive bow
 clips while a later track scan concealed the mistake. Declared positive clip
 duration controls the endpoint, including constant poses.
 
+Header layout, reviewed 2027-01-02: flag `0x400` adds one unidentified `u32` after the
+tag, and flag `0x100` changes the track table to a `u32` lead of 5, a `u16` packed-bone
+count, the standard and root counts and a zero `u16`. Skipping either misread the
+duration or refused the clip. Of the 329,975 installed clips, 329,953 parse and
+re-encode byte for byte; 3 use container version 2.2 and 19 set unknown header flags
+(such as `0x200`), and both groups stay refused. This is archive inspection, not
+in-game playback.
+
 Standard channel indices use 30 Hz. The validated packed skeletal profile uses
 5 Hz byte indices; separate packed-clip root-motion records retain the standard
 30 Hz clock. Unknown packed timing profiles are unsupported. Treating every
