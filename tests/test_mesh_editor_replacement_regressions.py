@@ -349,3 +349,48 @@ def test_oversized_replacement_part_is_refused_by_name_before_the_writer(editor,
                                           else part for part in state.parts))
     report = validate_replacement_geometry(mesh, excluded, snapshot.original_data)
     assert not [issue for issue in report.blockers if issue.code == "replacement_vertex_limit"]
+
+
+def test_reset_placement_is_refused_when_the_vertices_changed_but_their_number_did_not(editor, tmp_path):
+    from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
+
+    service, sid = editor
+    path = tmp_path / "two.obj"
+    path.write_text("o two\nv 12 3 7\nv 16 3 7\nv 12 5 8\nv 30 3 7\nv 34 3 7\nv 30 5 8\nf 1 2 3\nf 4 5 6\n")
+    whole = [tuple(v) for v in _import(service, sid, path).mesh.submeshes[0].vertices]
+    assert len(whole) == 6
+    host = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=service, active_session_id=sid), tmp_path / "host", process_generation=1)
+    shadow, shadow_id = host.shadow_service, host.shadow_session_id
+
+    def edit(action, face):
+        command(host, "topology", {"action": action, "params": {}, "selection": {
+            "vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"0": [face]},
+            "source_indices": []}})
+        return shadow.working_mesh(shadow_id).submeshes[0]
+
+    try:
+        # Duplicate adds three vertices, Delete removes three others.
+        assert len(edit("duplicate", 1).vertices) == 9
+        part = edit("delete", 0)
+        assert len(part.vertices) == 6 and [tuple(v) for v in part.vertices] != whole
+        snapshot = shadow.capture_export_snapshot(shadow_id)
+        for fit in (False, True):
+            with pytest.raises(ValueError, match="Vertices were added or removed after the import"):
+                reset_or_fit_import(shadow, snapshot, fit=fit)
+        # A saved draft remembers it, and Undo of both edits allows it again.
+        payload = save_replacement_state(snapshot.replacement_state, tmp_path, tmp_path)
+        assert load_replacement_state(payload, tmp_path) == snapshot.replacement_state
+        shadow.undo(shadow_id)
+        shadow.undo(shadow_id)
+        assert not shadow.capture_export_snapshot(shadow_id).replacement_state.parts[0].vertices_renumbered
+        # Delete on its own marks the part as well, and so does Redo.
+        edit("delete", 0)
+        shadow.undo(shadow_id)
+        shadow.redo(shadow_id)
+        assert shadow.capture_export_snapshot(shadow_id).replacement_state.parts[0].vertices_renumbered
+        shadow.undo(shadow_id)
+        reset_or_fit_import(shadow, shadow.capture_export_snapshot(shadow_id))
+        assert [tuple(v) for v in shadow.working_mesh(shadow_id).submeshes[0].vertices] == whole
+    finally:
+        host.cancel()

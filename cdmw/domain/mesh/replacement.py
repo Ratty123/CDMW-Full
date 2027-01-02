@@ -121,6 +121,9 @@ class ReplacementPart:
     # Set once an edit added or removed vertices of a part with ``transfer_cloth``: the
     # vertices of ``import_positions`` that each vertex was made of, with their weights.
     vertex_sources: VertexSources = ()
+    # Set once an edit added or removed vertices: ``import_positions`` no longer names the
+    # part's vertices by place, also when a later edit brings the count back.
+    vertices_renumbered: bool = False
 
     def cloth_rest_mask_matches_import(self, neutral_appearance) -> bool:
         """A rest mask covers only the part's own vertices, never a joined suffix."""

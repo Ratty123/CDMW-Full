@@ -18586,6 +18586,7 @@
     "This one cannot be recolored.": "此项无法重新着色。",
     "This outfit is made for {value_0}; the body is {value_1}.": "这套服装是为 {value_0} 制作的；身体是 {value_1}。",
     "This outfit is no longer in CDMW's item list. Search for it again.": "该服装已不在 CDMW 的物品列表中。请重新搜索。",
+    "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.": "此服装的适配需要超过 75 秒。请在网格编辑器中打开它，并每次适配更少的部件。",
     "This page cannot open, because its display helper could not start: {value_0}. Install CDMW again if a file is missing.": "此页面无法打开，因为其显示辅助程序无法启动：{value_0}。如果缺少文件，请重新安装 CDMW。",
     "This part has multiple materials. Pick a single material before syncing its surface.": "该部件包含多种材质。请先选择一种材质，再同步其表面。",
     "This part has no colour texture, so its look cannot be changed.": "此部件没有颜色纹理，因此无法更改外观。",

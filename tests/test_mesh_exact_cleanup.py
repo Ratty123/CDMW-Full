@@ -76,6 +76,40 @@ def _move_then_cleanup(session):
     _cleanup(session, 3, threshold=0.13)
 
 
+@pytest.mark.parametrize("finish_between", [False, True])
+@pytest.mark.parametrize("first", ["split", "edge_split", "subdivide"])
+@pytest.mark.parametrize("exact_cleanup_session", [True], indirect=True)
+def test_split_then_remove_doubles_then_a_stroke_can_finish(exact_cleanup_session, first, finish_between, tmp_path):
+    source, service, session = exact_cleanup_session
+    owner, passes = session.authoritative_session_id, [session]
+    faces = {"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"0": [0]}, "source_indices": []}
+    try:
+        _command(session, 1, "topology", action=first, params={}, selection=faces)
+        if finish_between:
+            session.finish(_request(session, "finish_request", 2))
+            session = RustMeshAuthoringSession.create(SimpleNamespace(mesh_service=service, active_session_id=owner),
+                                                      tmp_path / "second", process_generation=24)
+            passes.append(session)
+        _command(session, 3, "mesh_action", action="remove_doubles", params={"threshold": 0.0005},
+                 selection={**faces, "faces_by_submesh": {}, "source_indices": [0]})
+        before = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0].vertices[0][0]
+        stroke = _request(session, "transaction_request", 4)
+        stroke.update(candidate=_candidate_reference(session, request_id=4, first_x=before + 0.125), label="Move")
+        session.apply_candidate(stroke)
+
+        assert session.finish(_request(session, "finish_request", 5))["exact_output_validation"]["status"] == "passed"
+        part = service.working_mesh(owner, clone=True).submeshes[0]
+        rebuilt, _report = service.rebuild_result_from_snapshot(service.capture_export_snapshot(owner))
+        written = parse_pac(rebuilt.data).submeshes[0]
+        assert part.vertices[0][0] == pytest.approx(before + 0.125)
+        assert (len(written.vertices), len(written.faces)) == (len(part.vertices), len(part.faces))
+        assert service._session(owner).original_data == source
+    finally:
+        for opened in passes:
+            if not opened.closed:
+                opened.cancel()
+
+
 @pytest.mark.parametrize("output_policy", ["exact_game_asset", "free_edit_rebuild"])
 @pytest.mark.parametrize("exact_cleanup_session", [True], indirect=True)
 def test_move_then_remove_doubles_can_finish_with_original_skin_rows(

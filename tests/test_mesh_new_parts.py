@@ -113,6 +113,17 @@ def test_a_new_part_is_a_copy_behind_the_others_at_every_lod(build):
         remove_pac_parts(source, contract)
 
 
+def test_metadata_that_cannot_be_decoded_is_refused_in_plain_words():
+    source = _source()
+    layout = pac_part_layout(source)
+    data = bytearray(source)
+    flags, = struct.unpack_from("<I", data, layout.metadata)
+    struct.pack_into("<I", data, layout.metadata, flags | 0x20)  # bone groups, which CDMW does not decode
+    with pytest.raises(ValueError, match="cannot read this .pac") as refusal:
+        pac_part_layout(bytes(data))
+    assert "bone-group" in str(refusal.value.__cause__)
+
+
 def test_part_limits_and_names_are_checked():
     source = _source()
     full, _contract = add_pac_parts(source, [AddedPart(f"p{index}", 0) for index in range(PART_LIMIT - 2)])

@@ -243,7 +243,13 @@ def transfer_pac_cloth_bindings(
                 # The generic writer may inherit LOD0 rows on a rigid lower LOD.
                 projected = [None] * len(imported.vertices)
             mixed = {vertex for vertex, row in enumerate(frames[index][3]) if len(row) > 1}
+            first = full.get(index) if lod and len(full.get(index, ())) == len(projected) else None
             for vertex, (binding, offset) in enumerate(zip(projected, imported.source_vertex_offsets, strict=True)):
+                if (first and first[vertex] is None and result[offset + 39] & 63 == 63
+                        and any(result[offset + 32:offset + 34])):
+                    # Rigid on LOD0 with five or six bones. A lower level repeats the vertex, and
+                    # the original's coarser surface there may touch cloth, which holds only four.
+                    binding = None
                 _write_binding(result, offset, binding, label, vertex in mixed)
     if transferred != set(frames):
         raise ValueError("A part selected for cloth transfer has no original bindings.")

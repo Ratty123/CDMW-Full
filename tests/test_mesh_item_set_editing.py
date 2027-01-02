@@ -255,6 +255,28 @@ def test_part_exclusion_and_deletion_write_only_the_owned_file(tmp_path, delete)
         service.close_edit_session(key, force_without_saving=True)
 
 
+def test_deleting_a_left_out_part_can_be_undone_and_redone(tmp_path):
+    _source, service, key, _context = _set(tmp_path, two_parts=True)
+    try:
+        identity = getattr(service.working_mesh(key).submeshes[0], PART_ATTRIBUTE)
+        set_item_set_inclusion(service, key, [identity], False)
+        assert service.apply_command(key, MeshEditCommand("delete", mode="edit", params={"delete_parts": True},
+            selection=MeshEditSelection.from_maps(source_indices=(0,)))).ok
+
+        def left_out():
+            return service._session(key).archive_refit_context.excluded_part_ids
+
+        deleted = set(left_out())
+        for _ in range(2):
+            service.undo(key)
+            assert left_out() == {identity}
+            service.redo(key)
+            assert left_out() == deleted
+            item_set_bindings(service.working_mesh(key), service._session(key).archive_refit_context)
+    finally:
+        service.close_edit_session(key, force_without_saving=True)
+
+
 def test_native_draft_generation_restores_set_after_separate(tmp_path):
     from cdmw.services.mesh_layer_project_service import load_mesh_layer_project
     source, service, key, context = _set(tmp_path)

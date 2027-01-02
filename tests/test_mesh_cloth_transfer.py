@@ -267,6 +267,28 @@ def test_transfer_refuses_active_fifth_bone_or_missing_guide_even_on_lower_lods(
         transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0, ())})
 
 
+def test_a_rigid_vertex_with_six_bones_stays_rigid_where_a_coarser_level_has_cloth_around_it():
+    """A rebuilt far level repeats the full model. On a partly rigid part, its six-bone vertices
+    then lay on cloth of the original's coarser surface, and the whole return was refused."""
+    source = bytearray(_source())
+    far = pac_cloth_lods(source)[1].submeshes[0].source_vertex_offsets
+    for where in (slice(12, 16), slice(24, 28), slice(32, 36), slice(39, 40)):
+        source[far[0] + where.start:far[0] + where.stop] = source[far[1] + where.start:far[1] + where.stop]
+    rebuilt = bytearray(source)
+    for level in pac_cloth_lods(source):
+        offset = level.submeshes[0].source_vertex_offsets[0]
+        rebuilt[offset + 39] = 63
+        struct.pack_into("<2I", rebuilt, offset + 20, 11 | 12 << 10 | 13 << 20, 14 | 15 << 10 | 16 << 20)
+        rebuilt[offset + 28:offset + 36] = bytes((20, 80, 10, 60, 70, 15, 0, 0))
+    result = transfer_pac_cloth_bindings(bytes(source), bytes(rebuilt), {0: (POINTS, FACES, 0, ())})
+    assert _bindings(bytes(source))[1][0] is not None
+    for level in pac_cloth_lods(result):
+        offsets = level.submeshes[0].source_vertex_offsets
+        assert pac_cloth_binding(result, offsets[0]) is None
+        assert len(_decode_pac_skin_influences(result, offsets[0])[0]) == 6
+        assert pac_cloth_binding(result, offsets[1]) is not None
+
+
 def test_a_vertex_an_edit_made_keeps_its_four_strongest_bones_on_cloth():
     """Subdivide mixes the bones of an edge's two ends, up to six. A cloth vertex holds
     four, and the whole edit was refused: "Review and limit the weights before applying"."""

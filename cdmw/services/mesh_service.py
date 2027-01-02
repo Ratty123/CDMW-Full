@@ -108,6 +108,7 @@ from cdmw.modding.mesh_pac_paste_fold import PastedPartFoldBlocked, fold_pasted_
 from cdmw.modding.mesh_parser import ParsedMesh, is_mesh_file, parse_mesh
 from cdmw.modding.mesh_roundtrip import roundtrip_mesh_bytes
 from cdmw.models import RunCancelled
+from cdmw.services.mesh_import_vertex_sources import renumbered_import_state
 from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_service_state import (
     _MeshCommandExecution,
@@ -3035,6 +3036,15 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         result = self._finish_geometry_command(execution)
         if result.ok and result.topology_changed:
             self._record_topology_edit_operations(session, action, command, result, topology_before or ())
+            renumbered = renumbered_import_state(
+                session.working_mesh, session.replacement_state, topology_before, result.submesh_counts
+                or _session_mesh_structure_signature(session))
+            if renumbered is not session.replacement_state:
+                if session.undo_stack and not session.undo_stack[-1].restore_replacement_state:
+                    session.undo_stack[-1].replacement_state = session.replacement_state
+                    session.undo_stack[-1].restore_replacement_state = True
+                session.replacement_state = renumbered
+                self._schedule_mesh_layer_autosave(session)
             if is_item_set(session.archive_refit_context):
                 from cdmw.services.mesh_asset_context import PART_ATTRIBUTE, item_set_bindings
                 mesh = self.working_mesh(session.session_id)
@@ -3630,6 +3640,8 @@ def _restore_native_editor_history(
     current_output_destination = session.output_destination
     current_output_destination_ready = session.output_destination_ready
     current_object_transform = session.object_transform
+    current_archive_refit_context = session.archive_refit_context
+    current_replacement_state = session.replacement_state
     dirty_at_start = session.native_editor_mesh_dirty
     before_signature = (
         session.native_editor_mesh_dirty_counts
@@ -3742,6 +3754,12 @@ def _restore_native_editor_history(
                 if snapshot.output_destination_ready is not None
                 else None
             ),
+            archive_refit_context=(
+                current_archive_refit_context if snapshot.restore_archive_refit_context else None
+            ),
+            restore_archive_refit_context=snapshot.restore_archive_refit_context,
+            replacement_state=(current_replacement_state if snapshot.restore_replacement_state else None),
+            restore_replacement_state=snapshot.restore_replacement_state,
             object_transform=current_object_transform,
         ),
     )

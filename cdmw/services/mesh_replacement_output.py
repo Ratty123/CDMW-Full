@@ -366,7 +366,8 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             # The import's own positions, unless an edit in an older draft added or removed vertices.
             # A part something was added to needs them: they tell its own vertices from the others.
             positions = (part.import_positions if part.kept_vertices or part.vertex_sources
-                         or len(part.import_positions) == len(shown.vertices) else shown.vertices)
+                         or len(part.import_positions) == len(shown.vertices) and not part.vertices_renumbered
+                         else shown.vertices)
             if part.cloth_rest_mask and positions is part.import_positions:
                 # Match in the original bind pose without changing the model,
                 # its authored positions for Reset, or any of its skin weights.

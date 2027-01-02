@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from cdmw.domain.mesh.replacement import VertexSources, bound_part_indices
+from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE, VertexSources, bound_part_indices
 
 
 def composed_sources(known: VertexSources, edit: Sequence[Sequence[tuple[int, float]]]) -> VertexSources:
@@ -48,6 +48,25 @@ def followed_state(before, after, state, edits: Mapping[int, Sequence[Sequence[t
             raise ValueError(f"The cloth of {old.name or binding.part_id} cannot follow this edit.")
         parts.append(binding)
     return replace(state, parts=tuple(parts))
+
+
+def renumbered_import_state(mesh, state, before, after):
+    """``state`` after an edit, with the imported parts marked whose vertex count it changed.
+
+    ``before`` and ``after`` hold each part's (vertices, faces). Reset Placement puts the
+    import back by a vertex's place, which the marked parts no longer keep. New parts go
+    behind the others; a removed one shifts them, so then every import is marked.
+    """
+    if (state is None or before is None
+            or not any(part.import_positions and not part.vertices_renumbered for part in state.parts)):
+        return state
+    changed = {getattr(mesh.submeshes[index], PART_ID_ATTRIBUTE, "")
+               for index, (old, new) in enumerate(zip(before, after)) if old[0] != new[0]}
+    removed = len(after) < len(before)
+    parts = tuple(replace(part, vertices_renumbered=True)
+                  if part.import_positions and (removed or part.part_id in changed)
+                  else part for part in state.parts)
+    return state if parts == state.parts else replace(state, parts=parts)
 
 
 def cloth_follows_edit(session, command) -> bool:

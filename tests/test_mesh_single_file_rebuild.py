@@ -475,6 +475,19 @@ def test_the_build_says_what_the_game_shows_from_far_away(editor):
         assert not note
 
 
+def test_long_part_names_still_match_after_blender_shortens_them():
+    """Map models name parts by their path. Blender keeps 63 bytes of a name, so their returns
+    could not be applied."""
+    from cdmw.services.blender_bridge.topology import _part_indices
+
+    names = [f"mesh_0{i}_/leveldata/rootlevel/sectorlevel/proxylod/sector_-33_-18_sub_3_30_{i}.dds" for i in range(3)]
+    rows = [{"mesh": name, "name": name} for name in names]
+    assert _part_indices([name[:63] for name in reversed(names)], rows) == [2, 1, 0]
+    assert _part_indices(names, rows) == [0, 1, 2]
+    same_start = [{"mesh": f"{'p' * 63}{i}"} for i in range(2)]
+    assert _part_indices(["p" * 63, "p" * 63 + ".001"], same_start) is None
+
+
 def test_a_part_made_while_editing_returns_from_blender_into_the_part_it_came_from(editor):
     from cdmw.services.blender_bridge.topology import source_targets
 
