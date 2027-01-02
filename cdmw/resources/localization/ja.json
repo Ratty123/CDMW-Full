@@ -631,6 +631,7 @@
     "A newer material result replaced this one; the obsolete result is ignored.": "より新しいマテリアル結果で置き換えられたため、古い結果は無視されます。",
     "A package holds at most {value_0} prefabs, and {value_1} would change. Choose a category or search again.": "パッケージに入るプレハブは最大 {value_0} 個ですが、{value_1} 個が変更対象です。カテゴリを選ぶか、もう一度検索してください。",
     "A package references a resource that is not present. Restore the dependency before rebuilding.": "パッケージが存在しないリソースを参照しています。依存ファイルを復元してから再ビルドしてください。",
+    "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.": "ジオメトリが残っていないパーツがあります。削除を元に戻すか、「含める」のチェックを外してパーツを除外してください。",
     "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.": "ロープ、鎖、可動部品などの物理システムで、関節が {value_0} 個 (調整可能 {value_1} 個) あります。「関節」で制限と硬さを変更できます。",
     "A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.": "プレハブやモデルがアーカイブにないパーツは、理由とともに一覧に残ります。ここでは CDMW はファイルを読むだけで、何も変更しません。",
     "A ported outfit can be handed to Create New Item only for a playable character.": "移植した衣装を「新規アイテムを作成」に渡せるのは、プレイアブルキャラクターの場合のみです。",

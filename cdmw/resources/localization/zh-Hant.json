@@ -631,6 +631,7 @@
     "A newer material result replaced this one; the obsolete result is ignored.": "較新的材質結果已取代此結果；舊結果會被忽略。",
     "A package holds at most {value_0} prefabs, and {value_1} would change. Choose a category or search again.": "一個套件最多容納 {value_0} 個預製件，而會改變的有 {value_1} 個。請選擇一個類別或重新搜尋。",
     "A package references a resource that is not present. Restore the dependency before rebuilding.": "套件參照了不存在的資源。請還原相依檔案後重新建置。",
+    "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.": "有一個部件已沒有幾何。請復原刪除，或取消勾選「包括」以排除該部件。",
     "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.": "一個物理系統，例如繩索、鏈條或活動零件，共有 {value_0} 個關節（{value_1} 個可調）。在「關節」中變更它們的限制和剛度。",
     "A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.": "預製件或模型不在封存中的部件會保留在清單中並註明原因。CDMW 在這裡只讀取檔案，不會變更任何內容。",
     "A ported outfit can be handed to Create New Item only for a playable character.": "移植後的服裝只能交給「建立新物品」，且僅限可玩角色。",

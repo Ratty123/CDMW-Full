@@ -631,6 +631,7 @@
     "A newer material result replaced this one; the obsolete result is ignored.": "A newer material result replaced this one; the obsolete result is ignored.",
     "A package holds at most {value_0} prefabs, and {value_1} would change. Choose a category or search again.": "A package holds at most {value_0} prefabs, and {value_1} would change. Choose a category or search again.",
     "A package references a resource that is not present. Restore the dependency before rebuilding.": "A package references a resource that is not present. Restore the dependency before rebuilding.",
+    "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.": "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.",
     "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.": "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.",
     "A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.": "A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.",
     "A ported outfit can be handed to Create New Item only for a playable character.": "A ported outfit can be handed to Create New Item only for a playable character.",

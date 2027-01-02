@@ -7277,6 +7277,16 @@
       ]
     },
     {
+      "key": "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_free_edit_output.py",
+          "line": 63,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.",
       "origins": [
         {
@@ -81751,7 +81761,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 107,
+          "line": 109,
           "sink": "RuntimeError"
         }
       ]
@@ -81781,7 +81791,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 105,
+          "line": 107,
           "sink": "RuntimeError"
         }
       ]
@@ -81811,7 +81821,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 93,
+          "line": 95,
           "sink": "RuntimeError"
         }
       ]
@@ -81846,7 +81856,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 144,
+          "line": 146,
           "sink": "RunCancelled"
         },
         {
@@ -81906,7 +81916,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 69,
+          "line": 71,
           "sink": "ValueError"
         },
         {
@@ -81921,7 +81931,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 66,
+          "line": 68,
           "sink": "FileNotFoundError"
         }
       ]
@@ -204866,7 +204876,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 126,
+          "line": 128,
           "sink": "RuntimeError"
         }
       ]
@@ -258881,7 +258891,7 @@
         },
         {
           "path": "cdmw/services/mesh_free_edit_output.py",
-          "line": 151,
+          "line": 153,
           "sink": "open"
         },
         {

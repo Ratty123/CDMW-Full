@@ -631,6 +631,7 @@
     "A newer material result replaced this one; the obsolete result is ignored.": "더 최신 재질 결과로 대체되었으므로 오래된 결과는 무시됩니다.",
     "A package holds at most {value_0} prefabs, and {value_1} would change. Choose a category or search again.": "패키지에는 프리팹을 최대 {value_0}개까지 담을 수 있는데 {value_1}개가 바뀝니다. 카테고리를 고르거나 다시 검색하세요.",
     "A package references a resource that is not present. Restore the dependency before rebuilding.": "패키지가 없는 리소스를 참조합니다. 종속 파일을 복원한 뒤 다시 빌드하세요.",
+    "A part has no geometry left. Undo the deletion, or untick Include to leave the part out.": "지오메트리가 남아 있지 않은 파트가 있습니다. 삭제를 실행 취소하거나 포함 선택을 해제해 파트를 제외하세요.",
     "A physics system such as a rope, chain or moving part, with {value_0} joints ({value_1} adjustable). Use Joints to change their limits and stiffness.": "밧줄, 사슬, 움직이는 부품 같은 물리 시스템으로, 관절 {value_0}개(조정 가능 {value_1}개)가 있습니다. 관절 탭에서 한계와 강성을 바꿀 수 있습니다.",
     "A piece whose prefab or model is not in the archives stays listed with the reason. CDMW only reads the files here; it changes nothing.": "프리팹이나 모델이 아카이브에 없는 파츠는 이유와 함께 목록에 남습니다. 여기서 CDMW는 파일을 읽기만 하며 아무것도 바꾸지 않습니다.",
     "A ported outfit can be handed to Create New Item only for a playable character.": "이식한 의상은 플레이 가능한 캐릭터용일 때만 새 아이템 만들기로 넘길 수 있습니다.",
