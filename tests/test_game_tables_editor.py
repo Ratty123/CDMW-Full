@@ -11,7 +11,7 @@ from cdmw.ui.new_item.game_tables_editor import parse_value
 from cdmw.ui.new_item.panels_stats import StatsPanel
 from cdmw.ui.new_item.rust_ui_document import PresentationDocument
 from cdmw.ui.new_item.state import NewItemDraft
-from tests.test_game_table_edits import layers
+from tests.test_game_table_edits import accelerator, layers  # noqa: F401
 from tests.test_independent_items import setup_game
 
 
@@ -217,7 +217,7 @@ def test_pac_shortcut_edits_one_tag_or_its_exact_shared_slot_and_restores(app, t
         entry = SimpleEntry(row.model_path)
         entry.extension = ".pac"
         action = next(item for item in file_menu_for(browser, entry).open if item.text == "Edit Dye Materials...")
-        assert "not been tested in game" in action.tooltip
+        assert "highlighted dye preview can differ" in action.tooltip
         action.run()
         dialog = browser._game_table_dialog
         editor = dialog.editor
@@ -273,6 +273,104 @@ def test_pac_shortcut_edits_one_tag_or_its_exact_shared_slot_and_restores(app, t
         editor.set_index(actions.load_table_index("inventory", layers()))
         assert editor.dye_choice.isHidden() and not editor.value.isHidden()
         assert dialog.windowTitle() == "Edit Game Table Values"
+    finally:
+        browser.close()
+        browser.deleteLater()
+
+
+def test_adjust_cloth_shading_is_optional_and_reviews_one_dmm_export(app, tmp_path, monkeypatch, accelerator):
+    from PySide6.QtWidgets import QLineEdit, QMessageBox, QWidget
+
+    from cdmw.services import dmm_send, settings_service
+    from cdmw.ui.archive_browser import game_table_actions as actions
+    from cdmw.ui.new_item import dmm_send_ui
+    from tests.test_dye_cloth_mask import contents, sample, xml
+
+    monkeypatch.setenv("CDMW_TEMP_CACHE_ROOT", str(tmp_path / "cache"))
+    row, layer, sidecar, edits = sample(tmp_path)
+    parent = tmp_path / "mods"
+    folder = parent / "Carmine"
+    monkeypatch.setattr(actions, "archive_table_layers", lambda *args, **kwargs: [layer])
+    monkeypatch.setattr(dmm_send_ui, "choose_dmm_mods_folder", lambda dialog: parent)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    monkeypatch.setattr(settings_service, "resolve_settings_file_path", lambda: tmp_path / "settings.ini")
+    monkeypatch.setattr(dmm_send, "find_dmm", lambda *args: None)
+    monkeypatch.setattr(actions.QFileDialog, "getExistingDirectory", lambda *args: str(folder))
+    confirmations, waiting = [], []
+
+    def confirm(box):
+        confirmations.append(box.informativeText())
+        return QMessageBox.Cancel if len(confirmations) == 1 else QMessageBox.Yes
+
+    monkeypatch.setattr(QMessageBox, "exec", confirm)
+
+    class Browser(actions.ArchiveGameTableActionsMixin, QWidget):
+        def __init__(self):
+            super().__init__()
+            self.shell = _Shell()
+            self.shell._run_when_background_idle = lambda callback, **kwargs: waiting.append(callback)
+            self.archive_package_root_edit = QLineEdit(str(tmp_path / "game"))
+            self.archive_entries = (sidecar,)
+
+    browser = Browser()
+    try:
+        browser._open_game_table_editor(SimpleEntry(row.model_path))
+        dialog = browser._game_table_dialog
+        editor, check = dialog.editor, dialog.adjust_cloth_shading
+        assert not check.isHidden() and not check.isEnabled() and not check.isChecked()
+        editor.field_search.setText("top")
+        editor.values.selectRow(0)
+        editor.shared_slot.setChecked(True)
+        editor.dye_choice.setCurrentText("Metal")
+        editor.set.click()
+        assert set(editor.edits()) == set(edits) and check.isEnabled() and not check.isChecked()
+        dialog.mod_name.setText("Carmine")
+        check.click()
+        assert not dialog.export_loose_button.isEnabled()
+        # A checked export must never quietly fall back to a table-only mod.
+        with monkeypatch.context() as no_match:
+            errors = []
+            no_match.setattr(editor, "show_error", errors.append)
+            no_match.setattr("cdmw.services.dye_cloth_mask.prepare_cloth_shading", lambda *a, **k: ())
+            dialog.write.click()
+            waiting.pop()()
+            assert len(errors) == 1 and "No matching cloth mask" in errors[0]
+            assert not confirmations and not folder.exists()
+        dialog.write.click()
+        waiting.pop()()
+        assert "top · R · 1 → 0" in confirmations[0] and "trim · R · 3 → 2" in confirmations[0]
+        assert not folder.exists()
+        dialog.write.click()
+        check.click()
+        waiting.pop()()
+        assert len(confirmations) == 1 and dialog.export_loose_button.isEnabled()
+        check.click()
+        dialog.write.click()
+        dialog.reject()
+        waiting.pop()()
+        assert len(confirmations) == 1 and not folder.exists()
+        browser._open_game_table_editor(SimpleEntry(row.model_path))
+        dialog.write.click()
+        waiting.pop()()
+        assert list(parent.iterdir()) == [folder]
+        manifest, data = contents(folder)
+        assert len(data) == 3 and data[sidecar.path] == xml(0, 2)
+        assert manifest["adjust_cloth_shading"] and manifest["cdpatch_recipes"]
+        editor.set_edits(())
+        assert not check.isEnabled() and not check.isChecked()
+        dialog.open_mod_button.click()
+        assert check.isChecked() and set(editor.edits()) == set(edits)
+        # Replacing the combined mod with the option off needs no material lookup.
+        browser.archive_entries = ()
+        check.click()
+        dialog.write.click()
+        assert len(contents(folder)[1]) == 2 and len(confirmations) == 2
+        dialog.open_mod_button.click()
+        assert not check.isChecked()
+        editor.set_edits(())
+        editor.set_index(actions.load_table_index("inventory", layers()))
+        assert check.isHidden()
     finally:
         browser.close()
         browser.deleteLater()

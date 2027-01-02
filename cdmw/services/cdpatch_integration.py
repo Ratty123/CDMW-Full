@@ -361,6 +361,11 @@ class InstalledMod:
     written_by_cdmw: bool = False
     build_record: Mapping = field(default_factory=dict)
     error: str = ""
+    adjust_cloth_shading: bool = False
+
+
+# Table recipes cannot reconstruct the reviewed material files from a table witness.
+_SHADING_REVIEW = "This mod includes cloth shading. Reopen it in Edit Dye Materials to review the material files."
 
 
 def read_installed_mod(folder: Path | str) -> InstalledMod:
@@ -386,7 +391,8 @@ def read_installed_mod(folder: Path | str) -> InstalledMod:
         recipes = manifest_recipes(manifest)
     except CdpatchServiceError as exc:
         return InstalledMod(folder, name, owned=owned, written_by_cdmw=written, error=str(exc))
-    return InstalledMod(folder, name, recipes, owned, written, manifest_build(manifest))
+    return InstalledMod(folder, name, recipes, owned, written, manifest_build(manifest),
+                        adjust_cloth_shading=bool(manifest.get("adjust_cloth_shading")))
 
 
 def _owner_names(mods: Sequence[InstalledMod]) -> list[str]:
@@ -412,6 +418,8 @@ def merge_installed(mods: Sequence[InstalledMod], layers_by_table: Mapping[str, 
     both mods; with it the later mod's value wins, as DMM's order decides. Mods without
     recipes take no part; their files are another inspector's concern."""
 
+    if any(mod.adjust_cloth_shading for mod in mods):
+        raise CdpatchServiceError(_SHADING_REVIEW)
     names = _owner_names(mods)
     owned = [OwnedRecipe(name, recipe) for mod, name in zip(mods, names) for recipe in mod.recipes]
     if not owned:
@@ -530,6 +538,10 @@ def audit_mod(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableLay
         reasons.append("The game changed these tables since the mod was built: " + ", ".join(changed) + ".")
     else:
         tier = VERIFIED_HEALTHY
+    if mod.adjust_cloth_shading and (tier == AUTO_REBASABLE or
+                                     (tier == VERIFIED_HEALTHY and current_build and current_build != built_for)):
+        tier = STALE_REVIEW_NEEDED
+        reasons.append(_SHADING_REVIEW)
     if not mod.written_by_cdmw:
         reasons.append(f"CDMW did not write this mod; its recipes read {TIER_LABELS[tier]}.")
         tier = UNVERIFIED_THIRD_PARTY
@@ -599,6 +611,8 @@ def plan_rebase(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableL
             if old.expected_before != new.expected_before:
                 repinned.append((before.id, old.id, old.expected_before, new.expected_before))
     reasons = []
+    if mod.adjust_cloth_shading:
+        reasons.append(_SHADING_REVIEW)
     worst = worst_health([result.health for result in results])
     if worst in ("incompatible", "needs_review"):
         reasons.append(f"A recipe is {TIER_LABELS[tier_of(worst)]}; open it in Game Tables and review it first.")

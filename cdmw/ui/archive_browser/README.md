@@ -934,11 +934,32 @@ and disabled with a tooltip explaining why. The dialog hosts `GameTablesEditor` 
   **All tags in this slot** applies Set or Restore to active tags sharing this slot and
   model property, including other parts hidden by a field filter. Defaults and explicit
   overrides are independent. Inactive channels, empty tags and other material names
-  remain untouched. Mixed tags on one slot are flagged. The dye shop effect is unverified.
+  remain untouched. Mixed tags on one slot are flagged. Check the finish with the
+  slot unselected and in gameplay, as the dye shop highlight can change the appearance.
   This constrained choice is the only variable-length edit. It uses the prefab dye codec
   and updates directory offsets and sizes. It never writes textures, model files or slot
   assignments. Recipes use exact part, property, slot and channel paths and Set only
   (0 = cloth, 1 = leather, 2 = metal). Numeric bulk operations exclude these choices.
+- **Adjust cloth shading** is an optional checkbox in the pending changes panel.
+  After **Set value** changes Cloth to Leather or Metal, check it and click **Write DMM Mod…**.
+  Review the listed material paths, parts, RGB channels and before/after masks for all
+  edited models, including filtered parts. Expand the details for long lists. Only
+  the listed channels lose cloth shading. Cancel to leave the destination untouched.
+  With the box off (the default), dye edits change only tags. **Export Loose Files…**
+  writes tables only and is disabled while the box is checked.
+  The adjustment needs an exact material path, one model property at index 0, unique
+  part names without dye overrides and an explicit `_clothMaskBit` on `SkinnedMeshCloth_Ver2`
+  with `_colorBlendingMaskTexture`. Missing or ambiguous source files block the write.
+  If no set bits match, uncheck the option to write just the table edits.
+  The editor writes the table pair and changed `.pac_xml` files into one DMM archive,
+  reads them back together and records the checkbox in the manifest. Reopen with
+  **Open Existing Mod…** to review and regenerate the shading from current game data.
+  Automatic recipe merges and rebuilds cannot reproduce these material overrides.
+  Disable the old standalone cloth mask test mod. Other replacements of the same
+  `.pac_xml` can conflict. A player reported that this adjustment restored the metallic
+  sheen on Elegant Carmine Leather Armor’s gold skirt trim in gameplay. Some stock
+  Leather channels also use cloth shading. See the
+  [shader findings and limits](../../../docs/crimson-desert-research.md#91-pabghpabgb-directories-and-rows).
 - **Inspector & raw values:** Rows display localized `.paloc` display names (`load_table_display_names`)
   beside internal names and keys, with **Show more (+500)** for large tables, a field filter,
   **Show read-only fields** for decoded context, and an **Unsigned int / Signed int / Float**

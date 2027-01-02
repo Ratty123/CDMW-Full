@@ -10,7 +10,8 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
+from shiboken6 import isValid
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from cdmw.core.dye_material_tags import DYE_TABLE
@@ -23,6 +24,7 @@ from cdmw.domain.game_tables.value_codec import (
     compute_bulk_edits,
 )
 from cdmw.models import ArchiveEntry
+from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.game_table_edits import (
     LoadedTableMod,
     LooseTableExportResult,
@@ -92,6 +94,7 @@ class GameTableEditPanel(QWidget):
         self.bulk_max = None
         self.bulk_apply_button = None
         self.bulk_preview_label = None
+        self.adjust_cloth_shading = None
         self.open_mod_button = None
         self.export_loose_button = None
         #: Answers "add this many changes?"; a test or a tool can put its own answer here.
@@ -102,6 +105,14 @@ class GameTableEditPanel(QWidget):
             self._build_general_bulk_bar()
         row = QHBoxLayout()
         if full_editor:
+            self.adjust_cloth_shading = QCheckBox("Adjust cloth shading")
+            self.adjust_cloth_shading.setObjectName("adjustClothShading")
+            self.adjust_cloth_shading.setToolTip(
+                "Include matching Cloth to Leather or Metal shading changes for all edited models in this DMM mod. "
+                "Review the affected channels before writing."
+            )
+            self.adjust_cloth_shading.toggled.connect(self._update_write)
+            (self.editor.pending_layout or layout).addWidget(self.adjust_cloth_shading)
             self.open_mod_button = QPushButton("Open Existing Mod…")
             self.open_mod_button.setObjectName("tableOpenModButton")
             self.open_mod_button.setToolTip("Reload pending table edits from a mod folder CDMW wrote earlier.")
@@ -134,15 +145,22 @@ class GameTableEditPanel(QWidget):
         self._loading_target: tuple[str, bool] | None = None
         self._load_generation: int = 0
         self._closed: bool = False
-        self.editor.edits_changed.connect(self._update_write)
+        self.editor.pending_refreshed.connect(self._update_write)
         self.editor.rows_changed.connect(self._update_write)
         self._update_write()
 
     def _update_write(self, *_args) -> None:
         has_edits = bool(self.editor.edits())
         self.write.setEnabled(has_edits)
-        if self.export_loose_button is not None:
-            self.export_loose_button.setEnabled(has_edits)
+        check = self.adjust_cloth_shading
+        if check is not None:
+            applicable = self.editor.has_cloth_conversions()
+            check.setVisible(applicable or self.editor.loaded_table() == DYE_TABLE)
+            check.setEnabled(applicable)
+            if not applicable and check.isChecked():
+                check.setChecked(False)
+            # Loose export writes only static tables. Never silently omit the selected material edits.
+            self.export_loose_button.setEnabled(has_edits and not check.isChecked())
 
     # --- one factor on every matching row ---------------------------------------------------
 
@@ -467,6 +485,10 @@ class GameTableEditDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.editor.rows_changed.connect(lambda _count: self.name_window(self.editor.loaded_table()))
+
+    @property
+    def adjust_cloth_shading(self) -> QCheckBox:
+        return self.panel.adjust_cloth_shading
 
     def name_window(self, table: str) -> None:
         """The title says what the window was opened for."""
@@ -800,8 +822,8 @@ class ArchiveGameTableActionsMixin:
                                  on_complete=_loaded, on_error=_failed, on_waiting=_waiting,
                                  on_start=lambda: dialog.editor.set_loading(True), task_accepts_cancel=True)
 
-    def _compose_mod_tables(self, dialog: GameTableEditDialog, edits, root: str, scan, log, stop_event):
-        layers = dict(dialog.layers)
+    def _compose_mod_tables(self, cached_layers, edits, root: str, scan, log, stop_event):
+        layers = dict(cached_layers)
         need_exp = edits_require_experimental(edits)
         files = {}
         for table, table_edits in group_edits(edits).items():
@@ -839,11 +861,19 @@ class ArchiveGameTableActionsMixin:
         open_files = self._game_table_files(root)
         row_names = dialog.editor.row_names() if hasattr(dialog.editor, "row_names") else {}
         reopened = getattr(dialog, "_loaded_table_mod", None)
+        cached_layers = {key: tuple(value) for key, value in dialog.layers.items()}
+        checkbox = getattr(dialog, "adjust_cloth_shading", None)
+        adjust = checkbox is not None and checkbox.isChecked()
+        generation = dialog._load_generation if adjust else None
 
-        def _write(log, stop_event):
+        def _prepare(log, stop_event):
             game_files = open_files(stop_event)
+            if adjust and game_files is None:
+                from cdmw.core.archive_scan_cache import scan_archive_entries
+
+                game_files = scan_archive_entries(Path(root), stop_event=stop_event)
             scan = None if game_files is None else (lambda _root: game_files)
-            files, layers, need_exp = self._compose_mod_tables(dialog, edits, root, scan, log, stop_event)
+            files, layers, need_exp = self._compose_mod_tables(cached_layers, edits, root, scan, log, stop_event)
             if reopened and reopened.retains_recipes(edits):
                 # Query recipes may also read tables with no pending edits.
                 for table in sorted(set().union(*(recipe.tables() for recipe in reopened.recipes)) - layers.keys()):
@@ -861,9 +891,21 @@ class ArchiveGameTableActionsMixin:
             )
             if not extra and reopened and any(recipe.dmm_appends for recipe in reopened.recipes):
                 raise TableEditError("The item registrations could not be retained. No mod was written.")
+            plans = ()
+            if adjust:
+                from cdmw.services.dye_cloth_mask import prepare_cloth_shading
+
+                plans = prepare_cloth_shading(layers[DYE_TABLE], edits, game_files, stop_event=stop_event)
+            return files, extra, plans
+
+        def _publish(prepared, log, stop_event):
+            files, extra, plans = prepared
             kwargs = {}
             if extra:
                 kwargs["manifest_extra"] = extra
+            if plans:
+                kwargs["cloth_shading"] = plans
+                kwargs["require_new"] = not replaced
             return write_table_edit_mod(
                 files,
                 parent=parent,
@@ -875,12 +917,26 @@ class ArchiveGameTableActionsMixin:
                 **kwargs,
             )
 
+        def _current():
+            return (isValid(dialog) and not dialog._closed and dialog._load_generation == generation
+                    and self._game_table_root() == root and dialog.mod_name.text().strip() == title
+                    and checkbox.isChecked() and dialog.editor.edits() == edits)
+
         def _written(result) -> None:
+            if adjust and not _current():
+                if isinstance(result, TableModResult):
+                    self.shell.set_status_message(f"Wrote game table mod {result.folder.name}.")
+                return
             if not isinstance(result, TableModResult):
                 dialog.editor.show_error("Writing the mod returned unexpected data.")
                 return
-            message = (f"Wrote the DMM mod into:\n{result.folder}\n\n"
-                       "In DMM, enable it and click Mount. Game table edits have not been confirmed in game yet.")
+            if adjust:
+                message = str(result.folder) + "\n\n" + translate_active_ui_text(
+                    "Dye and shading changes are in one mod. Enable it in DMM and click Mount."
+                )
+            else:
+                message = (f"Wrote the DMM mod into:\n{result.folder}\n\n"
+                           "In DMM, enable it and click Mount. Game table edits have not been confirmed in game yet.")
             if result.replaced:
                 message += "\n\n" + "It replaced the copy CDMW wrote earlier."
             dialog.editor.show_error("")
@@ -888,9 +944,46 @@ class ArchiveGameTableActionsMixin:
             parent_widget = self if getattr(dialog, "_closed", False) else dialog
             QMessageBox.information(parent_widget, "Write DMM Mod", message)
 
-        self.shell._run_utility_task(status_message=f"Writing game table mod {title}...", task=_write,
-                                     on_complete=_written, on_error=dialog.editor.show_error,
-                                     task_accepts_cancel=True)
+        def _write(log, stop_event):
+            return _publish(_prepare(log, stop_event), log, stop_event)
+
+        if not adjust:
+            self.shell._run_utility_task(status_message=f"Writing game table mod {title}...", task=_write,
+                                         on_complete=_written, on_error=dialog.editor.show_error,
+                                         task_accepts_cancel=True)
+            return
+
+        from cdmw.ui.archive_browser.dye_cloth_mask import confirm_cloth_shading
+
+        def _failed(message):
+            if _current():
+                dialog.editor.show_error(message)
+
+        def _review(prepared):
+            if not _current():
+                return
+            plans = prepared[2]
+            if not plans:
+                _failed(translate_active_ui_text(
+                    "No matching cloth mask. Uncheck Adjust cloth shading to write only the table changes."
+                ))
+                return
+            if not confirm_cloth_shading(dialog, plans) or not _current() or self._game_table_task_refused(dialog):
+                return
+            self.shell._run_utility_task(
+                status_message=f"Writing game table mod {title}...",
+                task=lambda log, stop_event: _publish(prepared, log, stop_event),
+                on_complete=_written, on_error=_failed, task_accepts_cancel=True,
+            )
+
+        def _prepared(prepared):
+            if _current():
+                self.shell._run_when_background_idle(lambda: _review(prepared), label="reviewing cloth shading")
+
+        self.shell._run_utility_task(
+            status_message="Reading cloth shading…", task=_prepare, on_complete=_prepared,
+            on_error=_failed, task_accepts_cancel=True,
+        )
 
     def _open_existing_game_table_mod(self, dialog: GameTableEditDialog) -> None:
         if self._game_table_task_refused(dialog):
@@ -936,6 +1029,8 @@ class ArchiveGameTableActionsMixin:
             dialog.mod_name.setText(result.title)
             dialog._loaded_table_mod = result
             dialog.editor.set_edits(result.edits)
+            if getattr(dialog, "adjust_cloth_shading", None) is not None:
+                dialog.adjust_cloth_shading.setChecked(result.adjust_cloth_shading)
             dialog._update_write()
             dialog.layers.clear()
             if hasattr(dialog, "loaded_experimental"):
@@ -965,11 +1060,12 @@ class ArchiveGameTableActionsMixin:
         root = self._game_table_root()
         open_files = self._game_table_files(root)
         output_dir = Path(chosen)
+        cached_layers = {key: tuple(value) for key, value in dialog.layers.items()}
 
         def _export(log, stop_event):
             game_files = open_files(stop_event)
             scan = None if game_files is None else (lambda _root: game_files)
-            files, _layers, _need_exp = self._compose_mod_tables(dialog, edits, root, scan, log, stop_event)
+            files, _layers, _need_exp = self._compose_mod_tables(cached_layers, edits, root, scan, log, stop_event)
             return write_loose_table_edits(files, output_dir=output_dir, stop_event=stop_event)
 
         def _exported(result) -> None:

@@ -3177,8 +3177,61 @@ archive read back identically, and reopening the recipe reproduced the
 edited table. All 20,865 slot entries and the other 1,702 rows were unchanged.
 The [regression tests](../tests/test_dye_material_tags.py) cover the codec,
 the DMM package on owned data and an opt-in installed-table check.
-The dye shop's choice of material, especially with differing tags on one
-slot, still needs in-game verification.
+
+**Cloth shading after a dye change** (1 January 2027, Alpha.18 report,
+source changes on CDMW `0d86f506b`). A player reported that Wanderer of Faith
+Leather Armor kept its Leather to Cloth appearance in gameplay. On Elegant
+Carmine Leather Armor the Cloth to Leather and Cloth to Metal results looked
+different after moving the dye shop highlight. The paired screenshots still
+show the material icon on the original slot. They do not establish that the
+game reset the tag or that the highlighted brightness should persist.
+
+Read-only inspection of the local dye table (body SHA-256 prefix
+`62ba346e8096c15`) and material files found five default R tags sharing
+zero-based slot 4 on `cd_phw_00_ub_00_0170.pac`. All five corresponding
+`SkinnedMeshCloth_Ver2` materials use Velvet, sheen 0.3 and
+`_clothMaskBit=1`. The lower-body PAC has no active tags. On the Wanderer
+upper-body jacket (`0166`), slot 3 uses R and B with mask 2. A tag change
+alone leaves these masks in place. The bits cannot be reconstructed from
+tag names alone. Among 44 inspected PHW upper-body files, the property 0
+Cloth_Ver2 sample included 22 active Leather channels with their bit set
+and 20 Cloth channels with it clear.
+
+In one four-target Cloth_Ver2 G-buffer pixel shader (DXBC SHA-256 prefix
+`763ae78831bdb5d0`), the flags at byte 264 select R, G and B of
+`_colorBlendingMaskTexture` with bit values 1, 2 and 4. A sufficient sum
+of the selected channels enters a cloth branch that zeros the metallic
+component before subsequent processing and supplies cloth category and
+sheen. This establishes a separate surface control. The active gameplay
+permutation, runtime parameter overrides and the shop's highlight effect
+were not observed.
+
+The [optional mask adjustment](../cdmw/core/dye_cloth_mask.py) clears only set
+bits of explicitly changed Cloth channels on supported single-property
+models. In memory, both slot 4 conversions on Carmine changed exactly five
+bytes in the 136,734-byte sidecar (original SHA-256 prefix `784039c53dee87b`).
+The reverse conversion on Wanderer slot 3 left its sidecar unchanged.
+[Fixture checks](../tests/test_dye_cloth_mask.py) cover exact matching,
+preservation and DMM archive read-back.
+
+**Player report in gameplay** (received 2 January 2027, Alpha.18 cloth
+mask test build based on CDMW `0d86f506b`). A player followed the slot 4
+instructions for Elegant Carmine Leather Armor and supplied two screenshots
+outside the dye shop. With only the **Edit Dye Materials...** mod enabled
+in DMM, the gold pattern along the skirt hem looked dull. Adding the
+**Test cloth mask…** mod made the pattern catch the light again. The player
+confirmed that this was the intended finish. This supports clearing the
+matching mask bits for this outfit. The player did not specify whether they
+chose Leather or Metal. Other outfits, mixed tags on one slot and the exact
+runtime shader path remain unverified.
+
+**Combined DMM export** (2 January 2027, changes based on CDMW `9731931b4`).
+**Adjust cloth shading** applies the same mask changes as the separate test
+mod. The [editor](../cdmw/ui/archive_browser/README.md) includes the reviewed
+material files and edited table pair in one archive. Synthetic checks verified
+read-back, reopening and removing the adjustment on a subsequent save. The
+player tested the two-mod version. The combined archive still needs a gameplay
+check.
 
 Historical game observations establish acceptance of selected appended item/string
 records and shop substitutions. They do not establish arbitrary table rewrites.

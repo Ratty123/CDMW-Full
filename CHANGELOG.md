@@ -7,6 +7,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Browse Archives > Edit Dye Materials...** can now bundle dye and material changes in one DMM mod. For Cloth to Leather or Metal, turn on **Adjust cloth shading** and review the affected channels. A player testing the same adjustment on Elegant Carmine Leather Armor saw the gold skirt trim regain its metallic sheen in gameplay. The option is experimental and off by default.
+
 ### Changed
 
 - **Report a Problem** and **Save Report (.zip)...** now include up to three redacted native crash text summaries (`native-crash-*.txt`, without binary `.dmp` dumps) when logs are included. The report dialog recommends adding a Discord name and/or Nexus Mods username in **Contact** for follow-up (since private reports have no reply channel), flags a blank contact during review, and adds an **Open Discord** button on the receipt page.
