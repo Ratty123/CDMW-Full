@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -33,6 +34,21 @@ class MeshFreeEditOutputResult:
     output_policy: str = "free_edit_rebuild"
 
 
+def unused_free_edit_destination(destination: Path | str) -> Path:
+    """``destination``, or the next free name beside it once a package is there.
+
+    Each export makes a new folder, so the folder just written cannot take the next one.
+    """
+
+    target = Path(destination).expanduser()
+    first = re.sub(r"(free-edit)_\d+$", r"\1", target.name)
+    number = 2
+    while target.exists():
+        target = target.with_name(f"{first}_{number}")
+        number += 1
+    return target
+
+
 def publish_free_edit_output(
     snapshot: object,
     output_dir: Path | str,
@@ -43,6 +59,8 @@ def publish_free_edit_output(
 ) -> MeshFreeEditOutputResult:
     """Publish one new directory or nothing; the source asset is read-only."""
 
+    if not any(part.faces for part in getattr(snapshot, "mesh").submeshes):
+        raise ValueError("A part has no geometry left. Undo the deletion, or untick Include to leave the part out.")
     target = Path(output_dir).expanduser().resolve(strict=False)
     if target.exists():
         raise FileExistsError(f"Free Edit output already exists: {target}")

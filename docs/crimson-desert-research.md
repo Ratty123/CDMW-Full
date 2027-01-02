@@ -937,6 +937,19 @@ layouts provide static geometry; PAT has a bounded read-only geometry path.
 Companion resources are part of the source identity and must remain attached
 to the mesh they describe.
 
+A PAM states where its geometry is, and the Python mesh reader now uses that. The
+u32 at `0x3C` is the offset of the vertex data and the u32 at `0x40` the byte size
+of vertices and indices together. With the counts of the part table, that size gives
+the vertex stride. A read-only pass over every PAM entry of game `1.0.0.4090`
+(2 January 2027, 54,735 entries, one of which is no PAM) found both fields in 54,728
+files, and they give 20 bytes in each. Six older files (versions `0x12` and `0x16`)
+have neither; their 20-byte records start right after the part table, which the range
+of their indices confirms. Every file holds more data after the indices, which is not
+decoded. The reader used to guess the stride from the length of the file, and that
+guess gives another stride for 323 files; about 50 of them opened scrambled or not at
+all. This is asset inspection with owned-fixture tests. The game's own reader was not
+analysed, and nothing was checked in game.
+
 PAM parts in one shared index buffer count their indices from the part's own first
 vertex. All 137 sampled multi-part PAMs of game `1.0.0.4090` do (offline check,
 2026-12-21); none counts from the start of the file's vertex buffer. CDMW's combined

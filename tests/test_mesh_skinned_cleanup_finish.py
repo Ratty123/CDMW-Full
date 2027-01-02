@@ -61,7 +61,9 @@ def test_free_edit_compaction_retains_original_unnormalized_and_extra_influence_
     "wrong_offset", "wrong_authority", "wrong_descriptor", "wrong_stride",
     "duplicate_record", "wrong_record", "out_of_range_record", "fractional_record",
 ])
-def test_free_edit_compaction_rejects_changed_skin_rows_or_unproven_lineage(damage):
+def test_only_exact_output_needs_to_know_where_the_skin_rows_of_changed_geometry_came_from(damage):
+    # Extrude, Inset, Split and Edge Split leave no such lineage; Free Edit refused to finish them,
+    # although its OBJ holds no weights.
     original, edited = _compacted_mesh()
     part = edited.submeshes[0]
     if damage == "weights":
@@ -92,9 +94,20 @@ def test_free_edit_compaction_rejects_changed_skin_rows_or_unproven_lineage(dama
     elif damage == "fractional_record":
         part.source_vertex_map[0] = 1.5
 
+    assert validate_mesh_export(edited, original_mesh=original, exact_output=False).ok
+    exact = validate_mesh_export(edited, original_mesh=original)
+    assert "skinning_data_changed" in {issue.code for issue in exact.blockers}
+
+
+@pytest.mark.parametrize("channel, row", [("bone_weights", (0.25, 0.75)), ("bone_indices", (7, 3))])
+def test_free_edit_refuses_weights_edited_on_the_opened_vertices(channel, row):
+    original = parse_pac(_pac_fixture(skinned=True), "owned-cleanup.pac")
+    edited = copy.deepcopy(original)
+    getattr(edited.submeshes[0], channel)[0] = row
+
     report = validate_mesh_export(edited, original_mesh=original, exact_output=False)
 
-    assert "skinning_data_changed" in {issue.code for issue in report.blockers}
+    assert [issue.code for issue in report.blockers] == ["skinning_data_changed"]
 
 
 @pytest.mark.parametrize("indices, weights, blocker", [
@@ -110,7 +123,7 @@ def test_free_edit_compaction_still_validates_each_skin_row(indices, weights, bl
 
     report = validate_mesh_export(edited, original_mesh=original, exact_output=False)
 
-    assert {"skinning_data_changed", blocker} <= {issue.code for issue in report.blockers}
+    assert blocker in {issue.code for issue in report.blockers}
 
 
 def _command(session, request_id, command, **arguments):

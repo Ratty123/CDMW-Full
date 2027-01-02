@@ -60,6 +60,9 @@ NATIVE_REASON_KEYS = frozenset(
         # mesh_asset_context.py, ITEM_SET_REASON.
         "Open one piece on its own for this. A set opened together offers Material colours, Glow, Include, "
         "Cloth amount and Jiggle amount.",
+        # mesh_rust_authoring.py, an edit that empties a part, and mesh_service_morph.py, the fit check.
+        "{value_0} would leave {value_1} without faces. Select fewer faces, or use Delete to remove the part.",
+        "Check current fit failed: {value_0}",
         # mesh_item_set_physics.py, _jiggle_blocked.
         "Morph & Refit transfers the body's jiggle to this set. Restore the original jiggle there to edit it here.",
         # mesh_part_joining.py, join_refusal.

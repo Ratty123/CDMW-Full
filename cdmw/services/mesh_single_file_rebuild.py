@@ -65,6 +65,19 @@ def session_rebuilds_parts(session, output_policy: str | None = None) -> bool:
         part.source_vertex_stride == PAC_REBUILD_STRIDE for part in session.base_mesh.submeshes)
 
 
+def editor_keeps_whole_mesh(session) -> bool:
+    """True where the editor's own mesh is taken as it stands, not replayed on the opened one.
+
+    Free Edit writes a new file from the whole mesh. Its recorded operations name only some
+    of the edits, so copying their channels onto the opened mesh mixes old and new geometry.
+    """
+    return session_rebuilds_parts(session) or (
+        session.output_policy == MeshOutputPolicy.FREE_EDIT.value
+        and session.archive_refit_context is None
+        and session.replacement_state is None
+    )
+
+
 def replacement_rebuilds_parts(session) -> bool:
     """True once a part was imported, left out or given its own settings.
 

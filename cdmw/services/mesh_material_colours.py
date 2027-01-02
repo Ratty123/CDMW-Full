@@ -15,6 +15,7 @@ from dataclasses import replace
 from cdmw.core.common import raise_if_cancelled
 from cdmw.domain.mesh.material_colours import (colours_to_dict, material_colour_label, material_colour_order,
                                                normalize_material_colours, owned_elsewhere)
+from cdmw.services.mesh_asset_context import asset_archive_dependencies
 from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
 
 _COLOUR = re.compile(r"#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?")
@@ -543,7 +544,7 @@ def _capture_set_colour_file(asset, dependencies, stop_event=None, *, index_sour
 
     path = _set_sidecar_path(asset.entry)
     matches = ()
-    for context in (dependencies, getattr(asset.preview_lease, "archive_dependencies", None)):
+    for context in (dependencies, asset_archive_dependencies(asset)):
         index = getattr(context, "entries_by_normalized_path", None)
         if index:
             matches = tuple(index.get(path, ()))

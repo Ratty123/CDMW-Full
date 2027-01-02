@@ -107,6 +107,12 @@ class _Harness(MeshEditorDotNetCommandMixin, MeshEditorInteractionMixin, QObject
     def _dotnet_target_controller(self):
         return self.controller
 
+    def _mesh_close_save_finished(self, _controller, _error: str) -> None:
+        """No draft is saved here; the dispatcher connects to it."""
+
+    def _mesh_retirement_failed(self, *_arguments) -> None:
+        """Nothing is retired here; the dispatcher connects to it."""
+
     @staticmethod
     def _standalone_action_worker_active() -> bool:
         return False

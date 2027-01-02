@@ -385,6 +385,51 @@ def test_resumed_refit_draft_adds_its_result_and_starts_the_next_pass(tmp_path, 
         service.close_edit_session(editor.authoritative_session_id, force_without_saving=True)
 
 
+@pytest.mark.parametrize("continue_editing", [False, True])
+def test_a_set_opened_together_adds_its_result_and_starts_the_next_pass(tmp_path, monkeypatch, continue_editing):
+    # A set's pieces hold their textures as a tuple of leases and their archive files
+    # beside it. Both buttons asked for "every Refit source", which a set does not have.
+    from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
+    from tests.test_mesh_item_set_editing import _set
+
+    app = QApplication.instance() or QApplication([])
+    source, service, key, context = _set(tmp_path)
+    try:
+        upper, lower = (asset.entry for asset in context.assets)
+        sidecar = _entry(tmp_path / "prepared", "lower.pac_xml", b"<owned/>")
+        assets = tuple(replace(asset, preview_lease=(None, SimpleNamespace(lease=None)),
+                               dependency_context=_context(asset.entry, entries))
+                       for asset, entries in zip(context.assets, ((upper,), (lower, sidecar)), strict=True))
+        service._session(key).archive_refit_context = replace(context, assets=assets)
+        assert service.apply_command(key, MeshEditCommand("transform", mode="edit", params={"translate": (0.0, 0.0, 0.1)},
+            selection=MeshEditSelection.from_maps(source_indices=(1,)))).ok
+        tab = MeshEditorTab(settings=QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat))
+        tab.standalone_controller = SimpleNamespace(mesh_service=service, active_session_id=key)
+        tab.archive_session_dependencies = _context(upper, (upper,))
+        captured, messages = [], []
+        tab.status_message_requested.connect(lambda message, _error: messages.append(message))
+        monkeypatch.setattr(tab, "_mesh_output_target", lambda: upper)
+        monkeypatch.setattr(tab, "_standalone_export_validation_ok", lambda: True)
+        monkeypatch.setattr(tab, "_standalone_action_worker_active", lambda: False)
+        monkeypatch.setattr(tab, "_start_mesh_direct_output_worker", lambda *args, **kwargs: captured.append(kwargs))
+        try:
+            tab._start_archive_browser_result_requested(continue_editing=continue_editing)
+            assert not messages and len(captured) == 1
+            result = prepare_mesh_archive_result(service, service.capture_export_snapshot(key), upper,
+                captured[0]["archive_dependency_sources"], tmp_path / "results",
+                material_contexts=captured[0]["archive_material_sources"])
+        finally:
+            tab.standalone_controller = None
+            tab.deleteLater()
+            app.processEvents()
+        # The piece that changed is the result; its own files come with it.
+        assert [entry.path for entry in result.assets] == [lower.path]
+        assert read_archive_entry_data(result.assets[0])[0] != source
+        assert {entry.path for entry in result.entries} == {upper.path, lower.path, sidecar.path}
+    finally:
+        service.close_edit_session(key, force_without_saving=True)
+
+
 @pytest.mark.parametrize("button_name", ["AddtoArchiveBrowser", "Continueeditingmodifiedmesh"])
 def test_accepted_result_button_reaches_tab_handler(tmp_path, button_name):
     app = QApplication.instance() or QApplication([])

@@ -69,6 +69,8 @@ class MeshEditorDirectOutputMixin:
                 True,
             )
             return
+        from cdmw.services.mesh_asset_context import asset_archive_dependencies, asset_preview_leases
+
         controller = self.standalone_controller
         sources = {entry.identity: dependencies}
         session = controller.mesh_service._session(controller.active_session_id)
@@ -77,9 +79,9 @@ class MeshEditorDirectOutputMixin:
         for asset in getattr(context, "assets", ()):
             if asset.entry.identity == entry.identity:
                 continue
-            source = getattr(asset.preview_lease, "archive_dependencies", None)
+            source = asset_archive_dependencies(asset)
             if source is None:
-                if asset.preview_lease is not None:
+                if asset_preview_leases(asset):
                     self.status_message_requested.emit("Reopen every Refit source from Browse Archives to retain its dependencies.", True)
                     return
                 # A resumed draft restores each source from its saved bytes, without the
@@ -102,7 +104,8 @@ class MeshEditorDirectOutputMixin:
             for asset in getattr(context, "assets", ()):
                 if asset.entry.identity == entry.identity:
                     continue
-                lease = getattr(asset.preview_lease, "lease", None)
+                lease = next((held for owner in asset_preview_leases(asset)
+                              if (held := getattr(owner, "lease", None)) is not None), None)
                 material = capture_mesh_archive_material_context(asset.entry, asset.source.mesh,
                     getattr(lease, "package_dir", ""))
                 if material is not None:

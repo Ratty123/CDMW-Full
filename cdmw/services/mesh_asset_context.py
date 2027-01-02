@@ -41,6 +41,21 @@ class MeshAsset:
         return f"{self.asset_id}:{index}"
 
 
+def asset_preview_leases(asset) -> tuple[object, ...]:
+    """A set's piece holds a tuple of them, some of it empty; Refit's assets hold one or none."""
+    held = getattr(asset, "preview_lease", None)
+    return tuple(lease for lease in (held if isinstance(held, (tuple, list)) else (held,)) if lease is not None)
+
+
+def asset_archive_dependencies(asset):
+    """The archive files this asset was opened with, or None for a draft restored from its saved bytes."""
+    context = getattr(asset, "dependency_context", None)
+    if context is not None:
+        return context
+    return next((found for lease in asset_preview_leases(asset)
+                 if (found := getattr(lease, "archive_dependencies", None)) is not None), None)
+
+
 @dataclass(frozen=True, slots=True)
 class MeshAssetContext:
     assets: tuple[MeshAsset, ...]

@@ -27,6 +27,7 @@ from typing import Callable, Sequence
 from cdmw.modding.mesh_parser import parse_pac, resolve_pac_bone_palette
 from cdmw.modding.mesh_refit_reference import RefitReferenceBody, retarget_reference_body
 from cdmw.modding.skeleton_parser import parse_pab
+from cdmw.services.mesh_asset_context import asset_archive_dependencies
 from cdmw.services.mesh_refit_weights import RefitWeightTransfer, build_refit_weight_transfer
 
 
@@ -121,8 +122,7 @@ def _dependencies(context):
     found = []
     seen_dep_ids: set[int] = set()
     for asset in context.assets:
-        lease = getattr(asset, "preview_lease", None)
-        dependencies = getattr(lease, "archive_dependencies", None)
+        dependencies = asset_archive_dependencies(asset)
         if dependencies is not None and id(dependencies) not in seen_dep_ids:
             seen_dep_ids.add(id(dependencies))
             found.append(dependencies)

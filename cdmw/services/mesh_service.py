@@ -42,6 +42,7 @@ from cdmw.domain.mesh import (
 )
 from cdmw.domain.mesh.operations import MeshEditOperation, mesh_edit_operations_from_dicts
 from cdmw.domain.mesh.authoring_capability import (
+    FREE_EDIT_WORKING_MESH_FORMATS,
     MeshOutputPolicy,
     normalize_mesh_format,
     output_policy_state,
@@ -127,6 +128,7 @@ from cdmw.services.mesh_layer_project_service import (
 from cdmw.services.mesh_free_edit_output import (
     MeshFreeEditOutputResult,
     publish_free_edit_output,
+    unused_free_edit_destination,
 )
 from cdmw.services.mesh_service_rigging import (
     MeshRiggingServiceMixin,
@@ -622,6 +624,14 @@ def _load_mesh_bytes(data: bytes, source_path: Path | str, *, run_roundtrip: boo
 
 def _load_mesh_file(path: Path | str, *, run_roundtrip: bool) -> ParsedMesh:
     source_path = Path(path).expanduser()
+    if normalize_mesh_format(source_path.suffix) in FREE_EDIT_WORKING_MESH_FORMATS:
+        # A model from outside the archives: edited as it is and written as a Free Edit package.
+        # One that CDMW exported names the game file it came from, but nothing here can write that.
+        from cdmw.modding.scene_importer import import_scene_mesh_with_report
+
+        mesh = import_scene_mesh_with_report(source_path, attach_roundtrip_sidecar=False).mesh
+        mesh.format, mesh.path = normalize_mesh_format(source_path.suffix), source_path.as_posix()
+        return mesh
     if not is_mesh_file(str(source_path)):
         raise ValueError(f"Unsupported mesh file type: {source_path.suffix or source_path}")
     return _load_mesh_bytes(source_path.read_bytes(), source_path, run_roundtrip=run_roundtrip)
@@ -2375,7 +2385,9 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 stop_event=stop_event,
                 texture_max_dimension=texture_max_dimension,
             )
-            session.output_destination_ready = False
+            # The package has the folder now. The next one goes beside it: without a
+            # folder, editing and Finish stopped until the user chose one again.
+            session.output_destination = str(unused_free_edit_destination(policy.output_destination))
             return result
 
     def close_edit_session(self, session_id: str, *, force_without_saving: bool = False) -> None:

@@ -60,7 +60,9 @@ def _open_file(call) -> dict[str, object]:
     def open_it() -> dict[str, object]:
         tab = _free_document(call.context)
         request = tab.open_mesh_file_session_async(path)
-        if request is None:
+        # Right after a discard the file waits for the closing editor and opens by itself.
+        queued = getattr(tab, "archive_session_open_pending", None)
+        if request is None and not (isinstance(queued, dict) and queued.get("file_path") == path):
             raise ToolError(UNAVAILABLE, _status(tab) or "The Mesh Editor did not open the file.")
         return {"opening": True, "path": str(path),
                 "message": "The Mesh Editor is opening the file; mesh_state says when it is ready. A file from "
@@ -208,7 +210,9 @@ def mesh_document_tools() -> list[Tool]:
              description="Opens a mesh file from disk in the Mesh Editor (.pac, .pam, .pamlod, .obj, .glb or .fbx at "
                          "the full 'path'), in the shown document or, beside an unfinished edit, in a new one. "
                          "Returns at once; mesh_state says when it is ready. A file from disk has no archive "
-                         "target: edit and export it, but Build Mod needs an archive mesh (mesh_open).",
+                         "target: edit and export it, but Build Mod needs an archive mesh (mesh_open). "
+                         "An .obj, .glb or .fbx starts in Free Edit: choose its folder with mesh_output_policy "
+                         "first. Reading an .fbx needs Blender chosen in Create New Item.",
              input_schema=object_schema({"path": path}, ["path"]), effect=EDIT,
              route="ui:open_mesh_file_session_async", handler=_open_file, runs_on=ON_WORKER),
         Tool(name="mesh.open_piece", family="mesh", title="Open one piece alone",

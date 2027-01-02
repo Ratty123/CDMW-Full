@@ -19,7 +19,7 @@ from cdmw.modding.pac_cloth import pac_cloth_binding
 from cdmw.modding.mesh_parser import PAC_SKIN_WEIGHT_LAYOUT
 from cdmw.services.mesh_asset_context import is_item_set
 from cdmw.services.mesh_rust_contract import RUST_MESH_EDIT_BACKEND
-from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
+from cdmw.services.mesh_single_file_rebuild import editor_keeps_whole_mesh, session_rebuilds_parts
 
 MAX_PAGE_SIZE = 128
 _CHANNELS = {"position": ("vertices", 3), "uv0": ("uvs", 2), "normal": ("normals", 3), "tangent": ("tangents", 3)}
@@ -361,7 +361,7 @@ def edit_vertices(authoring, args, check):
     candidate._cdmw_edit_operations = tuple(operations)
     candidate._cdmw_requires_edit_operations = True
     prepared = authoring.shadow_service.prepare_working_mesh_replacement(
-        authoring.shadow_session_id, candidate, editor_candidate=session_rebuilds_parts(session))
+        authoring.shadow_session_id, candidate, editor_candidate=editor_keeps_whole_mesh(session))
     blockers = _validation_blockers(prepared.validation_report)
     if blockers:
         raise ValueError(blockers[0])

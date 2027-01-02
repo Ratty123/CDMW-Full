@@ -255,8 +255,11 @@ def test_free_edit_topology_preview_history_and_non_exact_output_are_end_to_end(
     assert manifest["face_count"] > view.face_count
     published_view = controller.session_view()
     assert published_view.output_policy == MeshOutputPolicy.FREE_EDIT.value
-    assert not published_view.output_destination_ready
-    assert not published_view.authoring_enabled
+    # The next package goes beside this one; editing goes on without choosing a folder again.
+    assert published_view.output_destination_ready and published_view.authoring_enabled
+    assert published_view.output_destination == f"{result.output_dir}_2"
+    again = controller.mesh_service.export_free_edit_output(controller.active_session_id)
+    assert str(again.output_dir) == published_view.output_destination
 
 
 def test_cancelled_free_edit_output_publishes_nothing(tmp_path: Path) -> None:

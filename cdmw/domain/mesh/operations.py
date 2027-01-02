@@ -92,6 +92,10 @@ _TOPOLOGY_CHANGED_CHANNELS = (
     "index_count",
     "topology",
 )
+# Tangents follow from these, so an edit to one of them drops the old tangents and
+# whatever reads the mesh next works them out again. Different tangents still need
+# an operation of their own.
+_TANGENT_SOURCE_CHANNELS = frozenset({"positions", "normals", "uv0"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,6 +292,9 @@ def validate_mesh_edit_operation_coverage(
             allowed = allowed_by_target.get((lod_index, submesh_index), set())
             for channel in _changed_submesh_channels(before, after):
                 if channel in allowed:
+                    continue
+                if (channel == "tangents" and allowed & _TANGENT_SOURCE_CHANNELS
+                        and not (getattr(after, "tangents", ()) or ())):
                     continue
                 _add(
                     issues,

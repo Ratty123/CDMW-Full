@@ -94,7 +94,7 @@ from cdmw.services.mesh_dotnet_material_package import (
 from cdmw.services.mesh_dotnet_material_state import (
     mesh_dotnet_material_state_payload,
 )
-from cdmw.services.mesh_free_edit_output import publish_free_edit_output
+from cdmw.services.mesh_free_edit_output import publish_free_edit_output, unused_free_edit_destination
 from cdmw.services.mesh_morph_profiles import mesh_morph_profile_root
 from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_refit_loading import append_refit_mesh, stage_refit_morph_runtime
@@ -141,6 +141,7 @@ from cdmw.services.mesh_single_file_rebuild import (
     parts_differ,
     replacement_rebuilds_parts,
     selects_file_parts,
+    editor_keeps_whole_mesh,
     session_rebuilds_parts,
 )
 
@@ -183,7 +184,8 @@ _RUST_PREVIEW_MATERIAL_SOURCE_LIMIT = 4_096
 # graphs in one preview.  Keep the traversal bounded, but allow the seven-owner
 # Wandering Freesword graph (~70k visited metadata nodes) through unchanged.
 _RUST_PREVIEW_MATERIAL_VALUE_ITEMS = 131_072
-_RUST_PREVIEW_MATERIAL_VALUE_DEPTH = 8
+# A Preview Core source carries its texture batch, whose layer colours lie nine levels down.
+_RUST_PREVIEW_MATERIAL_VALUE_DEPTH = 12
 _RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
 _RUST_PREVIEW_PACKAGE_BATCH_LIMIT = 4_096
 _RUST_PREVIEW_PACKAGE_TEXTURE_LIMIT = 65_536
@@ -8162,10 +8164,12 @@ def _configure_shadow_session_seed(
         # Imported meshes start in Free Edit before the user chooses an output
         # folder. Keep that guarded state so the editor can show its chooser.
         return shadow_service.session_view(shadow_view.session_id)
+    # A package exported from an editor that was then closed without Finish may have the folder.
+    destination = authoritative_view.output_destination
     shadow_view = shadow_service.configure_output_policy(
         shadow_view.session_id,
         authoritative_view.output_policy,
-        output_destination=authoritative_view.output_destination,
+        output_destination=str(unused_free_edit_destination(destination)) if destination else "",
     )
     return shadow_view
 
@@ -10316,7 +10320,7 @@ class RustMeshAuthoringSession:
             prepared = self.shadow_service.prepare_working_mesh_replacement(
                 self.shadow_session_id,
                 candidate,
-                editor_candidate=session_rebuilds_parts(shadow_session),
+                editor_candidate=editor_keeps_whole_mesh(shadow_session),
             )
             blockers = _validation_blockers(prepared.validation_report)
             if blockers:
@@ -10635,10 +10639,12 @@ class RustMeshAuthoringSession:
                 from cdmw.services.blender_bridge.controller import after_replacement_apply
                 result = after_replacement_apply(self, result, stop_event)
         elif command == "configure_output_policy":
+            destination = str(args.get("destination", "") or "")
+            # The editor asks for the same name inside the chosen folder every time.
             result = self.shadow_service.configure_output_policy(
                 self.shadow_session_id,
                 str(args.get("policy", "") or ""),
-                output_destination=str(args.get("destination", "") or ""),
+                output_destination=str(unused_free_edit_destination(destination)) if destination else "",
             )
         elif command == "export_mesh":
             from cdmw.services.mesh_export_materials import (
@@ -11783,7 +11789,7 @@ class RustMeshAuthoringSession:
             hair_state=shadow_session.hair_state,
             replace_hair_state=True,
             replace_output_state=True,
-            editor_candidate=session_rebuilds_parts(shadow_session),
+            editor_candidate=editor_keeps_whole_mesh(shadow_session),
         )
         if prepared.expected_revision != self.base_revision:
             raise RustMeshValidationError(
