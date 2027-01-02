@@ -605,7 +605,9 @@ class AboutDocumentationEnglishMixin:
                 <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Mod Management can merge compatible mods and update them after a game update. Drop chances are in millionths. A value of 1,000,000 means every time. Only fixed-width values and supported dye tags can change. DLC-only rows are locked for DMM compatibility. These edits are untested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
                 <h4>Edit Dye Materials...</h4>
                 <p>Right-click an existing armor model (.pac). Choose Edit Dye Materials... and select a part and RGB channel. Choose Cloth, Leather or Metal, then click Set value. Slot numbers and textures stay unchanged.</p>
-                <p>Select All tags in this slot to change active tags on the same model and property together. Edit overrides separately. Use Restore value to undo a change or Write DMM Mod… to export. The dye shop result is unverified.</p>
+                <p>Select All tags in this slot to change active tags on the same model and property together. Edit overrides separately. Use Restore value to undo a change or Write DMM Mod… to export. Check the finish with the dye slot unselected and in gameplay.</p>
+                <p>For Cloth to Leather or Metal, check Adjust cloth shading before Write DMM Mod… to include supported Cloth_Ver2 material changes in the same mod. Review the listed channels for all edited models. Leave it off for dye tags alone.</p>
+                <p>Disable the old cloth mask test mod. Other mods replacing the same .pac_xml can conflict. To update a combined mod, use Open Existing Mod… and review it again. Automatic table merges and rebuilds cannot include these material changes.</p>
                 <h4>Replace sounds and edit sound banks</h4>
                 <ol>
                   <li>To replace a sound, right-click a <code>.wem</code> and choose <b>Import WAV as Loose Mod</b>, or right-click a <code>.bnk</code> and choose <b>Replace Embedded Sound as Loose Mod</b> to pick one of the sounds it carries.</li>

@@ -84,6 +84,16 @@ MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
     {
         # Why an outfit in the Morph & Refit batch failed (mesh_refit_batch.py, _failure_text).
         "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.",
+        # The dye editor displays material and recipe errors from its export worker.
+        "Cloth shading needs a unique part with no dye overrides.",
+        "Cloth shading requires a single model property at index 0.",
+        "No matching material for {value_0}.",
+        "Cannot safely read _clothMaskBit for {value_0}.",
+        "Invalid material sidecar path.",
+        "Invalid cloth shading setting in the mod manifest.",
+        "The selected dye model has changed. Reload the table.",
+        "Expected one material file at {value_0}.",
+        "This mod includes cloth shading. Reopen it in Edit Dye Materials to review the material files.",
         # The Mesh Editor's History names a texture edit so (shared_edit_history.py, B item 4);
         # the Rust editor translates the label it is sent.
         "Texture edit",

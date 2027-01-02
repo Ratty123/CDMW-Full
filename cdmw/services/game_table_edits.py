@@ -42,6 +42,7 @@ from cdmw.domain.cancellation import raise_if_cancelled
 
 if TYPE_CHECKING:
     from cdmw.domain.game_tables.cdpatch_schema import Recipe
+    from cdmw.services.dye_cloth_mask import ClothMaskPlan
 
 STATIC_TABLE_ROOT = "gamedata/binarystaticinfo__/bin/"
 DMM_ARCHIVE_GROUP = "0036"
@@ -523,6 +524,7 @@ def write_table_edit_mod(
     stage_hook: Optional[Callable[[Path], None]] = None,
     validate_output: Optional[Callable[[Path], None]] = None,
     require_new: bool = False,
+    cloth_shading: Sequence[ClothMaskPlan] = (),
 ) -> TableModResult:
     """Write `composed` ({game path: (archive entry, bytes)}) as a DMM mod folder under `parent`.
 
@@ -549,6 +551,19 @@ def write_table_edit_mod(
             raise TableEditError(f"{folder.name} already exists. Choose a new name for the merged mod.")
         if validate_output is not None:
             validate_output(folder)
+    # Include the reviewed XML in the same overlay, compatibility data, read-back and atomic publish.
+    if cloth_shading:
+        from cdmw.domain.packages.layout import normalize_mod_package_payload_path
+
+        composed = dict(composed)
+        occupied = {path.casefold() for path in composed}
+        for plan in cloth_shading:
+            path = plan.entry.path.replace("\\", "/")
+            if (not plan.changes or not path.lower().endswith(".pac_xml") or path.casefold() in occupied
+                    or normalize_mod_package_payload_path(path).as_posix() != path):
+                raise TableEditError("Invalid material sidecar path.")
+            occupied.add(path.casefold())
+            composed[path] = (plan.entry, plan.payload)
     requests = [ArchivePatchRequest(entry, bytes(data)) for entry, data in composed.values()]
     from cdmw.core.protected_roots import check_writable
 
@@ -577,6 +592,10 @@ def write_table_edit_mod(
                              "target": edit.target if isinstance(edit.target, str) else list(edit.target),
                              "value": edit.value} for edit in edits],
         }
+        if cloth_shading:
+            manifest["adjust_cloth_shading"] = True
+            lines.append("\nMaterial files with adjusted cloth shading")
+            lines.extend(plan.entry.path for plan in cloth_shading)
         manifest.update(manifest_keys(manifest, manifest_extra))
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                                              encoding="utf-8")
@@ -625,6 +644,7 @@ class LoadedTableMod:
     stack_relative: bool = False
     priority: tuple[str, ...] = ()
     row_names: Mapping[tuple[str, int], str] = field(default_factory=dict)
+    adjust_cloth_shading: bool = False
 
     def retains_recipes(self, edits: Sequence[TableFieldEdit]) -> bool:
         return bool(self.recipes) and set(self.edits) == set(edits)
@@ -974,7 +994,11 @@ def read_table_edit_mod(
     if not edits:
         raise TableEditError("This folder does not contain game table edits CDMW can reopen.")
     tables = tuple(dict.fromkeys(edit.table for edit in edits))
-    return LoadedTableMod(root, title, tuple(edits), experimental, tables, recipes, stack, priority, names)
+    shading = manifest.get("adjust_cloth_shading", False)
+    if type(shading) is not bool or (shading and DYE_TABLE not in tables):
+        raise TableEditError("Invalid cloth shading setting in the mod manifest.")
+    return LoadedTableMod(root, title, tuple(edits), experimental, tables, recipes, stack, priority, names,
+                          adjust_cloth_shading=shading)
 
 
 def write_loose_table_edits(

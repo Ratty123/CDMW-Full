@@ -11807,6 +11807,21 @@
       ]
     },
     {
+      "key": "Adjust cloth shading",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/dye_cloth_mask.py",
+          "line": 16,
+          "sink": "translate_active_ui_text"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 108,
+          "sink": "QCheckBox"
+        }
+      ]
+    },
+    {
       "key": "Adjust garments",
       "origins": [
         {
@@ -34177,6 +34192,11 @@
       ]
     },
     {
+      "key": "Cannot safely read _clothMaskBit for {value_0}.",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Cannot turn off the character visibility test in this existing package safely. Export to a new mod folder for the off comparison.",
       "origins": [
         {
@@ -46420,6 +46440,16 @@
           "sink": "ValueError"
         }
       ]
+    },
+    {
+      "key": "Cloth shading needs a unique part with no dye overrides.",
+      "origins": [],
+      "manual": true
+    },
+    {
+      "key": "Cloth shading requires a single model property at index 0.",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Cloth swings through the plate",
@@ -59827,6 +59857,16 @@
       "manual": true
     },
     {
+      "key": "Disable the old cloth mask test mod. Other mods replacing the same .pac_xml can conflict. To update a combined mod, use Open Existing Mod… and review it again. Automatic table merges and rebuilds cannot include these material changes.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 459,
+          "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
       "key": "Disable the original mod before comparing.",
       "origins": [
         {
@@ -62953,6 +62993,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs",
           "line": 91,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Dye and shading changes are in one mod. Enable it in DMM and click Mount.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 934,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -69745,6 +69795,11 @@
           "sink": "ValueError"
         }
       ]
+    },
+    {
+      "key": "Expected one material file at {value_0}.",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Expected result *",
@@ -80743,6 +80798,16 @@
           "path": "cdmw/ui/mesh_editor/mod_export_dialog.py",
           "line": 286,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "For Cloth to Leather or Metal, check Adjust cloth shading before Write DMM Mod… to include supported Cloth_Ver2 material changes in the same mod. Review the listed channels for all edited models. Leave it off for dye tags alone.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 459,
+          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -94572,6 +94637,16 @@
       ]
     },
     {
+      "key": "Include matching Cloth to Leather or Metal shading changes for all edited models in this DMM mod. Review the affected channels before writing.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 110,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Include mounted clips",
       "origins": [
         {
@@ -94833,6 +94908,16 @@
           "path": "cdmw/ui/shell/problem_report_catalog.py",
           "line": 141,
           "sink": "python-data:REPORT_TOOLS"
+        }
+      ]
+    },
+    {
+      "key": "Include these shading changes in the same DMM mod?",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/dye_cloth_mask.py",
+          "line": 19,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -97187,6 +97272,11 @@
       ]
     },
     {
+      "key": "Invalid cloth shading setting in the mod manifest.",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Invalid cloth vertex byte.",
       "origins": [
         {
@@ -97570,6 +97660,11 @@
           "sink": "_set_part_keys"
         }
       ]
+    },
+    {
+      "key": "Invalid material sidecar path.",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Invalid mesh island exclusion mapping.",
@@ -127607,6 +127702,16 @@
       ]
     },
     {
+      "key": "No matching cloth mask. Uncheck Adjust cloth shading to write only the table changes.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 967,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
       "key": "No matching dye record. Clear the filter to browse other models.",
       "origins": [
         {
@@ -127660,6 +127765,11 @@
           "sink": "setText"
         }
       ]
+    },
+    {
+      "key": "No matching material for {value_0}.",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "No matching rules",
@@ -133943,6 +134053,16 @@
           "path": "tools/format_explorer/workflows.py",
           "line": 1,
           "sink": "python-presentation:workflow"
+        }
+      ]
+    },
+    {
+      "key": "Only the listed channels lose cloth shading. Disable the old test mod. Other mods replacing the same .pac_xml can conflict.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/dye_cloth_mask.py",
+          "line": 20,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -158142,6 +158262,16 @@
       ]
     },
     {
+      "key": "Reading cloth shading…",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 983,
+          "sink": "_run_utility_task"
+        }
+      ]
+    },
+    {
       "key": "Reading compare socket XML: {value_0}...",
       "origins": [
         {
@@ -179872,7 +180002,7 @@
       ]
     },
     {
-      "key": "Select All tags in this slot to change active tags on the same model and property together. Edit overrides separately. Use Restore value to undo a change or Write DMM Mod… to export. The dye shop result is unverified.",
+      "key": "Select All tags in this slot to change active tags on the same model and property together. Edit overrides separately. Use Restore value to undo a change or Write DMM Mod… to export. Check the finish with the dye slot unselected and in gameplay.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -200317,7 +200447,7 @@
       ]
     },
     {
-      "key": "Switch this model's dye channels between cloth, leather and metal, and save a DMM mod. Experimental: changed dye materials have not been tested in game.",
+      "key": "Switch this model's dye channels between cloth, leather and metal, and save a DMM mod. Experimental. The highlighted dye preview can differ from gameplay.",
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
@@ -212532,6 +212662,11 @@
       ]
     },
     {
+      "key": "The selected dye model has changed. Reload the table.",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "The selected equipment has no supported shrink or postfix rules to override.",
       "origins": [
         {
@@ -216365,6 +216500,11 @@
           "sink": "ValueError"
         }
       ]
+    },
+    {
+      "key": "This mod includes cloth shading. Reopen it in Edit Dye Materials to review the material files.",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "This mod's folder no longer exists, so it cannot be reopened.",
@@ -235951,7 +236091,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/game_table_actions.py",
-          "line": 891,
+          "line": 951,
+          "sink": "_run_utility_task"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 973,
           "sink": "_run_utility_task"
         }
       ]
@@ -236526,7 +236671,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/game_table_actions.py",
-          "line": 887,
+          "line": 928,
+          "sink": "set_status_message"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 943,
           "sink": "set_status_message"
         }
       ]
@@ -260697,6 +260847,16 @@
       ]
     },
     {
+      "key": "reviewing cloth shading",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/game_table_actions.py",
+          "line": 981,
+          "sink": "_run_when_background_idle"
+        }
+      ]
+    },
+    {
       "key": "riding",
       "origins": [
         {
@@ -276418,6 +276578,16 @@
           "path": "cdmw/ui/new_item/appearance_studio.py",
           "line": 380,
           "sink": "QListWidgetItem"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} · {value_1} · {value_2} → {value_3}",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/dye_cloth_mask.py",
+          "line": 25,
+          "sink": "setDetailedText"
         }
       ]
     },
