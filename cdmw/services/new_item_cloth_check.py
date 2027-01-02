@@ -30,14 +30,14 @@ class PaintedClothCheck:
 
 def painted_cloth_parts(pac: bytes) -> PaintedClothCheck:
     """Read every cloth vertex of every LOD against the PAC's own guide mesh."""
-    from cdmw.modding.pac_cloth import pac_cloth_binding, pac_cloth_lods
+    from cdmw.modding.pac_cloth import decode_pac_cloth_binding, pac_cloth_lods
     from cdmw.modding.pac_cloth_guides import decode_pac_cloth_guides
 
     bound = []
     for lod, level in enumerate(pac_cloth_lods(pac)):
         for part in level.submeshes:
             for offset in part.source_vertex_offsets:
-                binding = pac_cloth_binding(pac, offset)
+                binding = decode_pac_cloth_binding(pac, offset)
                 if binding is not None:
                     bound.append((lod, part.name, binding[1]))
     if not bound:

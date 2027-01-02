@@ -185,7 +185,7 @@ class ItemModelFamily:
             if item.role == "icon":
                 new_stem = _icon_file_stem(self._renamed_icon_stem(new_model_stem))
             else:
-                new_stem = self._renamed_file_stem(stem, new_model_stem)
+                new_stem = self.rename_member(stem, new_model_stem)
             new_name = new_stem + dot + ext
             out.append((item.role, item.path, f"{folder}/{new_name}" if folder else new_name))
         return tuple(out)
@@ -197,8 +197,8 @@ class ItemModelFamily:
             return None
         return ICON_STRING_PREFIX + self._renamed_icon_stem(new_model_stem)
 
-    def _renamed_file_stem(self, stem: str, new_model_stem: str) -> str:
-        """A mesh named after something else entirely (the hair Oongka_Rocket_Helm wears,
+    def rename_member(self, stem: str, new_model_stem: str) -> str:
+        """A mesh or part named after something else entirely (the hair Oongka_Rocket_Helm wears,
         `phm_00_hair_00_0512_player`) goes whole behind the new stem, which is as unique."""
 
         try:

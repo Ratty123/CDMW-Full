@@ -15,11 +15,17 @@ from .mesh_parser import (
 
 
 def pac_cloth_binding(data: bytes, offset: int):
-    """Return an editable binding or None; require both weight totals to be nonzero."""
+    """Return an editable binding, or None for a vertex that follows no guide.
+
+    Shipped models hold a few cloth vertices whose guide weights are all zero (one at
+    LOD 2 of cd_phm_00_hel_set_0102). No guide moves them, so they have nothing to edit.
+    """
     binding = decode_pac_cloth_binding(data, offset)
-    if binding is not None and (not sum(binding[2]) or not sum(data[offset + 28:offset + 32])):
-        raise ValueError("Cloth editing requires both skeletal and guide weights.")
-    return binding
+    if binding is None:
+        return None
+    if not sum(data[offset + 28:offset + 32]):
+        raise ValueError("Cloth editing requires skeletal weights.")
+    return binding if sum(binding[2]) else None
 
 
 def decode_pac_cloth_binding(data: bytes, offset: int):
@@ -27,7 +33,7 @@ def decode_pac_cloth_binding(data: bytes, offset: int):
 
     Four guide indices are fetched even when their individual weight is zero.
     They deliberately never enter the decoded skeleton's bone-weight list.
-    Zero totals are retained for inspection; editing uses the stricter wrapper.
+    Zero totals are retained for inspection; editing uses the wrapper above.
     """
     if offset < 0 or offset + 40 > len(data):
         raise ValueError("Cloth binding is outside its PAC vertex record.")
@@ -130,8 +136,12 @@ def apply_pac_cloth_rules(data: bytes, rules: Mapping[int, PacClothRule], *, app
             for position, offset in zip(displayed.submeshes[index].vertices, part.source_vertex_offsets, strict=True):
                 binding = pac_cloth_binding(data, offset)
                 if binding is None:
-                    continue
-                bound[index] += 1
+                    # Without guide weights only turning the cloth off means anything.
+                    binding = decode_pac_cloth_binding(data, offset) if rule.blend(0, position[1]) == 63 else None
+                    if binding is None:
+                        continue
+                else:
+                    bound[index] += 1
                 blend = rule.blend(binding[0], position[1])
                 if blend == binding[0]:
                     continue
