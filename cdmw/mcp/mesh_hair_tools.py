@@ -267,6 +267,29 @@ def _setup_document(context):
     return tab
 
 
+def show_mesh_editor(call, deadline: float) -> None:
+    """Show the Mesh Editor's page when it was never opened: the editor is built then."""
+
+    from cdmw.mcp.mesh_tools import _view
+
+    context = call.context
+
+    def shown() -> bool:
+        if _view(context) is None:
+            shell = getattr(getattr(context, "window", None), "shell", None)
+            page = getattr(shell, "mesh_editor_tab", None)
+            if page is None:
+                return True
+            shell._activate_tool_widget(page)
+        return _view(context) is not None
+
+    while not context.ui_call(shown):
+        call.check_cancelled()
+        if time.monotonic() > deadline:
+            raise ToolError(UNAVAILABLE, "The Mesh Editor did not open.")
+        time.sleep(0.1)
+
+
 def _setup(call) -> dict[str, object]:
     from cdmw.domain.hair_characters import HAIR_CHARACTERS
     from cdmw.mcp.mesh_tools import _act
@@ -298,9 +321,10 @@ def _setup(call) -> dict[str, object]:
         box["dialog"] = dialog
         return {"opened": True}
 
+    deadline = time.monotonic() + SETUP_S
+    show_mesh_editor(call, deadline)
     _act(call, open_setup)
     started = False
-    deadline = time.monotonic() + SETUP_S
 
     def step() -> str:
         """Press Start once the setup offers it, as a click would; '' while it is not ready."""

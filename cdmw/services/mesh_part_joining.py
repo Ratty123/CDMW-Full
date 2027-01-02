@@ -75,32 +75,38 @@ def join_onto(binding, kept, added, *, original, cloth_target_ids, source_part_i
         if getattr(base, name, None):
             setattr(joined, name, _padded(getattr(base, name), before, after, blank))
     setattr(joined, PART_ID_ATTRIBUTE, binding.part_id)
-    frame = base.vertices
-    rest_mask = b""
+    frame, normals = base.vertices, joined.normals
+    own, rest_mask, sources = binding.kept_vertices or before, b"", ()
     if binding.import_positions:
-        if len(binding.import_positions) == before:
+        if binding.vertex_sources:
+            # The joined geometry goes behind the import that the part's vertices still name.
+            frame, own = binding.import_positions, binding.kept_vertices or len(binding.import_positions)
+            normals = (*(binding.import_normals or [(0.0, 1.0, 0.0)] * len(frame)), *joined.normals[before:])
+            sources = (*binding.vertex_sources,
+                       *(((len(frame) + place, 1.0),) for place in range(after - before)))
+            rest_mask = binding.cloth_rest_mask
+        elif len(binding.import_positions) == before:
             frame = binding.import_positions
             # The mask indexes this exact import frame. After a topology
             # change, project the kept geometry from its current positions.
             rest_mask = binding.cloth_rest_mask
         elif binding.kept_vertices and binding.transfer_cloth:
-            # A previous join already has a rigid suffix. After compaction
-            # its old boundary could give cloth bindings to rigid additions.
+            # An older draft does not say where the rigid suffix of a previous join
+            # begins after an edit. Its old boundary could give cloth to rigid additions.
             raise ValueError(f"Part topology no longer belongs to its source: {kept.name or binding.part_id}")
     elif len(original.vertices) == len(kept.vertices):
         if binding.part_id in cloth_target_ids:
             frame = _exported_geometry(original, binding.excluded_island_faces).vertices
     positions = (*frame, *(vertex for part in added for vertex in part.vertices))
-    if len(positions) != after or len(joined.normals) != after:
+    if len(sources or positions) != after or len(normals) != len(positions):
         raise ValueError(f"The geometry joined to {kept.name or binding.part_id} is incomplete.")
     return joined, replace(
         binding, included=True, excluded_island_faces=(),
         source_part_ids=tuple(dict.fromkeys((binding.part_id, *binding.source_part_ids, *source_part_ids))),
         import_positions=tuple(tuple(float(value) for value in vertex) for vertex in positions),
-        import_normals=tuple(tuple(float(value) for value in normal) for normal in joined.normals),
+        import_normals=tuple(tuple(float(value) for value in normal) for normal in normals),
         transfer_cloth=moves_with_cloth(binding, cloth_target_ids),
-        kept_vertices=binding.kept_vertices or before,
-        cloth_rest_mask=rest_mask,
+        kept_vertices=own, cloth_rest_mask=rest_mask, vertex_sources=sources,
     )
 
 
@@ -154,7 +160,7 @@ def compose_combined(snapshot, state, keep_id, part_ids):
         candidate.submeshes[indices[key]] = _freed(candidate.submeshes[indices[key]])
         bindings[key] = replace(bindings[key], included=False, excluded_island_faces=(),
                                 import_positions=(), import_normals=None, transfer_cloth=False, kept_vertices=0,
-                                cloth_rest_mask=b"")
+                                cloth_rest_mask=b"", vertex_sources=())
     refresh_mesh_totals(candidate)
     return candidate, replace(state, revision=state.revision + 1,
                               parts=tuple(bindings[part.part_id] for part in state.parts))

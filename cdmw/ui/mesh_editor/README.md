@@ -2476,7 +2476,9 @@ until a destination is configured, then **Change output folder...** with the cho
 path. This also works for imported meshes opened from Create New Item, which already
 start in Free Edit. The picker chooses the parent of a new package folder; existing
 destination validation still applies. Cancelling the picker keeps the current
-destination. Selecting a folder does not export the mesh.
+destination. Selecting a folder does not export the mesh. Every export makes a new
+folder: once a package is in the chosen one, the next goes beside it as `<name>_2`,
+`<name>_3` and so on, so editing, Finish and Resume stay available after an export.
 
 Integrated Rust authoring owns a disposable shadow `MeshService` under a single session
 directory. The preparation worker creates that isolated mesh once and the shadow service
@@ -4259,9 +4261,12 @@ refuse PAC files declaring more than four LODs, and part names that are not plai
 ASCII or exceed 120 characters. The native C++ twin is used only for in-place patches
 over dense index streams without clean-shading records; its full rebuild is off.
 
-**Free Edit** also accepts verified compacted source rows, checked against the
-original source map, record offset, descriptor and stride. Its OBJ output retains
-geometry without a rig.
+**Free Edit** writes the whole edited mesh to a new OBJ package, which holds geometry
+without a rig. Finish therefore takes the editor's mesh as it stands: the recorded edit
+operations, which tell an Exact writer what to put back into the source file, neither
+limit nor replay it. Bone rows that follow changed geometry (Extrude, Inset, Split,
+Merge) are accepted as long as they are valid. Weights changed on unchanged geometry
+are refused, because the package would lose them.
 
 `triangulate_display` and `quadrangulate_display` are deliberately not
 among them: the service refuses both unless the caller passes

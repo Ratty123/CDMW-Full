@@ -288,6 +288,7 @@ SubmeshMeshEditResult mesh_editor_result_from_auto_uv_result(
     result.index = source.index;
     result.action = "auto_uv";
     result.topology_changed = source.topology_changed;
+    result.copy_vertex_indices = source.vertex_remap;
     result.vertices = source.vertices;
     result.faces = source.faces;
     result.normals = source.normals;

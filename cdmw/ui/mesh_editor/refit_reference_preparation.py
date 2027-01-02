@@ -23,6 +23,7 @@ from cdmw.domain.archives.catalogue_operations import (
     PrepareEntriesResult,
 )
 from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
+from cdmw.services.mesh_asset_context import asset_archive_dependencies
 from cdmw.services.mesh_refit_reference_lookup import (
     PreparedRefitReferenceArchive,
     character_prefab_folders,
@@ -263,8 +264,7 @@ def prepare_refit_fit_event(tab, session, event):
         owner = owner.owner
     service = getattr(getattr(owner, "archive", None), "archive_catalogue_service", None)
     sets = (getattr(tab, "archive_session_dependencies", None),
-            *(getattr(getattr(asset, "preview_lease", None), "archive_dependencies", None)
-              for asset in context.assets))
+            *(asset_archive_dependencies(asset) for asset in context.assets))
     preparation = getattr(tab, "_refit_reference_preparation", None)
     ticket = PreparedRefitReferenceArchive()
     if service is None:

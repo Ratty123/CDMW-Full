@@ -160,3 +160,16 @@ def test_authoring_a_derived_normal_leaves_the_protected_bits_alone() -> None:
             blended_z = parent_z * (1.0 - weight) + parent_z * weight
             packed = _pack_pac_normal((0.2, 0.3, blended_z), template)
             assert packed & 0xC0000000 == template & 0xC0000000
+
+
+@pytest.mark.parametrize("length", [0.47, 0.8, 1.7])
+def test_a_normal_keeps_its_direction_whatever_its_length(length: float) -> None:
+    """Only x and y are stored, so an unscaled short vector would come back with a larger z."""
+    direction = (0.6, -0.48, -0.64)
+    packed = _pack_pac_normal(tuple(value * length for value in direction))
+    assert _decode_pac_normal(_record(packed), 0) == pytest.approx(direction, abs=4e-3)
+
+
+def test_a_stored_record_longer_than_one_keeps_its_bits() -> None:
+    packed = _pack_pac_normal((-1.0, -1.0, 0.0))
+    assert _pack_pac_normal(_decode_pac_normal(_record(packed), 0), packed) == packed

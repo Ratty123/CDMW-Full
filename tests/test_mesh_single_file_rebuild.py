@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
+import struct
 from types import SimpleNamespace
 
 import pytest
 
 from cdmw.modding.mesh_native_core import native_mesh_core_available
+from cdmw.modding.mesh_pac_builder import _pack_pac_normal
 from cdmw.modding.mesh_pac_skin_contract import PAC_SKIN_GATE_OFFSET
+from cdmw.modding.mesh_pam_builder import build_pam
 from cdmw.modding.mesh_parser import parse_mesh
 from cdmw.modding.skeleton_parser import Bone, Skeleton
+from cdmw.modding.static_mesh_runtime_builder import _build_removed_runtime_placeholder_submesh
 from cdmw.services.mesh_item_set_rebuild import PART_REBUILD_SERIALIZER_ID
 from cdmw.services.mesh_lod_output import far_model_note
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
+from cdmw.services.mesh_rust_contract import RUST_MESH_CANDIDATE
 from cdmw.services.mesh_service import MeshService
 from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
 from cdmw.services.mesh_static_part_rebuild import STATIC_REBUILD_SERIALIZER_ID, static_file_rebuilds
@@ -41,6 +49,13 @@ class _Editor:
             mesh, session_id="single", mode="edit", load_layer_project=False).session_id
         if skeleton is not None:
             self.service.attach_skeleton(self.key, skeleton, source_path=skeleton.path)
+        self.passes = 0
+        self.open_pass()
+
+    def open_pass(self):
+        """Open the editor on the session as Finish left it, as Edit Mesh does again."""
+        root = self.root / str(self.passes) if self.passes else self.root
+        self.passes += 1
         self.session = RustMeshAuthoringSession.create(
             SimpleNamespace(mesh_service=self.service, active_session_id=self.key), root, process_generation=7)
         self.requests = 0
@@ -64,6 +79,23 @@ class _Editor:
             "vertices_by_submesh": {}, "edges_by_submesh": {},
             "faces_by_submesh": {str(part): rows for part, rows in (faces or {}).items()},
             "source_indices": list(parts)})
+
+    def move(self, part, vertex, distance=0.01):
+        """A brush stroke: one moved vertex, sent the way the viewport sends it."""
+        rows = [{"positions": [list(row) for row in item.vertices], "normals": [list(row) for row in item.normals],
+                 "uvs": [list(row) for row in item.uvs], "indices": [index for face in item.faces for index in face]}
+                for item in self.mesh.submeshes]
+        rows[part]["positions"][vertex][0] += distance
+        encoded = json.dumps({
+            "schema": RUST_MESH_CANDIDATE, "session_id": self.session.session_id, "submeshes": rows,
+            "selection": _vertices(part, [vertex])}).encode()
+        request = self.request("transaction_request", label="Move")
+        name = f"candidate-{request['request_id']}-move.json"
+        (self.session.root / name).write_bytes(encoded)
+        request["candidate"] = {
+            "path": name, "data_type": "mesh_candidate_json", "count": len(rows), "byte_length": len(encoded),
+            "sha256": hashlib.sha256(encoded).hexdigest().upper(), "content_type": "application/json"}
+        return self.session.apply_candidate(request)
 
     @property
     def mesh(self):
@@ -160,6 +192,17 @@ def test_deleting_every_face_of_a_file_hides_it(editor):
     assert [faces for _vertices, faces in _counts(parse_mesh(data, editor.name))] == [1] * count
 
 
+@pytest.mark.parametrize("action,params", [("merge", {}), ("weld", {"threshold": 10.0}), ("dissolve", {})])
+def test_only_delete_leaves_a_part_without_faces(editor, action, params):
+    before = _counts(editor.mesh)
+    with pytest.raises((RustMeshValidationError, ValueError), match="without faces|but no faces"):
+        editor.topology(action, parts=(0,), params=params)
+    assert _counts(editor.mesh) == before
+    editor.topology("subdivide", parts=(0,))
+    data, _report = editor.finish()
+    assert len(parse_mesh(data, editor.name).submeshes[0].faces) > before[0][1]
+
+
 def test_only_a_part_made_while_editing_can_be_deleted_whole(editor):
     opened = _counts(editor.mesh)
     editor.topology("duplicate", parts=(0,))
@@ -177,6 +220,28 @@ def test_a_command_that_would_overfill_a_part_is_refused_before_it_runs(editor, 
     with pytest.raises((ValueError, RuntimeError), match="holds at most 8"):
         editor.topology("subdivide", parts=(len(counts) - 1,))
     assert _counts(editor.mesh) == counts
+
+
+@pytest.mark.parametrize("layout", [{"sized": True}, {"older": True}])
+def test_a_pam_with_more_data_behind_its_geometry_opens_and_keeps_it(layout):
+    tail = bytes(range(1, 61))
+    source = two_part_pam(tail=tail, **layout)
+    plain, mesh = parse_mesh(two_part_pam(), "stone.pam"), parse_mesh(source, "stone.pam")
+    assert [(part.vertices, part.faces, part.uvs) for part in mesh.submeshes] == [
+        (part.vertices, part.faces, part.uvs) for part in plain.submeshes]
+    mesh.submeshes[1].faces.append((0, 3, 1))
+    written = build_pam(mesh, source)
+    assert written.endswith(tail)
+    assert [part.faces for part in parse_mesh(written, "stone.pam").submeshes] == [
+        part.faces for part in mesh.submeshes]
+    assert struct.unpack_from("<I", written, 0x40)[0] == (2 * (4 * 20 + 6 * 2) + 6 if "sized" in layout else 0)
+
+
+def test_every_part_of_a_pam_can_be_hidden():
+    source = two_part_pam(sized=True, tail=bytes(8))
+    mesh = parse_mesh(source, "stone.pam")
+    mesh.submeshes = [_build_removed_runtime_placeholder_submesh(part) for part in mesh.submeshes]
+    assert _counts(parse_mesh(build_pam(mesh, source), "stone.pam")) == [(3, 1), (3, 1)]
 
 
 @pytest.mark.parametrize("name", ["stone.pam", "stone.pamlod"])
@@ -231,6 +296,98 @@ def test_a_written_file_opens_and_takes_the_next_edit(editor, tmp_path):
         assert _counts(parse_mesh(second, editor.name)) == counts
     finally:
         again.close()
+
+
+@pytest.mark.parametrize("action,params", [("delete", {}), ("subdivide", {})])
+def test_an_edit_can_be_continued_after_finish(editor, action, params):
+    editor.move(0, 0)
+    editor.topology(action, faces={0: [0]}, params=params)
+    editor.finish()
+    editor.open_pass()
+    wanted = editor.mesh.submeshes[0].vertices[0][0] + 0.01
+    editor.move(0, 0)
+    # A command that changes nothing must not bring the first pass's edit records back into play.
+    editor.topology("loop_cut", faces={0: [0]}, params={"cuts": 1, "factor": 0.5})
+    editor.move(0, 1)
+    editor.topology("subdivide", faces={0: [0]})
+    editor.move(0, 0, 0.0)
+    counts = [sum(row) for row in zip(*_counts(editor.mesh))]
+    data, _report = editor.finish()
+    written = parse_mesh(data, editor.name)
+    assert [sum(row) for row in zip(*_counts(written))] == counts
+    assert written.submeshes[0].vertices[0][0] == pytest.approx(wanted, abs=2e-3)
+
+
+@pytest.mark.parametrize("action,params", [("subdivide", {}), ("edge_split", {}), ("merge", {})])
+def test_the_vertex_table_changes_a_part_with_other_vertices(editor, action, params):
+    """Its edit belongs to the edited mesh: laid over the opened part, the counts no longer match."""
+    from cdmw.services.mesh_vertex_parameters import inspection_token
+
+    faces = len(editor.mesh.submeshes[0].faces)
+    editor.topology("subdivide", faces={0: list(range(faces))})
+    editor.topology(action, faces={0: [0]}, params=params)
+    last = len(editor.mesh.submeshes[0].vertices) - 1
+    for _pass in range(2):
+        counts, wanted = _counts(editor.mesh), editor.mesh.submeshes[0].vertices[last][0] + 0.01
+        editor.run("select", selection=_vertices(0, [0, last]))
+        editor.run("vertex_edit", token=inspection_token(editor.session), edits={
+            "position": {"mode": "offset", "values": [0.01, 0.0, 0.0]},
+            "uv0": {"mode": "offset", "values": [0.05, 0.0]}})
+        assert _counts(editor.mesh) == counts
+        assert editor.mesh.submeshes[0].vertices[last][0] == pytest.approx(wanted, abs=1e-6)
+        data, _report = editor.finish()
+        # A static file leaves out a vertex no face uses, so compare what the faces draw.
+        drawn, written = ([[part.vertices[vertex] for face in part.faces for vertex in face] for part in mesh.submeshes]
+                          for mesh in (editor.service.working_mesh(editor.key, clone=False), parse_mesh(data, editor.name)))
+        for shown, saved in zip(drawn, written, strict=True):
+            assert [value for row in saved for value in row] == pytest.approx(
+                [value for row in shown for value in row], abs=2e-3)
+        editor.open_pass()
+
+
+def test_normals_between_two_vertices_keep_their_length(tmp_path):
+    source = bytearray(FILES["stone.pac"]())
+    for index, offset in enumerate(parse_mesh(bytes(source), "stone.pac").submeshes[0].source_vertex_offsets):
+        normal = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0))[index % 3]
+        struct.pack_into("<I", source, offset + 16, _pack_pac_normal(normal))
+    editor = _Editor("stone.pac", tmp_path / "session", bytes(source))
+    try:
+        editor.topology("subdivide", parts=(0,))
+        shown = list(editor.mesh.submeshes[0].normals)
+        assert [round(math.hypot(*normal), 2) for normal in shown] == [1.0] * len(shown)
+        data, _report = editor.finish()
+        for before, after in zip(shown, parse_mesh(data, editor.name).submeshes[0].normals, strict=True):
+            assert after == pytest.approx(before, abs=0.06)
+    finally:
+        editor.close()
+
+
+@pytest.mark.parametrize("action,params", [
+    ("refine_smooth", {"smooth_strength": 0.0, "smooth_iterations": 1}), ("extrude", {"offset": [0.0, 0.0, 0.01]}),
+])
+def test_a_second_pass_keeps_each_vertex_on_its_own_record(tmp_path, action, params):
+    """A copied face names vertices 1, 3 and 2; the next pass must not call them 0, 1 and 2."""
+    editor = _Editor("stone.pac", tmp_path / "session")
+    try:
+        records = [editor.source[offset + 20:offset + 40] for offset in
+                   parse_mesh(editor.source, editor.name).submeshes[0].source_vertex_offsets]
+        assert len(set(records)) == len(records)
+        editor.topology("duplicate", faces={0: [1]})
+        copied = list(editor.mesh.submeshes[1].source_vertex_map)
+        assert sorted(copied) == [1, 2, 3]
+        editor.finish()
+        editor.open_pass()
+        # Shared UVs only move: the record of every copied vertex stays what it was.
+        editor.topology(action, faces={0: [0]}, params=params)
+        editor.run("mesh_action", action="transform", params={"translate": [0.0, 0.0, 0.01]}, selection={
+            "vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": [1]})
+        assert list(editor.mesh.submeshes[1].source_vertex_map) == copied
+        first = len(editor.mesh.submeshes[0].vertices)
+        data, _report = editor.finish()
+        offsets = parse_mesh(data, editor.name).submeshes[0].source_vertex_offsets[first:]
+        assert [data[offset + 20:offset + 40] for offset in offsets] == [records[index] for index in copied]
+    finally:
+        editor.close()
 
 
 def _rigged(root, change=lambda source: source):

@@ -23,6 +23,7 @@ from cdmw.models import RunCancelled
 from cdmw.services.mesh_displayed_space import displayed_appearance
 from cdmw.services.mesh_single_file_rebuild import (
     can_rebuild,
+    export_base_mesh,
     folded_snapshot,
     session_rebuilds_parts,
     validate_output,
@@ -600,7 +601,7 @@ class MeshRebuildServiceMixin:
             raise RuntimeError("native mesh editor session export failed; Python mesh state is stale")
         if skeleton_bone_count is None:
             skeleton_bone_count = _service_call("_session_validation_skeleton_bone_count", session)
-        original_mesh = original_mesh if original_mesh is not None else session.base_mesh
+        original_mesh = original_mesh if original_mesh is not None else export_base_mesh(session)
         def validate(mesh, edit_operations):
             return _service_call("validate_mesh_export",
                 mesh,

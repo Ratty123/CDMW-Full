@@ -65,6 +65,19 @@ def session_rebuilds_parts(session, output_policy: str | None = None) -> bool:
         part.source_vertex_stride == PAC_REBUILD_STRIDE for part in session.base_mesh.submeshes)
 
 
+def editor_keeps_whole_mesh(session) -> bool:
+    """True where the editor's own mesh is taken as it stands, not replayed on the opened one.
+
+    Free Edit writes a new file from the whole mesh. Its recorded operations name only some
+    of the edits, so copying their channels onto the opened mesh mixes old and new geometry.
+    """
+    return session_rebuilds_parts(session) or (
+        session.output_policy == MeshOutputPolicy.FREE_EDIT.value
+        and session.archive_refit_context is None
+        and session.replacement_state is None
+    )
+
+
 def replacement_rebuilds_parts(session) -> bool:
     """True once a part was imported, left out or given its own settings.
 
@@ -89,9 +102,30 @@ def displayed_file_mesh(session):
     """``file_mesh`` in the shape the session shows and edits."""
     if session.source_coordinate_base_mesh is None or not session_rebuilds_parts(session):
         return session.base_mesh
-    appearance = session.displayed_appearance
-    mesh = session.source_coordinate_base_mesh
-    return mesh if appearance is None else appearance.to_neutral(mesh)
+    if session.displayed_appearance is None:
+        return session.source_coordinate_base_mesh
+    if session.displayed_source_base_mesh is None:
+        session.displayed_source_base_mesh = session.displayed_appearance.to_neutral(
+            session.source_coordinate_base_mesh)
+    return session.displayed_source_base_mesh
+
+
+def opened_on_changed_parts(authoritative, base_mesh) -> bool:
+    """Whether an editor opens on an edit that already changed a part's vertices or faces.
+
+    Its records of that edit describe the game file, so ``base_mesh`` cannot stand in for it.
+    """
+    return (authoritative.base_mesh_is_original_parse and authoritative.archive_refit_context is None
+            and authoritative.replacement_state is None and authoritative.hair_state is None
+            and parts_differ(authoritative.base_mesh, base_mesh))
+
+
+def export_base_mesh(session):
+    """The mesh an edit is checked against: the opened one, or the file once a part has changed."""
+    source = session.source_coordinate_base_mesh
+    if source is None or not parts_differ(source, session.base_mesh):
+        return session.base_mesh
+    return displayed_file_mesh(session)
 
 
 def selects_file_parts(session, selection) -> bool:

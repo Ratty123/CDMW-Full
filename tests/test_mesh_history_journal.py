@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -115,6 +116,20 @@ def test_a_clean_mark_survives_a_rewrite(tmp_path) -> None:
     journal.mark_clean(tmp_path, second.generation)
     _put(tmp_path, _record(tmp_path, 2))
     assert journal.read_journal(tmp_path).clean_generation == second.generation
+
+
+def test_a_step_saved_again_keeps_its_name(tmp_path) -> None:
+    """An undo back to a step, or a second save of it, recorded it without its name:
+    History then showed that step unnamed once the draft was opened again."""
+
+    _put(tmp_path, _record(tmp_path, 1))
+    _put(tmp_path, _record(tmp_path, 2))
+    _put(tmp_path, replace(_record(tmp_path, 1), labels=(), part_ids=()), future_valid=True)
+    records = journal.read_journal(tmp_path).records
+    assert [(record.depth, record.labels, record.part_ids) for record in records] == [
+        (1, ("step 1",), (1,)), (2, ("step 2",), (2,))]
+    _put(tmp_path, replace(_record(tmp_path, 1), labels=(), part_ids=()))  # an edit took its place
+    assert [record.labels for record in journal.read_journal(tmp_path).records] == [()]
 
 
 # ------------------------------------------------------------- a draft's session

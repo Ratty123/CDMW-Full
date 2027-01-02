@@ -697,11 +697,13 @@ std::vector<Vec3> vec3_values_for_result(const std::vector<Vec3>& input, const S
         const Vec3 left = input[static_cast<std::size_t>(blend->second.left)];
         const Vec3 right = input[static_cast<std::size_t>(blend->second.right)];
         const double factor = std::max(0.0, std::min(1.0, blend->second.factor));
-        output.push_back({
+        // Normals and tangents are directions: a plain mix is shorter than either,
+        // and a game file rebuilds z from x and y, so it came back pointing elsewhere.
+        output.push_back(normalized_vec3({
             left[0] + (right[0] - left[0]) * factor,
             left[1] + (right[1] - left[1]) * factor,
             left[2] + (right[2] - left[2]) * factor,
-        });
+        }, factor < 0.5 ? left : right));
     }
     return output;
 }

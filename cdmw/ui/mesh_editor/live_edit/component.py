@@ -63,7 +63,7 @@ STATE_NAMES = (
     "_release_texture_edits", "standalone_rust_last_retryable_event",
     "standalone_rust_protocol_progress_timer", "standalone_rust_protocol_started_at",
     "standalone_rust_protocol_last_progress", "standalone_rust_protocol_storage_info",
-    "standalone_rust_last_client_request_id", "standalone_rust_launch_executable_signature",
+    "standalone_rust_last_client_request_id", "standalone_rust_last_refusal", "standalone_rust_launch_executable_signature",
     "standalone_rust_launch_parent_hwnd", "standalone_rust_material_wait_controller",
     "standalone_rust_material_wait_session_id", "standalone_rust_owned_root",
     "standalone_rust_prepare_active_request_id", "standalone_rust_prepare_controller",

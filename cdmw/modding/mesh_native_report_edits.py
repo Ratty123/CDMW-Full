@@ -28,6 +28,7 @@ from cdmw.modding.mesh_native_preview_payloads import (
     _native_preview_vertex_update_group,
     _vertex_blends_from_report_item,
 )
+from cdmw.modding.mesh_native_session_state import _forgets_native_copies_when_refused
 from cdmw.modding.mesh_parser import ParsedMesh
 
 
@@ -306,6 +307,7 @@ def _apply_mesh_edit_report_item(
     return topology_changed, changed
 
 
+@_forgets_native_copies_when_refused
 def _apply_mesh_edit_report(
     mesh: ParsedMesh,
     report: Mapping[str, object],

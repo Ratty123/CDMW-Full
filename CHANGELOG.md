@@ -15,6 +15,15 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Mesh Editor > Morph & Refit** can load a body from the game or a local file when you resume a PAC garment replacement. The refit keeps the garment's part exclusions and companion files. Reopen these combined drafts in this version or later.
 - **Create New Item** skips redundant work at **Planning strings** when building an item with an imported model. If the interface encounters a table display error, you can retry without losing the current item.
+- **Mesh Editor: Finish and Resume.** **Resume** pressed right after **Finish Edit Mesh** no longer brings back an older state or keeps loading, brush strokes work again in a second pass, and **History** keeps its step names in a saved draft. **Start next edit pass** and **Add to Browse Archives** now work for a set opened together. When a button on the page after Finish is refused, the page says why.
+- **Mesh Editor: wrong or refused geometry.** Opening the same file again while its earlier edit closes no longer breaks the new edit, and editing one copy of a mesh no longer changes another, which could make Finish fail. Merge, Weld and Duplicate keep the right vertex data, blended normals keep their full length, and Merge, Weld or Dissolve now stop before they leave a part without faces.
+- **Mesh Editor: cloth parts.** After **Add to part** on a part that moves with cloth, the cloth stays on its own vertices through later edits, and Subdivide and similar tools work on that part.
+- **Mesh Editor: vertex table.** Edits in the vertex table work after Merge, Weld, Edge Split and Subdivide, and keep your **Morph & Refit** state.
+- **Mesh Editor: .pam and .pamlod files.** Some .pam files opened scrambled or not at all; they now open correctly. Editing large .pamlod files is faster.
+- **Mesh Editor: Free Edit.** **Finish Edit Mesh** no longer refuses most edited model files (.obj, .glb), or game files after Extrude, Inset, Split or Edge Split, and no longer mixes old and new geometry. Models without materials and parts whose faces were all deleted no longer block the package. After an export you can go on editing; the next package goes into a new folder beside the first.
+- **Mesh Editor: Morph & Refit.** A fitting shape preview can be applied or cancelled after you change the selection. Saving a fitting setup without sliders, and a failed fit check, now say what is missing.
+- **Mesh Editor: Hair Tools.** Changing a hair color is much faster. In a local test, one texture took 0.6 seconds instead of 9.5.
+- **AI connections** (experimental) can open .obj and .glb files from disk in **Mesh Editor**, and start **Hair Tools** or open a tattoo body without an editor already open. An edit that CDMW refuses is no longer reported as done.
 
 ### Docs
 

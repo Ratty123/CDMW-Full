@@ -256,6 +256,11 @@ def _pack_pac_normal(normal: tuple[float, float, float], existing_packed: int = 
         return max(0, min(1023, round((value + 1.0) * 511.5)))
 
     nx, ny, nz = normal
+    length = math.hypot(nx, ny, nz)
+    if math.isfinite(length) and (1e-8 < length < 0.99 or (length > 1.01 and nz)):
+        # z comes back from x and y, so a shorter or longer vector would change direction.
+        # A stored x and y longer than 1 read back with z at 0: those keep their own bits.
+        nx, ny, nz = nx / length, ny / length, nz / length
     packed = (_enc(nx) << 10) | (_enc(ny) << 20)
     if nz < 0.0:
         sign = _PAC_NORMAL_Z_SIGN_BIT

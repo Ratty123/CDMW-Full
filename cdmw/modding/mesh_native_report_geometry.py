@@ -14,6 +14,7 @@ from cdmw.modding.mesh_native_binary_io import (
 from cdmw.modding.mesh_native_core_payload_helpers import _copy_vertex_aligned_list, _index
 from cdmw.modding.mesh_native_history import _changed_vertices_for_report, _changed_vertices_from_report_item
 from cdmw.modding.mesh_native_report_application import _merge_changed_vertices
+from cdmw.modding.mesh_native_session_state import _forgets_native_copies_when_refused
 from cdmw.modding.mesh_parser import ParsedMesh
 
 
@@ -91,6 +92,7 @@ def _read_vertex_aligned_native_channels(
     )
 
 
+@_forgets_native_copies_when_refused
 def _apply_cleanup_report(mesh: ParsedMesh, report: Mapping[str, object]) -> set[int] | None:
     affected: set[int] = set()
     submesh_reports = report.get("submeshes")
@@ -215,6 +217,7 @@ def _apply_cleanup_report(mesh: ParsedMesh, report: Mapping[str, object]) -> set
     return affected
 
 
+@_forgets_native_copies_when_refused
 def _apply_auto_uv_report(mesh: ParsedMesh, report: Mapping[str, object]) -> dict[int, Sequence[int] | set[int]] | None:
     changed: dict[int, Sequence[int] | set[int]] = {}
     submesh_reports = report.get("submeshes")
@@ -359,6 +362,7 @@ def _apply_auto_uv_report(mesh: ParsedMesh, report: Mapping[str, object]) -> dic
     return changed
 
 
+@_forgets_native_copies_when_refused
 def _apply_uv_transform_report(mesh: ParsedMesh, report: Mapping[str, object]) -> dict[int, Sequence[int] | set[int]] | None:
     changed: dict[int, Sequence[int] | set[int]] = {}
     submesh_reports = report.get("submeshes")

@@ -14,6 +14,7 @@ from cdmw.domain.mesh import (
     MeshObjectTransformState,
     MeshExportValidationReport,
 )
+from cdmw.modding.mesh_native_core import native_mesh_editor_session_generation
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.domain.mesh.replacement import MeshReplacementState
 from cdmw.domain.mesh.hair import HairAuthoringState
@@ -262,6 +263,8 @@ class _MeshEditSession:
     # Python working mesh is still deliberately stale when an operation is
     # recorded.
     native_editor_topology_summaries: tuple[Mapping[str, int], ...] = ()
+    # Part index -> for each vertex, the earlier vertices it was made of and their weights.
+    native_editor_vertex_sources: Mapping[int, Sequence[Sequence[tuple[int, float]]]] = field(default_factory=dict)
     base_mesh_is_original_parse: bool = False
     neutral_appearance: object | None = None
     # Set when the working mesh itself holds the shape the character is displayed
@@ -269,6 +272,8 @@ class _MeshEditSession:
     # is for a session that holds the bind pose and still has to be displayed.
     displayed_appearance: object | None = None
     source_coordinate_base_mesh: ParsedMesh | None = None
+    # ``source_coordinate_base_mesh`` in the displayed shape, made on first use.
+    displayed_source_base_mesh: ParsedMesh | None = field(default=None, repr=False)
     mesh_format: str = ""
     lod_index: int = 0
     output_policy: str = "read_only"
@@ -370,6 +375,7 @@ class _MeshEditSession:
     export_lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     closed: bool = False
     native_editor_session_ready: bool = False
+    native_editor_session_generation: int = 0
     native_editor_selection_signature: tuple[object, ...] = ()
     selection_stroke_id: str = ""
     selection_stroke_sequence: int = -1
@@ -401,6 +407,13 @@ class _MeshEditSession:
     native_history_undo_count: int = 0
     native_history_redo_count: int = 0
     native_history_retained_bytes: int = 0
+
+
+def note_native_editor_session_open(session: _MeshEditSession) -> None:
+    """The core has just opened this edit's mesh; remember which opening is its own."""
+
+    session.native_editor_session_ready = True
+    session.native_editor_session_generation = native_mesh_editor_session_generation(session.session_id)
 
 
 @dataclass(slots=True)

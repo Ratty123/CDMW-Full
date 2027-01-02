@@ -1,5 +1,6 @@
 """DDS colour editing for declared hair base maps on the existing command worker."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 
@@ -8,9 +9,10 @@ from PIL import Image
 
 from cdmw.core.dds_native import inspect_dds_native
 from cdmw.core.texture_native import (
+    NativeTextureEncodeRequest,
     decode_dds_preview_with_directxtex,
     default_png_source_color_policy,
-    encode_dds_with_directxtex,
+    encode_dds_batch_with_directxtex,
 )
 from cdmw.domain.cancellation import raise_if_cancelled
 
@@ -36,12 +38,21 @@ def recolor_hair_dds(data, color, stop_event):
         root = Path(directory)
         source = root / "source.dds"
         source.write_bytes(data)
+
+        def decode(mip):
+            return decode_dds_preview_with_directxtex(
+                source, root / f"color-{mip.level}.png", max_dimension=0,
+                requested_mip=mip.level, stop_event=stop_event)
+
+        raise_if_cancelled(stop_event, "Hair recoloring cancelled")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            decoded = list(pool.map(decode, info.mip_levels))
+        raise_if_cancelled(stop_event, "Hair recoloring cancelled")
+        if not all(decoded):
+            raise ValueError("The native DDS decoder could not read the hair color texture.")
         for mip in info.mip_levels:
-            png, encoded = root / f"color-{mip.level}.png", root / f"color-{mip.level}.dds"
+            png = root / f"color-{mip.level}.png"
             raise_if_cancelled(stop_event, "Hair recoloring cancelled")
-            if not decode_dds_preview_with_directxtex(source, png, max_dimension=0,
-                    requested_mip=mip.level, stop_event=stop_event):
-                raise ValueError("The native DDS decoder could not read the hair color texture.")
             with Image.open(png) as image:
                 pixels = np.array(image.convert("RGBA"))
             if pixels.shape[:2] != (mip.height, mip.width):
@@ -54,11 +65,17 @@ def recolor_hair_dds(data, color, stop_event):
             shade = np.minimum(luminance / reference_luminance, 1.)
             pixels[:, :, :3] = (target * shade[:, :, None] * 255.).round().astype(np.uint8)
             Image.fromarray(pixels).save(png)
-            if not encode_dds_with_directxtex(
-                    png, encoded, dds_format=info.format_name,
-                    width=mip.width, height=mip.height, mip_count=1,
-                    source_color_policy=default_png_source_color_policy(info.format_name),
-                    stop_event=stop_event):
+        # One encoder run for the whole chain: starting it takes longer than encoding a mip.
+        written = encode_dds_batch_with_directxtex([
+            NativeTextureEncodeRequest(
+                input_path=root / f"color-{mip.level}.png", output_path=root / f"color-{mip.level}.dds",
+                dds_format=info.format_name, width=mip.width, height=mip.height, mip_count=1,
+                source_color_policy=default_png_source_color_policy(info.format_name))
+            for mip in info.mip_levels], stop_event=stop_event)
+        raise_if_cancelled(stop_event, "Hair recoloring cancelled")
+        for mip in info.mip_levels:
+            encoded = root / f"color-{mip.level}.dds"
+            if not written.get(str(encoded.resolve())) or not encoded.is_file():
                 raise ValueError("The native DDS encoder could not write the hair color texture.")
             encoded_data = encoded.read_bytes()
             encoded_info = inspect_dds_native(encoded_data)

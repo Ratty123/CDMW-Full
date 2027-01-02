@@ -4601,6 +4601,10 @@ class RustMeshAuthoringTests(unittest.TestCase):
         nested = shared
         for _ in range(9):
             nested = [nested]
+        # A set's pieces carry their Preview Core layer colours this deep; they could not be opened again.
+        rust_authoring_module._validate_bounded_rust_material_value([shared, nested], [131072])
+        for _ in range(4):
+            nested = [nested]
         with self.assertRaisesRegex(rust_authoring_module.RustMeshAuthoringError, "safe snapshot limit"):
             rust_authoring_module._validate_bounded_rust_material_value([shared, nested], [131072])
         cyclic = []

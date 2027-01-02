@@ -52,6 +52,7 @@ def _proxy(name: str):
 
     return call
 
+_forget_native_mesh_copies_in_payload = _proxy("_forget_native_mesh_copies_in_payload")
 _get_native_mesh_core_service = _proxy("_get_native_mesh_core_service")
 _native_mesh_core_service_enabled = _proxy("_native_mesh_core_service_enabled")
 run_process_with_cancellation = _proxy("run_process_with_cancellation")
@@ -385,6 +386,8 @@ def _run_native_mesh_core_job(
         )
 
     _clear_last_native_job_stall()
+    requested = payload
+    answered = False
     payload = tokenize_native_payload(payload)
     job_root = Path(tempfile.mkdtemp(prefix="cdmw_mesh_core_"))
     job_path = job_root / "job.json"
@@ -484,6 +487,7 @@ def _run_native_mesh_core_job(
             return None
         report = restore_native_report(report)
         _LAST_NATIVE_JOB_ERROR[0] = ""
+        answered = True
         return report
     except RunCancelled:
         raise
@@ -498,4 +502,6 @@ def _run_native_mesh_core_job(
         note_failure(f"{type(exc).__name__}: {exc}", exc_info=True)
         return None
     finally:
+        if not answered:
+            _forget_native_mesh_copies_in_payload(requested)
         shutil.rmtree(job_root, ignore_errors=True)

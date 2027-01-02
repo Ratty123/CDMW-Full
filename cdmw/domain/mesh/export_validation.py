@@ -168,7 +168,9 @@ def validate_mesh_export(
     allowed_operation_lod_indices: Iterable[int] | None = None,
     require_operation_source_mapping: bool = True,
     exact_output: bool = True,
+    new_file: bool = False,
 ) -> MeshExportValidationReport:
+    """Check ``mesh`` for its writer; ``new_file`` is Free Edit's package, which needs no game part to match."""
     mesh_format = str(getattr(mesh, "format", "") or "").strip().lower()
     submeshes = tuple(getattr(mesh, "submeshes", ()) or ())
     issues: list[MeshExportValidationIssue] = []
@@ -211,7 +213,9 @@ def validate_mesh_export(
         original_submesh = original_submeshes[submesh_index] if submesh_index < len(original_submeshes) else None
         deleted_pac_part = (mesh_format == "pac" and not vertices and not faces
                             and _export_topology_contract(submesh, original_submesh) is not None)
-        if not vertices and not deleted_pac_part:
+        left_out = new_file and not vertices and not faces and any(
+            getattr(part, "faces", None) for part in submeshes)
+        if not vertices and not deleted_pac_part and not left_out:
             _add(
                 issues,
                 "blocker",
@@ -225,7 +229,7 @@ def validate_mesh_export(
         for vertex_index, vertex in enumerate(vertices):
             if _vec3(vertex) is None:
                 _add(issues, "blocker", "invalid_vertex_position", "Vertex position is missing or non-finite.", "topology", submesh_index=submesh_index, vertex_index=vertex_index)
-        if not faces and not deleted_pac_part:
+        if not faces and not deleted_pac_part and not left_out:
             _add(
                 issues,
                 "warning",
@@ -238,7 +242,8 @@ def validate_mesh_export(
             )
         _validate_faces(issues, faces, len(vertices), submesh_index)
         _validate_vertex_channels(issues, len(vertices), uvs, normals, tangents, submesh_index)
-        _validate_material(issues, submesh, submesh_index, texture_keys=texture_keys, texture_exists=texture_exists)
+        _validate_material(issues, submesh, submesh_index, texture_keys=texture_keys,
+                           texture_exists=texture_exists, new_file=new_file)
         skinned = _validate_skinning(
             issues,
             submesh,
@@ -281,16 +286,18 @@ def validate_mesh_export(
             if sidecar_warnings is not None
             else getattr(mesh, "_cdmw_sidecar_warnings", ()),
         )
-    _validate_edit_operations(
-        issues,
-        mesh,
-        original_mesh,
-        operation_values,
-        requires_operations=_mesh_requires_edit_operations(mesh, requires_edit_operations),
-        allowed_lod_indices=allowed_operation_lod_indices,
-        require_source_mapping=require_operation_source_mapping,
-    )
     if exact_output:
+        # The list says what to write back into the source file. A new file holds the whole
+        # mesh as it stands, so an edit the list misses or describes differently is no fault.
+        _validate_edit_operations(
+            issues,
+            mesh,
+            original_mesh,
+            operation_values,
+            requires_operations=_mesh_requires_edit_operations(mesh, requires_edit_operations),
+            allowed_lod_indices=allowed_operation_lod_indices,
+            require_source_mapping=require_operation_source_mapping,
+        )
         _validate_topology_contract(issues, submeshes, original_submeshes)
 
     return MeshExportValidationReport(
@@ -508,8 +515,12 @@ def _validate_material(
     *,
     texture_keys: set[str] | None,
     texture_exists: Callable[[str], bool] | None,
+    new_file: bool = False,
 ) -> None:
     material = str(getattr(submesh, "material", "") or "").strip()
+    if new_file:
+        # An OBJ made without materials; the package names the slot after the part.
+        material = material or str(getattr(submesh, "name", "") or "").strip()
     texture = str(getattr(submesh, "texture", "") or "").strip()
     if not material:
         _add(
@@ -558,9 +569,18 @@ def _validate_material(
         )
 
 
+def _has_unnormalized_row(submesh) -> bool:
+    for row in getattr(submesh, "bone_weights", ()) or ():
+        total = sum(_coerce_float(weight) or 0.0 for weight in row)
+        if row and not math.isclose(total, 1.0, rel_tol=0.02, abs_tol=0.02):
+            return True
+    return False
+
+
 def _validate_skin_weight_rows(
     issues, bone_indices, bone_weights, submesh_index, original_submesh,
     skeleton_bone_count, topology_contract, *, exact_output=True, source_vertex_indices=None,
+    opened_unnormalized=False,
 ):
     preserved_unnormalized = False
     # Free Edit publishes OBJ geometry, without a shared rig or PAC writeback.
@@ -656,7 +676,7 @@ def _validate_skin_weight_rows(
                 source_vertex_indices=source_vertex_indices,
             ):
                 preserved_unnormalized = True
-            else:
+            elif not opened_unnormalized:  # A new vertex takes such a row from its neighbours.
                 _add(
                     issues,
                     "blocker",
@@ -725,7 +745,16 @@ def _validate_skinning(
         original_submesh, bone_indices, bone_weights, topology_contract=topology_contract,
         source_vertex_indices=source_vertex_indices,
     )
-    if changed_from_original or (safe_replacement_authorized and topology_contract is not None):
+    # Extrude, Inset, Split or Merge gives a part other vertices, and their rows follow from that.
+    # A new file holds no weights, so only weights edited on the opened vertices would be lost in it.
+    follows_geometry = (
+        not exact_output and not safe_replacement_authorized and original_submesh is not None
+        and (vertex_count != len(tuple(getattr(original_submesh, "vertices", ()) or ()))
+             or [tuple(face) for face in getattr(submesh, "faces", ()) or ()]
+             != [tuple(face) for face in getattr(original_submesh, "faces", ()) or ()])
+    )
+    if not follows_geometry and (
+            changed_from_original or (safe_replacement_authorized and topology_contract is not None)):
         if safe_replacement_authorized and mesh_format == "pac" and (
             exact_output or safe_replacement_source_vertices is not None
         ):
@@ -764,6 +793,7 @@ def _validate_skinning(
         issues, bone_indices, bone_weights, submesh_index, original_submesh,
         skeleton_bone_count, topology_contract, exact_output=exact_output,
         source_vertex_indices=source_vertex_indices,
+        opened_unnormalized=follows_geometry and _has_unnormalized_row(original_submesh),
     )
     return True
 

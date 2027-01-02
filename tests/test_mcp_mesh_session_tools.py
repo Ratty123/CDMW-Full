@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
 
 from cdmw.mcp.errors import ToolError
@@ -59,6 +60,23 @@ def test_result_page_buttons_are_pressed_and_hidden_ones_refused(editor):
     assert pressed == ["resume", "next_pass", "add_to_archive_browser", "check"]
     with pytest.raises(ToolError, match="not shown"):
         call(action="return_to_new_item")
+
+
+def test_a_button_the_page_refuses_says_why(editor):
+    """While Build Mod ran, Start next edit pass was refused in the page's status line only,
+    and the tool answered that it was pressed."""
+
+    class Page(QObject):
+        said = Signal(str, bool)
+
+    tab, _pressed, call = editor
+    page = Page(tab)
+    tab.status_message_requested = page.said
+    button = tab.findChild(QPushButton, RESULT_BUTTONS["next_pass"])
+    button.clicked.connect(lambda: page.said.emit("Wait for the current Mesh Editor task to finish.", True))
+    with pytest.raises(ToolError, match="Wait for the current Mesh Editor task"):
+        call(action="next_pass")
+    assert call(action="resume")["pressed"] == "resume"
 
 
 def test_name_draft_fills_the_dialog_and_saves_its_lineage(editor, tmp_path, monkeypatch):

@@ -39,10 +39,7 @@ from cdmw.core.helper_progress import (
     HELPER_INACTIVITY_TIMEOUT_SECONDS,
     HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
 )
-from cdmw.modding.mesh_native_session_state import (
-    _native_mesh_core_session_cache,
-    _native_mesh_core_session_cache_lock,
-)
+from cdmw.modding.mesh_native_session_state import _record_native_mesh_session_submesh
 from cdmw.modding.mesh_native_snapshot_create import native_submesh_snapshot_timeout_seconds
 from cdmw.models import RunCancelled
 
@@ -58,9 +55,7 @@ _invalidate_native_mesh_session_submeshes = _proxy("_invalidate_native_mesh_sess
 _mesh_session_item_from_native_snapshot = _proxy("_mesh_session_item_from_native_snapshot")
 _mesh_snapshot_metadata = _proxy("_mesh_snapshot_metadata")
 _native_job_kwargs = _proxy("_native_job_kwargs")
-_native_mesh_session_cache_key = _proxy("_native_mesh_session_cache_key")
 _native_mesh_session_id = _proxy("_native_mesh_session_id")
-_native_mesh_session_signature = _proxy("_native_mesh_session_signature")
 _native_preview_delta_output_path = _proxy("_native_preview_delta_output_path")
 _native_submesh_snapshot_item = _proxy("_native_submesh_snapshot_item")
 _run_native_mesh_core_service_job = _proxy("_run_native_mesh_core_service_job")
@@ -84,6 +79,11 @@ def restore_native_mesh_submesh_snapshot(
     raw_submeshes = snapshot.get("submeshes")
     if not isinstance(raw_submeshes, list):
         return False
+    # The snapshot names the native copies of the mesh it was taken from. This mesh gets
+    # its own: with one copy for both, an edit to either changed what the core held for the
+    # other, and a later undo, clone or Finish read the wrong geometry or was refused.
+    raw_submeshes = [_snapshot_item_for_mesh(mesh, item) for item in raw_submeshes]
+    snapshot = {**dict(snapshot), "submeshes": raw_submeshes}
     use_inactivity_watchdog = (timeout_seconds is None) or (inactivity_timeout_seconds is not None)
     effective_timeout = native_submesh_snapshot_timeout_seconds(
         timeout_seconds,
@@ -192,18 +192,23 @@ def restore_native_mesh_submesh_snapshot(
                 stored_native = False
                 break
     if stored_native:
-        with _native_mesh_core_session_cache_lock:
-            for session_id, session_items in session_items_by_id.items():
-                for session_item in session_items:
-                    submesh_index = _index(session_item.get("index"))
-                    if submesh_index is not None and 0 <= submesh_index < len(mesh.submeshes):
-                        _native_mesh_core_session_cache[_native_mesh_session_cache_key(mesh, submesh_index)] = (
-                            _native_mesh_session_signature(mesh.submeshes[submesh_index]),
-                            session_id,
-                        )
+        for session_id, session_items in session_items_by_id.items():
+            for session_item in session_items:
+                submesh_index = _index(session_item.get("index"))
+                if submesh_index is not None and 0 <= submesh_index < len(mesh.submeshes):
+                    _record_native_mesh_session_submesh(mesh, submesh_index, session_id)
     else:
         _invalidate_native_mesh_session_submeshes(mesh, restored_indices)
     return True
+
+def _snapshot_item_for_mesh(mesh: ParsedMesh, item: object) -> object:
+    if not isinstance(item, Mapping) or not str(item.get("session_id") or "").strip():
+        return item
+    index = _index(item.get("index"))
+    if index is None or index < 0:
+        return item
+    return {**dict(item), "session_id": _native_mesh_session_id(mesh, index)}
+
 
 def _shared_native_submesh_indices(
     target_mesh: ParsedMesh,
@@ -364,12 +369,8 @@ def restore_native_mesh_submeshes_from_mesh(
                         stored_native = False
                         break
         if stored_native:
-            with _native_mesh_core_session_cache_lock:
-                for submesh_index, session_id in target_sessions.items():
-                    _native_mesh_core_session_cache[_native_mesh_session_cache_key(target_mesh, submesh_index)] = (
-                        _native_mesh_session_signature(target_mesh.submeshes[submesh_index]),
-                        session_id,
-                    )
+            for submesh_index, session_id in target_sessions.items():
+                _record_native_mesh_session_submesh(target_mesh, submesh_index, session_id)
         else:
             _invalidate_native_mesh_session_submeshes(target_mesh, restored_indices)
         return True

@@ -18,6 +18,7 @@ from cdmw.modding.mesh_native_core_payload_helpers import _finite_float, _index,
 from cdmw.modding.mesh_native_history import _changed_vertices_for_report, _changed_vertices_from_report_item, _native_history_vertex_delta
 from cdmw.modding.mesh_native_payloads import _i32_range_report_values
 from cdmw.modding.mesh_native_preview_payloads import _native_preview_vertex_update_group
+from cdmw.modding.mesh_native_session_state import _forgets_native_copies_when_refused
 from cdmw.modding.mesh_parser import ParsedMesh
 
 
@@ -43,6 +44,7 @@ def _refresh_mesh_totals(mesh: ParsedMesh) -> None:
         submesh.face_count = len(submesh.faces or [])
 
 
+@_forgets_native_copies_when_refused
 def _apply_transform_report(mesh: ParsedMesh, report: Mapping[str, object]) -> dict[int, Sequence[int] | set[int]] | None:
     changed: dict[int, Sequence[int] | set[int]] = {}
     submesh_reports = report.get("submeshes")
@@ -175,6 +177,7 @@ def _apply_selection_report(mesh: ParsedMesh, report: Mapping[str, object]) -> d
     return selected_by_submesh
 
 
+@_forgets_native_copies_when_refused
 def _apply_recalculate_normals_report(
     mesh: ParsedMesh,
     report: Mapping[str, object],
@@ -260,6 +263,7 @@ def _apply_recalculate_normals_report(
     return changed if return_changed_vertices else affected
 
 
+@_forgets_native_copies_when_refused
 def _apply_generate_tangents_report(mesh: ParsedMesh, report: Mapping[str, object]) -> set[int] | None:
     affected: set[int] = set()
     submesh_reports = report.get("submeshes")

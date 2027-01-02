@@ -73,10 +73,18 @@ class MeshEditorTabShellMixin(
         self.log_view.setMaximumBlockCount(2000)
         self.log_view.hide()
         self.status_message_requested.connect(self._append_tool_log)
+        self.status_message_requested.connect(self._show_message_on_result_page)
 
     def _append_tool_log(self, message: str, _error: bool) -> None:
         timestamp = time.strftime("%H:%M:%S")
         self.log_view.appendPlainText("[" + timestamp + "] " + str(message))
+
+    def _show_message_on_result_page(self, message: str, _error: bool) -> None:
+        # The main window's status bar alone is easy to miss: a button there that was
+        # refused, such as Start next edit pass for a hairstyle, seemed to do nothing.
+        show = getattr(getattr(self, "standalone_native_host_frame", None), "show_result_message", None)
+        if callable(show):
+            show(message)
 
     def _initialize_dotnet_material_parameter_state(self) -> None:
         self.standalone_dotnet_material_parameter_generation = 0

@@ -11,6 +11,8 @@ from dataclasses import replace
 from uuid import uuid4
 
 from cdmw.domain.mesh.editing import MeshEditCommand, MeshEditSelection
+from cdmw.services.mesh_import_vertex_sources import followed_state
+from cdmw.services.mesh_service_payloads import REPORT_VERTEX_SOURCES
 from cdmw.services.mesh_single_file_rebuild import folded_snapshot, joined_rows, refuse_oversized_parts
 
 COPYING_ACTIONS = frozenset({"duplicate", "mirror"})
@@ -66,22 +68,14 @@ def layers_for_parts(session, part_count: int) -> dict[str, object]:
 def copy_inside_parts(service, session_id: str, command: MeshEditCommand):
     """Run Duplicate or Mirror and leave the copy, selected, in the part it was made from."""
     from cdmw.services.mesh_replacement_import import commit_replacement
-    from cdmw.services.mesh_service import MeshService
 
     snapshot = service.capture_export_snapshot(session_id)
-    state, selection = snapshot.replacement_state, command.selection
+    selection = command.selection
     count = len(snapshot.mesh.submeshes)
     chosen = sorted(index for index in {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(),
                                         *selection.face_map()} if 0 <= index < count)
     refuse_oversized_parts(snapshot.mesh, command.action, chosen, selection, lambda index: index)
-    scratch = MeshService(max_history=1, max_history_bytes=service.max_history_bytes)
-    scratch_id = f"{session_id}:copy:{uuid4()}"
-    scratch.open_edit_session(snapshot.mesh, session_id=scratch_id, mode="edit", load_layer_project=False)
-    try:
-        result = scratch.apply_command(scratch_id, command)
-        edited = scratch.working_mesh(scratch_id, clone=True)
-    finally:
-        scratch.close_edit_session(scratch_id, force_without_saving=True)
+    result, edited, _selection, sources = _edited_copy(service, snapshot, command)
     copies = edited.submeshes[count:]
     if not copies:
         return result
@@ -90,14 +84,63 @@ def copy_inside_parts(service, session_id: str, command: MeshEditCommand):
               if any(copy.name.startswith(snapshot.mesh.submeshes[index].name) for copy in copies)]
     if len(owners) != len(copies):
         raise ValueError(f"{command.label} could not tell which part each copy belongs to. Select one part at a time.")
-    candidate, faces = edited, {}
+    candidate, faces, joined = edited, {}, {}
     candidate.submeshes = list(snapshot.mesh.submeshes)
-    for owner, added in zip(owners, copies):
+    for index, (owner, added) in enumerate(zip(owners, copies), count):
         part = candidate.submeshes[owner]
+        if index in sources:
+            joined[owner] = [*([(vertex, 1.0)] for vertex in range(len(part.vertices))), *sources[index]]
         candidate.submeshes[owner] = joined_rows(part, [added])[0]
         faces[owner] = range(len(part.faces), len(part.faces) + len(added.faces))
     if candidate.lod_levels:
         candidate.lod_levels = [candidate.submeshes, *candidate.lod_levels[1:]]
     return commit_replacement(
-        service, snapshot, candidate, replace(state, revision=state.revision + 1), label=command.label,
+        service, snapshot, candidate, _followed(snapshot, candidate, joined), label=command.label,
         selection=MeshEditSelection.from_maps(faces_by_submesh=faces))
+
+
+def edit_cloth_parts(service, session_id: str, command: MeshEditCommand):
+    """Run an edit that may add or remove vertices of an imported part, and keep its cloth on them.
+
+    The output is built before anything changes, so an edit its cloth cannot follow is
+    refused here instead of at Finish.
+    """
+    from cdmw.services.mesh_replacement_import import commit_replacement
+
+    snapshot = service.capture_export_snapshot(session_id)
+    result, edited, selection, sources = _edited_copy(service, snapshot, command)
+    if len(edited.submeshes) != len(snapshot.mesh.submeshes):
+        raise ValueError(SEPARATE_REFUSAL)
+    if all(list(old.vertices) == list(new.vertices) and list(old.faces) == list(new.faces)
+           and list(old.uvs) == list(new.uvs)
+           for old, new in zip(snapshot.mesh.submeshes, edited.submeshes)):
+        return result
+    return commit_replacement(service, snapshot, edited, _followed(snapshot, edited, sources), label=command.label,
+                              selection=selection)
+
+
+def _edited_copy(service, snapshot, command: MeshEditCommand):
+    """What ``command`` gives on a copy of the mesh.
+
+    Its result, the mesh, the selection, and for each edited part the earlier vertices that
+    each of its vertices was made of.
+    """
+    from cdmw.services.mesh_service import MeshService
+
+    scratch = MeshService(max_history=1, max_history_bytes=service.max_history_bytes)
+    scratch_id = f"{snapshot.session_id}:copy:{uuid4()}"
+    scratch.open_edit_session(snapshot.mesh, session_id=scratch_id, mode="edit", load_layer_project=False)
+    try:
+        result = scratch.apply_command(
+            scratch_id, replace(command, params={**command.params, REPORT_VERTEX_SOURCES: True}))
+        sources = scratch._session(scratch_id).native_editor_vertex_sources
+        return (result, scratch.working_mesh(scratch_id, clone=True),
+                scratch.session_view(scratch_id).selection, sources)
+    finally:
+        scratch.close_edit_session(scratch_id, force_without_saving=True)
+
+
+def _followed(snapshot, edited, sources):
+    """The next output state, with the cloth of each edited part on its new vertices."""
+    state = replace(snapshot.replacement_state, revision=snapshot.replacement_state.revision + 1)
+    return followed_state(snapshot.mesh, edited, state, sources)

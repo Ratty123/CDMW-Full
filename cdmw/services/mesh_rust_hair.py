@@ -1132,7 +1132,7 @@ def apply_hair_candidate(authoring, payload, label, stop_event=None):
     # scalp sections retains the user's output choice when not emptied.
     parts = tuple(replace(part, import_positions=tuple(candidate.submeshes[part.target_index].vertices),
                           import_normals=tuple(candidate.submeshes[part.target_index].normals),
-                          included=_part_included(part),
+                          vertex_sources=(), included=_part_included(part),
                           source_label=HAIR_GUIDES_SOURCE)
                   if part.target_index in owned else replace(part, included=False) if has_generated_groups else part
                   for part in snapshot.replacement_state.parts)

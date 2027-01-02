@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 
 from cdmw.modding.mesh_native_core_payload_helpers import _finite_float, _index
@@ -77,7 +78,11 @@ def _copy_blend_tuple_list(
             return []
         left_values = _tuple_value(values[left], size)
         right_values = _tuple_value(values[right], size)
-        result.append(tuple(left_values[index] + (right_values[index] - left_values[index]) * factor for index in range(size)))
+        mixed = tuple(left_values[index] + (right_values[index] - left_values[index]) * factor for index in range(size))
+        if size == 3:  # A normal or a tangent: a mix of two directions is shorter than either.
+            length = math.hypot(*mixed)
+            mixed = tuple(value / length for value in mixed) if length > 1e-8 else left_values if factor < 0.5 else right_values
+        result.append(mixed)
     return result
 
 

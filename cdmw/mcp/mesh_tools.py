@@ -205,6 +205,11 @@ def _hair(service, session_id) -> dict[str, object] | None:
             "revision": int(state.revision)}
 
 
+def _building(tab) -> bool:
+    busy_output = getattr(tab, "_mesh_direct_output_busy", None)
+    return bool(busy_output()) if callable(busy_output) else False
+
+
 def _session_of(call):
     """(the UI's facts, the session) for the shown document, read on the UI thread."""
 
@@ -222,15 +227,19 @@ def _session_of(call):
             asking = _draft_question(tab)
             if asking:
                 facts["asks"] = asking
+            if tab is not None:
+                # After Finish the edit is closed, and Build Mod or the next pass runs from here.
+                # The accepted page says what its buttons did, or why one was refused.
+                said = getattr(getattr(tab, "standalone_native_host_frame", None), "result_message", None)
+                facts.update(status=(said() if callable(said) else "") or _status(tab), building=_building(tab))
             return facts, None
         registry = context.command_registry()
-        busy_output = getattr(tab, "_mesh_direct_output_busy", None)
         facts.update({
             "open": True,
             "ready": bool(getattr(tab, "standalone_rust_ready", False)),
             "status": _status(tab),
             "busy": _busy(tab),
-            "building": bool(busy_output()) if callable(busy_output) else False,
+            "building": _building(tab),
             "session_folder": str(getattr(tab, "standalone_rust_session_root", "") or ""),
             "commands": len(registry.commands("mesh_editor")) if registry is not None else 0,
             # Whether this helper takes editing by numbers (mesh_select, mesh_topology ...).
@@ -1005,6 +1014,10 @@ def _build_mod(call) -> dict[str, object]:
         game_folder = str(getattr(context, "game_folder", lambda: "")() or "")
         QT_USER_ROLE, QT_CHECKED, QT_UNCHECKED = (Qt.ItemDataRole.UserRole, Qt.CheckState.Checked,
                                                   Qt.CheckState.Unchecked)
+        target = getattr(tab, "_mesh_output_target", None)
+        if callable(target) and target() is None:
+            raise ToolError(UNAVAILABLE, "This mesh has no archive target, so Build Mod is not offered for it: "
+                                         "export a file opened from disk with mesh_export_pac or mesh_export.")
         tab_direct_output.MeshModExportDialog = _Answered
         try:
             tab._start_mesh_mod_build_requested()

@@ -195,6 +195,25 @@ def test_a_body_is_opened_with_the_tool_on(helper, monkeypatch):
 
 
 
+def test_a_body_with_saved_drafts_answers_with_the_question_the_page_asks(helper, monkeypatch):
+    """The tool waited its full three minutes for an editor that waited for an answer."""
+    from cdmw.mcp import mesh_hair_tools, mesh_tools
+    from cdmw.ui.mesh_editor import tattoo_flow
+
+    def opened(tab, model, finished):
+        tab.standalone_rust_ready, tab._pending_tattoo_start = False, model.path
+        tab._draft_choice_showing = lambda: True
+        finished("")
+
+    monkeypatch.setattr(tattoo_flow, "open_tattoo_model", opened)
+    monkeypatch.setattr(mesh_hair_tools, "_setup_document", lambda context: helper)
+    monkeypatch.setattr(mesh_tools, "_view", lambda _context: helper)
+    monkeypatch.setattr(mesh_tools, "_act", lambda call, start: start())
+    answer = _run("mesh.tattoo_open", {"character": "Damiane"}, SimpleNamespace(ui_call=lambda function: function()))
+    assert answer["opened"] is True and answer["ready"] is False
+    assert "fresh" in answer["asks"]["answers"] and "mesh_draft_choice" in answer["message"]
+
+
 def test_opening_a_body_shows_the_mesh_editor_when_it_was_never_opened(helper, monkeypatch):
     from cdmw.mcp import mesh_hair_tools, mesh_tools
     from cdmw.ui.mesh_editor import tattoo_flow

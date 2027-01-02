@@ -120,6 +120,11 @@ def test_mesh_state_says_why_the_editor_cannot_start(connect, app) -> None:
         assert state["open"] is False
         assert state["unavailable"] == "Mesh Editor unavailable: provenance manifest is missing"
         assert "asks" not in state
+        # Build Mod runs after Finish, when no edit is open: its answer points here for it.
+        holder.active._mesh_direct_output_busy = lambda: True
+        assert mcp.ok("mesh_state")["building"] is True
+        holder.active._mesh_direct_output_busy = lambda: False
+        assert mcp.ok("mesh_state")["building"] is False
         assert mcp.error("mesh_draft_choice", {"answer": "fresh"})["code"] == "unavailable"
         # "Continue where you left off?": shown as 'asks', answered by its own buttons.
         pressed = []
@@ -454,6 +459,11 @@ def test_build_mod_presses_the_button_with_its_dialog_filled_and_reports_a_refus
     try:
         assert mcp.ok("mesh_build_mod", {"output_folder": str(out), "mod_name": "After finish"})["started"]
         assert built[-1][0] == "After finish"
+        # A file opened from disk has no target: the answer says so, not only that nothing started.
+        ui._mesh_output_target, building[0] = (lambda: None), False
+        error = mcp.error("mesh_build_mod", {"output_folder": str(out)})
+        assert error["code"] == "unavailable" and "no archive target" in error["message"]
+        del ui._mesh_output_target
         ui.standalone_controller = None  # nothing open at all
         assert mcp.error("mesh_build_mod", {"output_folder": str(out)})["code"] == "unavailable"
     finally:

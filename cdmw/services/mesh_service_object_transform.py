@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from cdmw.domain.mesh import MeshObjectTransformState
 from cdmw.modding.mesh_native_core import apply_native_mesh_affine_transform_submeshes
 from cdmw.models import RunCancelled
-from cdmw.services.mesh_service_state import _MeshEditSession
+from cdmw.services.mesh_service_state import _MeshEditSession, note_native_editor_session_open
 
 
 def _service_call(name: str, *args: object, **kwargs: object) -> object:
@@ -202,7 +202,7 @@ class MeshObjectTransformServiceMixin:
             session.object_transform = current
             session.revision += 1
             if reopened_for_autosave:
-                session.native_editor_session_ready = True
+                note_native_editor_session_open(session)
                 session.native_editor_mesh_signature = _service_call(
                     "_native_editor_mesh_storage_signature", candidate
                 )

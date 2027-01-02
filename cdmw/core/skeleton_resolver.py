@@ -130,6 +130,7 @@ def _shared_prefix_len(left: str, right: str) -> int:
 #: A palette this short names too few bones to pick a rig on its own; see
 #: :func:`_short_palette_rig_is_near`.
 _SHORT_PALETTE = 8
+_STATIC_MODEL_EXTENSIONS = (".pam", ".pamlod")
 _PLAYER_MODELS = ("character", "model", "1_pc")
 _NPC_MODELS = ("character", "model", "3_npc")
 
@@ -1005,6 +1006,10 @@ def resolve_skeleton_for_model(
     read_entry_data: Optional[Callable[[ArchiveEntry], bytes]] = None,
 ) -> Tuple[Optional[ArchiveEntry], SkeletonResolveReport]:
     model_path = _normalize_virtual_path(getattr(model_entry, "path", ""))
+    if model_path.endswith(_STATIC_MODEL_EXTENSIONS):
+        # Static meshes store no bones. Searching a .pamlod for every rig's bone hashes
+        # took up to 30 seconds and never found one.
+        pac_data = b""
     descriptor_resolution = resolve_skeleton_descriptor_for_model(
         model_entry,
         archive_entries,

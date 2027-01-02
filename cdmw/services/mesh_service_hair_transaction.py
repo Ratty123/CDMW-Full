@@ -97,7 +97,7 @@ def commit_hair_vertices(authoring, snapshot, state, new, old, updates, label, s
         revision=snapshot.replacement_state.revision + 1,
         parts=tuple(replace(p, source_label=p.source_label or HAIR_GUIDES_SOURCE,
                             import_positions=tuple(changed[p.target_index].vertices),
-                            import_normals=tuple(changed[p.target_index].normals))
+                            import_normals=tuple(changed[p.target_index].normals), vertex_sources=())
                     if p.target_index in changed else p for p in snapshot.replacement_state.parts))
     with session.export_lock:
         if (session.closed or session.revision != snapshot.mesh_revision or session.hair_state is not snapshot.hair_state

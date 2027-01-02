@@ -300,6 +300,35 @@ def _native_editor_topology_summaries(report: Mapping[str, object]) -> tuple[dic
     return tuple(summaries)
 
 
+def _native_editor_vertex_sources(report: Mapping[str, object]) -> dict[int, list[list[tuple[int, float]]]]:
+    """Each edited part's vertices as the earlier vertices they are copies or blends of."""
+    from cdmw.modding.mesh_native_preview_payloads import (
+        _copy_vertex_indices_from_report_item, _vertex_blends_from_report_item,
+    )
+
+    edit_report = report.get("edit_report")
+    items = edit_report.get("submeshes") if isinstance(edit_report, Mapping) else None
+    found: dict[int, list[list[tuple[int, float]]]] = {}
+    for item in items if isinstance(items, list) else ():
+        index, stored = _coerce_index(item.get("index")), item.get("copy_vertex_indices_binary")
+        count = (_coerce_index(stored.get("count")) if isinstance(stored, Mapping)
+                 else len(item.get("copy_vertex_indices") or ()))
+        if index is None or not count:
+            continue
+        copies, blends = _copy_vertex_indices_from_report_item(item, count), _vertex_blends_from_report_item(item)
+        if copies is None or blends is None or len(copies) != count:
+            continue
+        rows = []
+        for vertex, copied in enumerate(copies):
+            if copied < 0 and vertex not in blends:
+                break
+            left, right, factor = blends.get(vertex, (copied, copied, 0.0))
+            rows.append([(copied, 1.0)] if copied >= 0 else [(left, 1.0 - factor), (right, factor)])
+        else:
+            found[index] = rows
+    return found
+
+
 def _native_editor_report_submesh_counts(report: Mapping[str, object], expected_count: int) -> tuple[tuple[int, int], ...]:
     raw_items = report.get("submeshes")
     if not isinstance(raw_items, list) or expected_count < 0:

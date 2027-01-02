@@ -17,7 +17,9 @@ from cdmw.domain.mesh.skin_weight_edits import SKIN_ROW_FINGERPRINTS, skin_row_f
 from cdmw.modding.mesh_skinning import source_vertex_map_is_target_donor_lineage
 from cdmw.modding.pac_cloth import pac_cloth_binding
 from cdmw.modding.mesh_parser import PAC_SKIN_WEIGHT_LAYOUT
+from cdmw.services.mesh_asset_context import is_item_set
 from cdmw.services.mesh_rust_contract import RUST_MESH_EDIT_BACKEND
+from cdmw.services.mesh_single_file_rebuild import editor_keeps_whole_mesh, session_rebuilds_parts
 
 MAX_PAGE_SIZE = 128
 _CHANNELS = {"position": ("vertices", 3), "uv0": ("uvs", 2), "normal": ("normals", 3), "tangent": ("tangents", 3)}
@@ -67,7 +69,10 @@ def _context(authoring, check):
 def _capabilities(session, mesh, scope, view, reason, skin, neutral_appearance):
     total = sum(map(len, scope.values()))
     editable_format = view.mesh_format.lower() in {"pac", "pam", "pamlod"} or view.output_policy == "free_edit_rebuild"
-    unproven_map = view.output_policy == "exact_game_asset" and any(
+    # Where a changed part is written again from the edited mesh, as after a brush stroke,
+    # its new vertices need no record of their own in the file.
+    written_again = session_rebuilds_parts(session) or is_item_set(session.archive_refit_context)
+    unproven_map = view.output_policy == "exact_game_asset" and not written_again and any(
         len(mesh.submeshes[p].source_vertex_map) != len(mesh.submeshes[p].vertices)
         or any(type(index) is not int or index < 0 for index in mesh.submeshes[p].source_vertex_map)
         for p in scope)
@@ -355,17 +360,17 @@ def edit_vertices(authoring, args, check):
     _invalidate_tangents_after_edit(candidate, "transform", changed_geometry, {}, topology_changed=False)
     candidate._cdmw_edit_operations = tuple(operations)
     candidate._cdmw_requires_edit_operations = True
-    prepared = authoring.shadow_service.prepare_working_mesh_replacement(authoring.shadow_session_id, candidate)
+    prepared = authoring.shadow_service.prepare_working_mesh_replacement(
+        authoring.shadow_session_id, candidate, editor_candidate=editor_keeps_whole_mesh(session))
     blockers = _validation_blockers(prepared.validation_report)
     if blockers:
         raise ValueError(blockers[0])
     size = authoring._preflight_mesh_document_capacity(prepared.working_mesh)
     check()
     _require_token(authoring, args["token"])
-    authoring.shadow_service.commit_prepared_working_mesh_replacement(
+    authoring._commit_morph_preserving_replacement(
         replace(prepared, selection=session.selection), history_action="rust_transaction",
         history_label=f"Vertex Parameters ({sum(map(len, scope.values()))} vertices)",
         object_transform=copy.deepcopy(session.object_transform), require_reversible_history=True)
-    authoring.state_cache.adopt_prepared_document(session, prepared)
     authoring.max_state_document_bytes = max(authoring.max_state_document_bytes, size)
     return {"changed": True, "count": sum(map(len, scope.values()))}

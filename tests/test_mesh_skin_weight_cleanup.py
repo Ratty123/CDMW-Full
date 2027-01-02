@@ -135,7 +135,10 @@ def test_skin_cleanup_does_not_authorize_unrecorded_or_invalid_skin_rows(tmp_pat
             validation_output_destination=str(tmp_path / "output"), validation_output_destination_ready=True,
         )
 
-        assert not prepared.validation_report.ok
+        # After Merge the rows differ anyway. Exact output needs the record to write them; a Free Edit
+        # package holds no weights, and Create New Item takes them from the mesh itself.
+        accepted = damage == "missing_operation" and output_policy == "free_edit_rebuild"
+        assert prepared.validation_report.ok is accepted
         if damage in {"out_of_palette", "unnormalized"}:
             assert "invalid_safe_skin_weight_row" in {issue.code for issue in prepared.validation_report.blockers}
         assert service.session_view(sid).revision == 0

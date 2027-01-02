@@ -98,6 +98,78 @@ def test_imported_free_edit_can_open_choose_destination_edit_and_finish(tmp_path
         prepared.cleanup()
 
 
+@pytest.mark.parametrize("source_format", ("obj", "glb"))
+def test_a_model_file_opens_directly_in_the_editor(tmp_path, source_format):
+    # mesh_open_file offers these formats; loading one said "Unsupported mesh file type".
+    from cdmw.workers.mesh_editor_aux_workers import MeshFileSessionLoadWorker
+
+    source = tmp_path / f"imported.{source_format}"
+    if source_format == "glb":
+        data, document = _triangle_payload()
+        _write_glb(source, document, data)
+    else:
+        source.write_text("o imported\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    loaded, errors = [], []
+    worker = MeshFileSessionLoadWorker(1, source, run_roundtrip=False)
+    worker.loaded.connect(lambda _id, service, view, mesh: loaded.append((service, view, mesh)))
+    worker.error.connect(lambda _id, message: errors.append(message))
+    worker.run()
+    assert not errors
+    (service, view, mesh), = loaded
+    try:
+        assert view.output_policy == "free_edit_rebuild"
+        assert mesh.format == source_format and len(mesh.submeshes[0].faces) == 1
+    finally:
+        service.close_edit_session(view.session_id, force_without_saving=True)
+
+
+def test_an_exported_package_does_not_stop_editing_finish_or_the_next_opening(tmp_path):
+    # The package took the chosen folder, and then every edit, Finish and the next opening
+    # were refused with "Choose a folder for Free Edit first" until one was chosen again.
+    source = tmp_path / "imported.obj"
+    source.write_text("o imported\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\n"
+                      "usemtl Imported\nf 1/1/1 2/2/1 3/3/1\n")
+    service = MeshService()
+    view = service.open_edit_session(import_scene_mesh(source), session_id="free-edit-again", mode="edit")
+    controller = SimpleNamespace(mesh_service=service, active_session_id=view.session_id)
+    chosen = tmp_path / "cdmw-rust-free-edit"
+
+    def command(host, number, name, **arguments):
+        request = _request(host, "command_request", number)
+        request.update(command=name, arguments=arguments)
+        return host.run_command(request)["state"]
+
+    host = None
+    try:
+        host = RustMeshAuthoringSession.create(controller, tmp_path / "host", process_generation=1)
+        command(host, 1, "configure_output_policy", policy="free_edit_rebuild", destination=str(chosen))
+        state = command(host, 2, "export_free_edit")
+        assert chosen.is_dir() and state["authoring_enabled"] and state["output_destination_ready"]
+        assert state["output_destination"] == str(tmp_path / "cdmw-rust-free-edit_2")
+        # Choosing the same parent folder again asks for the same name.
+        state = command(host, 3, "configure_output_policy", policy="free_edit_rebuild", destination=str(chosen))
+        assert state["output_destination"] == str(tmp_path / "cdmw-rust-free-edit_2")
+        edit = _request(host, "transaction_request", 4)
+        edit["candidate"] = _candidate_reference(host, request_id=4, first_x=0.25)
+        host.apply_candidate(edit)
+        assert host.finish(_request(host, "finish_request", 5))["status"] == "accepted"
+        host.cancel()
+        # The accepted page exports too, and Resume opens the editor after it.
+        written = service.export_free_edit_output(view.session_id)
+        assert written.output_dir.name == "cdmw-rust-free-edit_2"
+        host = RustMeshAuthoringSession.create(controller, tmp_path / "again", process_generation=2)
+        assert host.state_payload()["output_destination"] == str(tmp_path / "cdmw-rust-free-edit_3")
+        # A package written by an editor that closes without Finish leaves the next one able to open.
+        command(host, 1, "export_free_edit")
+        host.cancel()
+        host = RustMeshAuthoringSession.create(controller, tmp_path / "third", process_generation=3)
+        assert host.state_payload()["output_destination"] == str(tmp_path / "cdmw-rust-free-edit_4")
+    finally:
+        if host is not None:
+            host.cancel()
+        service.close_edit_session(view.session_id, force_without_saving=True)
+
+
 def test_create_new_item_session_is_authorable_through_the_editor_host(tmp_path):
     source = tmp_path / "imported.obj"
     source.write_text("o imported\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")

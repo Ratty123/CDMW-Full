@@ -42,6 +42,7 @@ from cdmw.domain.mesh import (
 )
 from cdmw.domain.mesh.operations import MeshEditOperation, mesh_edit_operations_from_dicts
 from cdmw.domain.mesh.authoring_capability import (
+    FREE_EDIT_WORKING_MESH_FORMATS,
     MeshOutputPolicy,
     normalize_mesh_format,
     output_policy_state,
@@ -111,6 +112,7 @@ from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_service_state import (
     _MeshCommandExecution,
     _MeshEditSession,
+    note_native_editor_session_open,
     _MeshGeometryLayer,
     _MeshHistorySnapshot,
     _MeshRestoreOutcome,
@@ -126,6 +128,7 @@ from cdmw.services.mesh_layer_project_service import (
 from cdmw.services.mesh_free_edit_output import (
     MeshFreeEditOutputResult,
     publish_free_edit_output,
+    unused_free_edit_destination,
 )
 from cdmw.services.mesh_service_rigging import (
     MeshRiggingServiceMixin,
@@ -621,6 +624,14 @@ def _load_mesh_bytes(data: bytes, source_path: Path | str, *, run_roundtrip: boo
 
 def _load_mesh_file(path: Path | str, *, run_roundtrip: bool) -> ParsedMesh:
     source_path = Path(path).expanduser()
+    if normalize_mesh_format(source_path.suffix) in FREE_EDIT_WORKING_MESH_FORMATS:
+        # A model from outside the archives: edited as it is and written as a Free Edit package.
+        # One that CDMW exported names the game file it came from, but nothing here can write that.
+        from cdmw.modding.scene_importer import import_scene_mesh_with_report
+
+        mesh = import_scene_mesh_with_report(source_path, attach_roundtrip_sidecar=False).mesh
+        mesh.format, mesh.path = normalize_mesh_format(source_path.suffix), source_path.as_posix()
+        return mesh
     if not is_mesh_file(str(source_path)):
         raise ValueError(f"Unsupported mesh file type: {source_path.suffix or source_path}")
     return _load_mesh_bytes(source_path.read_bytes(), source_path, run_roundtrip=run_roundtrip)
@@ -1250,7 +1261,7 @@ class _MeshServiceSessionLayerCore(
                 )
                 if opened is None:
                     raise RuntimeError("native Mesh Editor clipboard session failed to open")
-                session.native_editor_session_ready = True
+                note_native_editor_session_open(session)
                 session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
             effective_selection = selection if selection is not None else session.selection
             effective_selection = _prune_selection_to_mesh(session.working_mesh, effective_selection)
@@ -1686,7 +1697,7 @@ class _MeshServiceSessionLayerCore(
                                                      stop_event=stop_event, timeout_seconds=10.0)
             if opened is None:
                 raise RuntimeError("Replacement draft snapshot session failed to open.")
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
         layer_payload = _geometry_layer_state_payload(session)
         from cdmw.services.mesh_morph_draft import capture_morph_draft
@@ -1875,7 +1886,7 @@ class _MeshServiceSessionLayerCore(
                                                      stop_event=stop_event, timeout_seconds=10.0)
             if opened is None:
                 raise RuntimeError("Mesh Editor recovery snapshot session failed to open.")
-            session.native_editor_session_ready = True
+            note_native_editor_session_open(session)
             session.native_editor_mesh_signature = _native_editor_mesh_storage_signature(session.working_mesh)
         layer_payload = _geometry_layer_state_payload(session)
         project_root = Path(project_path).parent
@@ -1924,6 +1935,7 @@ class _MeshServiceSessionLayerCore(
         base_generation: str,
         draft: tuple[object, bytes] | None = None,
         source_mesh: ParsedMesh | None = None,
+        finished_generation: str = "",
     ) -> float:
         """Let a Mesh Editor shadow keep its unfinished state beside the draft (P14).
 
@@ -1931,6 +1943,8 @@ class _MeshServiceSessionLayerCore(
         editor that did not finish or discard, as after a crash), the shadow
         continues from it, with one undo step back to the draft's state. Returns
         when that point was saved, or 0.0 when there was none to continue from.
+        ``finished_generation`` names a point whose edits were finished already and
+        only wait for the draft's save: it is no unfinished work.
         """
 
         from cdmw.services import mesh_history_journal as journal
@@ -1946,7 +1960,7 @@ class _MeshServiceSessionLayerCore(
             project_root = Path(project_path).parent
             recovery = journal.read_editor_recovery(project_root)
             session.history_recovery_problem = ""
-            if recovery is None:
+            if recovery is None or (finished_generation and str(recovery["generation"]) == finished_generation):
                 return 0.0
             # A recovery point that is not restored is reported (section 8.7 A11).
             if _morph_profile_active(self, session):
@@ -2103,6 +2117,35 @@ class _MeshServiceSessionLayerCore(
                 settle()
         if (session.revision, session.geometry_layer_revision) != session.mesh_layer_autosave_saved_key:
             self._save_mesh_layer_project_locked(session)
+
+    def settle_editor_recovery(self, session_id: str) -> tuple[str, str]:
+        """Land the draft's waiting save before an editor opens on the draft again.
+
+        Finish leaves the editor's recovery point until the draft's next save, which
+        waits 0.75 s. An editor reopened before that took the point for unfinished
+        edits and put its state, older than what was finished, back. Returns the
+        draft's state, and the finished point that is still there when the save fails.
+        """
+
+        session = self._session(session_id)
+        with session.export_lock:
+            key = (session.revision, session.geometry_layer_revision)
+            waiting = session.mesh_layer_autosave_requested_key == key != session.mesh_layer_autosave_saved_key
+            if session.mesh_layer_project_path is not None and not session.closed and (
+                    waiting or session.history_recovery_clear_on_save):
+                try:
+                    self._save_mesh_layer_project_locked(session)
+                except Exception as exc:
+                    session.mesh_layer_autosave_error = f"{type(exc).__name__}: {exc}"
+                else:
+                    # The waiting save would publish the same state once more, as a new
+                    # one the reopened editor's recovery point was not made from.
+                    if session.mesh_layer_autosave_timer is not None:
+                        session.mesh_layer_autosave_timer.cancel()
+                    if session.mesh_layer_autosave_stop_event is not None:
+                        session.mesh_layer_autosave_stop_event.set()
+            finished = session.history_recovery_clear_generation if session.history_recovery_clear_on_save else ""
+            return str(session.mesh_layer_loaded_generation or ""), finished
 
     def clear_editor_recovery_after_next_save(self, session_id: str) -> None:
         """Remove the editor's recovery point once the draft's next save is on disk (8.7 A1).
@@ -2342,7 +2385,9 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 stop_event=stop_event,
                 texture_max_dimension=texture_max_dimension,
             )
-            session.output_destination_ready = False
+            # The package has the folder now. The next one goes beside it: without a
+            # folder, editing and Finish stopped until the user chose one again.
+            session.output_destination = str(unused_free_edit_destination(policy.output_destination))
             return result
 
     def close_edit_session(self, session_id: str, *, force_without_saving: bool = False) -> None:
@@ -3600,7 +3645,7 @@ def _restore_native_editor_history(
     )
     native_history_roundtrip_ms = max(0.0, (time.perf_counter() - native_history_started) * 1000.0)
     if report is None:
-        raise RuntimeError(f"native mesh editor {command} failed")
+        raise RuntimeError(f"native mesh editor {command} failed: {last_native_mesh_core_job_error()}")
     native_preview_vertex_update_groups = native_mesh_editor_session_preview_vertex_update_groups(report)
     native_preview_triangle_groups = native_mesh_editor_session_preview_triangle_groups(report)
     native_selection = _native_history_selection(report)

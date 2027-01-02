@@ -19,7 +19,12 @@ from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_
 from cdmw.modding.mesh_obj_importer import with_source_lod_identity
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.mesh_new_parts import source_for_state, use_replacement_state
-from cdmw.services.mesh_single_file_rebuild import parts_differ, session_rebuilds_parts, validate_output
+from cdmw.services.mesh_single_file_rebuild import (
+    export_base_mesh,
+    parts_differ,
+    session_rebuilds_parts,
+    validate_output,
+)
 from cdmw.services.mesh_service_history import _active_native_history_indices
 from cdmw.services.mesh_service_state import (
     MeshPreparedWorkingMeshReplacement,
@@ -193,6 +198,14 @@ def _carry_free_edit_channels(edited: ParsedMesh, rebuilt: ParsedMesh) -> None:
             target.uv_sets[0] = list(target.uvs)
 
 
+def _keep_edited_level(mesh: ParsedMesh, base_mesh: ParsedMesh, level: int) -> None:
+    """Make the edited parts the level they were opened from; a copy keeps the two apart."""
+    levels = list(getattr(mesh, "lod_levels", None) or getattr(base_mesh, "lod_levels", None) or ())
+    if 0 <= level < len(levels):
+        levels[level] = mesh.submeshes
+        mesh.lod_levels, mesh.active_lod_index = levels, level
+
+
 def _publish_prepared_replacement(
     session: _MeshEditSession,
     prepared: MeshPreparedWorkingMeshReplacement,
@@ -356,10 +369,12 @@ class MeshWorkingReplacementServiceMixin:
             free_edit = (validation_output_policy if validation_output_policy is not None
                          else session.output_policy) == MeshOutputPolicy.FREE_EDIT.value
             base_levels = getattr(session.base_mesh, "lod_levels", None) or ()
+            whole_free_edit = free_edit and editor_candidate and refit_context is None and not keep_bound_mesh
             if (
                 refit_context is None
                 and kept_edit is None
                 and not keep_bound_mesh
+                and not whole_free_edit
                 and (not base_levels or not session.lod_index or 0 < session.lod_index < len(base_levels))
             ):
                 active_lod = int(session.lod_index or 0)
@@ -382,7 +397,7 @@ class MeshWorkingReplacementServiceMixin:
                     rebuild_base, mesh = carried
             # Finish hands over the whole edited mesh. Copying its channels onto the opened
             # parts would undo a command whose new geometry the part rebuild writes.
-            keep_edited_mesh = kept_edit is not None or (
+            keep_edited_mesh = kept_edit is not None or whole_free_edit or (
                 editor_candidate and refit_context is None and parts_differ(session.base_mesh, mesh))
             working_mesh = _service_call(
                 "apply_operation_channels_to_original",
@@ -393,6 +408,8 @@ class MeshWorkingReplacementServiceMixin:
                 "_clone_mesh_for_service_native_snapshot", mesh,
                 "session.archive_refit_replacement", "Archive Refit snapshot failed",
             )
+            if whole_free_edit:
+                _keep_edited_level(working_mesh, session.base_mesh, int(session.lod_index or 0))
             if free_edit and refit_context is None and not keep_bound_mesh:
                 _carry_free_edit_channels(mesh, working_mesh)
             if output_state is not None and not keep_bound_mesh and previous_working_mesh is not None:
@@ -500,11 +517,13 @@ class MeshWorkingReplacementServiceMixin:
         if refit_context is None:
             free_edit = validation_policy.policy is MeshOutputPolicy.FREE_EDIT
 
+            base_mesh = session.base_mesh if free_edit else export_base_mesh(session)
+
             def validate(mesh, operations):
                 return _service_call(
                     "validate_mesh_export",
                     mesh,
-                    original_mesh=session.base_mesh,
+                    original_mesh=base_mesh,
                     original_data=session.original_data,
                     skeleton_bone_count=_service_call(
                         "_session_validation_skeleton_bone_count", session
@@ -523,13 +542,14 @@ class MeshWorkingReplacementServiceMixin:
                     allowed_operation_lod_indices=allowed_operation_lods,
                     require_operation_source_mapping=not free_edit,
                     exact_output=not free_edit,
+                    new_file=free_edit,
                 )
 
             if free_edit:
                 validation_report = validate(working_mesh, edit_operations)
             else:
                 validation_report = validate_output(
-                    session, working_mesh, edit_operations, session.base_mesh, validate,
+                    session, working_mesh, edit_operations, base_mesh, validate,
                     # Only what the editor itself made is rebuilt; a returned file has to match.
                     rebuild=editor_candidate and session_rebuilds_parts(session, validation_policy.policy.value),
                 )

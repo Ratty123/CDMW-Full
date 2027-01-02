@@ -99,6 +99,17 @@ class NativeTopologyProvenanceTests(unittest.TestCase):
         self.assertEqual(0, submesh["topology_derived_vertex_count"])
         self.assertEqual(25, submesh["topology_provenance_parent_entries"])
 
+    def test_open_claims_no_identity_over_a_changed_vertex_map(self) -> None:
+        # The part as Merge left it: vertex 7 of the original is gone, so the rows after it moved up.
+        mesh = _grid_mesh()
+        mesh.submeshes[0].source_vertex_map = [*range(7), *range(8, 26)]
+        session_id = f"{self.session_id}-mapped"
+        opened = native_api.open_native_mesh_editor_session(mesh, session_id=session_id)
+        self.addCleanup(native_api.native_mesh_editor_session_command, "close", session_id, {})
+        submesh = dict(tuple((opened or {}).get("submeshes") or ())[0])
+        self.assertFalse(submesh["topology_rebuild_valid"])
+        self.assertEqual(0, submesh["topology_original_vertex_count"])
+
     def test_face_delete_keeps_every_survivor_direct(self) -> None:
         result = self.service.apply_command(
             self.view.session_id,

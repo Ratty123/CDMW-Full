@@ -29,7 +29,7 @@ import shutil
 import threading
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from cdmw.core.atomic_file import atomic_write_text
@@ -237,6 +237,10 @@ def record_state(
     records = [item for item in before if item.depth != record.depth
                and (future_valid or item.depth < record.depth)]
     replaced = next((item for item in before if item.depth == record.depth), None)
+    if future_valid and replaced is not None and not record.labels:
+        # The same step saved once more, after an undo or by a second save: it made
+        # no edit of its own to name, and keeps the name History shows for it.
+        record = replace(record, labels=replaced.labels, part_ids=record.part_ids or replaced.part_ids)
     if future_valid and replaced is not None and journal.clean_generation == replaced.generation:
         # An undo or redo back to the finished state saves it again under a new
         # name; it is still the state that was finished.

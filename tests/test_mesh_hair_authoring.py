@@ -87,10 +87,11 @@ def test_hair_color_changes_only_declared_base_maps_and_is_undoable(editor, monk
     assert live.replacement_state == before
 
 
-def test_hair_color_preserves_dds_header_authored_mips_and_bc3_alpha():
+def test_hair_color_preserves_dds_header_authored_mips_and_bc3_alpha(monkeypatch):
     import struct
     from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.texture_native import find_directxtex_texture_binary
+    from cdmw.services import mesh_hair_color
     from cdmw.services.mesh_hair_color import recolor_hair_dds
     if find_directxtex_texture_binary() is None:
         pytest.skip("Native DirectXTex helper is not available")
@@ -106,7 +107,12 @@ def test_hair_color_preserves_dds_header_authored_mips_and_bc3_alpha():
     struct.pack_into("<I", original, 28, 4)
     struct.pack_into("<I", original, 108, struct.unpack_from("<I", original, 108)[0] | 0x400008)
     original = bytes(original)
+    # One encoder process for the chain; one each took 12 to 35 seconds for a hairstyle.
+    encode, runs = mesh_hair_color.encode_dds_batch_with_directxtex, []
+    monkeypatch.setattr(mesh_hair_color, "encode_dds_batch_with_directxtex",
+                        lambda jobs, **options: runs.append(len(jobs)) or encode(jobs, **options))
     changed = recolor_hair_dds(original, [.2, .5, .9], threading.Event())
+    assert runs == [4]
     assert changed != original and changed[:128] == original[:128] and len(changed) == len(original)
     for mip in inspect_dds_native(original).mip_levels:
         for offset in range(mip.offset, mip.offset + mip.byte_count, 16):
@@ -1857,6 +1863,17 @@ def test_converted_existing_hair_allows_topology_edit_after_physics_paint(editor
     validate_hair_output(final_snap)
     rebuilt = prepare_replacement_output(final_snap)
     assert rebuilt.data and len(rebuilt.data) != len(final_snap.original_data) or rebuilt.data != final_snap.original_data
+
+
+def test_a_hair_picture_that_is_no_picture_names_the_files_that_work(tmp_path):
+    from cdmw.services.mesh_hair_output import encode_dds_like
+    whole = io.BytesIO()
+    Image.effect_noise((64, 64), 40).save(whole, format="PNG")
+    for name, data in (("text.png", b"not a picture"), ("cut.png", whole.getvalue()[:200])):
+        picture = tmp_path / name
+        picture.write_bytes(data)
+        with pytest.raises(ValueError, match="Choose a PNG, JPG, WEBP, BMP, or DDS file."):
+            encode_dds_like(picture, dds())
 
 
 def test_encode_hair_icon_dds_encodes_png_to_matching_donor_shape(tmp_path):

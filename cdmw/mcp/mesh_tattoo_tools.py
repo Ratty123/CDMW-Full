@@ -120,7 +120,8 @@ def _effect(call) -> str:
 
 # ----- open a body or face --------------------------------------------------------------------
 def _open(call) -> dict[str, object]:
-    from cdmw.mcp.mesh_tools import _act, _view, shown_document
+    from cdmw.mcp.mesh_hair_tools import show_mesh_editor
+    from cdmw.mcp.mesh_tools import _act, _draft_question, shown_document
     from cdmw.ui.mesh_editor.tattoo_flow import open_tattoo_model, tattoo_model
 
     context = call.context
@@ -129,25 +130,10 @@ def _open(call) -> dict[str, object]:
     except ValueError as error:
         raise ToolError(INVALID_ARGUMENTS, str(error)) from None
     done = threading.Event()
-    box: dict[str, str] = {}
+    box: dict[str, object] = {}
     deadline = time.monotonic() + OPEN_S
 
-    def show_editor() -> bool:
-        """The Mesh Editor is built when its page is first shown."""
-
-        if _view(context) is None:
-            shell = getattr(getattr(context, "window", None), "shell", None)
-            page = getattr(shell, "mesh_editor_tab", None)
-            if page is None:
-                return True
-            shell._activate_tool_widget(page)
-        return _view(context) is not None
-
-    while not context.ui_call(show_editor):
-        call.check_cancelled()
-        if time.monotonic() > deadline:
-            raise ToolError(UNAVAILABLE, "The Mesh Editor did not open.")
-        time.sleep(0.1)
+    show_mesh_editor(call, deadline)
 
     def start() -> dict[str, object]:
         from cdmw.mcp.mesh_hair_tools import _setup_document
@@ -169,7 +155,9 @@ def _open(call) -> dict[str, object]:
 
     def ready() -> bool:
         tab = shown_document(context)
-        return bool(getattr(tab, "standalone_rust_ready", False)) and not getattr(tab, "_pending_tattoo_start", None)
+        box["asks"] = _draft_question(tab)
+        return bool(box["asks"]) or (bool(getattr(tab, "standalone_rust_ready", False))
+                                     and not getattr(tab, "_pending_tattoo_start", None))
 
     while not context.ui_call(ready):
         call.check_cancelled()
@@ -177,6 +165,10 @@ def _open(call) -> dict[str, object]:
             return {"opened": True, "ready": False, "path": model.path,
                     "message": "The body is still opening; mesh_state says when the editor is ready."}
         time.sleep(0.1)
+    if box["asks"]:
+        return {"opened": True, "ready": False, "path": model.path, "asks": box["asks"],
+                "message": "This body has saved drafts. Answer with mesh_draft_choice; the Tattoos tool starts "
+                           "when the editor is ready, and your tattoos are kept either way."}
     return {"opened": True, "ready": True, "path": model.path, "character": model.character, "part": model.part}
 
 

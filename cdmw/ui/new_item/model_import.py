@@ -1000,6 +1000,10 @@ def prepare_model_import_mesh_edit(
     if not tuple(mesh.submeshes or ()):
         raise ValueError("The Mesh Editor revision could not be captured safely.")
     raise_if_cancelled(stop_event)
+    # Deleting every face leaves the part's empty slot, which no game file part can be made from.
+    kept = [part for part in mesh.submeshes if part.vertices or part.faces]
+    if kept and len(kept) < len(mesh.submeshes):
+        mesh.submeshes = kept
     _name_separated_parts_uniquely(mesh, previous=getattr(scene, "mesh", None))
     edited_scene = copy.copy(scene)
     setattr(edited_scene, "mesh", mesh)

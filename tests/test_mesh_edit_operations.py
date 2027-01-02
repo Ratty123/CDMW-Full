@@ -121,6 +121,24 @@ def test_mesh_edit_operation_coverage_blocks_unlisted_channel_changes() -> None:
     assert "untracked_edit_channel" in {issue.code for issue in issues}
 
 
+def test_moving_or_relighting_a_part_may_drop_its_tangents_but_not_change_them() -> None:
+    original = _mesh()
+    original.submeshes[0].tangents = [(1.0, 0.0, 0.0)] * 3
+    edited = _mesh()
+    for name in ("replace_positions_same_count", "replace_normals_same_count", "replace_uv0_same_count"):
+        operation = MeshEditOperation(name, submesh_index=0, vertex_count=3)
+        edited.submeshes[0].tangents = []
+        assert validate_mesh_edit_operation_coverage([operation], mesh=edited, original_mesh=original) == ()
+        edited.submeshes[0].tangents = [(0.0, 1.0, 0.0)] * 3
+        issues = validate_mesh_edit_operation_coverage([operation], mesh=edited, original_mesh=original)
+        assert [issue.message for issue in issues] == [
+            "Mesh channel changed without a matching safe edit operation: tangents."
+        ]
+    edited.submeshes[0].tangents = []
+    skin = MeshEditOperation("replace_skin_weights_same_count", submesh_index=0, vertex_count=3)
+    assert validate_mesh_edit_operation_coverage([skin], mesh=edited, original_mesh=original)
+
+
 def _skinned_mesh() -> ParsedMesh:
     mesh = _mesh()
     submesh = mesh.submeshes[0]

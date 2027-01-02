@@ -561,6 +561,17 @@ class RustMeshEditorHostFrame(QFrame):
             self._auto_returned = True
             QTimer.singleShot(0, self._return_requested)
 
+    def show_result_message(self, message: str) -> None:
+        """Say on the accepted page what one of its buttons did, or why it was refused."""
+
+        if self._pages.currentWidget() is self._result_page and str(message or "").strip():
+            self._result_label.setText(str(message))
+
+    def result_message(self) -> str:
+        """What the accepted page says now; "" while another page is shown."""
+
+        return str(self._result_label.text()) if self._pages.currentWidget() is self._result_page else ""
+
     def eventFilter(self, watched: object, event: QEvent) -> bool:
         if watched is self._surface and self._child_hwnd > 0:
             if event.type() == QEvent.Type.WinIdChange:

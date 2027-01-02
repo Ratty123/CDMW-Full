@@ -25,6 +25,7 @@ from cdmw.modding.mesh_native_preview_payloads import _native_preview_triangle_g
 from cdmw.modding.mesh_native_report_application import _refresh_mesh_totals
 from cdmw.modding.mesh_native_report_edits import _apply_mesh_edit_report
 from cdmw.modding.mesh_native_dispatch import _note_native_job_failure
+from cdmw.modding.mesh_native_session_state import _native_editor_session_open_lock, native_mesh_editor_session_generation
 from cdmw.modding.mesh_native_session_payloads import _native_mesh_editor_selection_payload
 from cdmw.modding.mesh_native_core_temp_paths import release_native_preview_delta_dir
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
@@ -202,25 +203,26 @@ def open_native_mesh_editor_session(
                     items.append(item)
             if not items:
                 return None
-            report = _run_native_mesh_core_service_job(
-                binary,
-                "mesh-editor-session-json",
-                {
-                    "version": 1,
-                    "backend": NATIVE_MESH_CORE_BACKEND_ID,
-                    "protocol": "mesh-editor-session-json",
-                    "command": "open",
-                    "session_id": str(session_id or "").strip(),
-                    "emit_progress": True,
-                    "submeshes": items,
-                },
-                stop_event=stop_event,
-                timeout_seconds=timeout_seconds,
-                inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
-                max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
-            )
-            if report is not None:
-                _facade_attr("_note_native_editor_session_opened")(str(session_id or "").strip())
+            with _native_editor_session_open_lock:
+                report = _run_native_mesh_core_service_job(
+                    binary,
+                    "mesh-editor-session-json",
+                    {
+                        "version": 1,
+                        "backend": NATIVE_MESH_CORE_BACKEND_ID,
+                        "protocol": "mesh-editor-session-json",
+                        "command": "open",
+                        "session_id": str(session_id or "").strip(),
+                        "emit_progress": True,
+                        "submeshes": items,
+                    },
+                    stop_event=stop_event,
+                    timeout_seconds=timeout_seconds,
+                    inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                    max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
+                )
+                if report is not None:
+                    _facade_attr("_note_native_editor_session_opened")(str(session_id or "").strip())
             return report
     except (OSError, OverflowError, RuntimeError, ValueError):
         return None
@@ -1064,11 +1066,18 @@ def close_native_mesh_editor_session(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 2.0,
+    generation: int = 0,
 ) -> dict[str, object] | None:
-    _facade_attr("_note_native_editor_session_closed")(str(session_id or "").strip())
-    return native_mesh_editor_session_command(
-        "close",
-        session_id,
-        stop_event=stop_event,
-        timeout_seconds=timeout_seconds,
-    )
+    """Close a session; with ``generation``, only if that opening is still the one the core holds."""
+
+    session_text = str(session_id or "").strip()
+    with _native_editor_session_open_lock:
+        if generation and generation != native_mesh_editor_session_generation(session_text):
+            return None
+        _facade_attr("_note_native_editor_session_closed")(session_text)
+        return native_mesh_editor_session_command(
+            "close",
+            session_id,
+            stop_event=stop_event,
+            timeout_seconds=timeout_seconds,
+        )

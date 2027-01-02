@@ -41,6 +41,7 @@ from cdmw.core.helper_progress import (
     HelperProgressEvent,
     emit_helper_progress,
 )
+from cdmw.modding.mesh_native_dispatch import _note_native_job_failure
 from cdmw.modding.mesh_native_binary_io import _write_int_binary_payload, _write_f64_binary_payload
 from cdmw.models import RunCancelled
 
@@ -405,5 +406,6 @@ def snapshot_native_mesh_submeshes(
             "handle": _native_submesh_snapshot_handle(report if job_submeshes else None, snapshot_id),
             "submeshes": [snapshot_items[index] for index in sorted(snapshot_items)],
         }
-    except (OSError, OverflowError, RuntimeError, ValueError):
+    except (OSError, OverflowError, RuntimeError, ValueError) as exc:
+        _note_native_job_failure("snapshot-submeshes-json", f"{type(exc).__name__}: {exc}", binary=binary)
         return None

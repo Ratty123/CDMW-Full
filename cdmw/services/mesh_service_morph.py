@@ -89,6 +89,7 @@ from cdmw.services.mesh_service_morph_recipes import MeshMorphRecipeMixin
 from cdmw.services.mesh_service_morph_layers import MeshMorphLayerMixin, clear_morph_layers
 from cdmw.services.mesh_service_state import (
     _MeshEditSession,
+    note_native_editor_session_open,
     _MeshHistorySnapshot,
     _MeshMorphSessionState,
 )
@@ -1880,7 +1881,9 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                 timeout_seconds=10.0,
             )
             if not isinstance(report, Mapping) or str(report.get("status") or "").lower() != "ok":
-                raise RuntimeError(_report_error(report, "Resident C++ Refit diagnostics failed."))
+                reason = last_native_mesh_core_job_rejection() if report is None else ""
+                raise RuntimeError(_report_error(
+                    report, f"Check current fit failed: {reason}" if reason else "Resident C++ Refit diagnostics failed."))
             raw = report.get("refit_diagnostics")
             if not isinstance(raw, Mapping) or raw.get("schema") != "cdmw.refit_diagnostics.v1":
                 raise RuntimeError("Resident C++ Refit diagnostics returned an unsupported report.")
@@ -2095,7 +2098,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         opened = open_native_mesh_editor_session(session.working_mesh, session.session_id, timeout_seconds=10.0)
         if opened is None:
             raise RuntimeError("Resident C++ Edit Mesh session failed to open.")
-        session.native_editor_session_ready = True
+        note_native_editor_session_open(session)
         session.native_editor_selection_signature = ()
         session.native_editor_active_stroke_id = ""
         session.native_editor_mesh_signature = _service_call("_native_editor_mesh_storage_signature", session.working_mesh)  # type: ignore[assignment]

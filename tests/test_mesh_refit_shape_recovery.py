@@ -342,3 +342,34 @@ def test_recovery_host_preserves_include_exclusions_through_finish_and_reopen(tm
         if not host.closed:
             host.cancel()
         authority.close_edit_session(host.authoritative_session_id, force_without_saving=True)
+
+
+@pytest.mark.parametrize("finish_with", ("refit_restore_shape_apply", "refit_restore_shape_cancel"))
+@pytest.mark.parametrize("moved", (False, True), ids=("nothing-to-restore", "moved"))
+def test_a_previewed_shape_can_still_be_applied_or_cancelled_after_a_selection(tmp_path, moved, finish_with):
+    """A preview refuses every edit until it is applied or cancelled, so both must stay possible."""
+    from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session, _request, _rig_command
+
+    raw, authority, host = _open_exact_session(tmp_path / "edit")
+    source = tmp_path / "unbaked-source.pac"
+    source.write_bytes(raw)
+    try:
+        shadow, sid = host.shadow_service, host.shadow_session_id
+        if moved:
+            shadow.apply_command(sid, MeshEditCommand(
+                "transform", selection=MeshEditSelection.from_maps(source_indices=(0,)), params={"delta": (0., 0., .03)}))
+        before = shadow.working_mesh(sid, clone=True).submeshes[0].vertices
+        _rig_command(host, 1, "refit_restore_shape_preview", {"path": str(source), "submesh_indices": [0]})
+        previewed = shadow.working_mesh(sid, clone=True).submeshes[0].vertices
+        assert (previewed != before) is moved
+        _rig_command(host, 2, "select", {"selection": {
+            "vertices_by_submesh": {"0": [0]}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": []}})
+        _rig_command(host, 3, finish_with, {})
+        kept = previewed if finish_with.endswith("apply") else before
+        np.testing.assert_allclose(shadow.working_mesh(sid, clone=True).submeshes[0].vertices, kept, atol=1e-7, rtol=0.)
+        assert host.finish(_request(host, "finish_request", 4))["status"] == "accepted"
+    finally:
+        if not host.closed:
+            host.cancel()
+        authority.close_edit_session(host.authoritative_session_id, force_without_saving=True)

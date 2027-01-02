@@ -104,15 +104,10 @@ def test_move_then_remove_doubles_can_finish_with_original_skin_rows(
     assert service._session(session.authoritative_session_id).original_data == source
 
 
-@pytest.mark.parametrize("output_policy", ["exact_game_asset", "free_edit_rebuild"])
 @pytest.mark.parametrize("damage", ["weights", "indices"])
-def test_move_then_remove_doubles_still_rejects_skin_changes(
-    exact_cleanup_session, output_policy, damage, tmp_path,
-):
+def test_move_then_remove_doubles_still_rejects_skin_changes(exact_cleanup_session, damage):
+    # Exact output only: a Free Edit package holds no weights (test_mesh_skinned_cleanup_finish).
     source, service, session = exact_cleanup_session
-    if output_policy == "free_edit_rebuild":
-        _command(session, 1, "configure_output_policy", policy=output_policy,
-                 destination=str(tmp_path / "output"))
     _move_then_cleanup(session)
     original_prepare = service.prepare_working_mesh_replacement
 

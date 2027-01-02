@@ -94,7 +94,7 @@ from cdmw.services.mesh_dotnet_material_package import (
 from cdmw.services.mesh_dotnet_material_state import (
     mesh_dotnet_material_state_payload,
 )
-from cdmw.services.mesh_free_edit_output import publish_free_edit_output
+from cdmw.services.mesh_free_edit_output import publish_free_edit_output, unused_free_edit_destination
 from cdmw.services.mesh_morph_profiles import mesh_morph_profile_root
 from cdmw.services.mesh_new_parts import archive_source, use_replacement_state
 from cdmw.services.mesh_refit_loading import append_refit_mesh, stage_refit_morph_runtime
@@ -131,12 +131,17 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
-from cdmw.services.mesh_replacement_added_parts import COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts
+from cdmw.services.mesh_import_vertex_sources import cloth_follows_edit
+from cdmw.services.mesh_replacement_added_parts import (
+    COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts, edit_cloth_parts,
+)
 from cdmw.services.mesh_single_file_rebuild import (
     displayed_file_mesh,
+    opened_on_changed_parts,
     parts_differ,
     replacement_rebuilds_parts,
     selects_file_parts,
+    editor_keeps_whole_mesh,
     session_rebuilds_parts,
 )
 
@@ -179,7 +184,8 @@ _RUST_PREVIEW_MATERIAL_SOURCE_LIMIT = 4_096
 # graphs in one preview.  Keep the traversal bounded, but allow the seven-owner
 # Wandering Freesword graph (~70k visited metadata nodes) through unchanged.
 _RUST_PREVIEW_MATERIAL_VALUE_ITEMS = 131_072
-_RUST_PREVIEW_MATERIAL_VALUE_DEPTH = 8
+# A Preview Core source carries its texture batch, whose layer colours lie nine levels down.
+_RUST_PREVIEW_MATERIAL_VALUE_DEPTH = 12
 _RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
 _RUST_PREVIEW_PACKAGE_BATCH_LIMIT = 4_096
 _RUST_PREVIEW_PACKAGE_TEXTURE_LIMIT = 65_536
@@ -8158,10 +8164,12 @@ def _configure_shadow_session_seed(
         # Imported meshes start in Free Edit before the user chooses an output
         # folder. Keep that guarded state so the editor can show its chooser.
         return shadow_service.session_view(shadow_view.session_id)
+    # A package exported from an editor that was then closed without Finish may have the folder.
+    destination = authoritative_view.output_destination
     shadow_view = shadow_service.configure_output_policy(
         shadow_view.session_id,
         authoritative_view.output_policy,
-        output_destination=authoritative_view.output_destination,
+        output_destination=str(unused_free_edit_destination(destination)) if destination else "",
     )
     return shadow_view
 
@@ -8178,6 +8186,11 @@ def _dispose_shadow_morph_seed(authoritative_service: MeshService, authoritative
             )
         except Exception:
             pass
+
+
+def _capability_key(action: str, params: Mapping[str, object]) -> str:
+    """The output rule an action answers to: Auto UV can split vertices, the other UV edits cannot."""
+    return "uv_auto_unwrap" if action == "uv_transform" and _command_truthy(params.get("auto_uv", False)) else action
 
 
 @dataclass(slots=True)
@@ -8529,6 +8542,8 @@ class RustMeshAuthoringSession:
             if neutral_appearance is not None:
                 shadow_session.displayed_appearance = neutral_appearance
                 shadow_session.base_mesh_is_original_parse = False
+            elif opened_on_changed_parts(authoritative_session, shadow_session.base_mesh):
+                shadow_session.base_mesh_is_original_parse = False
             if neutral_appearance is not None or not shadow_session.base_mesh_is_original_parse:
                 shadow_session.source_coordinate_base_mesh = (
                     authoritative_session.base_mesh if authoritative_session.base_mesh_is_original_parse else None
@@ -8645,9 +8660,12 @@ class RustMeshAuthoringSession:
         draft = (plan, archive_source(authoritative_session)) if plan is not None else None
         self.recovery_project_root = Path(project_path).parent
         try:
+            base_generation, finished_generation = self.authoritative_service.settle_editor_recovery(
+                self.authoritative_session_id)
             restored = self.shadow_service.attach_editor_recovery(
                 self.shadow_session_id, Path(project_path), source_hash,
-                base_generation=str(getattr(authoritative_session, "mesh_layer_loaded_generation", "") or ""),
+                base_generation=base_generation,
+                finished_generation=finished_generation,
                 draft=draft,
                 source_mesh=(authoritative_session.base_mesh
                              if getattr(authoritative_session, "base_mesh_is_original_parse", False) else None),
@@ -8865,6 +8883,14 @@ class RustMeshAuthoringSession:
                 preflight_session_id,
                 clone=False,
             )
+            if command.action not in {"delete", "separate"}:
+                # Delete removes a part and Separate moves all of it into a new one. Any other
+                # edit that leaves a part empty, such as a Merge of all of it, is a mistake.
+                for before, after in zip(source_mesh.submeshes, candidate.submeshes):
+                    if before.faces and not after.faces:
+                        raise RustMeshValidationError(
+                            f"{command.label} would leave {before.name} without faces. Select fewer faces, "
+                            "or use Delete to remove the part.")
             if (
                 command.action == "generate_tangents"
                 and self.shadow_service.session_view(
@@ -8902,12 +8928,7 @@ class RustMeshAuthoringSession:
         selection: MeshEditSelection,
     ) -> None:
         from cdmw.services.mesh_asset_context import is_item_set
-        capability_key = (
-            "uv_auto_unwrap"
-            if action == "uv_transform"
-            and _command_truthy(params.get("auto_uv", False))
-            else action
-        )
+        capability_key = _capability_key(action, params)
         shadow_session = self.shadow_service._session(self.shadow_session_id)
         whole_parts = action == "delete" and _command_truthy(params.get("delete_parts", False))
         if capability_key in ITEM_SET_REBUILD_ACTIONS and (
@@ -8945,9 +8966,13 @@ class RustMeshAuthoringSession:
         )
 
     def _apply_geometry_command(self, command: MeshEditCommand):
-        if command.action in COPYING_ACTIONS and replacement_rebuilds_parts(
-                self.shadow_service._session(self.shadow_session_id)):
-            return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+        session = self.shadow_service._session(self.shadow_session_id)
+        if replacement_rebuilds_parts(session):
+            if command.action in COPYING_ACTIONS:
+                return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+            if _capability_key(command.action, command.params) in ITEM_SET_REBUILD_ACTIONS and cloth_follows_edit(
+                    session, command):
+                return edit_cloth_parts(self.shadow_service, self.shadow_session_id, command)
         return self.shadow_service.apply_command(self.shadow_session_id, command)
 
     def _mesh_action_command(self, args: Mapping[str, object]) -> MeshEditCommand:
@@ -10121,6 +10146,13 @@ class RustMeshAuthoringSession:
                 pending = self.pending_replacement
                 if mesh_change == "none" and pending is not None and pending.apply_revision == before_revision:
                     self.pending_replacement = replace(pending, apply_revision=session.revision)
+                # The same for a previewed fitting shape: every command it allows
+                # leaves the geometry alone, and a preview that changed nothing is
+                # advanced here too. Left behind, it could not be applied or
+                # cancelled, and it refuses every edit until it is.
+                shape = getattr(self.shadow_service, "_refit_shape_recoveries", {}).get(self.shadow_session_id)
+                if shape is not None and shape.preview_revision == before_revision:
+                    shape.preview_revision = session.revision
             if mesh_change != "none" and session.revision != int(before_revision):
                 self.mesh_change_generation += 1
             self.state_cache.transition(session, before_revision=before_revision, change=mesh_change)
@@ -10288,7 +10320,7 @@ class RustMeshAuthoringSession:
             prepared = self.shadow_service.prepare_working_mesh_replacement(
                 self.shadow_session_id,
                 candidate,
-                editor_candidate=session_rebuilds_parts(shadow_session),
+                editor_candidate=editor_keeps_whole_mesh(shadow_session),
             )
             blockers = _validation_blockers(prepared.validation_report)
             if blockers:
@@ -10425,7 +10457,7 @@ class RustMeshAuthoringSession:
                 return commit(**options)
             captured = service.capture_morph_session_state(self.shadow_session_id)
             try:
-                return commit(morph_session_state=captured, require_reversible_history=True, **options)
+                return commit(**{**options, "morph_session_state": captured, "require_reversible_history": True})
             finally:
                 try:
                     service.dispose_morph_session_state(captured)
@@ -10607,10 +10639,12 @@ class RustMeshAuthoringSession:
                 from cdmw.services.blender_bridge.controller import after_replacement_apply
                 result = after_replacement_apply(self, result, stop_event)
         elif command == "configure_output_policy":
+            destination = str(args.get("destination", "") or "")
+            # The editor asks for the same name inside the chosen folder every time.
             result = self.shadow_service.configure_output_policy(
                 self.shadow_session_id,
                 str(args.get("policy", "") or ""),
-                output_destination=str(args.get("destination", "") or ""),
+                output_destination=str(unused_free_edit_destination(destination)) if destination else "",
             )
         elif command == "export_mesh":
             from cdmw.services.mesh_export_materials import (
@@ -10801,12 +10835,12 @@ class RustMeshAuthoringSession:
             raise RustMeshValidationError("Convert hair guides to ordinary geometry before using these mesh operations.")
         if self.replacement_comparison != "edit" and command not in {"state", "replacement_compare", "replacement_cancel"}:
             raise RustMeshValidationError("Return to Edit comparison before changing the mesh.")
-        if (
-            shadow_session.replacement_state is not None
+        if shadow_session.replacement_state is not None and (
+            command in {"layer_copy", "layer_delete", "layer_paste"}
+            and shadow_session.output_policy == MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value
+            or command in {"import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply",
+                           "blender_bridge_edit"}
             and shadow_session.replacement_state.has_mesh_replacement()
-            and command in {
-                "import_editable_package", "layer_delete", "layer_paste", "blender_bridge_apply", "blender_bridge_edit",
-            }
         ):
             raise RustMeshValidationError("Undo replacement operations before adding geometry layers.")
         if self.neutral_appearance is not None and command == "refit_load_mesh":
@@ -11755,7 +11789,7 @@ class RustMeshAuthoringSession:
             hair_state=shadow_session.hair_state,
             replace_hair_state=True,
             replace_output_state=True,
-            editor_candidate=session_rebuilds_parts(shadow_session),
+            editor_candidate=editor_keeps_whole_mesh(shadow_session),
         )
         if prepared.expected_revision != self.base_revision:
             raise RustMeshValidationError(

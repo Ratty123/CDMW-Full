@@ -98,6 +98,18 @@ def test_a_file_opens_in_the_shown_document_or_beside_an_unfinished_edit(editor,
     assert editor["view"].documents[1].opened == [mesh] and len(editor["view"].documents[0].opened) == 1
 
 
+def test_a_file_opened_while_the_last_editor_still_closes_is_opening_too(editor, tmp_path):
+    mesh = tmp_path / "sword.pac"
+    mesh.write_bytes(b"PAR ")
+    document = editor["view"].documents[0]
+
+    def wait_for_the_closing_editor(path):
+        document.archive_session_open_pending = {"file_path": path}
+
+    document.open_mesh_file_session_async = wait_for_the_closing_editor
+    assert _run("mesh.open_file", {"path": str(mesh)})["opening"] is True
+
+
 @pytest.mark.parametrize("name", ["sword.txt", "missing.pac"])
 def test_a_file_that_cannot_be_opened_is_refused_first(editor, tmp_path, name):
     (tmp_path / "sword.txt").write_text("x", encoding="utf-8")
