@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .handoff import preferred_weight_policy
+from .returns import _truncate_blender_id_name
 
 
 def _part_indices(names, rows):
@@ -12,8 +13,10 @@ def _part_indices(names, rows):
         return [0]
     indices = []
     for name in names:
-        matches = [i for i, row in enumerate(rows)
-                   if name and name in (row.get("mesh"), row.get("name"))]
+        # Blender shortens a long name; two parts with the same start then match neither.
+        matches = [i for i, row in enumerate(rows) if name and name in {
+            known for key in ("mesh", "name") if row.get(key)
+            for known in (row[key], _truncate_blender_id_name(str(row[key])))}]
         if len(matches) != 1 or matches[0] in indices:
             return None
         indices.append(matches[0])

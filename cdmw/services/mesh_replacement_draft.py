@@ -104,6 +104,8 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
                    **({"cloth_rest_mask": blob(part.cloth_rest_mask)} if part.cloth_rest_mask else {}),
                    **({"kept_vertices": part.kept_vertices} if part.kept_vertices else {}),
                    **({"vertex_sources": blob(_packed_sources(part.vertex_sources))} if part.vertex_sources else {}),
+                   # An older CDMW ignores this: it only says when Reset Placement is refused.
+                   **({"vertices_renumbered": True} if part.vertices_renumbered else {}),
                    **({"cloth_guides": part.cloth_guides.to_dict()} if part.cloth_guides is not None else {}),
                    **({"physics_profiles": [rule.to_dict() for rule in part.physics_profiles]} if part.physics_profiles else {}),
                    **({"translucency": list(part.translucency)} if part.translucency is not None else {}),
@@ -307,7 +309,8 @@ def _load_replacement_state(payload, project_root):
             tuple(str(v) for v in value["source_part_ids"]), value["included"],
             value["material_choice"], str(value["source_label"]), positions, normals, cloth, jiggle, profiles, translucency, guides, surface, emission, controls, tuple(excluded_faces),
             colours, existing_material, transfer_cloth, kept_vertices, rest_mask,
-            _unpacked_sources(blob(value["vertex_sources"]), len(positions)) if "vertex_sources" in value else ())
+            _unpacked_sources(blob(value["vertex_sources"]), len(positions)) if "vertex_sources" in value else (),
+            value.get("vertices_renumbered", False) is True)
         if "vertex_sources" in value and (payload["version"] < 24 or not transfer_cloth):
             raise ValueError("Invalid replacement cloth transfer settings.")
         if "cloth_rest_mask" in value and (payload["version"] < 23

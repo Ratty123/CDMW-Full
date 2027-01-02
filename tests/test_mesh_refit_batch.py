@@ -255,6 +255,17 @@ def test_a_refused_fit_is_never_baked_or_built(tmp_path, native, monkeypatch):
     assert not (tmp_path / "work" / "000" / "mod").exists()
 
 
+def test_a_failed_outfit_says_why_without_program_wording():
+    from cdmw.services.mesh_refit_batch import _failure_text
+
+    slow = _failure_text(RuntimeError("Fit to body: these parts need more than 75 seconds. Set Clearance or "
+                                      "Tightness for fewer parts at a time. The fitting stays as it was."))
+    assert slow.startswith("This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor")
+    assert _failure_text(RuntimeError("Fit to body: Belt fitting did not converge.")) == (
+        "Fit to body: Belt fitting did not converge.")
+    assert _failure_text(KeyError("paths")) == "KeyError: 'paths'"
+
+
 def test_a_recipe_runs_its_jiggle_and_body_hiding_steps(tmp_path, native, monkeypatch):
     from cdmw.core.equipment_visibility import SHRINK_PATH
     from cdmw.domain.mesh.jiggle_transfer import JiggleTransferReport

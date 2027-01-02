@@ -18586,6 +18586,7 @@
     "This one cannot be recolored.": "Dies kann nicht umgefärbt werden.",
     "This outfit is made for {value_0}; the body is {value_1}.": "Dieses Outfit ist für {value_0} gemacht; der Körper ist {value_1}.",
     "This outfit is no longer in CDMW's item list. Search for it again.": "Dieses Outfit steht nicht mehr in der Gegenstandsliste von CDMW. Suchen Sie erneut danach.",
+    "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.": "Dieses Outfit braucht mehr als 75 Sekunden zum Anpassen. Öffnen Sie es im Mesh-Editor und passen Sie weniger Teile auf einmal an.",
     "This page cannot open, because its display helper could not start: {value_0}. Install CDMW again if a file is missing.": "Diese Seite kann nicht geöffnet werden, weil ihr Anzeigeprogramm nicht starten konnte: {value_0}. Installieren Sie CDMW neu, falls eine Datei fehlt.",
     "This part has multiple materials. Pick a single material before syncing its surface.": "Dieses Teil hat mehrere Materialien. Wählen Sie vor dem Synchronisieren der Oberfläche ein einzelnes Material.",
     "This part has no colour texture, so its look cannot be changed.": "Dieses Teil hat keine Farbtextur, daher lässt sich sein Aussehen nicht ändern.",
