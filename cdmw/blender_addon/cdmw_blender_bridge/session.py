@@ -148,7 +148,7 @@ def load_bookmarks(root: Path | None) -> dict[str, list[dict[str, str]]]:
         favs = [r for r in data.get("favorites", ()) if isinstance(r, dict) and r.get("path")]
         recs = [r for r in data.get("recents", ()) if isinstance(r, dict) and r.get("path")]
         return {"favorites": favs[:40], "recents": recs[:20]}
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, AttributeError):
         return {"favorites": [], "recents": []}
 
 
@@ -2348,6 +2348,12 @@ class BridgeSession:
                 "blocked": True, "blocking_codes": ["PART_MISSING"], "route": route,
                 "findings": [{"severity": checks.BLOCK, "code": "PART_MISSING",
                               "part": asset_id, "message": tr("Import or select a mesh to export.")}],
+            }
+        if route == "replacement" and not parts:
+            return {
+                "blocked": True, "blocking_codes": ["PART_MISSING"], "route": route,
+                "findings": [{"severity": checks.BLOCK, "code": "NO_PARTS", "part": "",
+                              "message": tr("Import or select a mesh to export.")}],
             }
         pkg = self.package
         if target_id:

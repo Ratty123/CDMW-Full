@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.blender_bridge_helpers import ADDON_PARENT, blender_executable
+from tests.blender_bridge_helpers import ADDON_PARENT, blender_executable, publish_link
 
 DRIVER = Path(__file__).with_name("blender_bridge_scene_driver.py")
 ARMOR = "character/model/1_pc/1_phm/armor/"
@@ -608,3 +608,59 @@ def test_a_check_of_every_pose_ends_in_the_pose_it_started_in(tmp_path, cdmw):
         clipping.note_changed()
         assert clipping.pose_counts() == {}
     """, hub=cdmw, UPPER=UPPER)
+
+
+def test_what_cannot_go_back_as_an_edit_is_said_in_blender(tmp_path, cdmw):
+    in_blender(tmp_path, """
+        import json
+        from cdmw_blender_bridge import session as bridge_session
+
+        def refused(route):
+            try:
+                hub.send_return(route)
+            except bridge_session.SendRefused as exc:
+                return exc.summary["blocking_codes"]
+            return []
+
+        pull(UPPER)
+        piece = parts()[0]
+        select(piece)
+        extra = bpy.data.materials.new("Extra")
+        while len(piece.data.materials) < 2:
+            piece.data.materials.append(extra)
+        piece.data.polygons[0].material_index = 1
+        assert "EXTRA_MATERIAL" in refused("edit")
+        piece.data.polygons[0].material_index = 0
+
+        # Blender turns every face of a mirrored object around when it exports it.
+        piece.scale.x = -1
+        bpy.context.view_layer.update()
+        assert "TOPOLOGY_CHANGED" in refused("edit")
+        piece.scale.x = 1
+        bpy.context.view_layer.update()
+
+        piece.data.clear_geometry()
+        assert "EMPTY_PART" in refused("edit") and "EMPTY_PART" in refused("replacement")
+    """, hub=cdmw, UPPER=UPPER)
+
+
+def test_a_replacement_without_any_mesh_left_is_refused(tmp_path):
+    from tests.test_blender_bridge_blender import _cloth_mesh
+
+    blender_executable()
+    raw, mesh = _cloth_mesh()
+    link, _prepared = publish_link(tmp_path / "ws", mesh, original_data=raw)
+    in_blender(tmp_path, """
+        from cdmw_blender_bridge import session as bridge_session
+
+        link = bridge_session.open_link(ROOT, LINK)
+        link.pump()
+        for obj in parts():
+            bpy.data.objects.remove(obj)
+        try:
+            link.send_return("replacement")
+        except bridge_session.SendRefused as exc:
+            assert exc.summary["blocking_codes"] == ["PART_MISSING"]
+        else:
+            raise AssertionError("sent")
+    """, ROOT=str(link.root), LINK=link.link_id)
