@@ -43993,7 +43993,7 @@ MESSAGE_REFERENCE = [
     "message": "A valid unambiguous game mount catalogue is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 678
+      "cdmw/services/mesh_hair_output.py": 683
     }
   },
   {
@@ -44156,7 +44156,7 @@ MESSAGE_REFERENCE = [
     "message": "Additive DMM registration produced no partprefabtable operations.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 866
+      "cdmw/services/mesh_hair_output.py": 871
     }
   },
   {
@@ -44317,7 +44317,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply DDS edits through Hair Appearance so every material reference is retained.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 502
+      "cdmw/services/mesh_hair_output.py": 507
     }
   },
   {
@@ -48094,7 +48094,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom barber icon DDS format does not match this character's barber icons.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 511
+      "cdmw/services/mesh_hair_output.py": 516
     }
   },
   {
@@ -48102,7 +48102,7 @@ MESSAGE_REFERENCE = [
     "message": "Custom barber icon not found: {icon_source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 814
+      "cdmw/services/mesh_hair_output.py": 819
     }
   },
   {
@@ -49337,7 +49337,7 @@ MESSAGE_REFERENCE = [
     "message": "Export a .glb, .fbx or .obj file, as the editor's Export menu offers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1041
+      "cdmw/mcp/mesh_tools.py": 1045
     }
   },
   {
@@ -50868,7 +50868,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated texture registry failed reparsing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 523
+      "cdmw/services/mesh_hair_output.py": 528
     }
   },
   {
@@ -51412,7 +51412,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair export changed its required material section table.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 449
+      "cdmw/services/mesh_hair_output.py": 454
     }
   },
   {
@@ -51420,7 +51420,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair export contains an unregistered companion dependency.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 500
+      "cdmw/services/mesh_hair_output.py": 505
     }
   },
   {
@@ -51428,7 +51428,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair export lost an affected LOD.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 447
+      "cdmw/services/mesh_hair_output.py": 452
     }
   },
   {
@@ -51549,7 +51549,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair material texture references were not rewritten completely.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 506
+      "cdmw/services/mesh_hair_output.py": 511
     }
   },
   {
@@ -51573,7 +51573,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair output must be a new folder outside the installed game.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 804
+      "cdmw/services/mesh_hair_output.py": 809
     }
   },
   {
@@ -51581,7 +51581,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair package payload failed reparsing: {item.path}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 913
+      "cdmw/services/mesh_hair_output.py": 918
     }
   },
   {
@@ -51766,7 +51766,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair texture identity already exists: {new_path}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 480
+      "cdmw/services/mesh_hair_output.py": 485
     }
   },
   {
@@ -56612,7 +56612,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or oversized hair dependency: {path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 717
+      "cdmw/services/mesh_hair_output.py": 722
     }
   },
   {
@@ -56628,7 +56628,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing required hair texture: {key}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 476
+      "cdmw/services/mesh_hair_output.py": 481
     }
   },
   {
@@ -56668,7 +56668,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing template archive metadata for {item.path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 890
+      "cdmw/services/mesh_hair_output.py": 895
     }
   },
   {
@@ -57916,7 +57916,7 @@ MESSAGE_REFERENCE = [
     "message": "No archive file matched {label} '{raw_path}'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1247
+      "cdmw/mcp/mesh_tools.py": 1251
     }
   },
   {
@@ -58157,7 +58157,7 @@ MESSAGE_REFERENCE = [
     "message": "No replacement model waits in the mapping step; import one first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1380
+      "cdmw/mcp/mesh_tools.py": 1384
     }
   },
   {
@@ -60933,7 +60933,7 @@ MESSAGE_REFERENCE = [
     "message": "Pass 'target_path' or open a game archive mesh in the Mesh Editor first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1265
+      "cdmw/mcp/mesh_tools.py": 1269
     }
   },
   {
@@ -62950,7 +62950,7 @@ MESSAGE_REFERENCE = [
     "message": "Replace from Archive plan cannot be built.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1327
+      "cdmw/mcp/mesh_tools.py": 1331
     }
   },
   {
@@ -62958,7 +62958,7 @@ MESSAGE_REFERENCE = [
     "message": "Replace from Archive reported warnings; pass accept_warnings=true to export anyway.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1333
+      "cdmw/mcp/mesh_tools.py": 1337
     }
   },
   {
@@ -63134,7 +63134,7 @@ MESSAGE_REFERENCE = [
     "message": "Required textured Hair material and game physics profile are unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 463
+      "cdmw/services/mesh_hair_output.py": 468
     }
   },
   {
@@ -66360,7 +66360,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor did not take the export.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1050
+      "cdmw/mcp/mesh_tools.py": 1054
     }
   },
   {
@@ -66442,7 +66442,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/mesh_document_tools.py": 156,
       "cdmw/mcp/mesh_edit_tools.py": 165,
-      "cdmw/mcp/mesh_tools.py": 1048,
+      "cdmw/mcp/mesh_tools.py": 1052,
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_islands_host.rs": 111
     }
   },
@@ -67139,7 +67139,7 @@ MESSAGE_REFERENCE = [
     "message": "The donor game Hair physics profile is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 761
+      "cdmw/services/mesh_hair_output.py": 766
     }
   },
   {
@@ -67147,7 +67147,7 @@ MESSAGE_REFERENCE = [
     "message": "The donor hair prefab registration is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 740
+      "cdmw/services/mesh_hair_output.py": 745
     }
   },
   {
@@ -67155,7 +67155,7 @@ MESSAGE_REFERENCE = [
     "message": "The donor must be a current barber choice for this character.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 432
+      "cdmw/services/mesh_hair_output.py": 437
     }
   },
   {
@@ -67235,7 +67235,7 @@ MESSAGE_REFERENCE = [
     "message": "The encoded DDS does not match the original layout.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 411
+      "cdmw/services/mesh_hair_output.py": 416
     }
   },
   {
@@ -67251,7 +67251,7 @@ MESSAGE_REFERENCE = [
     "message": "The export did not write {path}.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1074
+      "cdmw/mcp/mesh_tools.py": 1078
     }
   },
   {
@@ -67259,7 +67259,7 @@ MESSAGE_REFERENCE = [
     "message": "The export did not write {path}. {status}",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1074
+      "cdmw/mcp/mesh_tools.py": 1078
     }
   },
   {
@@ -67339,7 +67339,7 @@ MESSAGE_REFERENCE = [
     "message": "The game mount catalogue contains an unsafe directory.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 692,
+      "cdmw/services/mesh_hair_output.py": 697,
       "cdmw/services/mesh_layer_visibility.py": 237
     }
   },
@@ -67348,7 +67348,7 @@ MESSAGE_REFERENCE = [
     "message": "The game registries changed while building hair.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 944
+      "cdmw/services/mesh_hair_output.py": 949
     }
   },
   {
@@ -67388,7 +67388,7 @@ MESSAGE_REFERENCE = [
     "message": "The hair archive contains an incomplete or duplicate bundle.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 910
+      "cdmw/services/mesh_hair_output.py": 915
     }
   },
   {
@@ -67672,7 +67672,7 @@ MESSAGE_REFERENCE = [
     "message": "The mounted donor changed since this hair draft was created.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 438
+      "cdmw/services/mesh_hair_output.py": 443
     }
   },
   {
@@ -67715,7 +67715,7 @@ MESSAGE_REFERENCE = [
     "message": "The native DDS encoder could not encode this image.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 400
+      "cdmw/services/mesh_hair_output.py": 405
     }
   },
   {
@@ -67772,7 +67772,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/mesh_tattoo_tools.py": 234,
-      "cdmw/mcp/mesh_tools.py": 1324,
+      "cdmw/mcp/mesh_tools.py": 1328,
       "cdmw/mcp/skeleton_tools.py": 77
     }
   },
@@ -68422,7 +68422,7 @@ MESSAGE_REFERENCE = [
     "message": "The texture registry does not round-trip exactly.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 452
+      "cdmw/services/mesh_hair_output.py": 457
     }
   },
   {
@@ -68987,7 +68987,7 @@ MESSAGE_REFERENCE = [
     "message": "This hairstyle has no hair physics file ({physics_path}), which a new barber hairstyle copies.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 747
+      "cdmw/services/mesh_hair_output.py": 752
     }
   },
   {
@@ -69003,7 +69003,7 @@ MESSAGE_REFERENCE = [
     "message": "This hairstyle is not in the game's own barber list for {profile.name}; it may come from another mod. Add New Barber Hairstyle copies one of the game's hairstyle slots. Use Replace Existing Hairstyle to edit this one, or start from one of the game's hairstyles.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_hair_output.py": 733
+      "cdmw/services/mesh_hair_output.py": 738
     }
   },
   {
@@ -69060,6 +69060,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/mesh_tools.py": 428
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "This mesh has no archive target, so Build Mod is not offered for it: export a file opened from disk with mesh_export_pac or mesh_export.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/mesh_tools.py": 1019
     }
   },
   {
@@ -131247,7 +131255,7 @@ SOURCE_COVERAGE = {
     "code": 34,
     "diagnostic_field": 8,
     "failure": 5,
-    "raise": 71,
+    "raise": 72,
     "report": 11,
     "validation": 1
   },
@@ -132474,7 +132482,7 @@ SOURCE_COVERAGE = {
     "raise": 7
   },
   "cdmw/services/mesh_hair_output.py": {
-    "raise": 48
+    "raise": 49
   },
   "cdmw/services/mesh_history_journal.py": {
     "raise": 9
