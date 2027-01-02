@@ -84865,7 +84865,7 @@ MESSAGE_REFERENCE = [
     "message": "A part selected for cloth transfer has no original bindings.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth_transfer.py": 254
+      "cdmw/modding/pac_cloth_transfer.py": 255
     }
   },
   {

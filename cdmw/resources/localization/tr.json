@@ -18586,6 +18586,7 @@
     "This one cannot be recolored.": "Bu öge yeniden renklendirilemez.",
     "This outfit is made for {value_0}; the body is {value_1}.": "Bu kıyafet {value_0} için yapılmış; vücut {value_1}.",
     "This outfit is no longer in CDMW's item list. Search for it again.": "Bu kıyafet artık CDMW'nin öğe listesinde yok. Yeniden arayın.",
+    "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.": "Bu kıyafetin oturtulması 75 saniyeden uzun sürüyor. Mesh Düzenleyici'de açın ve tek seferde daha az parça oturtun.",
     "This page cannot open, because its display helper could not start: {value_0}. Install CDMW again if a file is missing.": "Görüntüleme yardımcısı başlatılamadığı için bu sayfa açılamıyor: {value_0}. Bir dosya eksikse CDMW'yi yeniden yükleyin.",
     "This part has multiple materials. Pick a single material before syncing its surface.": "Bu parçada birden fazla malzeme var. Yüzeyi eşitlemeden önce tek bir malzeme seçin.",
     "This part has no colour texture, so its look cannot be changed.": "Bu parçanın renk dokusu yok, bu yüzden görünümü değiştirilemez.",

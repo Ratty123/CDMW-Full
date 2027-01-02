@@ -18586,6 +18586,7 @@
     "This one cannot be recolored.": "이 항목은 다시 칠할 수 없습니다.",
     "This outfit is made for {value_0}; the body is {value_1}.": "이 의상은 {value_0}용이고 바디는 {value_1}입니다.",
     "This outfit is no longer in CDMW's item list. Search for it again.": "이 의상은 더 이상 CDMW의 아이템 목록에 없습니다. 다시 검색하세요.",
+    "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.": "이 의상을 맞추는 데 75초가 넘게 걸립니다. 메시 편집기에서 열고 한 번에 더 적은 파트를 맞추세요.",
     "This page cannot open, because its display helper could not start: {value_0}. Install CDMW again if a file is missing.": "화면 표시 도우미를 시작할 수 없어 이 페이지를 열 수 없습니다: {value_0}. 파일이 없으면 CDMW를 다시 설치하세요.",
     "This part has multiple materials. Pick a single material before syncing its surface.": "이 파트에는 재질이 여러 개 있습니다. 표면을 동기화하기 전에 재질을 하나만 선택하세요.",
     "This part has no colour texture, so its look cannot be changed.": "이 부분에는 색상 텍스처가 없어 모양을 변경할 수 없습니다.",

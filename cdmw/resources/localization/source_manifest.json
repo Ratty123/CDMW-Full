@@ -216642,6 +216642,11 @@
       ]
     },
     {
+      "key": "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "This page cannot open, because its display helper could not start: {value_0}. Install CDMW again if a file is missing.",
       "origins": [
         {

@@ -82,6 +82,8 @@ NATIVE_REASON_KEYS = frozenset(
 
 MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
     {
+        # Why an outfit in the Morph & Refit batch failed (mesh_refit_batch.py, _failure_text).
+        "This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and fit fewer parts at a time.",
         # The Mesh Editor's History names a texture edit so (shared_edit_history.py, B item 4);
         # the Rust editor translates the label it is sent.
         "Texture edit",
