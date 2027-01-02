@@ -1782,6 +1782,18 @@ ERROR_REFERENCE = [
   },
   {
     "group": "mesh_validation",
+    "code": "EMPTY_PART",
+    "messages": [
+      "{name}: no faces are left in this mesh."
+    ],
+    "sources": [
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py"
+    ],
+    "severity": [],
+    "recovery": "empty"
+  },
+  {
+    "group": "mesh_validation",
     "code": "EXPORT_MODE",
     "messages": [
       "Unknown export mode {mode}."
@@ -1803,6 +1815,18 @@ ERROR_REFERENCE = [
     ],
     "severity": [],
     "recovery": "input"
+  },
+  {
+    "group": "mesh_validation",
+    "code": "EXTRA_MATERIAL",
+    "messages": [
+      "{name}: its faces use {snapshot['used_materials']} materials and a game Part has one."
+    ],
+    "sources": [
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py"
+    ],
+    "severity": [],
+    "recovery": "internal"
   },
   {
     "group": "mesh_validation",
@@ -2386,6 +2410,18 @@ ERROR_REFERENCE = [
     ],
     "severity": [],
     "recovery": "internal"
+  },
+  {
+    "group": "mesh_validation",
+    "code": "NO_PARTS",
+    "messages": [
+      "Import or select a mesh to export."
+    ],
+    "sources": [
+      "cdmw/blender_addon/cdmw_blender_bridge/session.py"
+    ],
+    "severity": [],
+    "recovery": "input"
   },
   {
     "group": "mesh_validation",
@@ -85081,7 +85117,7 @@ MESSAGE_REFERENCE = [
     "message": "A selected part has no retained cloth bindings in its output. Restore its source skinning before editing cloth.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 148
+      "cdmw/modding/pac_cloth.py": 158
     }
   },
   {
@@ -87073,7 +87109,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose Blender's program first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/animation_controller.py": 77,
+      "cdmw/services/blender_bridge/animation_controller.py": 78,
       "cdmw/services/blender_bridge/controller.py": 889
     }
   },
@@ -87402,7 +87438,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth binding is outside its PAC vertex record.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 33
+      "cdmw/modding/pac_cloth.py": 39
     }
   },
   {
@@ -87458,7 +87494,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing cannot map every part in PAC LOD {lod}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 82
+      "cdmw/modding/pac_cloth.py": 88
     }
   },
   {
@@ -87466,7 +87502,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing cannot prove the vertex records in PAC LOD {lod}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 98
+      "cdmw/modding/pac_cloth.py": 104
     }
   },
   {
@@ -87474,7 +87510,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing cannot read PAC LOD {lod}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 78
+      "cdmw/modding/pac_cloth.py": 84
     }
   },
   {
@@ -87482,15 +87518,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing does not support shared PAC vertex records.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 101
-    }
-  },
-  {
-    "area": "other",
-    "message": "Cloth editing requires both skeletal and guide weights.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/modding/pac_cloth.py": 21
+      "cdmw/modding/pac_cloth.py": 107
     }
   },
   {
@@ -87498,7 +87526,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing requires complete, decoded PAC sections at every LOD.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 59
+      "cdmw/modding/pac_cloth.py": 65
     }
   },
   {
@@ -87506,7 +87534,15 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing requires readable PAC descriptors.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 62
+      "cdmw/modding/pac_cloth.py": 68
+    }
+  },
+  {
+    "area": "other",
+    "message": "Cloth editing requires skeletal weights.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/modding/pac_cloth.py": 27
     }
   },
   {
@@ -87514,7 +87550,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth editing requires the known 40-byte PAC layout.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 71
+      "cdmw/modding/pac_cloth.py": 77
     }
   },
   {
@@ -87698,7 +87734,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth settings refer to an invalid PAC part.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 123
+      "cdmw/modding/pac_cloth.py": 129
     }
   },
   {
@@ -87810,7 +87846,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth works on .pac models opened from the game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 50
+      "cdmw/modding/pac_cloth.py": 56
     }
   },
   {
@@ -88546,7 +88582,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read any character components from {entry.path}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 1147
+      "cdmw/services/blender_bridge/catalog.py": 1148
     }
   },
   {
@@ -93743,7 +93779,7 @@ MESSAGE_REFERENCE = [
     "message": "No animation has come back from Blender yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/animation_controller.py": 235
+      "cdmw/services/blender_bridge/animation_controller.py": 242
     }
   },
   {
@@ -97703,7 +97739,7 @@ MESSAGE_REFERENCE = [
     "message": "The PAC contains an invalid cloth-guide index.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 40
+      "cdmw/modding/pac_cloth.py": 46
     }
   },
   {
@@ -100897,7 +100933,7 @@ MESSAGE_REFERENCE = [
     "message": "This PAC LOD layout does not support cloth editing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/pac_cloth.py": 65
+      "cdmw/modding/pac_cloth.py": 71
     }
   },
   {
@@ -102501,7 +102537,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported local file format: {ext or target.name}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 1000
+      "cdmw/services/blender_bridge/catalog.py": 1001
     }
   },
   {
@@ -106444,7 +106480,7 @@ MESSAGE_REFERENCE = [
       "cdmw/modding/working_mod_recipe.py": 123,
       "cdmw/services/animation_speed_service.py": 551,
       "cdmw/services/audio_studio_service.py": 551,
-      "cdmw/services/blender_bridge/catalog.py": 1118,
+      "cdmw/services/blender_bridge/catalog.py": 1119,
       "cdmw/services/blender_bridge/item_names.py": 233,
       "cdmw/services/cdmwproj_service.py": 825,
       "cdmw/services/diagnostic_bundle_service.py": 109,
@@ -109318,7 +109354,7 @@ MESSAGE_REFERENCE = [
     "message": "{label}: tagged for a Part the package does not have.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 479
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 487
     }
   },
   {
@@ -109326,7 +109362,7 @@ MESSAGE_REFERENCE = [
     "message": "{label}: the Part was deleted or lost its CDMW tag.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 468
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 476
     }
   },
   {
@@ -109422,7 +109458,7 @@ MESSAGE_REFERENCE = [
     "message": "{label}: {len(rows)} objects carry this Part's tag.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 471
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 479
     }
   },
   {
@@ -109982,7 +110018,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: a position, normal or weight is NaN or infinite.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 298
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 306
     }
   },
   {
@@ -109990,7 +110026,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: authored normals changed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 383
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 391
     }
   },
   {
@@ -110014,7 +110050,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: deforming modifiers are not sent unless applied: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 348
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 356
     }
   },
   {
@@ -110022,7 +110058,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: generating modifiers are on: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 343
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 351
     }
   },
   {
@@ -110035,10 +110071,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name}: its faces use {snapshot['used_materials']} materials and a game Part has one.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 299
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name}: no faces are left in this mesh.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 297
+    }
+  },
+  {
+    "area": "other",
     "message": "{name}: only the Basis shape is sent; active keys: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 380
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 388
     }
   },
   {
@@ -110070,7 +110122,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: the _CDMW_VERTEX_ID attribute is gone, so CDMW cannot match vertices. Send as Replacement instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 306
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 314
     }
   },
   {
@@ -110078,7 +110130,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: the object or armature transform is not applied.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 377
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 385
     }
   },
   {
@@ -110086,7 +110138,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: these channels stay in Blender: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 386
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 394
     }
   },
   {
@@ -110126,7 +110178,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: untagged objects are not sent.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 481
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 489
     }
   },
   {
@@ -110142,7 +110194,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: vertices or faces were added, deleted or reconnected. Send as Replacement or to Create New Item.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 332
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 340
     }
   },
   {
@@ -110150,7 +110202,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: weights reference bones outside this Part's palette: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 372
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 380
     }
   },
   {
@@ -110158,7 +110210,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(hard)} vertices have corners more than {SPLIT_MERGE_MAX_DEGREES} degrees apart, a hard edge the game mesh cannot hold.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 434
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 442
     }
   },
   {
@@ -110166,7 +110218,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(invalid)} vertices carry an id outside this Part.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 313
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 321
     }
   },
   {
@@ -110174,7 +110226,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(loose)} vertices belong to no face; Blender's glTF exporter drops them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 323
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 331
     }
   },
   {
@@ -110182,7 +110234,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(over)} vertices use more bone influences than this Part holds ({reason}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 361
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 369
     }
   },
   {
@@ -110190,7 +110242,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(seams)} vertices were split across UV islands.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 440
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 448
     }
   },
   {
@@ -110198,7 +110250,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {len(zero)} skinned vertices have no weight.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 365
+      "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": 373
     }
   },
   {
@@ -113330,7 +113382,7 @@ MESSAGE_REFERENCE = [
     "message": ".bvh file contains no motion frames.",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/bvh.py": 326
+      "tools/paa_motion/bvh.py": 344
     }
   },
   {
@@ -113338,7 +113390,7 @@ MESSAGE_REFERENCE = [
     "message": ".bvh hierarchy has zero animated channels.",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/bvh.py": 304
+      "tools/paa_motion/bvh.py": 317
     }
   },
   {
@@ -113763,7 +113815,7 @@ MESSAGE_REFERENCE = [
     "message": "BVH frame expected {expected_channels} channels, got {len(nums)}.",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/bvh.py": 320
+      "tools/paa_motion/bvh.py": 338
     }
   },
   {
@@ -113835,7 +113887,7 @@ MESSAGE_REFERENCE = [
     "message": "CHANNELS count mismatch on line: {line}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/bvh.py": 279
+      "tools/paa_motion/bvh.py": 292
     }
   },
   {
@@ -114296,7 +114348,7 @@ MESSAGE_REFERENCE = [
     "message": "Creating a blank animation needs the character's skeleton",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/edit.py": 1661
+      "tools/paa_motion/edit.py": 1663
     }
   },
   {
@@ -114632,7 +114684,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected HIERARCHY header at start of .bvh file.",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/bvh.py": 228
+      "tools/paa_motion/bvh.py": 241
     }
   },
   {
@@ -115811,7 +115863,7 @@ MESSAGE_REFERENCE = [
     "message": "Join a full animation, not a distance (LOD) copy",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/edit.py": 1095
+      "tools/paa_motion/edit.py": 1097
     }
   },
   {
@@ -115923,7 +115975,7 @@ MESSAGE_REFERENCE = [
     "message": "Malformed CHANNELS line: {line}",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/bvh.py": 275
+      "tools/paa_motion/bvh.py": 288
     }
   },
   {
@@ -115931,7 +115983,7 @@ MESSAGE_REFERENCE = [
     "message": "Malformed OFFSET line: {line}",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/bvh.py": 267
+      "tools/paa_motion/bvh.py": 280
     }
   },
   {
@@ -116123,7 +116175,7 @@ MESSAGE_REFERENCE = [
     "message": "Mirroring needs the character's skeleton",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/edit.py": 1124
+      "tools/paa_motion/edit.py": 1126
     }
   },
   {
@@ -116139,7 +116191,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing MOTION section in .bvh file.",
     "recovery": "missing",
     "sources": {
-      "tools/paa_motion/bvh.py": 289
+      "tools/paa_motion/bvh.py": 302
     }
   },
   {
@@ -116347,7 +116399,7 @@ MESSAGE_REFERENCE = [
     "message": "Native FBX helper is unavailable or disabled; FBX files require Blender fallback on import.",
     "recovery": "helper",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 361
+      "tools/paa_motion/gltf_import.py": 378
     }
   },
   {
@@ -116531,7 +116583,7 @@ MESSAGE_REFERENCE = [
     "message": "No animated node in the file matches a bone of this character. Export from the file Placement & Animations wrote, and keep the bone names.",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 217
+      "tools/paa_motion/gltf_import.py": 234
     }
   },
   {
@@ -116659,7 +116711,7 @@ MESSAGE_REFERENCE = [
     "message": "No joints found in .bvh HIERARCHY.",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/bvh.py": 287
+      "tools/paa_motion/bvh.py": 300
     }
   },
   {
@@ -116993,6 +117045,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "Nothing is left of the animation. Set the two times further apart.",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/edit.py": 1091
+    }
+  },
+  {
+    "area": "placement",
     "message": "Nothing to build yet. Choose a 1H/2H source weapon or a manual body location first.",
     "recovery": "empty",
     "sources": {
@@ -117260,7 +117320,7 @@ MESSAGE_REFERENCE = [
     "message": "Pasting a pose needs the character's skeleton",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/edit.py": 1738
+      "tools/paa_motion/edit.py": 1740
     }
   },
   {
@@ -117598,7 +117658,7 @@ MESSAGE_REFERENCE = [
     "message": "Reach needs the character's skeleton",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/edit.py": 1100
+      "tools/paa_motion/edit.py": 1102
     }
   },
   {
@@ -118363,7 +118423,7 @@ MESSAGE_REFERENCE = [
     "message": "Start from a full animation, not a distance (LOD) copy",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/edit.py": 1429
+      "tools/paa_motion/edit.py": 1431
     }
   },
   {
@@ -118472,10 +118532,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
+    "message": "The .bvh file has a value that is not a number: {line[:60]}",
+    "recovery": "input",
+    "sources": {
+      "tools/paa_motion/bvh.py": 227
+    }
+  },
+  {
+    "area": "placement",
     "message": "The .glb has no JSON chunk",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 66
+      "tools/paa_motion/gltf_import.py": 76
     }
   },
   {
@@ -118483,7 +118551,7 @@ MESSAGE_REFERENCE = [
     "message": "The .gltf points at a buffer outside its own folder",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 81
+      "tools/paa_motion/gltf_import.py": 91
     }
   },
   {
@@ -118635,7 +118703,7 @@ MESSAGE_REFERENCE = [
     "message": "The file has no animation in it",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 175,
+      "tools/paa_motion/gltf_import.py": 192,
       "tools/paa_motion/retarget.py": 1245
     }
   },
@@ -118644,8 +118712,16 @@ MESSAGE_REFERENCE = [
     "message": "The file has {len(animations)} animation(s)",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 177,
+      "tools/paa_motion/gltf_import.py": 194,
       "tools/paa_motion/retarget.py": 1247
+    }
+  },
+  {
+    "area": "placement",
+    "message": "The file is damaged or cut short. Export it again.",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/gltf_import.py": 111
     }
   },
   {
@@ -118654,6 +118730,22 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "tools/placement_studio/dmm_patch.py": 138
+    }
+  },
+  {
+    "area": "placement",
+    "message": "The file is not glTF",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/gltf_import.py": 58
+    }
+  },
+  {
+    "area": "placement",
+    "message": "The file stores its keys as sparse data. Export it again without that option.",
+    "recovery": "format",
+    "sources": {
+      "tools/paa_motion/gltf_import.py": 99
     }
   },
   {
@@ -118685,7 +118777,7 @@ MESSAGE_REFERENCE = [
     "message": "The import was cancelled",
     "recovery": "cancelled",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 168
+      "tools/paa_motion/gltf_import.py": 185
     }
   },
   {
@@ -119085,7 +119177,7 @@ MESSAGE_REFERENCE = [
     "message": "This operation needs the character's skeleton",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/edit.py": 1602
+      "tools/paa_motion/edit.py": 1604
     }
   },
   {
@@ -119421,7 +119513,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported BVH channel {c}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/bvh.py": 282
+      "tools/paa_motion/bvh.py": 295
     }
   },
   {
@@ -119461,7 +119553,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mocap file extension: {src.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 547
+      "tools/paa_motion/gltf_import.py": 564
     }
   },
   {
@@ -119469,7 +119561,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mocap format for direct inspection: {src.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 429
+      "tools/paa_motion/gltf_import.py": 446
     }
   },
   {
@@ -119533,7 +119625,7 @@ MESSAGE_REFERENCE = [
     "message": "Use a full animation as the template, not a distance (LOD) copy",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/gltf_import.py": 171
+      "tools/paa_motion/gltf_import.py": 188
     }
   },
   {
@@ -119613,7 +119705,7 @@ MESSAGE_REFERENCE = [
     "message": "a channel holds at most 65,535 keys, got {len(keys)}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 76
+      "tools/paa_motion/encode.py": 77
     }
   },
   {
@@ -119621,7 +119713,7 @@ MESSAGE_REFERENCE = [
     "message": "a packed channel holds at most 255 keys, got {len(keys)}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 96
+      "tools/paa_motion/encode.py": 97
     }
   },
   {
@@ -119661,7 +119753,7 @@ MESSAGE_REFERENCE = [
     "message": "bone count {count} does not fit a u16",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 235
+      "tools/paa_motion/encode.py": 241
     }
   },
   {
@@ -119669,7 +119761,7 @@ MESSAGE_REFERENCE = [
     "message": "bone counts say {total} tracks but the clip carries {len(clip.tracks)}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 230
+      "tools/paa_motion/encode.py": 236
     }
   },
   {
@@ -119677,7 +119769,7 @@ MESSAGE_REFERENCE = [
     "message": "bone name hash {track.name_hash} does not fit a u32",
     "recovery": "integrity",
     "sources": {
-      "tools/paa_motion/encode.py": 116
+      "tools/paa_motion/encode.py": 117
     }
   },
   {
@@ -119685,7 +119777,7 @@ MESSAGE_REFERENCE = [
     "message": "bounds span must be {span} bytes for these flags, got {len(bounds)}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 168
+      "tools/paa_motion/encode.py": 171
     }
   },
   {
@@ -119725,7 +119817,7 @@ MESSAGE_REFERENCE = [
     "message": "channel count runs past the end of the buffer at 0x{pos}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 232
+      "tools/paa_motion/format.py": 239
     }
   },
   {
@@ -119733,7 +119825,7 @@ MESSAGE_REFERENCE = [
     "message": "channel value at frame {frame} cannot be packed ({fmt}): {exc}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 90
+      "tools/paa_motion/encode.py": 91
     }
   },
   {
@@ -119741,7 +119833,7 @@ MESSAGE_REFERENCE = [
     "message": "clip duration must be finite, got {clip.duration}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 185
+      "tools/paa_motion/encode.py": 188
     }
   },
   {
@@ -119749,7 +119841,7 @@ MESSAGE_REFERENCE = [
     "message": "clip unit_scale must be finite, got {clip.unit_scale}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 174
+      "tools/paa_motion/encode.py": 177
     }
   },
   {
@@ -119813,7 +119905,7 @@ MESSAGE_REFERENCE = [
     "message": "frame {frame} does not fit a u16",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 84
+      "tools/paa_motion/encode.py": 85
     }
   },
   {
@@ -119877,7 +119969,7 @@ MESSAGE_REFERENCE = [
     "message": "key frames are not ascending at 0x{offset}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 247
+      "tools/paa_motion/format.py": 254
     }
   },
   {
@@ -120078,7 +120170,7 @@ MESSAGE_REFERENCE = [
     "message": "no track table decodes this buffer{where}",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/format.py": 432
+      "tools/paa_motion/format.py": 430
     }
   },
   {
@@ -120086,7 +120178,7 @@ MESSAGE_REFERENCE = [
     "message": "not a PAR container{where}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/format.py": 409
+      "tools/paa_motion/format.py": 407
     }
   },
   {
@@ -120102,7 +120194,7 @@ MESSAGE_REFERENCE = [
     "message": "only .paa {PAA_VERSION[0]}.{PAA_VERSION[1]} is written, not {clip.version[0]}.{clip.version[1]}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 224
+      "tools/paa_motion/encode.py": 230
     }
   },
   {
@@ -120118,7 +120210,7 @@ MESSAGE_REFERENCE = [
     "message": "packed channel count runs past the end at 0x{pos}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 259
+      "tools/paa_motion/format.py": 266
     }
   },
   {
@@ -120126,7 +120218,7 @@ MESSAGE_REFERENCE = [
     "message": "packed component {value} quantises to {quantised}, outside a signed byte",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 105
+      "tools/paa_motion/encode.py": 106
     }
   },
   {
@@ -120134,7 +120226,7 @@ MESSAGE_REFERENCE = [
     "message": "packed frame {frame} does not fit a u8",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 100
+      "tools/paa_motion/encode.py": 101
     }
   },
   {
@@ -120142,7 +120234,15 @@ MESSAGE_REFERENCE = [
     "message": "packed key frames are not ascending at 0x{offset}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 271
+      "tools/paa_motion/format.py": 278
+    }
+  },
+  {
+    "area": "placement",
+    "message": "packed tracks need the packed flag",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/encode.py": 210
     }
   },
   {
@@ -120158,7 +120258,7 @@ MESSAGE_REFERENCE = [
     "message": "prelude runs past the end of the buffer",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 345
+      "tools/paa_motion/format.py": 353
     }
   },
   {
@@ -120187,7 +120287,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/archive_browser/static_replacement_dialog_helpers.py": 119,
       "cdmw/ui/archive_browser/static_replacement_dialog_prompt_shell.py": 37,
       "cdmw/ui/archive_browser/static_replacement_material_authority_controls.py": 254,
-      "tools/paa_motion/bvh.py": 222
+      "tools/paa_motion/bvh.py": 235
     }
   },
   {
@@ -120211,7 +120311,7 @@ MESSAGE_REFERENCE = [
     "message": "skeleton path is {len(path)} bytes, past the u8 length",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 182
+      "tools/paa_motion/encode.py": 185
     }
   },
   {
@@ -120235,7 +120335,7 @@ MESSAGE_REFERENCE = [
     "message": "table filler must be {expected_filler} bytes for these flags, got {len(filler)}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 199
+      "tools/paa_motion/encode.py": 201
     }
   },
   {
@@ -120243,7 +120343,7 @@ MESSAGE_REFERENCE = [
     "message": "tag blob is truncated",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/format.py": 323
+      "tools/paa_motion/format.py": 328
     }
   },
   {
@@ -120251,7 +120351,15 @@ MESSAGE_REFERENCE = [
     "message": "tag blob is {len(blob)} bytes, past the u16 length",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 160
+      "tools/paa_motion/encode.py": 161
+    }
+  },
+  {
+    "area": "placement",
+    "message": "the file is cut short{where}",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/format.py": 418
     }
   },
   {
@@ -120275,7 +120383,7 @@ MESSAGE_REFERENCE = [
     "message": "track header runs past the end of the buffer at 0x{pos}",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/format.py": 282
+      "tools/paa_motion/format.py": 287
     }
   },
   {
@@ -120283,7 +120391,15 @@ MESSAGE_REFERENCE = [
     "message": "track {index} is marked root_motion={track.root_motion} but the bone counts put it in the {'root' if is_root else 'skeletal'} block",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 241
+      "tools/paa_motion/encode.py": 251
+    }
+  },
+  {
+    "area": "placement",
+    "message": "track {index} is packed but follows one that is not",
+    "recovery": "internal",
+    "sources": {
+      "tools/paa_motion/encode.py": 247
     }
   },
   {
@@ -120308,7 +120424,7 @@ MESSAGE_REFERENCE = [
     "message": "unexpected container header{where}",
     "recovery": "format",
     "sources": {
-      "tools/paa_motion/format.py": 412
+      "tools/paa_motion/format.py": 410
     }
   },
   {
@@ -120340,7 +120456,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported .paa version {version[0]}.{version[1]}{where}",
     "recovery": "unsupported",
     "sources": {
-      "tools/paa_motion/format.py": 414
+      "tools/paa_motion/format.py": 412
     }
   },
   {
@@ -120492,7 +120608,7 @@ MESSAGE_REFERENCE = [
     "message": "{count} keys at 0x{pos} run past the end of the buffer",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 240
+      "tools/paa_motion/format.py": 247
     }
   },
   {
@@ -120500,7 +120616,7 @@ MESSAGE_REFERENCE = [
     "message": "{count} packed keys at 0x{pos} run past the end",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/format.py": 264
+      "tools/paa_motion/format.py": 271
     }
   },
   {
@@ -121260,7 +121376,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} key at frame {frame} has non-finite value {value}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 69
+      "tools/paa_motion/encode.py": 70
     }
   },
   {
@@ -121268,7 +121384,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} key at frame {frame} needs {components} components, got {len(values)}",
     "recovery": "internal",
     "sources": {
-      "tools/paa_motion/encode.py": 66
+      "tools/paa_motion/encode.py": 67
     }
   },
   {
@@ -121276,7 +121392,7 @@ MESSAGE_REFERENCE = [
     "message": "{what} key frames must ascend, got {frame} after {previous}",
     "recovery": "input",
     "sources": {
-      "tools/paa_motion/encode.py": 63
+      "tools/paa_motion/encode.py": 64
     }
   },
   {
@@ -129539,7 +129655,7 @@ SOURCE_COVERAGE = {
   "cdmw/blender_addon/cdmw_blender_bridge/clipping.py": {},
   "cdmw/blender_addon/cdmw_blender_bridge/core/__init__.py": {},
   "cdmw/blender_addon/cdmw_blender_bridge/core/checks.py": {
-    "code": 20,
+    "code": 22,
     "report": 3
   },
   "cdmw/blender_addon/cdmw_blender_bridge/core/features.py": {
@@ -129595,7 +129711,7 @@ SOURCE_COVERAGE = {
     "raise": 5
   },
   "cdmw/blender_addon/cdmw_blender_bridge/session.py": {
-    "code": 4,
+    "code": 5,
     "diagnostic_field": 8,
     "failure": 1,
     "finding": 8,
@@ -136526,7 +136642,7 @@ SOURCE_COVERAGE = {
   "tools/paa_motion/__init__.py": {},
   "tools/paa_motion/bvh.py": {
     "diagnostic_field": 1,
-    "raise": 10
+    "raise": 11
   },
   "tools/paa_motion/cli.py": {
     "finding": 2,
@@ -136535,22 +136651,22 @@ SOURCE_COVERAGE = {
   "tools/paa_motion/edit.py": {
     "assertion": 1,
     "diagnostic_field": 1,
-    "raise": 13
+    "raise": 14
   },
   "tools/paa_motion/encode.py": {
     "assertion": 1,
-    "raise": 20
+    "raise": 22
   },
   "tools/paa_motion/facial.py": {},
   "tools/paa_motion/fit.py": {
     "raise": 3
   },
   "tools/paa_motion/format.py": {
-    "raise": 13
+    "raise": 14
   },
   "tools/paa_motion/gltf.py": {},
   "tools/paa_motion/gltf_import.py": {
-    "raise": 11
+    "raise": 15
   },
   "tools/paa_motion/ik_limits.py": {},
   "tools/paa_motion/mocap_cleanup.py": {
