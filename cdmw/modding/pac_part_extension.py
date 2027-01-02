@@ -117,8 +117,12 @@ def pac_part_layout(data):
         # A part that skips the last LODs has a shorter descriptor.
         records.append((position, start, start + 40 + 6 * descriptor.stored_lod_count))
         position = records[-1][2]
-    model = decode_pac_embedded_volumes(data)
-    _validate_metadata_tail(data, model.file_end, end, model.metadata_flags)
+    try:
+        model = decode_pac_embedded_volumes(data)
+        _validate_metadata_tail(data, model.file_end, end, model.metadata_flags)
+    except ValueError as exc:
+        # Which record it is that CDMW cannot decode says nothing to a modder.
+        raise ValueError(PAC_NOT_READABLE) from exc
     levels = []
     for lod in range(lods):
         section = sections[lods - lod]

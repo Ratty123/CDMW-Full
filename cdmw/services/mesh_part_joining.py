@@ -85,7 +85,7 @@ def join_onto(binding, kept, added, *, original, cloth_target_ids, source_part_i
             sources = (*binding.vertex_sources,
                        *(((len(frame) + place, 1.0),) for place in range(after - before)))
             rest_mask = binding.cloth_rest_mask
-        elif len(binding.import_positions) == before:
+        elif len(binding.import_positions) == before and not binding.vertices_renumbered:
             frame = binding.import_positions
             # The mask indexes this exact import frame. After a topology
             # change, project the kept geometry from its current positions.
@@ -107,6 +107,7 @@ def join_onto(binding, kept, added, *, original, cloth_target_ids, source_part_i
         import_normals=tuple(tuple(float(value) for value in normal) for normal in normals),
         transfer_cloth=moves_with_cloth(binding, cloth_target_ids),
         kept_vertices=own, cloth_rest_mask=rest_mask, vertex_sources=sources,
+        vertices_renumbered=False,
     )
 
 
@@ -160,7 +161,7 @@ def compose_combined(snapshot, state, keep_id, part_ids):
         candidate.submeshes[indices[key]] = _freed(candidate.submeshes[indices[key]])
         bindings[key] = replace(bindings[key], included=False, excluded_island_faces=(),
                                 import_positions=(), import_normals=None, transfer_cloth=False, kept_vertices=0,
-                                cloth_rest_mask=b"", vertex_sources=())
+                                cloth_rest_mask=b"", vertex_sources=(), vertices_renumbered=False)
     refresh_mesh_totals(candidate)
     return candidate, replace(state, revision=state.revision + 1,
                               parts=tuple(bindings[part.part_id] for part in state.parts))

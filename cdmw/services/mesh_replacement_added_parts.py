@@ -11,7 +11,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 from cdmw.domain.mesh.editing import MeshEditCommand, MeshEditSelection
-from cdmw.services.mesh_import_vertex_sources import followed_state
+from cdmw.services.mesh_import_vertex_sources import followed_state, renumbered_import_state
 from cdmw.services.mesh_service_payloads import REPORT_VERTEX_SOURCES
 from cdmw.services.mesh_single_file_rebuild import folded_snapshot, joined_rows, refuse_oversized_parts
 
@@ -143,4 +143,5 @@ def _edited_copy(service, snapshot, command: MeshEditCommand):
 def _followed(snapshot, edited, sources):
     """The next output state, with the cloth of each edited part on its new vertices."""
     state = replace(snapshot.replacement_state, revision=snapshot.replacement_state.revision + 1)
-    return followed_state(snapshot.mesh, edited, state, sources)
+    counts = ([(len(part.vertices), len(part.faces)) for part in mesh.submeshes] for mesh in (snapshot.mesh, edited))
+    return renumbered_import_state(snapshot.mesh, followed_state(snapshot.mesh, edited, state, sources), *counts)

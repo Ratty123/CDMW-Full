@@ -300,11 +300,20 @@ def refit_one_outfit(request: RefitBatchRequest, outfit: RefitBatchOutfit, root:
     except RunCancelled:
         result.status, result.reason = CANCELLED, "The queue was cancelled before this outfit finished."
     except Exception as exc:  # noqa: BLE001 - one outfit's failure never stops its siblings
-        result.status, result.reason = FAILED, f"{type(exc).__name__}: {exc}"
+        result.status, result.reason = FAILED, _failure_text(exc)
     finally:
         if run is not None:
             run.close()
     return result
+
+
+def _failure_text(exc: Exception) -> str:
+    """The reason for the list. A queue fits every part, so the editor's own advice needs the editor."""
+    text = str(exc)
+    if "need more than 75 seconds" in text:
+        return ("This outfit needs more than 75 seconds to fit. Open it in the Mesh Editor and set "
+                "Clearance or Tightness for fewer parts at a time.")
+    return text if text and isinstance(exc, (RuntimeError, ValueError)) else f"{type(exc).__name__}: {exc}"
 
 
 def _diagnostic_lines(result) -> list[str]:
