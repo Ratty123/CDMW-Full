@@ -945,10 +945,11 @@ the vertex stride. A read-only pass over every PAM entry of game `1.0.0.4090`
 files, and they give 20 bytes in each. Six older files (versions `0x12` and `0x16`)
 have neither; their 20-byte records start right after the part table, which the range
 of their indices confirms. Every file holds more data after the indices, which is not
-decoded. The reader used to guess the stride from the length of the file, and that
-guess gives another stride for 323 files; about 50 of them opened scrambled or not at
-all. This is asset inspection with owned-fixture tests. The game's own reader was not
-analysed, and nothing was checked in game.
+decoded. The reader used to guess the stride from the length of the file where the parts
+share one buffer. That guess misses 20 bytes in 317 of the files that state their size;
+a comparison of the old and new reader found about 50 files that had opened scrambled
+or not at all. This is asset inspection with owned-fixture tests. The game's own reader
+was not analysed, and nothing was checked in game.
 
 PAM parts in one shared index buffer count their indices from the part's own first
 vertex. All 137 sampled multi-part PAMs of game `1.0.0.4090` do (offline check,

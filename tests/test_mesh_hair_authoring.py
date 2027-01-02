@@ -1865,6 +1865,17 @@ def test_converted_existing_hair_allows_topology_edit_after_physics_paint(editor
     assert rebuilt.data and len(rebuilt.data) != len(final_snap.original_data) or rebuilt.data != final_snap.original_data
 
 
+def test_a_hair_picture_that_is_no_picture_names_the_files_that_work(tmp_path):
+    from cdmw.services.mesh_hair_output import encode_dds_like
+    whole = io.BytesIO()
+    Image.effect_noise((64, 64), 40).save(whole, format="PNG")
+    for name, data in (("text.png", b"not a picture"), ("cut.png", whole.getvalue()[:200])):
+        picture = tmp_path / name
+        picture.write_bytes(data)
+        with pytest.raises(ValueError, match="Choose a PNG, JPG, WEBP, BMP, or DDS file."):
+            encode_dds_like(picture, dds())
+
+
 def test_encode_hair_icon_dds_encodes_png_to_matching_donor_shape(tmp_path):
     from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.pathc_format import dds_shape, with_stored_mip_sizes

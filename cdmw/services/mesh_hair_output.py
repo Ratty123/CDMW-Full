@@ -384,8 +384,13 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
             source_image_path = raw_png
         else:
             source_image_path = source
-        with Image.open(source_image_path) as image:
-            rgba = image.convert("RGBA")
+        try:
+            with Image.open(source_image_path) as image:
+                rgba = image.convert("RGBA")
+        except (OSError, SyntaxError) as exc:
+            # Not an image, or cut short: Pillow's own text names only the path.
+            raise ValueError("Choose a PNG, JPG, WEBP, BMP, or DDS file.") from exc
+        with rgba:
             if rgba.size != (width, height):
                 rgba = rgba.resize((width, height), Image.Resampling.LANCZOS)
             rgba.save(png_path, format="PNG")

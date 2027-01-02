@@ -1014,6 +1014,10 @@ def _build_mod(call) -> dict[str, object]:
         game_folder = str(getattr(context, "game_folder", lambda: "")() or "")
         QT_USER_ROLE, QT_CHECKED, QT_UNCHECKED = (Qt.ItemDataRole.UserRole, Qt.CheckState.Checked,
                                                   Qt.CheckState.Unchecked)
+        target = getattr(tab, "_mesh_output_target", None)
+        if callable(target) and target() is None:
+            raise ToolError(UNAVAILABLE, "This mesh has no archive target, so Build Mod is not offered for it: "
+                                         "export a file opened from disk with mesh_export_pac or mesh_export.")
         tab_direct_output.MeshModExportDialog = _Answered
         try:
             tab._start_mesh_mod_build_requested()
