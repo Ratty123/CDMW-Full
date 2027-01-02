@@ -8076,7 +8076,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 678,
+          "line": 683,
           "sink": "ValueError"
         }
       ]
@@ -11696,7 +11696,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 866,
+          "line": 871,
           "sink": "ValueError"
         }
       ]
@@ -16981,7 +16981,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 502,
+          "line": 507,
           "sink": "ValueError"
         }
       ]
@@ -39618,6 +39618,11 @@
           "path": "cdmw/services/mesh_hair_output.py",
           "line": 373,
           "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_hair_output.py",
+          "line": 392,
+          "sink": "ValueError"
         }
       ]
     },
@@ -54961,7 +54966,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 511,
+          "line": 516,
           "sink": "ValueError"
         }
       ]
@@ -54971,7 +54976,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 814,
+          "line": 819,
           "sink": "ValueError"
         }
       ]
@@ -83896,7 +83901,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 523,
+          "line": 528,
           "sink": "ValueError"
         }
       ]
@@ -86571,12 +86576,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 690,
+          "line": 695,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 698,
+          "line": 703,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -86666,7 +86671,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 449,
+          "line": 454,
           "sink": "ValueError"
         }
       ]
@@ -86676,7 +86681,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 500,
+          "line": 505,
           "sink": "ValueError"
         }
       ]
@@ -86686,7 +86691,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 447,
+          "line": 452,
           "sink": "ValueError"
         }
       ]
@@ -86831,7 +86836,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 506,
+          "line": 511,
           "sink": "ValueError"
         }
       ]
@@ -86861,7 +86866,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 804,
+          "line": 809,
           "sink": "ValueError"
         }
       ]
@@ -86871,7 +86876,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 945,
+          "line": 950,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -86881,7 +86886,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 913,
+          "line": 918,
           "sink": "ValueError"
         }
       ]
@@ -87151,7 +87156,7 @@
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 392,
+          "line": 397,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -87161,7 +87166,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 480,
+          "line": 485,
           "sink": "ValueError"
         }
       ]
@@ -117511,7 +117516,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 717,
+          "line": 722,
           "sink": "ValueError"
         }
       ]
@@ -117556,7 +117561,7 @@
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 476,
+          "line": 481,
           "sink": "ValueError"
         }
       ]
@@ -117626,7 +117631,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 890,
+          "line": 895,
           "sink": "ValueError"
         }
       ]
@@ -158271,7 +158276,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 696,
+          "line": 701,
           "sink": "on_log"
         }
       ]
@@ -167476,12 +167481,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 463,
+          "line": 468,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 753,
+          "line": 758,
           "sink": "ValueError"
         }
       ]
@@ -186086,7 +186091,7 @@
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 973,
+          "line": 978,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -207436,7 +207441,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 761,
+          "line": 766,
           "sink": "ValueError"
         }
       ]
@@ -207446,7 +207451,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 740,
+          "line": 745,
           "sink": "ValueError"
         }
       ]
@@ -207456,7 +207461,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 432,
+          "line": 437,
           "sink": "ValueError"
         }
       ]
@@ -207941,7 +207946,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 411,
+          "line": 416,
           "sink": "ValueError"
         }
       ]
@@ -208636,7 +208641,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 692,
+          "line": 697,
           "sink": "ValueError"
         },
         {
@@ -208681,7 +208686,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 944,
+          "line": 949,
           "sink": "ValueError"
         }
       ]
@@ -208956,7 +208961,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 910,
+          "line": 915,
           "sink": "ValueError"
         }
       ]
@@ -210386,7 +210391,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 438,
+          "line": 443,
           "sink": "ValueError"
         }
       ]
@@ -210511,7 +210516,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 400,
+          "line": 405,
           "sink": "ValueError"
         }
       ]
@@ -213761,7 +213766,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 452,
+          "line": 457,
           "sink": "ValueError"
         }
       ]
@@ -215971,7 +215976,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 747,
+          "line": 752,
           "sink": "ValueError"
         }
       ]
@@ -215981,7 +215986,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 733,
+          "line": 738,
           "sink": "ValueError"
         }
       ]
@@ -243536,7 +243541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 762,
+          "line": 767,
           "sink": "read"
         }
       ]
@@ -244841,7 +244846,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 509,
+          "line": 514,
           "sink": "validate_hair_dds"
         }
       ]
@@ -277056,7 +277061,7 @@
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 745,
+          "line": 750,
           "sink": "read"
         },
         {
