@@ -265,6 +265,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         self.standalone_rust_stderr_in_backtrace = False
         self.standalone_rust_protocol_events: list[dict[str, object]] = []
         self.standalone_rust_last_client_request_id = 0
+        self.standalone_rust_last_refusal = (0, "")
         self.standalone_rust_host_request_id = 0
         self.standalone_rust_hello_received = False
         self.standalone_rust_ready = False
@@ -1079,6 +1080,7 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         self.standalone_rust_stderr_partial = ""
         self.standalone_rust_stderr_in_backtrace = False
         self.standalone_rust_last_client_request_id = 0
+        self.standalone_rust_last_refusal = (0, "")
         self.standalone_rust_host_request_id = 0
         self.standalone_rust_hello_received = False
         self.standalone_rust_ready = False

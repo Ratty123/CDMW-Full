@@ -2122,13 +2122,15 @@ class MeshEditorRustProcessMixin:
     def _handle_rust_protocol_worker_error(
         self,
         worker_request_id: int,
-        _client_request_id: int,
+        client_request_id: int,
         _event: str,
         message: str,
         recovery: dict[str, object],
     ) -> None:
         if worker_request_id != self.standalone_rust_protocol_request_id:
             return
+        # Which request was refused, and why: AI connections answer with it.
+        self.standalone_rust_last_refusal = (int(client_request_id or 0), str(message))
         request = dict(self.standalone_rust_active_event or {})
         if request.get("command") == "replacement_choose":
             seq = (request.get("arguments") or {}).get("_bridge_seq")

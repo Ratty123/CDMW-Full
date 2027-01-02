@@ -69,6 +69,17 @@ def _select_part_vertices(editor, part: int = 0, count: int = 3) -> None:
     assert selected["selection"]["vertices"] == count
 
 
+def test_an_edit_that_cdmw_refuses_is_not_reported_as_done(answered) -> None:
+    """"Mesh Editor rejected the operation: ..." came back with done: true."""
+    _select_part_vertices(answered, count=3)
+    before = answered.mcp.ok("mesh_state")["history"]
+    refused = answered.mcp.ok("mesh_topology", {"action": "bridge"})
+    assert refused["done"] is False and refused["message"] and refused["message"] in refused["status"]
+    assert refused["history"] == before
+    later = answered.mcp.ok("mesh_select", {"vertices": {"0": [0, 1]}})
+    assert later["done"] is True and "message" not in later, later
+
+
 # ----- 1. Vertex Parameters ---------------------------------------------------------------
 def test_vertex_inspect_reads_the_selection_and_its_token_edits_it(answered) -> None:
     editor, mcp = answered, answered.mcp
@@ -232,11 +243,12 @@ def test_an_archive_path_answers_the_refit_and_cloth_pickers_without_opening_the
 
     body = "character/model/cd_phm_00_body.pac"
     refit = mcp.ok("mesh_refit", {"action": "choose_archive", "arguments": {"role": "body", "archive_path": body}})
-    assert refit["done"] and refit["archive_path"] == body and not refit.get("asked"), refit
+    assert refit["archive_path"] == body and not refit.get("asked"), refit
     # The helper carried the button's own arguments; the file went to the worker host-side only.
     assert _commands(editor)[-1] == ("refit_choose_archive", {"role": "body"})
     # The worker's refusal comes back as the status line, as after the picker.
     assert "Recorded the Refit source." in refit["status"]
+    assert refit["done"] is False and refit["message"] == "Recorded the Refit source."
     source = reached["refit"]
     assert source["role"] == "body" and source["_archive_entry"].path == body
     assert source["_archive_dependencies"].selected_entry.path == body
@@ -244,9 +256,9 @@ def test_an_archive_path_answers_the_refit_and_cloth_pickers_without_opening_the
 
     volumes = "character/bin__/cd_phm_00_body.pabv"
     cloth = mcp.ok("mesh_cloth", {"action": "collision_input", "arguments": {"role": "body", "archive_path": volumes}})
-    assert cloth["done"] and not cloth.get("asked"), cloth
+    assert not cloth.get("asked"), cloth
     assert _commands(editor)[-1] == ("cloth_collision_input", {"role": "body", "source": "archive"})
-    assert "Recorded the collision input." in cloth["status"]
+    assert cloth["done"] is False and "Recorded the collision input." in cloth["status"]
     given = reached["cloth"]
     assert set(given) == {"role", "_archive_entry", "_archive_prepared"} and given["_archive_entry"].entry_id == 8
     assert editor.service_archives.prepared == [8]

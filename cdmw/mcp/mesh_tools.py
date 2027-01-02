@@ -229,7 +229,9 @@ def _session_of(call):
                 facts["asks"] = asking
             if tab is not None:
                 # After Finish the edit is closed, and Build Mod or the next pass runs from here.
-                facts.update(status=_status(tab), building=_building(tab))
+                # The accepted page says what its buttons did, or why one was refused.
+                said = getattr(getattr(tab, "standalone_native_host_frame", None), "result_message", None)
+                facts.update(status=(said() if callable(said) else "") or _status(tab), building=_building(tab))
             return facts, None
         registry = context.command_registry()
         facts.update({

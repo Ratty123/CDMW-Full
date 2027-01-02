@@ -392,12 +392,22 @@ def test_accepted_result_button_reaches_tab_handler(tmp_path, button_name):
     messages = []
     tab.status_message_requested.connect(lambda message, _error: messages.append(message))
     tab.standalone_workspace.setEnabled(True)
-    button = tab.standalone_native_host_frame.findChild(QPushButton, "MeshEditorRustResult" + button_name)
+    host = tab.standalone_native_host_frame
+    button = host.findChild(QPushButton, "MeshEditorRustResult" + button_name)
     try:
         assert button is not None
+        host.show_result("accepted")
         button.setEnabled(True)
         button.click()
         assert messages == ["Open an archive mesh before creating a Mesh Editor output."]
+        # The page says it too: with the reason only in the main window's status bar, the
+        # button seemed to do nothing. A build that fails later says so there as well.
+        assert host.result_message() == messages[0]
+        tab._handle_mesh_direct_output_error(tab.standalone_output_request_id, "hairstyles use Build Mod")
+        assert "hairstyles use Build Mod" in host.result_message()
+        host.show_loading("Preparing...")
+        tab.status_message_requested.emit("Something else.", False)
+        assert host.result_message() == ""
     finally:
         tab.deleteLater()
         app.processEvents()

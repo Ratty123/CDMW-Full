@@ -89,9 +89,9 @@ def test_existing_materials_search_wrappers_pick_clear_and_mixed_apply(answered,
 
     from cdmw.models import ArchiveEntry
 
-    target_xml_path = "character/modelproperty/1_pc/phm_00/arm/target.pac_xml"
+    target_xml_path = "character/modelproperty/1_pc/phm_00/arm/owned-rust-exact.pac_xml"  # the open session's file
     target_mesh_path = "character/model/1_pc/phm_00/arm/target.pac"
-    target_xml = _pac_xml_doc([("part_0", "SkinnedMeshStandard", "character/texture/orig.dds", False)])
+    target_xml = _pac_xml_doc([("target", "SkinnedMeshStandard", "character/texture/orig.dds", False)])
     target_entry = ArchiveEntry(target_mesh_path, tmp_path / "0/0.pamt", tmp_path / "0/0.paz", 0, 0, 0, 0, 0)
     editor.ui._current_target_entry = lambda: target_entry
     editor.ui.archive_session_dependencies = SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={})
@@ -134,10 +134,15 @@ def test_existing_materials_search_wrappers_pick_clear_and_mixed_apply(answered,
         "wrapper_name": "DonorPauldronWrapper",
         "source_index": 0,
     })
+    # Both imported parts go onto the one game part, so each needs a game material.
     target_id = after_pick["targets"][0]
-    applied = mcp.ok("mesh_replacement_apply", {
-        "targets": [target_id, ""],
-        "materials": "original",
-        "part_materials": {target_id: "existing"},
+    wanted = {"targets": [target_id, target_id], "materials": "original", "part_materials": {target_id: "existing"}}
+    refused = mcp.ok("mesh_replacement_apply", wanted)
+    assert refused["done"] is False and "Select an existing game material" in refused["message"]
+    mcp.ok("mesh_replacement_pick_existing_material", {
+        "path": fake_archive.donor_xml_path,
+        "wrapper_name": "DonorPauldronWrapper",
+        "source_index": 1,
     })
-    assert applied["done"]
+    applied = mcp.ok("mesh_replacement_apply", wanted)
+    assert applied["done"], applied.get("message")

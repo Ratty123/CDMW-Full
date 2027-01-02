@@ -105,9 +105,14 @@ def settle(call, mark: int, history_before: object, *, timeout: float = SETTLE_S
         raise ToolError(FAILED, f"The Mesh Editor stopped: {stopped} Retry on its page (app_ui_act) reopens it; "
                                 "check the result there before trying again.")
     after = _state(call)
-    outcome: dict[str, object] = {"done": arrived and not busy, "status": after.get("status", ""),
+    refused_id, refusal = context.ui_call(
+        lambda: getattr(shown_document(context), "standalone_rust_last_refusal", (0, "")))
+    refused = arrived and not restarted and refused_id > mark
+    outcome: dict[str, object] = {"done": arrived and not busy and not refused, "status": after.get("status", ""),
                                   "history_before": history_before, "history": after.get("history"),
                                   "selection": after.get("selection"), "revision": after.get("revision")}
+    if refused:
+        outcome["message"] = refusal  # CDMW refused the edit: nothing changed
     if restarted:
         # Finish and Import Replacement reopen the document on purpose; a crash restarts it.
         outcome["restarted"] = True
